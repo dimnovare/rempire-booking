@@ -131,13 +131,13 @@ test.describe("records", () => {
       await expect(rows(page)).toHaveCount(Math.min(total, 50));
 
       /* ---- a filter by barber ---- */
-      await filters(page).getByLabel(R.staff, { exact: true }).selectOption({ label: "Milena" });
+      await filters(page).getByLabel(R.staff, { exact: true }).selectOption({ label: "Milena Orehhova" });
       await ask(page);
       const hers = Number(await found(page).innerText());
       expect(hers).toBeGreaterThanOrEqual(4);
       expect(hers).toBeLessThan(total);
       await expect(rows(page)).toHaveCount(Math.min(hers, 50));
-      expect(new Set(await rows(page).locator('td[data-col="staff"] b').allInnerTexts())).toEqual(new Set(["Milena"]));
+      expect(new Set(await rows(page).locator('td[data-col="staff"] b').allInnerTexts())).toEqual(new Set(["Milena Orehhova"]));
       await expect(rows(page).first().locator('td[data-col="staff"] small')).toHaveText("Барбер");
       // what is asked is not in the address: a client's name or phone never is
       expect(new URL(page.url()).search).toBe("");
@@ -168,7 +168,7 @@ test.describe("records", () => {
       const sheet = visitSheet(page, CLIENT);
       await expect(sheet).toBeVisible();
       const W = A.win;
-      await expect(sheet.getByRole("region", { name: W.cols.visit }).locator(".vw-who b")).toHaveText("Milena");
+      await expect(sheet.getByRole("region", { name: W.cols.visit }).locator(".vw-who b")).toHaveText("Milena Orehhova");
       const client = sheet.getByRole("region", { name: W.cols.client });
       await expect(client.locator(".vw-who small")).toHaveText(PHONE);
       await expect(client.getByRole("link", { name: W.whatsapp })).toHaveAttribute("href", `https://wa.me/${PHONE.slice(1)}`);
@@ -264,7 +264,7 @@ test.describe("records", () => {
       expect(file.rows[0]).toEqual([X.staff, X.services, X.client, X.phone, X.visit, X.by, X.created, X.status, X.source, X.total]);
       expect(file.rows).toHaveLength(5);
       for (const row of file.rows.slice(1)) {
-        expect(row[0]).toBe("Milena");
+        expect(row[0]).toBe("Milena Orehhova");
         expect(row[2]).toBe(CLIENT);
         expect(row[3]).toBe(PHONE);
         expect(typeof row[4]).toBe("number");

@@ -7,11 +7,17 @@
  *
  * **Where the settings live: businesses.settings, one place.** What was a
  * setting before stays where it was, so nothing reads a second copy:
- *   reminder_min        the SMS reminder's lead (src/lib/settings.ts): each visit
- *                       keeps the one it was booked with (appointments.
- *                       reminder_min); a change here is written into the
- *                       visits to come too (notification-store.ts)
- *   reminder_email_min  the e-mail reminder's lead
+ *   reminder_min        the reminder's lead (src/lib/settings.ts), by SMS and
+ *                       by e-mail alike: each visit keeps its own, the one
+ *                       it was booked with or the client picked
+ *                       (appointments.reminder_min); a change here is
+ *                       written into the visits to come that had the
+ *                       salon's (notification-store.ts)
+ *   reminder_email_min  was the e-mail reminder's own lead (12 hours) until
+ *                       round 19 (Dim, 12.12.2026): the letter now goes
+ *                       with the SMS, at the visit's lead. A stored value
+ *                       stays and is read by nothing; the page has no
+ *                       field for it any more
  *   email_reminder_on   the reminder by e-mail on or off
  *   birthday_on         the birthday greeting on or off
  *   no_show_on          the invitation after a missed visit on or off
@@ -328,7 +334,7 @@ export type Timing =
 export function timing(ns: NotifySettings, type: TypeKey, channel: NChannel): Timing {
   switch (type) {
     case "reminder":
-      if (channel === "email") return { kind: "lead", min: ns.base.reminder_email_min };
+      // the letter goes with the SMS, at the visit's own lead (Dim, round 19): the salon's unless the client picked another
       if (channel === "push") return { kind: "withSms", min: ns.base.reminder_min };
       return { kind: "lead", min: ns.base.reminder_min };
     case "moved":
@@ -356,7 +362,7 @@ export const offForLogins = (type: TypeKey): boolean => type in DEFAULT_ON && DE
 export type TypeChange = {
   on?: boolean;
   channels?: Partial<Record<NChannel, boolean>>;
-  /** the reminder's leads, minutes */
+  /** the reminder's lead, minutes (`sms`: the one the SMS and the letter share). `email` is from before round 19: still taken and stored, read by nothing */
   lead?: { sms?: number; email?: number };
   /** birthday, day_plan, own_plan: «HH:MM» */
   at?: string;

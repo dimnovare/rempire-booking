@@ -111,6 +111,8 @@ export type VisitSheetViewProps = {
   saveStaffNote?: (text: string) => Promise<boolean>;
   /** a cancelled visit («Записи» opens one): only shown */
   gone: boolean;
+  /** under «Запись отменена»: who cancelled it and when («Отменил: Слава (администратор) · 12.12 14:03»); the side's own words */
+  goneNote?: string;
   chip: Chip;
   /** a chip pressed: true once written */
   onChip?: (c: Chip) => Promise<boolean>;
@@ -313,7 +315,10 @@ export function VisitSheetView(p: VisitSheetViewProps) {
             )}
 
             {p.gone ? (
-              <p className="vs-gone">{w.cancelled}</p>
+              <p className="vs-gone">
+                {w.cancelled}
+                {p.goneNote && <small className="vs-gone-by">{p.goneNote}</small>}
+              </p>
             ) : (
               <div className="vs-chips" role="group" aria-label={w.status}>
                 {CHIPS.map((c) => (

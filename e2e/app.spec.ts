@@ -246,13 +246,12 @@ test.describe("the booking path", () => {
     await expectNoSideScroll(page);
   });
 
-  test("without a barber «Продолжить» waits; another barber keeps only the services he does", async ({ page }) => {
+  test("«any» is picked from the start, so «Продолжить» is ready; another barber keeps only the services he does", async ({ page }) => {
     await page.goto("/ru");
     await hydrated(page);
-    await expect(cont(page)).toBeDisabled();
-    // solid over the list: the rows never show through its words (real phones, 23.11)
-    await expect.poll(() => cont(page).evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgb(240, 240, 240)");
-    await page.getByRole("radio", { name: c.anyBarber }).click();
+    // nobody has to be picked first (Dim, round 19). With «Любой специалист» off it waits for a barber: booking-round19.spec.ts
+    await expect(page.getByRole("radio", { name: c.anyBarber })).toHaveAttribute("aria-checked", "true");
+    await expect(cont(page)).toBeEnabled();
     await cont(page).click();
     await page.getByRole("checkbox").first().click();
     await expect(page.locator(".basket")).toContainText(c.nServices(1));

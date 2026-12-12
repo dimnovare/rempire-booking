@@ -12,6 +12,10 @@
  *   - no SVG and no web font: the icons are PNG files the app serves
  *     (public/mail, drawn by tools/mail-icons.mjs), the text Inter where
  *     installed, else the system font;
+ *   - the one picture that is not ours to draw is the barber's portrait
+ *     (photoSrc): only from an https address, round where the client
+ *     rounds corners, and with his initial as its alt text on the dark
+ *     disc, so a client that shows no pictures draws the letter circle;
  *   - Outlook for Windows gets a fixed 600 px column, square corners and the
  *     buttons' height from mso-padding-alt; nothing breaks without them.
  *
@@ -68,6 +72,7 @@ export type IconName =
   | "clock"
   | "pin"
   | "phone"
+  | "mail"
   | "globe"
   | "chevron"
   | "info"
@@ -114,13 +119,15 @@ function pill(origin: string, tone: Tone, label: string): string {
 }
 
 /**
- * The top of a letter: the pill, the title, the lead (HTML, already
+ * The top of a letter: the pill, the greeting by name when there is one
+ * («Здравствуйте, {имя}!», plain text), the title, the lead (HTML, already
  * escaped) and any line under it.
  */
-export function intro(o: { origin: string; pill?: [Tone, string]; title: string; lead?: string; after?: string }): string {
+export function intro(o: { origin: string; pill?: [Tone, string]; hello?: string; title: string; lead?: string; after?: string }): string {
   const parts = [
     o.pill ? pill(o.origin, o.pill[0], o.pill[1]) : "",
-    `<h1 class="h1" style="margin:${o.pill ? 12 : 0}px 0 0;${text(26, 32, C.ink, 700)}">${esc(o.title)}</h1>`,
+    o.hello ? `<p style="margin:${o.pill ? 12 : 0}px 0 0;${text(16, 24, C.ink, 500)}">${esc(o.hello)}</p>` : "",
+    `<h1 class="h1" style="margin:${o.hello ? 4 : o.pill ? 12 : 0}px 0 0;${text(26, 32, C.ink, 700)}">${esc(o.title)}</h1>`,
     o.lead ? `<p style="margin:12px 0 0;${text(16, 24, C.ink2)}">${o.lead}</p>` : "",
     o.after ? `<p style="margin:8px 0 0;${text(14, 20, C.ink2)}">${o.after}</p>` : "",
   ];
@@ -151,13 +158,41 @@ export const buttonPair = (a: string, b: string) =>
 export const h2 = (s: string, bottom = 0) => `<h2 style="margin:0 0 ${bottom}px;${text(20, 24, C.ink, 700)}">${esc(s)}</h2>`;
 
 /**
- * A 44 px disc and two lines beside it: the barber with his initial, the
- * time with its clock, the address with its pin. `title` and `sub` are
- * HTML; with `href` the lines are a link and a chevron points on.
+ * A barber's portrait as an address a mail client can load, or null: the
+ * letter keeps his initial. An https address goes as it is; a path of the
+ * app's own (staff.photo_url: «/api/staff-photo/…», «/barbers/…») goes on
+ * the app's address. Anything that is not https in the end (a local run,
+ * a data: address) or that could break out of the attribute is no picture.
+ */
+export function photoSrc(origin: string, photo: string | null | undefined): string | null {
+  const p = (photo ?? "").trim();
+  if (!p || /[\s"'<>\\]/.test(p)) return null;
+  const url = p.startsWith("/") && !p.startsWith("//") ? `${origin.replace(/\/+$/, "")}${p}` : p;
+  return /^https:\/\/[^/?#]+\/[^/]/.test(url) ? url : null;
+}
+
+/**
+ * The barber's 44 px disc: his portrait when a mail client can load it,
+ * else his initial. The portrait's alt text is the initial, in the disc's
+ * own colours: where pictures are off it is the letter circle again.
+ */
+function avatar(origin: string, initialOf: string, photo?: string | null): string {
+  const src = photoSrc(origin, photo);
+  const inner = src
+    ? `<img src="${esc(src)}" width="44" height="44" alt="${esc(initialOf)}" style="display:block;width:44px;height:44px;border:0;outline:none;border-radius:22px;object-fit:cover;${text(17, 44, C.surface, 500)}text-align:center;">`
+    : `<span style="${text(17, 20, C.surface, 500)}">${esc(initialOf)}</span>`;
+  return disc(C.avatar, inner);
+}
+
+/**
+ * A 44 px disc and two lines beside it: the barber with his portrait or
+ * his initial, the time with its clock, the address with its pin. `title`
+ * and `sub` are HTML; with `href` the lines are a link and a chevron
+ * points on.
  */
 export function discRow(o: {
   origin: string;
-  disc: { icon: IconName; px?: number } | { initial: string };
+  disc: { icon: IconName; px?: number } | { initial: string; photo?: string | null };
   title: string;
   sub?: string;
   href?: string;
@@ -165,13 +200,11 @@ export function discRow(o: {
   chevron?: boolean;
   bold?: boolean;
 }): string {
-  const isIcon = "icon" in o.disc;
-  const bg = isIcon ? C.fill : C.avatar;
-  const inner = "icon" in o.disc ? icon(o.origin, o.disc.icon, o.disc.px ?? 20).replace("display:block;", "display:block;margin:0 auto;") : `<span style="${text(17, 20, C.surface, 500)}">${esc(o.disc.initial)}</span>`;
+  const round = "icon" in o.disc ? disc(C.fill, icon(o.origin, o.disc.icon, o.disc.px ?? 20).replace("display:block;", "display:block;margin:0 auto;")) : avatar(o.origin, o.disc.initial, o.disc.photo);
   const lines = `<div style="${text(16, 24, C.ink, o.bold === false ? 400 : 500)}">${o.title}</div>${o.sub ? `<div style="${text(14, 20, C.ink2)}">${o.sub}</div>` : ""}`;
   const body = o.href ? `<a href="${esc(o.href)}" style="display:block;text-decoration:none;color:${C.ink};">${lines}</a>` : lines;
   const chevron = o.href && o.chevron !== false ? `<td width="18" valign="middle" style="padding-left:12px;"><a href="${esc(o.href)}" style="text-decoration:none;">${icon(o.origin, "chevron", 18)}</a></td>` : "";
-  return `<table ${WIDE}><tr><td width="44" valign="middle" style="width:44px;">${disc(bg, inner)}</td><td valign="middle" style="padding-left:12px;">${body}</td>${chevron}</tr></table>`;
+  return `<table ${WIDE}><tr><td width="44" valign="middle" style="width:44px;">${round}</td><td valign="middle" style="padding-left:12px;">${body}</td>${chevron}</tr></table>`;
 }
 
 /** A 44 px round disc in a table of its own, so a row of two lines or more never stretches it. */
@@ -197,9 +230,9 @@ export function prices(lines: [name: string, price: string][], total: [label: st
 export const note = (origin: string, s: string) =>
   `<table ${WIDE} style="border-collapse:separate;"><tr><td bgcolor="${C.ground}" style="background-color:${C.ground};border-radius:12px;padding:12px 14px;"><table ${T}><tr><td valign="top" style="padding:1px 10px 0 0;">${icon(origin, "info", 18)}</td><td valign="top" style="${text(13, 19, C.ink2)}">${esc(s)}</td></tr></table></td></tr></table>`;
 
-/** The reminder's time on grey, the barber beside it (under it on a phone). */
-export function timeBox(o: { origin: string; day: string; time: string; person: string; role: string }): string {
-  const who = `<table ${T}><tr><td width="44" valign="middle" style="width:44px;">${disc(C.avatar, `<span style="${text(17, 20, C.surface, 500)}">${esc(initial(o.person))}</span>`)}</td><td valign="middle" style="padding-left:10px;text-align:left;"><div style="${text(16, 22, C.ink, 500)}">${esc(o.person)}</div><div style="${text(13, 18, C.ink2)}">${esc(o.role)}</div></td></tr></table>`;
+/** The reminder's time on grey, the barber beside it with his portrait or his initial (under it on a phone). */
+export function timeBox(o: { origin: string; day: string; time: string; person: string; role: string; photo?: string | null }): string {
+  const who = `<table ${T}><tr><td width="44" valign="middle" style="width:44px;">${avatar(o.origin, initial(o.person), o.photo)}</td><td valign="middle" style="padding-left:10px;text-align:left;"><div style="${text(16, 22, C.ink, 500)}">${esc(o.person)}</div><div style="${text(13, 18, C.ink2)}">${esc(o.role)}</div></td></tr></table>`;
   return `<table ${WIDE} style="border-collapse:separate;"><tr><td bgcolor="${C.ground}" style="background-color:${C.ground};border-radius:16px;padding:18px 20px;"><table ${WIDE}><tr><td class="stack" valign="middle" style="${text(14, 20, C.ink2)}">${esc(o.day)}<br><span style="${text(34, 42, C.ink, 700)}letter-spacing:-0.5px;white-space:nowrap;">${esc(o.time)}</span></td><td class="stack stack-gap" valign="middle" align="right" style="padding-left:16px;">${who}</td></tr></table></td></tr></table>`;
 }
 

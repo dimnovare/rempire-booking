@@ -60,11 +60,15 @@
  * three now, as Altegio does»; docs/altegio-pages.md, «Уведомления, per
  * type»; 022_client_messages.sql). Each has the business's on / off switch
  * (src/lib/settings.ts) and the client's own kind (src/lib/client-notify.ts):
- *   - «reminder_email»: the reminder by e-mail, settings.reminder_email_min
- *     (12 h) before, planned and re-planned from the visits as the SMS is,
- *     to the address this visit's confirmation went to and in its
- *     language, only once that letter went. A visit booked after its time
- *     gets none: its confirmation has just told it.
+ *   - «reminder_email»: the reminder by e-mail, at the visit's own lead
+ *     (appointments.reminder_min: the same moment as the SMS; Dim, decision
+ *     page round 19, 12.12.2026), planned and re-planned from the visits as
+ *     the SMS is, to the address this visit's confirmation went to and in
+ *     its language, only once that letter went. A visit booked without a
+ *     reminder (reminder_min null) gets none, and neither does one booked
+ *     after its time: its confirmation has just told it. Until round 19 it
+ *     went the business's settings.reminder_email_min (12 h) before; that
+ *     stored value is read by nothing now.
  *   - «birthday»: at 10:00 on the salon's clock on the client's birthday
  *     (29 February in another year: the 28th), once per client and day. The
  *     letter and the notification go at once; the SMS is planned
@@ -98,10 +102,11 @@
  *     the planners above cancel the reminders it had queued;
  *   - when it goes (compose): one queued before it was switched off is
  *     skipped («switched off»), whoever queued it.
- * A changed SMS lead is written into the visits still to come
- * (appointments.reminder_min), the e-mail lead is the business's: either
- * moves every reminder not sent yet at the next run (the planners compare
- * each queued row's planned time, payload.dueAt, with the one in force).
+ * A changed lead is written into the visits still to come
+ * (appointments.reminder_min), which the SMS, the letter and the
+ * notification are all planned from: it moves every reminder not sent yet
+ * at the next run (the planners compare each queued row's planned time,
+ * payload.dueAt, with the one in force).
  * A changed hour (birthday, the evening plan) or delay (the
  * invitation) applies to what is planned from then on; rows already queued
  * keep their time. A changed SMS text applies to every SMS not sent yet:
@@ -113,6 +118,7 @@ import { smsWords, tokensIn, type SmsType, type SmsValues } from "./admin/notifi
 import { getBusinessById, type Business } from "./availability";
 import { pruneBell } from "./bell";
 import { birthdayMatch } from "./birthday";
+import { isAnonName } from "./client-anon";
 import { clientTakes, refusesSql, takesSql } from "./client-notify";
 import { sendPushToClient } from "./client-push";
 import { query, type Querier } from "./db";
@@ -196,9 +202,10 @@ export async function enqueue(q: Querier, m: NewMessage, now = Date.now()): Prom
 }
 
 /**
- * The SMS reminder's time: the visit's start less its own lead
- * (appointments.reminder_min, the business's when it was booked). A new
- * lead on «Уведомления» is written into the visits still to come
+ * The reminder's time, by SMS and by e-mail alike: the visit's start less
+ * its own lead (appointments.reminder_min: the one the client picked on
+ * the booking page, or the business's when it was booked). A new lead on
+ * «Уведомления» is written into the visits still to come
  * (src/lib/admin/notification-store.ts), so their queued reminders move at
  * the next run. A visit booked without the reminder has no reminder_min.
  */
@@ -303,54 +310,53 @@ export async function planReminders(q: Querier, now = Date.now()): Promise<{ add
   return { added, cancelled };
 }
 
-// the e-mail reminder's time: the business's lead ($3, minutes) before the visit
-const EMAIL_REMINDER_AT = "(a.starts_at - make_interval(mins => $3::int))";
-
 /**
- * The reminder by e-mail (Altegio's type 1: 12 hours before), per business:
- * planned, moved and dropped with the visits exactly as the SMS is. It goes
- * to the address the visit's confirmation went to, in that letter's
- * language, and only after that letter went: no address learns of a visit
- * it was not told about (as src/lib/booking.ts queueChangeLetter).
+ * The reminder by e-mail, per business: planned, moved and dropped with
+ * the visits exactly as the SMS is, and for the same moment, the visit's
+ * own lead before its start (REMINDER_AT; Dim, round 19). A visit with no
+ * reminder_min gets none. It goes to the address the visit's confirmation
+ * went to, in that letter's language, and only after that letter went: no
+ * address learns of a visit it was not told about (as src/lib/booking.ts
+ * queueChangeLetter).
  */
 export async function planEmailReminders(q: Querier, now = Date.now()): Promise<{ added: number; cancelled: number }> {
   let added = 0;
   let cancelled = 0;
   for (const b of await businessesWithNotify(q)) {
-    // the type and its e-mail channel (email_reminder_on), and the lead (reminder_email_min)
-    const s = { email_reminder_on: sends(b.ns, "reminder", "email"), reminder_email_min: b.ns.base.reminder_email_min };
+    // the type and its e-mail channel (email_reminder_on); the lead is each visit's own
+    const on = sends(b.ns, "reminder", "email");
     const gone = await q<{ id: string }>(
       `update notifications n set status = 'cancelled', locked_until = null
          from appointments a, clients c
         where n.appointment_id = a.id and c.id = a.client_id and a.business_id = $1
           and n.kind = 'reminder_email' and n.status = 'queued'
-          and (not $2::boolean or a.status not in ('booked', 'pending') or ${PLANNED_AT} is distinct from ${EMAIL_REMINDER_AT}
+          and (not $2::boolean or a.status not in ('booked', 'pending') or a.reminder_min is null or ${PLANNED_AT} is distinct from ${REMINDER_AT}
                or ${refusesSql("c", "email", "reminder")})
         returning n.id`,
-      [b.id, s.email_reminder_on, s.reminder_email_min],
+      [b.id, on],
     );
     cancelled += gone.length;
-    if (!s.email_reminder_on) continue;
+    if (!on) continue;
     const rows = await q<{ id: string }>(
       `insert into notifications (business_id, appointment_id, client_id, channel, kind, recipient, locale, payload, send_at)
        select a.business_id, a.id, a.client_id, 'email', 'reminder_email', conf.recipient, conf.locale,
-              jsonb_build_object('dueAt', ${EMAIL_REMINDER_AT}), ${EMAIL_REMINDER_AT}
+              jsonb_build_object('dueAt', ${REMINDER_AT}), ${REMINDER_AT}
          from appointments a
          join clients c on c.id = a.client_id
          cross join lateral (select n.recipient, n.locale, n.created_at from notifications n
                               where n.appointment_id = a.id and n.kind = 'confirmation' and n.channel = 'email' and n.status = 'sent'
                               order by n.created_at limit 1) conf
-        where a.business_id = $1 and $2::boolean and a.status in ('booked', 'pending')
+        where a.business_id = $1 and a.status in ('booked', 'pending') and a.reminder_min is not null
           and ${takesSql("c", "email", "reminder")}
-          and a.starts_at > $4
-          and ${EMAIL_REMINDER_AT} < $5
+          and a.starts_at > $2
+          and ${REMINDER_AT} < $3
           -- booked after its time: the confirmation (queued with the booking) has just told
-          and conf.created_at < ${EMAIL_REMINDER_AT}
+          and conf.created_at < ${REMINDER_AT}
           and not exists (select 1 from notifications n
                            where n.appointment_id = a.id and n.kind = 'reminder_email'
-                             and n.status <> 'cancelled' and ${PLANNED_AT} = ${EMAIL_REMINDER_AT})
+                             and n.status <> 'cancelled' and ${PLANNED_AT} = ${REMINDER_AT})
        returning id`,
-      [b.id, s.email_reminder_on, s.reminder_email_min, new Date(now + OUTBOX.reminderMinLeadMin * 60_000), new Date(now + OUTBOX.planAheadHours * 3_600_000)],
+      [b.id, new Date(now + OUTBOX.reminderMinLeadMin * 60_000), new Date(now + OUTBOX.planAheadHours * 3_600_000)],
     );
     added += rows.length;
   }
@@ -610,21 +616,20 @@ export type OutboxResult = { planned: number; cancelled: number; sent: number; r
  */
 type Composed = { skip: string } | { subject: string; body: string | LetterBody; keep?: Record<string, unknown> } | { push: PushText; visitId?: string };
 
-/** «Уведомления» per business, read once per run. */
-type Ctx = { ns: (businessId: string) => Promise<NotifySettings> };
+/** «Уведомления» per business and its name (the letters' sender), read once per run. */
+type Ctx = { ns: (businessId: string) => Promise<NotifySettings>; name: (businessId: string) => Promise<string> };
 
 function notifyCache(q: Querier): Ctx {
-  const seen = new Map<string, Promise<NotifySettings>>();
-  return {
-    ns: (id) => {
-      let p = seen.get(id);
-      if (!p) {
-        p = q<{ settings: unknown }>("select settings from businesses where id = $1", [id]).then(([b]) => readNotify(b?.settings));
-        seen.set(id, p);
-      }
-      return p;
-    },
+  const seen = new Map<string, Promise<{ ns: NotifySettings; name: string }>>();
+  const of = (id: string) => {
+    let p = seen.get(id);
+    if (!p) {
+      p = q<{ name: string | null; settings: unknown }>("select name, settings from businesses where id = $1", [id]).then(([b]) => ({ ns: readNotify(b?.settings), name: b?.name ?? "" }));
+      seen.set(id, p);
+    }
+    return p;
   };
+  return { ns: (id) => of(id).then((b) => b.ns), name: (id) => of(id).then((b) => b.name) };
 }
 
 // a client «name» with three digits in a row is a phone typed as the name (src/lib/push-kinds.ts)
@@ -632,6 +637,40 @@ const nameOnly = (s: unknown) => {
   const n = String(s ?? "").trim().replace(/\s+/g, " ");
   return /\d{3}/.test(n) ? "" : n.slice(0, 40);
 };
+
+/**
+ * The name a confirmation or a reminder may greet by («Здравствуйте,
+ * {имя}!»; Dim, decision page round 19), or '' for no greeting.
+ *
+ * The name on a client's card belongs to the phone, and anyone can book
+ * online with any phone and an e-mail of their own: the letter goes to
+ * that e-mail while the card keeps the name it had (and, when it had no
+ * address yet, takes the stranger's). Greeting by the card's name would
+ * tell him whose number it is. So the name goes into a letter only when
+ * the letter goes to the address on the card AND that address is known to
+ * be the client's own:
+ *   - this booking made the card (the name is what the booker typed a
+ *     moment ago: card and visit were written in one transaction), or
+ *   - a confirmation to this address went out for a visit of his that
+ *     took place, the proof src/lib/admin/visits.ts asks for before it
+ *     writes to an address.
+ * Never an anonymised client, never a phone typed as the name (nameOnly).
+ */
+async function greetingName(q: Querier, appointmentId: string, recipient: string): Promise<string> {
+  const [c] = await q<{ name: string | null }>(
+    `select c.name
+       from appointments a join clients c on c.id = a.client_id
+      where a.id = $1 and c.anonymised_at is null and lower(c.email) = lower($2)
+        and (c.created_at = a.created_at
+             or exists (select 1 from notifications n join appointments p on p.id = n.appointment_id
+                         where p.client_id = c.id and p.status in ('arrived', 'done')
+                           and n.kind = 'confirmation' and n.channel = 'email' and n.status = 'sent'
+                           and lower(n.recipient) = lower($2)))`,
+    [appointmentId, recipient.trim()],
+  );
+  const name = nameOnly(c?.name);
+  return name && !isAnonName(name) ? name : "";
+}
 
 /**
  * What a salon's own SMS text names beyond the payload: the client's name
@@ -773,7 +812,15 @@ async function compose(q: Querier, row: OutboxRow, now: number, env: Env, ctx: C
     const business = await getBusinessById(q, row.business_id);
     if (!business) return { skip: "business gone" };
     const token = await mintVisitLink(q, v.id, "email");
-    const letter = visitLetter("reminder", v, { business, origin: siteUrl(env).origin, token, locale: row.locale, now, extra: emailText(ns, "reminder") });
+    const letter = visitLetter("reminder", v, {
+      business,
+      origin: siteUrl(env).origin,
+      token,
+      locale: row.locale,
+      now,
+      extra: emailText(ns, "reminder"),
+      greetName: await greetingName(q, v.id, row.recipient),
+    });
     return { subject: letter.subject, body: letter };
   }
   if (row.kind === "confirmation" && row.channel === "email") {
@@ -785,7 +832,15 @@ async function compose(q: Querier, row: OutboxRow, now: number, env: Env, ctx: C
     if (!business) return { skip: "business gone" };
     // a link of this letter's own: only its hash is kept (006_visit_links.sql)
     const token = await mintVisitLink(q, v.id, "email");
-    const letter = confirmationLetter(v, { business, origin: siteUrl(env).origin, token, locale: row.locale, now, extra: emailText(ns, "confirmation") });
+    const letter = confirmationLetter(v, {
+      business,
+      origin: siteUrl(env).origin,
+      token,
+      locale: row.locale,
+      now,
+      extra: emailText(ns, "confirmation"),
+      greetName: await greetingName(q, v.id, row.recipient),
+    });
     return { subject: letter.subject, body: letter };
   }
   if ((row.kind === "moved" || row.kind === "cancelled") && row.channel === "email") {
@@ -904,7 +959,10 @@ async function deliver(q: Querier, rows: OutboxRow[], now: number, env: Env, sen
         const body = typeof msg.body === "string" ? { text: msg.body } : msg.body;
         const g = await mailGuard(q, row.recipient, msg.subject, body.text, env);
         const html = g.redirected && body.html ? withTestNote(body.html, g.text.split("\n")[0]) : body.html;
-        const r = await senders.email(g.to, g.subject, { text: g.text, ...(html ? { html } : {}), ...(body.attachments ? { attachments: body.attachments } : {}) }, env);
+        // from the salon by its name: «REMPIRE <address>» (src/lib/email.ts fromHeader)
+        const r = await senders.email(g.to, g.subject, { text: g.text, ...(html ? { html } : {}), ...(body.attachments ? { attachments: body.attachments } : {}) }, env, {
+          fromName: await ctx.name(row.business_id),
+        });
         await q(`update notifications set status = 'sent', sent_at = $2, provider = $3, provider_ref = $4, locked_until = null, last_error = null where id = $1`, [
           row.id,
           new Date(now),

@@ -38,10 +38,10 @@ describe("the list of services", () => {
     const clip = (await serviceList(query, demo.business.id)).find((s) => s.id === demo.services.clip)!;
     expect(clip).toMatchObject({ priceFromCents: 3500, priceToCents: 5500, minFrom: 45, minTo: 75 });
     const by = Object.fromEntries(clip.barbers.map((b) => [b.name, b]));
-    expect(by.Renat).toMatchObject({ priceCents: 5500, priceMaxCents: null, durationMin: 45 });
-    expect(by.Valentin).toMatchObject({ priceCents: 3500, durationMin: 75 });
+    expect(by["Renat Gayanov"]).toMatchObject({ priceCents: 5500, priceMaxCents: null, durationMin: 45 });
+    expect(by["Valentin Nachinov"]).toMatchObject({ priceCents: 3500, durationMin: 75 });
     // Slava's fields are empty: the service's 40 € and 60 minutes
-    expect(by.Slava).toMatchObject({ priceCents: 4000, priceMaxCents: null, durationMin: 60 });
+    expect(by["Slava Krasytel"]).toMatchObject({ priceCents: 4000, priceMaxCents: null, durationMin: 60 });
   });
 
   it("a price «от–до» widens the range to its top: the service's for a barber without his own, his own otherwise", async () => {

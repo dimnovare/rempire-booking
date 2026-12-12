@@ -123,7 +123,7 @@ describe("the list", () => {
     expect(list).toMatchObject({ total: 6, page: 1, pages: 1, size: 25 });
     expect(list.rows.map((r) => r.id)).toEqual([v.online, v.imported, v.gone, v.boris, v.anna, v.old]);
     const boris = list.rows.find((r) => r.id === v.boris)!;
-    expect(boris).toMatchObject({ staffName: "Jevgeni", clientName: "Boris Näidis", clientPhone: "+37255550102", status: "arrived", source: "admin", start: at("2026-11-21", "11:00"), createdAt: at("2026-11-15", "09:30"), by: { kind: "user", name: "Desk" } });
+    expect(boris).toMatchObject({ staffName: "Jevgeni Hair", clientName: "Boris Näidis", clientPhone: "+37255550102", status: "arrived", source: "admin", start: at("2026-11-21", "11:00"), createdAt: at("2026-11-15", "09:30"), by: { kind: "user", name: "Desk" } });
     expect(boris.services.map((s) => s.ru)).toHaveLength(2);
     expect(boris.staffRole.ru).toBe("Барбер");
     // who made it: the client himself, a login, nobody we know of
@@ -296,7 +296,7 @@ describe("what a login may see", () => {
     if (!file.ok) throw new Error(file.code);
     expect(file.rows).toBe(2);
     const sheet = readXlsx(file.bytes);
-    expect(sheet.rows.slice(1).map((r) => r[0])).toEqual(["Jevgeni", "Jevgeni"]);
+    expect(sheet.rows.slice(1).map((r) => r[0])).toEqual(["Jevgeni Hair", "Jevgeni Hair"]);
     expect(JSON.stringify(sheet.rows)).not.toContain("Renat");
     expect(JSON.stringify(sheet.rows)).not.toContain("Carl");
     // even when the question names him
@@ -341,7 +341,7 @@ describe("«Выгрузить в Excel»", () => {
     expect(sheet.rows[0]).toEqual(["Сотрудник", "Услуги", "Клиент", "Телефон", "Время визита", "Создал", "Создана", "Статус визита", "Источник", "Сумма, €"]);
     expect(sheet.rows).toHaveLength(3);
     const row = sheet.rows[1];
-    expect(row[0]).toBe("Jevgeni");
+    expect(row[0]).toBe("Jevgeni Hair");
     // its services in their order, joined by «;»
     expect(String(row[1]).split("; ")).toHaveLength(2);
     expect(row[2]).toBe("Boris Näidis");

@@ -174,9 +174,12 @@ const en = {
   commentLong: "Comment for the barber",
   commentHint: "Anything we should know beforehand",
   reminder: "Reminder",
-  remindAt: (min: number) => (min % 60 === 0 ? `${min / 60} ${min === 60 ? "hour" : "hours"} before the visit` : `${min} minutes before the visit`),
+  // the reminder's lead: whole hours, 1440 minutes as «the day before», anything else in minutes (src/lib/reminder-leads.ts)
+  remindAt: (min: number) =>
+    min === 1440 ? "The day before the visit" : min % 60 === 0 ? `${min / 60} ${min === 60 ? "hour" : "hours"} before the visit` : `${min} minutes before the visit`,
   remindNone: "Don't remind me",
-  smsAt: (min: number) => (min % 60 === 0 ? `We'll send an SMS ${min / 60} ${min === 60 ? "hour" : "hours"} before.` : `We'll send an SMS ${min} minutes before.`),
+  smsAt: (min: number) =>
+    min === 1440 ? "We'll send an SMS the day before." : min % 60 === 0 ? `We'll send an SMS ${min / 60} ${min === 60 ? "hour" : "hours"} before.` : `We'll send an SMS ${min} minutes before.`,
   /** the tick's words: before the link, the link to /{locale}/privacy, after it (booking-flow.tsx) */
   consent: ["I agree to my details being used for this booking, as the ", "privacy policy", " describes."] as [before: string, link: string, after: string],
   errConsent: "Tick the box to continue.",
@@ -193,6 +196,11 @@ const en = {
   editBarber: "Change the barber",
   editTime: "Change the day and time",
   editServices: "Change the services",
+  // a barber's own page (the «i» on his row) and the pencils of the details step (Dim, round 19, 12.12.2026)
+  aboutBarber: "About the barber",
+  chooseBarber: "Choose a barber",
+  busyThen: "Not free at this time",
+  refit: "The time you chose doesn't fit these services. Pick another one.",
   // the client moves his own visit from its link, as in Altegio (Dim, 19.11.2026)
   moveBtn: "Move to another time",
   movingTitle: "Moving your visit",
@@ -375,9 +383,19 @@ const ru: Copy = {
   commentLong: "Комментарий к записи",
   commentHint: "Если нужно что-то знать заранее",
   reminder: "Напоминание",
-  remindAt: (min) => (min % 60 === 0 ? `За ${min / 60} ${ruPlural(min / 60, "час", "часа", "часов")} до визита` : `За ${min} ${ruPlural(min, "минуту", "минуты", "минут")} до визита`),
+  remindAt: (min) =>
+    min === 1440
+      ? "За день до визита"
+      : min % 60 === 0
+        ? `За ${min / 60} ${ruPlural(min / 60, "час", "часа", "часов")} до визита`
+        : `За ${min} ${ruPlural(min, "минуту", "минуты", "минут")} до визита`,
   remindNone: "Не напоминать",
-  smsAt: (min) => (min % 60 === 0 ? `Напомним по SMS за ${min / 60} ${ruPlural(min / 60, "час", "часа", "часов")}.` : `Напомним по SMS за ${min} ${ruPlural(min, "минуту", "минуты", "минут")}.`),
+  smsAt: (min) =>
+    min === 1440
+      ? "Напомним по SMS за день до визита."
+      : min % 60 === 0
+        ? `Напомним по SMS за ${min / 60} ${ruPlural(min / 60, "час", "часа", "часов")}.`
+        : `Напомним по SMS за ${min} ${ruPlural(min, "минуту", "минуты", "минут")}.`,
   consent: ["Согласен на обработку моих данных для этой записи, как описано в ", "политике конфиденциальности", "."],
   errConsent: "Отметьте согласие.",
   anyTime: "Перенести или отменить можно в любое время.",
@@ -393,6 +411,10 @@ const ru: Copy = {
   editBarber: "Изменить барбера",
   editTime: "Изменить день и время",
   editServices: "Изменить услуги",
+  aboutBarber: "О барбере",
+  chooseBarber: "Выберите барбера",
+  busyThen: "Это время занято",
+  refit: "Выбранное время не подходит для этих услуг. Выберите другое.",
   moveBtn: "Перенести",
   movingTitle: "Перенос визита",
   movingNow: (d, t) => `Сейчас: ${d}, ${t}`,
@@ -570,9 +592,11 @@ const et: Copy = {
   commentLong: "Kommentaar broneeringule",
   commentHint: "Kui midagi on vaja ette teada",
   reminder: "Meeldetuletus",
-  remindAt: (min) => (min % 60 === 0 ? `${min / 60} ${min === 60 ? "tund" : "tundi"} enne külastust` : `${min} minutit enne külastust`),
+  remindAt: (min) =>
+    min === 1440 ? "Päev enne külastust" : min % 60 === 0 ? `${min / 60} ${min === 60 ? "tund" : "tundi"} enne külastust` : `${min} minutit enne külastust`,
   remindNone: "Ära tuleta meelde",
-  smsAt: (min) => (min % 60 === 0 ? `Saadame SMS-i ${min / 60} ${min === 60 ? "tund" : "tundi"} enne.` : `Saadame SMS-i ${min} minutit enne.`),
+  smsAt: (min) =>
+    min === 1440 ? "Saadame SMS-i päev enne külastust." : min % 60 === 0 ? `Saadame SMS-i ${min / 60} ${min === 60 ? "tund" : "tundi"} enne.` : `Saadame SMS-i ${min} minutit enne.`,
   consent: ["Nõustun oma andmete kasutamisega selle broneeringu jaoks, nagu on kirjas ", "privaatsuspoliitikas", "."],
   errConsent: "Märgi nõusolek.",
   anyTime: "Aega saab muuta või tühistada igal ajal.",
@@ -588,6 +612,10 @@ const et: Copy = {
   editBarber: "Muuda meistrit",
   editTime: "Muuda päeva ja aega",
   editServices: "Muuda teenuseid",
+  aboutBarber: "Meistrist",
+  chooseBarber: "Vali meister",
+  busyThen: "See aeg on hõivatud",
+  refit: "Valitud aeg ei sobi nende teenustega. Vali teine aeg.",
   moveBtn: "Muuda aega",
   movingTitle: "Aja muutmine",
   movingNow: (d, t) => `Praegu: ${d}, ${t}`,

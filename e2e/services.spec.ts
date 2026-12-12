@@ -163,18 +163,18 @@ test.describe("«Услуги»", () => {
 
       // five barbers; Valentin and Jevgeni take 90 minutes, their own
       await expect(w.locator(".sv-srow")).toHaveCount(5);
-      for (const who of ["Valentin", "Jevgeni"]) await expect(barber(w, who).locator(".sv-own")).toHaveText([S.own]);
-      for (const who of ["Renat", "Slava", "Milena"]) await expect(barber(w, who).locator(".sv-own")).toHaveCount(0);
-      await expect(w.getByRole("combobox", { name: S.timeFor("Valentin") })).toHaveValue("90");
+      for (const who of ["Valentin Nachinov", "Jevgeni Hair"]) await expect(barber(w, who).locator(".sv-own")).toHaveText([S.own]);
+      for (const who of ["Renat Gayanov", "Slava Krasytel", "Milena Orehhova"]) await expect(barber(w, who).locator(".sv-own")).toHaveCount(0);
+      await expect(w.getByRole("combobox", { name: S.timeFor("Valentin Nachinov") })).toHaveValue("90");
       await expect(w.locator(".sv-sum b")).toHaveText([eur(6000), S.each]);
       await shot(page, "window");
 
       // Milena's own price, and Slava does not do it
-      await w.getByRole("textbox", { name: S.priceFor("Milena") }).fill("65");
-      await expect(barber(w, "Milena").locator(".sv-own")).toHaveText([S.own]);
-      await w.getByRole("switch", { name: S.doesOf("Slava") }).click();
-      await expect(barber(w, "Slava")).toHaveClass(/is-off/);
-      await expect(barber(w, "Slava")).toContainText(S.doesNot);
+      await w.getByRole("textbox", { name: S.priceFor("Milena Orehhova") }).fill("65");
+      await expect(barber(w, "Milena Orehhova").locator(".sv-own")).toHaveText([S.own]);
+      await w.getByRole("switch", { name: S.doesOf("Slava Krasytel") }).click();
+      await expect(barber(w, "Slava Krasytel")).toHaveClass(/is-off/);
+      await expect(barber(w, "Slava Krasytel")).toContainText(S.doesNot);
       await expect(w.locator(".sv-whead p")).toHaveText(S.subtitle("Барберинг", 4));
       await expect(w.locator(".sv-sum b")).toHaveText([S.from(eur(6000)), S.each]);
 
@@ -194,10 +194,10 @@ test.describe("«Услуги»", () => {
       // and back as it was
       await row(page, CUTBEARD).getByRole("button", { name: S.open(CUTBEARD) }).click();
       await expect(w).toBeVisible();
-      await expect(w.getByRole("textbox", { name: S.priceFor("Milena") })).toHaveValue("65");
-      await expect(w.getByRole("textbox", { name: S.priceFor("Slava") })).toBeDisabled();
-      await w.getByRole("textbox", { name: S.priceFor("Milena") }).fill("60");
-      await w.getByRole("switch", { name: S.doesOf("Slava") }).click();
+      await expect(w.getByRole("textbox", { name: S.priceFor("Milena Orehhova") })).toHaveValue("65");
+      await expect(w.getByRole("textbox", { name: S.priceFor("Slava Krasytel") })).toBeDisabled();
+      await w.getByRole("textbox", { name: S.priceFor("Milena Orehhova") }).fill("60");
+      await w.getByRole("switch", { name: S.doesOf("Slava Krasytel") }).click();
       await w.getByRole("button", { name: A.save, exact: true }).click();
       await expect(w).toHaveCount(0);
       await expect(row(page, CUTBEARD).locator(".sv-price")).toHaveText(eur(6000));
@@ -211,7 +211,7 @@ test.describe("«Услуги»", () => {
       const fresh = win(page, S.newTitle);
       await expect(fresh).toBeVisible();
       // every barber does a new service at its base, in the first category
-      await expect(fresh.getByRole("switch", { name: S.doesOf("Renat") })).toBeChecked();
+      await expect(fresh.getByRole("switch", { name: S.doesOf("Renat Gayanov") })).toBeChecked();
       await expect(fresh.locator(".sv-whead p")).toHaveText(S.subtitle("Барберинг", 5));
       await expect(fresh.getByText(S.range)).toBeVisible();
       await fresh.getByRole("button", { name: A.cancel }).click();
@@ -251,7 +251,7 @@ test.describe("«Услуги»", () => {
       await clip.click();
       await page.waitForURL((u) => u.pathname === "/admin/services");
       await expect(win(page, CLIP)).toBeVisible();
-      await expect(win(page, CLIP).getByRole("combobox", { name: S.timeFor("Renat") })).toHaveValue("45");
+      await expect(win(page, CLIP).getByRole("combobox", { name: S.timeFor("Renat Gayanov") })).toHaveValue("45");
     });
   });
 
@@ -272,7 +272,7 @@ test.describe("«Услуги»", () => {
     const vp = page.viewportSize()!;
     const box = (await w.boundingBox())!;
     expect([Math.round(box.x), Math.round(box.width), Math.round(box.height)]).toEqual([0, vp.width, vp.height]);
-    await expect(w.getByRole("switch", { name: S.doesOf("Milena") })).toBeChecked();
+    await expect(w.getByRole("switch", { name: S.doesOf("Milena Orehhova") })).toBeChecked();
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
     await shot(page, "window");

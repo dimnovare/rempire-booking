@@ -84,7 +84,7 @@ describe("the admin's sale is the barber's sale", () => {
     // inside the undo window the shop hears nothing
     expect(await syncShopSales(query, NOW + (SALES.undoMin - 1) * MIN, LIVE, send)).toMatchObject({ sent: 0 });
     expect(await syncShopSales(query, NOW + (SALES.undoMin + 1) * MIN, LIVE, send)).toMatchObject({ sent: 1 });
-    expect(sent).toEqual([{ ref: r.sale.ref, barber: { ref: demo.staff.valentin, name: "Valentin" }, mode: "client", items: [{ productId: paste.productId, variant: paste.variant, qty: 3, unitCents: 2490 }] }]);
+    expect(sent).toEqual([{ ref: r.sale.ref, barber: { ref: demo.staff.valentin, name: "Valentin Nachinov" }, mode: "client", items: [{ productId: paste.productId, variant: paste.variant, qty: 3, unitCents: 2490 }] }]);
     expect(await syncShopSales(query, NOW + 60 * MIN, LIVE, send)).toMatchObject({ sent: 0 });
   });
 

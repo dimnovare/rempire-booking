@@ -86,7 +86,7 @@ test.describe("the visit window on a wide screen", () => {
     expect(Math.round(drawer.x + drawer.width)).toBe(1440);
 
     // left: the barber, the day and time, «Изменить», the staff note, three tiles
-    await expect(left.locator(".vw-who b")).toHaveText("Slava");
+    await expect(left.locator(".vw-who b")).toHaveText("Slava Krasytel");
     await expect(left.locator(".vw-when small")).toHaveText(/^12:00–\d\d:\d\d · /);
     await expect(left.getByRole("button", { name: W.edit, exact: true })).toBeVisible();
     await expect(left.getByLabel(W.staffNote).first()).toBeVisible();
@@ -220,7 +220,7 @@ test.describe("the visit window on a wide screen", () => {
     // left: the barber tapped, the day, the start; the end and the length wait for a service
     const specialist = left.getByRole("combobox", { name: NV.specialist, exact: true });
     await expect(specialist).toHaveValue(demoId("staff", "slava"));
-    await expect(specialist.locator("option:checked")).toHaveText("Slava");
+    await expect(specialist.locator("option:checked")).toHaveText("Slava Krasytel");
     await expect(left.getByLabel(A.visit.date, { exact: true })).toHaveValue(day);
     await expect(left.getByLabel(NV.starts, { exact: true })).toHaveValue("12:00");
     await expect(left.getByLabel(NV.ends, { exact: true })).toHaveText("—");

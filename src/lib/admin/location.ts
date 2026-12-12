@@ -61,6 +61,8 @@ export type LocationSettings = {
   /** every number, the main one first (migration 034) */
   phones: PhoneEntry[];
   website: string;
+  /** the salon's e-mail for clients, '' for none (migration 050): the letters show it under the phone */
+  email: string;
   facebook: string;
   instagram: string;
   whatsapp: string;
@@ -84,6 +86,7 @@ type Row = {
   phone: string;
   phones: unknown;
   website: string;
+  email: string;
   facebook: string;
   instagram: string;
   whatsapp: string;
@@ -92,7 +95,7 @@ type Row = {
   photos: unknown;
 };
 
-const COLUMNS = "id, name, about, logo, address, country, postcode, lat, lng, schedule, phone, phones, website, facebook, instagram, whatsapp, telegram, viber, photos";
+const COLUMNS = "id, name, about, logo, address, country, postcode, lat, lng, schedule, phone, phones, website, email, facebook, instagram, whatsapp, telegram, viber, photos";
 
 /** The booking page's location (catalog.ts reads the same one); locked for the change when `lock`. */
 async function salonLocation(q: Querier, businessId: string, lock = false): Promise<Row | null> {
@@ -118,6 +121,7 @@ function settingsOf(r: Row): LocationSettings {
     phone: r.phone,
     phones: phonesOf(r.phones, r.phone),
     website: r.website,
+    email: r.email ?? "",
     facebook: r.facebook,
     instagram: r.instagram,
     whatsapp: r.whatsapp,
@@ -178,16 +182,17 @@ export async function saveBrand(business: Pick<Business, "id">, input: BrandInpu
 /** The numbers as one line for the audit row: «+372 5623 7237; +372 5555 0000 (Тату)». */
 const phonesText = (list: readonly PhoneEntry[]) => list.map((p) => (p.label ? `${p.number} (${p.label})` : p.number)).join("; ");
 
-/** «Контакты»: the address, its country, postcode and pin, the hours, the phones, the site, the socials and the messengers. */
+/** «Контакты»: the address, its country, postcode and pin, the hours, the phones, the site, the e-mail, the socials and the messengers. */
 export async function saveContacts(business: Pick<Business, "id">, input: ContactsInput, who: Who): Promise<LocResult> {
   if (!locationMay(who)) return NO;
   const c = cleanContacts(input);
   if (!c.ok) return c;
-  const v = c.value;
   return withTx(async (tx) => {
     const loc = await salonLocation(tx, business.id, true);
     if (!loc) return GONE;
     const was = settingsOf(loc);
+    // an e-mail the page did not send (one loaded before the field existed) stays as stored
+    const v = { ...c.value, email: c.value.email ?? was.email };
     const flat = (s: Omit<LocationSettings, "id" | "name" | "about" | "logo" | "photos">) => ({
       address: s.address,
       country: s.country,
@@ -196,6 +201,7 @@ export async function saveContacts(business: Pick<Business, "id">, input: Contac
       ...flat3("schedule", s.schedule),
       phones: phonesText(s.phones),
       website: s.website,
+      email: s.email,
       facebook: s.facebook,
       instagram: s.instagram,
       whatsapp: s.whatsapp,
@@ -209,7 +215,7 @@ export async function saveContacts(business: Pick<Business, "id">, input: Contac
       `update locations
           set address = $2, lat = $3, lng = $4, schedule = $5::jsonb, phone = $6, website = $7,
               facebook = $8, instagram = $9, whatsapp = $10, telegram = $11, viber = $12,
-              phones = $13::jsonb, country = $14, postcode = $15
+              phones = $13::jsonb, country = $14, postcode = $15, email = $16
         where id = $1`,
       [
         loc.id,
@@ -227,6 +233,7 @@ export async function saveContacts(business: Pick<Business, "id">, input: Contac
         JSON.stringify(v.phones),
         v.country,
         v.postcode,
+        v.email,
       ],
     );
     await audit(tx, who.id, loc.id, "edit", d.before, d.after);

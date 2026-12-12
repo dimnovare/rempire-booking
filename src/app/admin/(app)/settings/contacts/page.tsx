@@ -1,8 +1,9 @@
 /**
  * /admin/settings/contacts «Контакты», the second page of «Настройки →
  * Локация» (docs/altegio-pages.md, «Контакты»): the address with its
- * country, postcode and pin on the map, the phones, the opening hours, the
- * site, the social pages and the messengers. The form is contacts-view.tsx.
+ * country, postcode and pin on the map, the phones, the e-mail, the opening
+ * hours, the site, the social pages and the messengers. The form is
+ * contacts-view.tsx.
  */
 import { Suspense } from "react";
 import { pinText } from "@/lib/admin/location-form";
@@ -31,6 +32,7 @@ async function Loaded() {
         schedule: loc.schedule,
         phones: loc.phones,
         website: loc.website,
+        email: loc.email,
         facebook: loc.facebook,
         instagram: loc.instagram,
         whatsapp: loc.whatsapp,

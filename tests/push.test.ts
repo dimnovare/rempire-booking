@@ -114,7 +114,7 @@ describe("push: who gets what", () => {
     expect(await adminCancelVisit(demo.business, r.id, ids.valentin, { onlyStaffId: demo.staff.valentin, reason: "заболел" })).toBe("cancelled");
     const rows = await pushRows();
     expect(who(rows)).toEqual(["owner:own_barber"]);
-    expect(rows[0].payload).toMatchObject({ action: "cancelled", reason: "заболел", staff: "Valentin" });
+    expect(rows[0].payload).toMatchObject({ action: "cancelled", reason: "заболел", staff: "Valentin Nachinov" });
   });
 
   it("a barber may cancel only in his own column", async () => {
@@ -315,7 +315,7 @@ describe("push: the outbox", () => {
     const byUser = Object.fromEntries(sent.map((s) => [s.userId, s.msg]));
     expect(byUser[ids.valentin]).toMatchObject({ title: "План на завтра", body: expect.stringMatching(/^1 запись, первая в 10:30 · \d+ €$/) });
     expect(byUser[ids.jevgeni]).toMatchObject({ body: "Записей нет." });
-    expect(byUser[ids.owner]).toMatchObject({ title: "Завтра в салоне", body: "1 запись: Valentin 1" });
+    expect(byUser[ids.owner]).toMatchObject({ title: "Завтра в салоне", body: "1 запись: Valentin Nachinov 1" });
     expect(OUTBOX.planAt).toBe("20:00");
   });
 });

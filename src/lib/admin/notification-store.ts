@@ -127,9 +127,12 @@ function auditValue(ns: NotifySettings, type: TypeKey, what: string): unknown {
  * make it or a value is not of its kind (by the field's name); a change
  * that changes nothing writes nothing.
  *
- * A new SMS lead is the business's for new bookings (reminder_min) and is
- * written into every visit still to come that has the reminder on, so
- * their reminders not sent yet move at the outbox's next run.
+ * A new lead is the business's for new bookings (reminder_min) and is
+ * written into the visits still to come that had the old one, so their
+ * reminders not sent yet (the SMS and the letter) move at the outbox's
+ * next run. A visit whose client picked another lead on the booking page
+ * (Dim, round 19) keeps it: only a lead equal to the salon's old one is
+ * the salon's to change. A visit with no reminder stays without.
  */
 export async function saveType(business: Pick<Business, "id">, user: Holder & { id: string }, type: string, c: TypeChange, now = Date.now()): Promise<SaveResult> {
   if (!isTypeKey(type)) return { ok: false, field: "type" };
@@ -141,12 +144,12 @@ export async function saveType(business: Pick<Business, "id">, user: Holder & { 
     if (!r.ok) return r;
     if (!r.changed.length) return { ok: true, changed: [] };
     await tx("update businesses set settings = coalesce(settings, '{}'::jsonb) || $2::jsonb where id = $1", [business.id, JSON.stringify(r.patch)]);
+    const was = readNotify(row.settings);
     if (r.changed.includes("lead.sms"))
       await tx(
-        "update appointments set reminder_min = $2 where business_id = $1 and reminder_min is not null and status in ('booked', 'pending') and starts_at > $3",
-        [business.id, r.patch.reminder_min, new Date(now)],
+        "update appointments set reminder_min = $2 where business_id = $1 and reminder_min = $4 and status in ('booked', 'pending') and starts_at > $3",
+        [business.id, r.patch.reminder_min, new Date(now), was.base.reminder_min],
       );
-    const was = readNotify(row.settings);
     const next = readNotify({ ...((row.settings ?? {}) as object), ...r.patch });
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = { notification: type };
@@ -225,8 +228,8 @@ export function transports(env: Env = process.env): { list: Transport[]; testRun
 
 export type TypeDetail = TypeRow & {
   rights: NotifyMay;
-  /** the reminder's leads and what the page offers */
-  lead?: { sms: number; email: number; options: number[]; emailOptions: number[] };
+  /** the reminder's lead (the SMS's and the letter's, one) and what the page offers */
+  lead?: { sms: number; options: number[] };
   at?: { value: string; options: string[] };
   delay?: { value: number; options: number[] };
   mode?: string;
@@ -241,8 +244,7 @@ export function typeDetail(ns: NotifySettings, may: NotifyMay, key: TypeKey): Ty
   const out: TypeDetail = { ...row, rights: may };
   if (key === "reminder") {
     const sms = ns.base.reminder_min;
-    const email = ns.base.reminder_email_min;
-    out.lead = { sms, email, options: optionsWith([...LEAD_OPTIONS], sms), emailOptions: optionsWith([...LEAD_OPTIONS], email) };
+    out.lead = { sms, options: optionsWith([...LEAD_OPTIONS], sms) };
     out.mode = ns.base.client_reminder;
   }
   if ((AT_TYPES as readonly string[]).includes(key)) {
@@ -269,22 +271,28 @@ export type Sample = {
   /** the review request's {link}: the salon's page at its review card */
   reviewLink: string;
   staff: string;
+  /** that barber's portrait as stored (staff.photo_url), null without one: the letters show it round */
+  staffPhoto?: string | null;
   service: { ru: string; et: string; en: string; cents: number; min: number };
   address: string;
-  /** the salon's number and site, as the letters show them */
+  /** the salon's number, site and e-mail, as the letters show them */
   phone: string;
   website: string;
+  email?: string;
   day: string;
   startsAt: string;
   tz: string;
 };
 
 export async function loadSample(q: Querier, business: Pick<Business, "id" | "name" | "timezone">, origin: string, now = Date.now()): Promise<Sample> {
-  const [loc] = await q<{ address: string; timezone: string; phone: string; website: string }>(
-    "select address, timezone, phone, website from locations where business_id = $1 and active order by sort, name limit 1",
+  const [loc] = await q<{ address: string; timezone: string; phone: string; website: string; email: string | null }>(
+    "select address, timezone, phone, website, email from locations where business_id = $1 and active order by sort, name limit 1",
     [business.id],
   );
-  const [st] = await q<{ name: string }>("select display_name as name from staff where business_id = $1 and active order by sort, display_name limit 1", [business.id]);
+  const [st] = await q<{ name: string; photo: string | null }>(
+    "select display_name as name, photo_url as photo from staff where business_id = $1 and active order by sort, display_name limit 1",
+    [business.id],
+  );
   const [sv] = await q<{ name: Record<string, string> | null; price_cents: number; duration_min: number }>(
     "select name, price_cents, duration_min from services where business_id = $1 and active order by sort, slug limit 1",
     [business.id],
@@ -305,10 +313,12 @@ export async function loadSample(q: Querier, business: Pick<Business, "id" | "na
     bookLink: `${origin}/en`,
     reviewLink: reviewFormUrl(origin, "en"),
     staff,
+    staffPhoto: st?.photo ?? null,
     service,
     address,
     phone: loc?.phone ?? "",
     website: loc?.website ?? "",
+    email: loc?.email ?? "",
     day,
     startsAt,
     tz,
@@ -340,15 +350,19 @@ export function previews(type: TypeKey, s: Sample, business: Pick<Business, "nam
       extraCents: 0,
       staffId: "00000000-0000-4000-8000-000000000001",
       staffName: s.staff,
+      staffPhoto: s.staffPhoto ?? null,
       anyStaff: false,
       clientName: "Demo client",
       locale,
       reminder: true,
+      // the salon's own lead: the reminder's title says «через 2 часа» from it
+      reminderMin: business.settings.reminder_min,
       services: [{ serviceId: "00000000-0000-4000-8000-000000000002", name: { ru: s.service.ru, et: s.service.et, en: s.service.en }, durationMin: s.service.min, priceCents: s.service.cents }],
-      location: { name: business.name, address: s.address, phone: s.phone, website: s.website },
+      location: { name: business.name, address: s.address, phone: s.phone, website: s.website, email: s.email ?? "" },
     };
     const extra = EXTRA_MARK;
-    const o = { business, origin, token: "k3Fq9xT2mB7pW4sZk3Fq9xT2mB7pW4sZ", locale, extra };
+    // the made-up client is greeted by name, as a client whose address is known is (src/lib/outbox.ts greetingName)
+    const o = { business, origin, token: "k3Fq9xT2mB7pW4sZk3Fq9xT2mB7pW4sZ", locale, extra, greetName: "Demo client" };
     if (def.channels.includes("email")) {
       const letter =
         type === "no_show"

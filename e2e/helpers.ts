@@ -5,7 +5,7 @@ import { ru as A } from "../src/app/admin/copy.ru";
 import { ru as B } from "../src/app/b/copy.ru";
 import { LOGIN } from "../src/components/login/words";
 import { GROUPS, rightDef, type RightKey } from "../src/lib/auth/rights-catalogue";
-import { addDays, demoWorkday } from "../tools/demo-structure.mjs";
+import { addDays, DEMO, demoWorkday } from "../tools/demo-structure.mjs";
 import { authFile, SERVER_LOG } from "./env";
 
 /** The login page's words (one set for both apps). */
@@ -112,10 +112,14 @@ export const asOwner = { storageState: authFile("owner") };
 
 export const TZ = "Europe/Tallinn";
 
-/** This phone's barber (playwright.config.ts): Valentin on Android, Jevgeni on the iPhone. */
+/**
+ * This phone's barber (playwright.config.ts): Valentin on Android, Jevgeni on the iPhone.
+ * `name`: his name and surname, as the demo has him (tools/demo-structure.mjs) and every page shows him.
+ */
 export function barberOf(info: TestInfo): { slug: string; name: string; email: string } {
   const slug = String(info.project.metadata.barber ?? "valentin");
-  return { slug, name: slug[0].toUpperCase() + slug.slice(1), email: `${slug}@example.test` };
+  const name = (DEMO.staff as { slug: string; name: string }[]).find((s) => s.slug === slug)?.name ?? slug[0].toUpperCase() + slug.slice(1);
+  return { slug, name, email: `${slug}@example.test` };
 }
 
 /** A demo row's fixed id, as tools/seed-demo.mjs makes it (that file can't be imported here). */

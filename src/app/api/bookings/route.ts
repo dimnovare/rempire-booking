@@ -1,9 +1,13 @@
 /**
  * POST /api/bookings   (Idempotency-Key: <uuid>)
- * { serviceIds, staffId|null, startsAt, extraCents?, name, phone, email?, comment?, locale, smsReminder }
+ * { serviceIds, staffId|null, startsAt, extraCents?, name, phone, email?, comment?, locale, reminderMin?, smsReminder? }
  * extraCents: the special-time extra the client was shown; a different one is slot_taken.
  * It is money, as /api/slots gave it: a percent window is already worked out
  * for these services and that barber, here and in the alternatives.
+ * reminderMin: how long before the visit to remind, in minutes, one of the
+ * leads the page offers (src/lib/reminder-leads.ts), or null for no
+ * reminder; any other is 422, field «reminderMin». Not sent: smsReminder
+ * as before (anything but false is the salon's own lead, false none).
  *
  * 201 { visit, manageUrl }    booked (or the same tap again: manageUrl null)
  * 409 { error: "slot_taken", alternatives: [[startMs, staffId, extraCents], …] }
@@ -55,6 +59,8 @@ export async function POST(request: Request) {
     comment: body.comment == null ? null : String(body.comment),
     locale,
     smsReminder: body.smsReminder !== false,
+    // the lead the client picked, null for none; a page that does not send it keeps the switch above
+    reminderMin: body.reminderMin === undefined ? undefined : body.reminderMin === null ? null : typeof body.reminderMin === "number" ? body.reminderMin : NaN,
     idempotencyKey: request.headers.get("idempotency-key") || "",
   };
   // the place in the limit is taken first, so requests sent at once are counted one by one

@@ -463,7 +463,7 @@ test.describe("an owner who does not cut, on a phone", () => {
     const dw = page.getByRole("dialog", { name: A.account.newLogin });
     await dw.locator('input[type="email"]').fill(email);
     await dw.getByRole("radio", { name: new RegExp(`^${PRESETS.AD.ru}`) }).check();
-    await dw.getByLabel(A.account.alsoBarber).selectOption({ label: "Slava" });
+    await dw.getByLabel(A.account.alsoBarber).selectOption({ label: "Slava Krasytel" });
     await expect(dw.getByText(A.account.alsoHint)).toBeVisible();
     await dw.getByRole("button", { name: A.account.addUser }).click();
     await expect(dw).toHaveCount(0);
@@ -471,7 +471,7 @@ test.describe("an owner who does not cut, on a phone", () => {
 
     const link = page.getByLabel(`${A.account.alsoBarber}: ${email}`);
     await expect(link).toHaveValue(/[0-9a-f-]{36}/);
-    await expect(link.locator("option:checked")).toHaveText("Slava");
+    await expect(link.locator("option:checked")).toHaveText("Slava Krasytel");
     await link.scrollIntoViewIfNeeded();
     await expectNoSideScroll(page);
     await shot(page, "account");
@@ -550,7 +550,7 @@ test.describe("a wide screen", () => {
       await expect(cols(page)).toHaveCount(1);
       await expect(cols(page)).toHaveAttribute("data-col", new RegExp(`^${RENAT}:`));
       await expect(page.locator(".cal-head:visible")).toHaveCount(1);
-      await expect(page.locator(".cal-head:visible b")).toHaveText("Renat");
+      await expect(page.locator(".cal-head:visible b")).toHaveText("Renat Gayanov");
       // the bar is his own: the week is a plain button, and the salon's numbers and panel button are away
       await expect(page.locator(".jr-bar").getByRole("button", { name: A.cal.week, exact: true })).toBeVisible();
       await expect(page.locator(".jr-bar").getByRole("button", { name: A.cal.panel })).toHaveCount(0);
@@ -565,7 +565,8 @@ test.describe("a wide screen", () => {
         })
         .sort((a, b) => a.start.localeCompare(b.start));
       expect(cards.length).toBeGreaterThan(0);
-      const live = cards.filter((c) => ["booked", "arrived", "pending"].includes(c.status) && c.end > now);
+      // (a visit that ends at or past midnight has an end «before» its start: it is not over yet, whatever the hour)
+      const live = cards.filter((c) => ["booked", "arrived", "pending"].includes(c.status) && (c.end > now || c.end < c.start));
       const chair = live.find((c) => c.status === "arrived" || c.start <= now) ?? null;
       const next = live.find((c) => c !== chair && (!chair || c.start >= chair.start)) ?? null;
       const row = (name: string) => panel(page).locator(`[data-row="${name}"] dd`);

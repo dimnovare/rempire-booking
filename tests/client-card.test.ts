@@ -865,8 +865,8 @@ describe("statistics: what he spent in a period", () => {
       ["Beard trim", 1, 2800],
     ]);
     expect(s.staff.map((x) => [x.name, x.count, x.cents])).toEqual([
-      ["Valentin", 2, 8000],
-      ["Jevgeni", 1, 2800],
+      ["Valentin Nachinov", 2, 8000],
+      ["Jevgeni Hair", 1, 2800],
     ]);
     expect(s.staff[0].id).toBe(demo.staff.valentin);
     // the three sums are one sum

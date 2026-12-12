@@ -184,7 +184,7 @@ describe("a client's numbers and visits", () => {
       [b.id, "arrived", false],
       [a.id, "done", false],
     ]);
-    expect(card.history[3]).toMatchObject({ staffId: demo.staff.jevgeni, staffName: "Jevgeni", totalCents: 2800, start: b.start, end: b.end });
+    expect(card.history[3]).toMatchObject({ staffId: demo.staff.jevgeni, staffName: "Jevgeni Hair", totalCents: 2800, start: b.start, end: b.end });
     expect(card.history[3].services.map((s) => s.en)).toEqual(["Beard trim"]);
   });
 

@@ -46,7 +46,7 @@ of commit 9b2d675. Figures are the salon's own totals, never a client's.
 | Message | Altegio | Ours | Verdict |
 |---|---|---|---|
 | Reminder by SMS, 2 h before | on | on (120 min) | ✅ |
-| Reminder by e-mail, 12 h before | on | built 20.11 | ✅ |
+| Reminder by e-mail, 12 h before | on | built 20.11. Since round 19 (Dim, 12.12.2026) it goes at the visit's own lead, the same moment as the SMS (the salon's 2 h unless the client picked 1, 2, 3 hours or the day before), not 12 h before; a visit with no reminder gets none | ✅ (the time is ours, by Dim's decision) |
 | Booking made (widget or journal), e-mail and app | on | e-mail with the visit and an .ics | ✅ |
 | Booking moved | — | e-mail | ✅ (ours is extra) |
 | Booking cancelled | on | e-mail | ✅ |

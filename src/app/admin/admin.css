@@ -2324,6 +2324,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .vw-chip[aria-pressed="true"] { background: #2b3134; color: #fff; }
 :where(.adm) .vw-chip[aria-pressed="true"]:disabled { opacity: 1; }
 .vw-gone { display: flex; }
+/* who cancelled it and when, under «Отменён» */
+.vw-gone-by { margin: -6px 0 0; color: #71757f; font: 400 13px/18px var(--body); overflow-wrap: anywhere; }
 .vw-lines { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .vw-lines > li { border: 1px solid #e0e3eb; border-radius: 8px; }
 .vw-lines > li > :is(button, div) { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; font: 500 13px/18px var(--body); }
@@ -2699,7 +2701,7 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .sc-hint { margin: -4px 0 0; }
 /* the grid */
 .sc-box { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; background: #fff; border-radius: 8px; }
-.sc-grid { --staff-w: 132px; --total-w: 72px; min-width: max-content; color: #2b3134; font: 400 12px/16px var(--body); }
+.sc-grid { --staff-w: 140px; --total-w: 72px; min-width: max-content; color: #2b3134; font: 400 12px/16px var(--body); }
 /* (the line is under the row's 64px, as on the board: a cell is 2 + 60 + 2) */
 .sc-row { box-sizing: content-box; display: flex; height: 64px; border-bottom: 1px solid #eaeef4; }
 .sc-row.sc-head { height: 83px; }
@@ -2708,6 +2710,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .sc-badge { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: #ffd940; font: 400 12px/20px var(--body); text-align: center; }
 .sc-ava { width: 24px; height: 24px; border-radius: 4px; font: 700 10px/1 var(--body); }
 .sc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/16px var(--body); }
+/* name and surname (round 19) on two lines in a phone's narrow column (140px, 8 more than before), where one line cut even the first name */
+@media (max-width: 899.98px) { .sc-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } }
 .sc-more { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: #71757f; }
 .sc-more:hover, .sc-more[aria-expanded="true"] { background: #f0f3f8; color: #2b3134; }
 .sc-total { flex: 0 0 var(--total-w); display: flex; flex-direction: column; justify-content: center; align-items: center; background: #fff; color: #71757f; white-space: nowrap; }
@@ -2792,10 +2796,13 @@ button.sc-cell:not(.is-on):hover { background: #f0f3f8; }
   .sc-bar { margin-top: 4px; }
   .sc-month { margin: 0; }
   .sc-box { margin-top: 8px; overflow: visible; border-radius: 0; }
-  .sc-grid { --staff-w: 150px; --total-w: 64px; min-width: 0; width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* («Итого» 72px: «23 смены» is wider than 64px, and such a row stood a few px to the right of the days' heads) */
+  .sc-grid { --staff-w: 150px; --total-w: 72px; min-width: 0; width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .sc-staff, .sc-total { position: static; padding: 0 6px; }
   .sc-row { break-inside: avoid; }
   :is(.sc-day, .sc-cell) { flex: 1 1 0; min-width: 0; }
+  /* (a day of a 31-day month is narrower than the chip's 29px: the last one stuck out of the page) */
+  .sc-chip { width: 100%; max-width: 29px; }
   .sc-shift { width: 100%; }
   .sc-cell.is-on { background: none; box-shadow: none; }
 }

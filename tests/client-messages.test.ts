@@ -1,8 +1,9 @@
 /**
  * The client messages added 20.11.2026 (Dim: «All three now, as Altegio
  * does»; docs/altegio-pages.md, «Уведомления, per type»): the e-mail
- * reminder 12 hours before, the birthday greeting at 10:00, and the
- * invitation after a no-show. Fake clients and addresses only.
+ * reminder (at the visit's own lead since round 19, 12.12.2026; 12 hours
+ * before until then), the birthday greeting at 10:00, and the invitation
+ * after a no-show. Fake clients and addresses only.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { adminCancelVisit, adminCreateVisit, adminSetStatus, adminUpdateVisit } from "@/lib/admin/visits";
@@ -81,7 +82,7 @@ const senders: Senders = {
 };
 
 describe("the switches", () => {
-  it("each new message is on by default, the e-mail 12 hours before; Renat can switch each off", () => {
+  it("each new message is on by default; Renat can switch each off (the letter's old lead of 12 hours is still stored, and read by nothing)", () => {
     expect(DEFAULT_SETTINGS).toMatchObject({ reminder_email_min: 720, email_reminder_on: true, birthday_on: true, no_show_on: true });
     expect(readSettings({ reminder_email_min: 600, birthday_on: false })).toMatchObject({ reminder_email_min: 600, birthday_on: false, no_show_on: true });
     // out of bounds or of the wrong kind: the default
@@ -90,10 +91,19 @@ describe("the switches", () => {
   });
 });
 
-describe("e-mail reminder (type 1: 12 hours before)", () => {
-  it("planned once the confirmation went, to its address, in its language; sent at its time, with the change link", async () => {
+/** The visit's own reminder lead, as the booking keeps it (appointments.reminder_min); null is «no reminder». */
+const lead = (id: string, min: number | null) => query("update appointments set reminder_min = $2 where id = $1", [id, min]);
+
+/*
+ * Since round 19 (Dim's decision page, 12.12.2026) the letter goes at the
+ * visit's own lead, the moment the SMS has, not 12 hours before; a visit
+ * with no reminder gets no letter either.
+ */
+describe("e-mail reminder (type 1: at the visit's own lead, with the SMS)", () => {
+  it("planned once the confirmation went, to its address, in its language; sent at the visit's lead with the SMS, with the change link", async () => {
     const r = await book(query, demo.business, input({ locale: "et" }), { now: NOW });
     if (!r.ok) throw new Error(r.code);
+    await lead(r.visit.id, 120);
     // the confirmation has not gone yet: nothing
     expect(await planEmailReminders(query, NOW)).toEqual({ added: 0, cancelled: 0 });
     await sendForVisit(query, r.visit.id, NOW, DEV);
@@ -101,44 +111,90 @@ describe("e-mail reminder (type 1: 12 hours before)", () => {
     expect(await planEmailReminders(query, NOW)).toEqual({ added: 0, cancelled: 0 });
     const [row] = await rows("reminder_email");
     expect(row).toMatchObject({ channel: "email", status: "queued", recipient: "client@example.test", locale: "et" });
-    expect(row.send_at.getTime()).toBe(at(TUE, "00:00"));
+    // two hours before 12:00, not midnight
+    expect(row.send_at.getTime()).toBe(at(TUE, "10:00"));
 
     sentToConsole.length = 0;
-    expect((await runOutbox(query, at(TUE, "00:00"), DEV)).sent).toBe(1);
+    await runOutbox(query, at(TUE, "10:00"), DEV);
+    expect(sentToConsole).toHaveLength(1);
     const [letter] = sentToConsole;
     expect(letter.to).toBe("client@example.test");
     expect(letter.subject).toBe("Meeldetuletus: REMPIRE 17.11 kell 12:00");
     expect(letter.html).toContain(`${ORIGIN}/et/visit/`);
-    expect(letter.html).toContain("Peagi näeme");
-    expect(letter.html).not.toContain("Test Client");
+    // how soon, from the lead, and the greeting: this booking made the card with this address
+    expect(letter.html).toContain("Näeme REMPIRE&#39;is 2 tunni pärast</h1>");
+    expect(letter.html).toContain(">Tere, Test Client!</p>");
     expect(letter.attachments ?? []).toHaveLength(0);
     expect((await rows("reminder_email"))[0].status).toBe("sent");
+    // the SMS of the same visit went in the same run, planned for the same moment
+    const [sms] = await rows("reminder");
+    expect(sms).toMatchObject({ channel: "sms", status: "sent" });
+    expect(sms.send_at.getTime()).toBe(row.send_at.getTime());
+    expect(sentSms).toHaveLength(1);
+  });
+
+  it("each visit at its own lead: one hour, three hours, the day before; a visit with no reminder gets no letter", async () => {
+    const one = await booked({ time: "10:00", phone: "+372 5555 0611", email: "one@example.test" });
+    const three = await booked({ time: "12:00", phone: "+372 5555 0612", email: "three@example.test" });
+    const day = await booked({ time: "14:00", phone: "+372 5555 0613", email: "day@example.test" });
+    const none = await booked({ time: "16:00", phone: "+372 5555 0614", email: "none@example.test" });
+    await lead(one, 60);
+    await lead(three, 180);
+    await lead(day, 1440);
+    // as the booking leaves it when the client picks «no reminder»
+    expect((await query<{ reminder_min: number | null }>("select reminder_min from appointments where id = $1", [none]))[0].reminder_min).toBeNull();
+
+    expect(await planEmailReminders(query, NOW)).toEqual({ added: 3, cancelled: 0 });
+    const when = Object.fromEntries((await rows("reminder_email")).map((r) => [r.recipient, r.send_at.getTime()]));
+    expect(when).toEqual({ "one@example.test": at(TUE, "09:00"), "three@example.test": at(TUE, "09:00"), "day@example.test": at("2026-11-16", "14:00") });
+
+    // the pick changes: «no reminder» drops the queued letter, another lead moves it
+    await lead(one, null);
+    expect(await planEmailReminders(query, NOW)).toEqual({ added: 0, cancelled: 1 });
+    await lead(three, 60);
+    expect(await planEmailReminders(query, NOW)).toEqual({ added: 1, cancelled: 1 });
+    const after = (await rows("reminder_email")).filter((r) => r.status === "queued");
+    expect(Object.fromEntries(after.map((r) => [r.recipient, r.send_at.getTime()]))).toEqual({ "three@example.test": at(TUE, "11:00"), "day@example.test": at("2026-11-16", "14:00") });
+    // and one picked later is planned like any other
+    await lead(none, 120);
+    expect(await planEmailReminders(query, NOW)).toEqual({ added: 1, cancelled: 0 });
   });
 
   it("a moved visit gets it at the new time; a cancelled one loses it", async () => {
     const id = await booked();
-    await planEmailReminders(query, NOW);
+    await lead(id, 120);
+    expect(await planEmailReminders(query, NOW)).toEqual({ added: 1, cancelled: 0 });
     expect((await adminUpdateVisit(demo.business, id, { start: at(TUE, "15:00") }, "test")).ok).toBe(true);
     expect(await planEmailReminders(query, NOW)).toEqual({ added: 1, cancelled: 1 });
     const after = await rows("reminder_email");
     expect(after.map((x) => x.status)).toEqual(["cancelled", "queued"]);
-    expect(after[1].send_at.getTime()).toBe(at(TUE, "03:00"));
+    expect(after[1].send_at.getTime()).toBe(at(TUE, "13:00"));
     expect(await adminCancelVisit(demo.business, id, "test")).toBe("cancelled");
     expect(await planEmailReminders(query, NOW)).toEqual({ added: 0, cancelled: 1 });
   });
 
   it("none for a visit booked after its time: the confirmation has just told it", async () => {
     const late = at(TUE, "08:00");
-    await booked({}, late);
+    const id = await booked({}, late);
+    // «the day before» of a visit booked the same morning is already past
+    await lead(id, 1440);
     expect(await planEmailReminders(query, late)).toEqual({ added: 0, cancelled: 0 });
+    // two hours before is still ahead
+    await lead(id, 120);
+    expect(await planEmailReminders(query, late)).toEqual({ added: 1, cancelled: 0 });
   });
 
-  it("follows the business's lead and switch, and the client's «reminder»", async () => {
+  it("follows the switch and the client's «reminder»; the old separate lead of the letter is read by nothing", async () => {
     const id = await booked();
+    await lead(id, 120);
     await planEmailReminders(query, NOW);
+    // stored from before round 19: harmless
     await setting({ reminder_email_min: 600 });
-    expect(await planEmailReminders(query, NOW)).toEqual({ added: 1, cancelled: 1 });
-    expect((await rows("reminder_email"))[1].send_at.getTime()).toBe(at(TUE, "02:00"));
+    expect(await planEmailReminders(query, NOW)).toEqual({ added: 0, cancelled: 0 });
+    // the salon's lead is for new bookings: this visit keeps its own
+    await setting({ reminder_min: 60 });
+    expect(await planEmailReminders(query, NOW)).toEqual({ added: 0, cancelled: 0 });
+    expect((await rows("reminder_email")).map((r) => r.send_at.getTime())).toEqual([at(TUE, "10:00")]);
 
     await setting({ email_reminder_on: false });
     expect(await planEmailReminders(query, NOW)).toEqual({ added: 0, cancelled: 1 });

@@ -1,7 +1,9 @@
 # Client flow: Altegio's path, our words
 
 *19.11.2026, built. It replaces design v2 (17.11), which had REMPIRE's own
-dark look and a shorter path.*
+dark look and a shorter path. Round 19 (12.12.2026): Dim set ours beside the
+widget once more and chose «as the widget» for six things; they are marked
+«round 19» below.*
 
 ## Why it changed
 
@@ -21,17 +23,21 @@ and wording sense, in our own code and icons. Never Altegio's logo, name or
   are in `docs/brand.md`, «Booking look».
 - **Drawing Dim approved:** <https://claude.ai/artifact/5F78oNUN8bRrPQzoBcFLyr>
   (a clickable phone prototype).
-- **Code:** `src/app/[locale]/booking-flow.tsx`, `src/app/globals.css`.
+- **Code:** `src/app/[locale]/booking-flow.tsx`, `src/app/globals.css`;
+  the barber's page and the barbers to choose from:
+  `src/app/[locale]/barber/[slug]/page.tsx`, `src/app/[locale]/barber-page.css`;
+  the reminder's list: `src/lib/reminder-leads.ts`.
 
 ## Entry points
 
 | From | Link | Lands on |
 |---|---|---|
-| A barber's «book now» on rempire.ee | `/{locale}?b={staff-slug}` | Step 1, that barber picked (as rempire.ee's links to Altegio do) |
-| Any other «book now», the installed app | `/{locale}` | Step 1; the barber of the last booking on this device is picked |
+| A barber's «book now» on rempire.ee | `/{locale}?b={staff-slug}` | Step 1, that barber picked and first among the barbers, right under «any»; the others keep their order (round 19, as rempire.ee's links to Altegio do) |
+| Any other «book now», the installed app | `/{locale}` | Step 1, «Любой свободный барбер» picked (round 19); on a device that booked before, the barber of its last booking is picked instead, in his own place in the list |
 | The link in a confirmation, an SMS or a reminder | `/{locale}/visit/{token}` | The visit page |
 | «Перенести» on the visit page | `/{locale}/visit/{token}/move` | Step 3 alone, for that visit |
 | A shared or reloaded salon page | `/{locale}/about` | The salon's page, step 1 under it |
+| A shared or reloaded barber page | `/{locale}/barber/{staff-slug}` | The barber's page, step 1 under it. A barber who is not booked online (an old link): step 1 |
 
 `{locale}` is `ru`, `et` or `en`. The language button is top right on every
 step: Altegio has a client-account icon there, and we have no client
@@ -43,9 +49,15 @@ Each step ends on one «Продолжить» at the bottom, as in Altegio.
 
 1. **Barber.** The salon's mark, name and address (the name opens the
    salon's page, below). «Любой свободный барбер», then each
-   barber with photo, role, stars and review count, and a radio. An «i»
-   opens the barber's own words when `staff.bio` has any. «Продолжить»
-   waits until one is picked.
+   barber with photo, name and surname, role, stars and review count, an
+   «i» and a radio. The «i» is on every row and opens the barber's own
+   page (below). «Любой» is picked from the start, so «Продолжить» is
+   ready at once (round 19). Only when the salon has «Любой специалист»
+   switched off is nobody picked, and «Продолжить» waits.
+   - The names are name and surname, as in Altegio (round 19), and in the
+     data itself (`staff.display_name`, migration
+     `049_staff_full_names.sql`), so the journal, the letters and the SMS
+     say the same. The link's slug stays the first name.
 2. **Services.** That barber's services with his own time and price, each
    with a tick box; several can be ticked. With «любой» the price is a
    range, and a service nobody does together with the ticked ones is
@@ -61,9 +73,19 @@ Each step ends on one «Продолжить» at the bottom, as in Altegio.
    - Special time carries its extra on the pill («+20 €») and one line of
      legend under the times.
 4. **Details.** The visit with a pencil on the barber, the day and the
-   services; «Ваши данные»: name, phone, e-mail, comment, the reminder
-   (SMS at the salon's time, or none) and a consent tick; the total;
-   «Записаться».
+   services (each changes that one thing and comes straight back, below);
+   «Ваши данные»: name, phone, e-mail, comment, the reminder and a consent
+   tick; the total; «Записаться».
+   - **The reminder** is a short list (round 19): an hour, two hours,
+     three hours before, the day before, or none. The salon's own time
+     (`reminder_min`, two hours unless changed) is picked from the start;
+     a salon whose time is none of the four has it in the list too, in
+     its place. The booking carries the lead in minutes (`reminderMin`,
+     `null` for none); the server takes only a lead of that list and
+     keeps it on the visit (`appointments.reminder_min`), where the SMS
+     queue reads it. A request with the old yes/no switch still books,
+     at the salon's time. «Вы записаны» names the lead picked, and a
+     moved visit keeps it.
 5. **«Вы записаны».** The visit again, then «Добавить в календарь»,
    «Перенести или отменить», «Записаться снова», the reminder as a
    notification (when the salon offers it) and the install offer.
@@ -125,6 +147,64 @@ one too, in the widget's order (screenshots of it at 375 px, 20.11):
 - **The admin:** «Настройки → Контакты» (the address found on the map with
   «Найти», the pin dragged, several phones), «Бренд» and «Галерея».
 
+## The barber's page (the «i» on a row)
+
+*12.12.2026, round 19.* The widget has an «i» on every barber and a page
+of his own behind it; ours had a small sheet, and only for a barber with
+words about himself. Now every row has the «i», on step 1 and on the
+barbers to choose from:
+
+1. A back arrow on the grey band; scrolled down, a white bar with the
+   back arrow, his small photo and his name.
+2. His photo, large and round, over the white panel's edge; his name and
+   surname; his role.
+3. His stars and «N отзывов», when he has reviews.
+4. «О барбере» and his own words, when `staff.bio` has any.
+5. «Отзывы»: the same card «Оцените и напишите отзыв» as on the salon's
+   page (the sheet opens with him already chosen under «О ком отзыв»),
+   then the published reviews about him, the newest first, six and then
+   «Ещё отзывы».
+6. «Выбрать барбера» at the bottom: he is ticked in the list the page was
+   opened from, and that list is back where it was.
+
+- **Opening and closing** are the salon's page's: a pushed entry at
+  `/{locale}/barber/{staff-slug}`; the back arrow, the phone's back and
+  Escape close it, and the step under it is as it was, scrolled where it
+  was. Reloaded or opened by its address, the booking start is under it.
+- **Data:** `salonReviews(…, { staffId })` in `src/lib/reviews.ts` and
+  `GET /api/salon/reviews?staff={id}`: only the reviews about him that
+  the owner approved. The count and the stars are the ones his row shows.
+- Opened from the barbers to choose from, the button reads «Это время
+  занято» and cannot be pressed for a barber who is not free then.
+
+## Changing one thing from the details (the pencils)
+
+*12.12.2026, round 19.* A pencil used to send the client back through
+the steps after it. Now each changes its one thing and returns to the
+details, as in the widget. Whatever was typed into the form stays: the
+name, the phone, the e-mail, the comment, the reminder, the tick. «Back»
+on a step a pencil opened leaves the visit as it was.
+
+- **Services.** The services step with the ticks as they are.
+  «Продолжить» asks whether the chosen time still fits the new services
+  for that barber (`/api/slots`, asked exactly as the time step asks). It
+  does: the details, the same start, the new end and total. It does not:
+  the time step opens on the same day with one line, «Выбранное время не
+  подходит для этих услуг. Выберите другое.»; a time picked there goes
+  to the details, and «Back» there returns to the services.
+- **Time.** The day and time step with the chosen time marked; a time
+  and «Продолжить»: the details.
+- **Barber.** A screen of its own, «Выберите барбера»: only the barbers
+  who do every chosen service; each row with photo, name, role, stars and
+  count, the «i» and *his* total for these services; the barber of the
+  visit ticked. A barber who is not free at the chosen time is grey, says
+  «Это время занято» and cannot be ticked (each is asked for that one
+  day when the screen opens). The usual bar (count, time, price) and
+  «Продолжить», which returns to the details with the new barber, his
+  time and his price, at the same start. A visit booked with «любой»
+  opens the same screen with the barber it was given ticked; left as it
+  is, it stays «первый свободный».
+
 ## Moving and cancelling (the visit's own link)
 
 REMPIRE's Altegio is set to «Разрешить клиентам переносить записи онлайн»
@@ -154,9 +234,9 @@ settings, 19.11). Ours does the same from `/{locale}/visit/{token}`:
 | A client-account icon | The language button | No client accounts |
 | «Powered by Altegio» | Nothing | Never their name |
 | A «Service» category chip above the list | No chip | REMPIRE has one category; a chip that does nothing is noise |
-| The reminder: 16 choices, from 1 hour to 7 days | The salon's time, or none | That is what the SMS queue does today |
+| The reminder: 16 choices, from 1 hour to 7 days | Five: 1, 2 or 3 hours before, the day before, none (and the salon's own time, when it is another) | Round 19: a short list. One SMS per visit, at the lead picked |
 | Privacy policy and user agreement links at the tick | Our own privacy policy at the tick (`/{locale}/privacy`, 23.11) | No user agreement: nothing to agree to beyond the booking |
-| The salon's page: an Apple map you can pan; a review form | An OpenStreetMap picture, one tap to the maps app; no form | No map keys; no review form of ours yet |
+| The salon's page: an Apple map you can pan | An OpenStreetMap picture, one tap to the maps app | No map keys |
 | Change or cancel until the salon's cutoff | At any time before the visit | Renat, 19.11: no «позвоните в салон». `cancel_cutoff_min` is 0 |
 
 ## Kept from before
@@ -164,7 +244,8 @@ settings, 19.11). Ours does the same from `/{locale}/visit/{token}`:
 - **«Ваш визит»** on step 1: the visit this device booked, until it is over
   or cancelled, with the way to change it.
 - **A returning client:** name, phone and e-mail are filled in; the barber
-  of last time is picked.
+  of last time is picked, where he stands in the list (only a barber's
+  own link moves him to the top).
 - **A time taken meanwhile:** the details show the nearest free times, and
   what was typed stays.
 - **Desktop:** the same 600 px column, centred, as Altegio's.

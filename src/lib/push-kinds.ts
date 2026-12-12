@@ -6,8 +6,14 @@
  * A lock screen is public: the text never carries a client's phone, and a
  * client «name» with three digits in a row (a phone typed as the name) is
  * left out.
+ *
+ * A cancelled visit says who cancelled it (Dim, round 19): «Клиент отменил
+ * запись» for the client's own cancel, «Отменил: Слава (администратор)»
+ * for a login of the admin or the barber app (src/lib/cancelled-by.ts).
+ * The bell (src/lib/bell.ts) reads the same words.
  */
 import { requestWords, isRequestWhat, type RequestWhat } from "./barber/request-words";
+import { cancelledByText, type CancelledBy } from "./cancelled-by";
 import { INTL, type Locale } from "./i18n";
 import { localParts } from "./tz";
 
@@ -75,6 +81,12 @@ export type VisitPayload = {
   action?: "moved" | "cancelled";
   /** a barber's emergency cancel */
   reason?: string;
+  /**
+   * visit_cancelled: who cancelled, as it was at the cancel (src/lib/push.ts
+   * pushVisitChange). Left out: a row from before round 19, or a cancel by
+   * no login; the notice is then the plain «Запись отменена».
+   */
+  by?: CancelledBy;
 };
 
 export type PlanPayload = {
@@ -261,8 +273,12 @@ export function pushText(kind: string, payload: Record<string, unknown>, locale:
       return { title: w.new, body: line, url: mine, tag };
     case "visit_moved":
       return { title: w.moved, body: moved, url: mine, tag };
-    case "visit_cancelled":
-      return { title: w.cancelled, body: line, url: mine, tag };
+    case "visit_cancelled": {
+      // who cancelled: the client (the owner's words for it), or the login, named before the visit's line
+      if (p.by === "client") return { title: w.clientCancelled, body: line, url: mine, tag };
+      const who = cancelledByText(p.by, locale);
+      return { title: w.cancelled, body: who ? `${who} · ${line}` : line, url: mine, tag };
+    }
     case "own_online":
       return { title: w.online, body: `${p.staff} · ${line}`, url: salon, tag };
     case "own_client":

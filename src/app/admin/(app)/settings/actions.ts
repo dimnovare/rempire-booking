@@ -69,6 +69,8 @@ export async function saveContactsAction(input: Record<string, unknown>): Promis
       phone: str(o.phone),
       phones: phones(o.phones),
       website: str(o.website),
+      // a page loaded before the field existed sends none, and the stored address stays
+      email: o.email === undefined ? undefined : str(o.email),
       facebook: str(o.facebook),
       instagram: str(o.instagram),
       whatsapp: str(o.whatsapp),

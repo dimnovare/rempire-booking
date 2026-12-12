@@ -1,10 +1,11 @@
+import { existsSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { book, CONFIRMATIONS_PER_DAY, type BookingInput } from "@/lib/booking";
 import { closeDb, query } from "@/lib/db";
 import { sentToConsole } from "@/lib/email";
-import { EXTRA_MARK, extraBlock, richText } from "@/lib/letter-kit";
-import { birthdayLetter, confirmationLetter, invoiceLetter, letterSubject, loginCodeLetter, noShowLetter, reviewLetter, visitLetter } from "@/lib/letters";
-import { runOutbox, sendForVisit } from "@/lib/outbox";
+import { EXTRA_MARK, extraBlock, photoSrc, richText } from "@/lib/letter-kit";
+import { birthdayLetter, confirmationLetter, howSoon, invoiceLetter, letterSubject, loginCodeLetter, noShowLetter, reviewLetter, visitLetter } from "@/lib/letters";
+import { planEmailReminders, runOutbox, sendForVisit } from "@/lib/outbox";
 import { zonedToUtc } from "@/lib/tz";
 import { cancelByClient, findVisit, type VisitView } from "@/lib/visits";
 import { freshDemo, type Demo } from "./helpers";
@@ -385,5 +386,312 @@ describe("booking confirmation (A6)", () => {
     await sendForVisit(query, a.visit.id, NOW, DEV);
     expect(await confirmations(a.visit.id)).toMatchObject([{ status: "sent" }]);
     expect(await confirmations(b.visit.id)).toMatchObject([{ status: "queued" }]);
+  });
+});
+
+/*
+ * Round 19 (Dim's decision page, 12.12.2026): the greeting by name, «how
+ * soon» in the reminder, the barber's portrait, the salon's e-mail under
+ * the phone. The subjects stay as they were.
+ */
+describe("round 19: the greeting by name", () => {
+  const TOKEN = "tok_abcdefghijklmnopqrstuvwx";
+  const o = (locale: "ru" | "et" | "en", greetName?: string | null) => ({ business, origin: ORIGIN, token: TOKEN, locale, greetName });
+  const HELLO = { ru: "Здравствуйте, Test Client!", et: "Tere, Test Client!", en: "Hello, Test Client!" };
+
+  it("the confirmation and the reminder greet by the name handed over, above the title, in each language", () => {
+    for (const locale of ["ru", "et", "en"] as const) {
+      for (const kind of ["confirmation", "reminder"] as const) {
+        const l = visitLetter(kind, visit(), o(locale, "Test Client"));
+        expect(l.html, `${kind} ${locale}`).toContain(`>${HELLO[locale]}</p>`);
+        expect(l.html.indexOf(HELLO[locale])).toBeLessThan(l.html.indexOf("<h1"));
+        expect(l.text.split("\n")[0]).toBe(HELLO[locale]);
+        // the subject is the one of before, with no name in it
+        expect(l.subject).toBe(visitLetter(kind, visit(), o(locale)).subject);
+        expect(l.subject).not.toContain("Test Client");
+      }
+    }
+  });
+
+  it("no name handed over: the letter of before, with no greeting and no name", () => {
+    for (const locale of ["ru", "et", "en"] as const) {
+      for (const greet of [undefined, null, "", "   "]) {
+        const l = visitLetter("confirmation", visit({ clientName: "Stored Name" }), o(locale, greet));
+        expect(l.html).not.toMatch(/Здравствуйте|Tere,|Hello,/);
+        expect(l.html).not.toContain("Stored Name");
+        expect(l.text).not.toContain("Stored Name");
+        expect(l.html).toContain('<h1 class="h1" style="margin:12px 0 0;');
+      }
+    }
+  });
+
+  it("only those two kinds greet; the name is escaped and kept to one short line", () => {
+    const from = { startsAt: new Date(at("2026-11-16", "12:00")).toISOString(), staffName: "Jevgeni" };
+    expect(visitLetter("moved", visit(), { ...o("ru", "Test Client"), from }).html).not.toContain("Test Client");
+    expect(visitLetter("cancelled", visit({ status: "cancelled" }), o("ru", "Test Client")).html).not.toContain("Test Client");
+    const l = visitLetter("reminder", visit(), o("en", '  <b>Test</b>\n "Client"  '));
+    expect(l.html).toContain("Hello, &lt;b&gt;Test&lt;/b&gt; &quot;Client&quot;!");
+    expect(l.html).not.toContain("<b>Test</b>");
+    expect(visitLetter("confirmation", visit(), o("en", "x".repeat(200))).text.split("\n")[0]).toBe(`Hello, ${"x".repeat(60)}!`);
+  });
+});
+
+describe("round 19: how soon the visit is", () => {
+  it("the four leads of the booking form, in three languages", () => {
+    expect([60, 120, 180, 1440].map((m) => howSoon(m, "ru"))).toEqual(["через 1 час", "через 2 часа", "через 3 часа", "завтра"]);
+    expect([60, 120, 180, 1440].map((m) => howSoon(m, "et"))).toEqual(["1 tunni pärast", "2 tunni pärast", "3 tunni pärast", "homme"]);
+    expect([60, 120, 180, 1440].map((m) => howSoon(m, "en"))).toEqual(["in 1 hour", "in 2 hours", "in 3 hours", "tomorrow"]);
+  });
+
+  it("any other lead the salon set: hours under a day, days above, with the right plural forms", () => {
+    // Russian: 1 час, 2–4 часа, 5–20 часов, 21 час, 22 часа
+    expect([240, 300, 660, 720, 1260, 1320].map((m) => howSoon(m, "ru"))).toEqual(["через 4 часа", "через 5 часов", "через 11 часов", "через 12 часов", "через 21 час", "через 22 часа"]);
+    expect([2880, 7200, 30240].map((m) => howSoon(m, "ru"))).toEqual(["через 2 дня", "через 5 дней", "через 21 день"]);
+    expect([1, 2, 5, 30, 51].map((m) => howSoon(m, "ru"))).toEqual(["через 1 минуту", "через 2 минуты", "через 5 минут", "через 30 минут", "через 51 минуту"]);
+    expect(howSoon(90, "ru")).toBe("через 1 ч 30 мин");
+    expect(howSoon(1500, "ru")).toBe("через 25 часов");
+
+    expect([30, 720, 2880, 90].map((m) => howSoon(m, "et"))).toEqual(["30 minuti pärast", "12 tunni pärast", "2 päeva pärast", "1 h 30 min pärast"]);
+    expect([1, 30, 720, 2880, 90].map((m) => howSoon(m, "en"))).toEqual(["in 1 minute", "in 30 minutes", "in 12 hours", "in 2 days", "in 1 h 30 min"]);
+  });
+
+  it("no lead, or not a lead at all: no words", () => {
+    for (const bad of [null, undefined, 0, -60, Number.NaN, Number.POSITIVE_INFINITY, "120" as unknown as number]) expect(howSoon(bad, "ru")).toBe("");
+  });
+
+  it("the reminder's title says it, from the visit's own lead; the subject and the date stay", () => {
+    const TOKEN = "tok_abcdefghijklmnopqrstuvwx";
+    const letter = (locale: "ru" | "et" | "en", reminderMin: number | null) => visitLetter("reminder", visit({ reminderMin }), { business, origin: ORIGIN, token: TOKEN, locale });
+    expect(letter("ru", 120).html).toContain("Ваш визит в\u00a0REMPIRE через 2 часа</h1>");
+    expect(letter("ru", 60).html).toContain("Ваш визит в\u00a0REMPIRE через 1 час</h1>");
+    expect(letter("ru", 1440).html).toContain("Ваш визит в\u00a0REMPIRE завтра</h1>");
+    expect(letter("et", 180).html).toContain("Näeme REMPIRE&#39;is 3 tunni pärast</h1>");
+    expect(letter("et", 1440).html).toContain("Näeme REMPIRE&#39;is homme</h1>");
+    expect(letter("en", 60).html).toContain("Your visit to REMPIRE is in 1 hour</h1>");
+    expect(letter("en", 1440).html).toContain("Your visit to REMPIRE is tomorrow</h1>");
+    expect(letter("en", 120).text).toContain("Your visit to REMPIRE is in 2 hours");
+    // our date style and the subject are untouched
+    expect(letter("ru", 120).subject).toBe("Напоминание о записи в REMPIRE: 17.11, 14:00");
+    expect(letter("et", 120).subject).toBe("Meeldetuletus: REMPIRE 17.11 kell 14:00");
+    expect(letter("en", 120).subject).toBe("Reminder: your REMPIRE visit on 17.11 at 14:00");
+    expect(letter("ru", 120).html).toContain("Вторник, 17 ноября");
+    // a visit with no lead of its own: the plain title of before
+    expect(letter("ru", null).html).toContain("Скоро ваш визит в\u00a0REMPIRE</h1>");
+    expect(letter("en", null).html).toContain("Your visit to REMPIRE is coming up</h1>");
+  });
+
+  it("a reminder that goes out much later than planned keeps the plain title; the other kinds never say it", () => {
+    const TOKEN = "tok_abcdefghijklmnopqrstuvwx";
+    const o = (now: number) => ({ business, origin: ORIGIN, token: TOKEN, locale: "en" as const, now });
+    const v = visit({ reminderMin: 120 });
+    // on time, and a little late: «in 2 hours»
+    expect(visitLetter("reminder", v, o(at(TUE, "12:00"))).html).toContain("is in 2 hours</h1>");
+    expect(visitLetter("reminder", v, o(at(TUE, "12:40"))).html).toContain("is in 2 hours</h1>");
+    // 40 minutes before the visit: not «in 2 hours» any more
+    expect(visitLetter("reminder", v, o(at(TUE, "13:20"))).html).toContain("is coming up</h1>");
+    expect(visitLetter("confirmation", v, o(at(TUE, "12:00"))).html).not.toContain("in 2 hours");
+
+    // «tomorrow» only while the visit's day is the next one on the salon's clock
+    const late = visit({ reminderMin: 1440, startsAt: new Date(at(TUE, "23:00")).toISOString(), endsAt: new Date(at(TUE, "23:30")).toISOString() });
+    expect(visitLetter("reminder", late, o(at("2026-11-16", "23:00"))).html).toContain("is tomorrow</h1>");
+    expect(visitLetter("reminder", late, o(at("2026-11-16", "23:50"))).html).toContain("is tomorrow</h1>");
+    // an hour and a half late: it is the visit's own day already
+    expect(visitLetter("reminder", late, o(at(TUE, "00:30"))).html).toContain("is coming up</h1>");
+  });
+});
+
+describe("round 19: the barber's portrait", () => {
+  const TOKEN = "tok_abcdefghijklmnopqrstuvwx";
+  const o = { business, origin: ORIGIN, token: TOKEN, locale: "ru" as const };
+  const round = (src: string) => `<img src="${src}" width="44" height="44" alt="R" style="display:block;width:44px;height:44px;border:0;outline:none;border-radius:22px;object-fit:cover;`;
+  const letterCircle = /<span style="[^"]*">R<\/span>/;
+
+  it("an address a mail client can load: https as it is, the app's own path on the app's address; else none", () => {
+    expect(photoSrc(ORIGIN, "https://cdn.example.test/staff/renat.jpg")).toBe("https://cdn.example.test/staff/renat.jpg");
+    expect(photoSrc(ORIGIN, "/api/staff-photo/abc123")).toBe(`${ORIGIN}/api/staff-photo/abc123`);
+    expect(photoSrc(`${ORIGIN}/`, " /barbers/renat.webp ")).toBe(`${ORIGIN}/barbers/renat.webp`);
+    // a local run has no https address: the letter keeps the initial
+    expect(photoSrc("http://localhost:3420", "/barbers/renat.webp")).toBeNull();
+    for (const bad of [null, undefined, "", "   ", "http://cdn.example.test/a.jpg", "//cdn.example.test/a.jpg", "data:image/png;base64,AAAA", "javascript:alert(1)", "barbers/renat.webp", 'https://cdn.example.test/a.jpg" onerror="x', "https://cdn.example.test/a b.jpg", "https://cdn.example.test/<a>.jpg", "https://cdn.example.test"]) {
+      expect(photoSrc(ORIGIN, bad), String(bad)).toBeNull();
+    }
+  });
+
+  it("with a portrait: a round 44 px picture beside the name and the role, in the confirmation and in the reminder", () => {
+    const v = visit({ staffName: "Renat Demo", staffPhoto: "/api/staff-photo/abc123" });
+    const conf = confirmationLetter(v, o);
+    expect(conf.html).toContain(round(`${ORIGIN}/api/staff-photo/abc123`));
+    expect(conf.html).not.toMatch(letterCircle);
+    expect(conf.html).toMatch(/>Renat Demo<\/div><div[^>]*>Барбер<\/div>/);
+    const rem = visitLetter("reminder", v, o);
+    expect(rem.html).toContain(round(`${ORIGIN}/api/staff-photo/abc123`));
+    expect(rem.html).toMatch(/>Renat Demo<\/div><div[^>]*>Барбер<\/div>/);
+    // an https address of another host goes as it is
+    expect(visitLetter("reminder", visit({ staffPhoto: "https://cdn.example.test/r.jpg" }), o).html).toContain(round("https://cdn.example.test/r.jpg"));
+    // the review request and the invitation after a no-show show him too
+    expect(reviewLetter(visit({ status: "done", staffPhoto: "/api/staff-photo/abc123" }), { business, origin: ORIGIN, locale: "ru" }).html).toContain(round(`${ORIGIN}/api/staff-photo/abc123`));
+  });
+
+  it("no portrait, or one a mail client cannot load: the letter circle of before", () => {
+    for (const staffPhoto of [undefined, null, "", "http://cdn.example.test/r.jpg", "data:image/png;base64,AAAA"]) {
+      const conf = confirmationLetter(visit({ staffPhoto }), o);
+      expect(conf.html, String(staffPhoto)).toMatch(letterCircle);
+      expect(conf.html).not.toContain('width="44" height="44" alt="R"');
+      expect(visitLetter("reminder", visit({ staffPhoto }), o).html).toMatch(letterCircle);
+    }
+    // a local run: the app's own path has no https address
+    expect(confirmationLetter(visit({ staffPhoto: "/barbers/renat.webp" }), { ...o, origin: "http://localhost:3420" }).html).toMatch(letterCircle);
+  });
+});
+
+describe("round 19: the salon's e-mail in «how to find us»", () => {
+  const TOKEN = "tok_abcdefghijklmnopqrstuvwx";
+  const o = (locale: "ru" | "et" | "en" = "ru") => ({ business, origin: ORIGIN, token: TOKEN, locale });
+  const withMail = (email: string) => visit({ location: { name: "REMPIRE", address: "Mardi 1, Tallinn", phone: "+372 5555 0000", email } });
+
+  it("under the phone, as a mailto: link with its own icon; in the text part too; in each language", () => {
+    for (const [locale, label] of [["ru", "E-mail"], ["et", "E-post"], ["en", "E-mail"]] as const) {
+      for (const kind of ["confirmation", "reminder", "moved"] as const) {
+        const l = visitLetter(kind, withMail("salon@example.test"), { ...o(locale), from: { startsAt: new Date(at("2026-11-16", "12:00")).toISOString(), staffName: "Jevgeni" } });
+        expect(l.html, `${kind} ${locale}`).toContain('href="mailto:salon@example.test"');
+        expect(l.html).toContain(">salon@example.test</div>");
+        expect(l.html).toContain(`${ORIGIN}/mail/mail.png`);
+        // the map, then the phone, then the e-mail
+        expect(l.html).toMatch(/google\.com\/maps[\s\S]*href="tel:\+37255550000"[\s\S]*href="mailto:salon@example\.test"/);
+        expect(l.text).toContain(`${label}: salon@example.test`);
+      }
+    }
+    // the icon is a file the app serves
+    expect(existsSync("public/mail/mail.png")).toBe(true);
+  });
+
+  it("no e-mail set: the line is left out", () => {
+    for (const v of [visit(), withMail(""), withMail("   ")]) {
+      for (const kind of ["confirmation", "reminder"] as const) {
+        const l = visitLetter(kind, v, o());
+        expect(l.html).not.toContain("mailto:");
+        expect(l.html).not.toContain("/mail/mail.png");
+        expect(l.text).not.toMatch(/E-mail:/);
+      }
+    }
+  });
+
+  it("only one plain address ever becomes a link; a cancelled visit's letter has none", () => {
+    for (const bad of ["not an address", "a@b", "salon@example.test?subject=x", "a@example.test,b@example.test", 'x"@example.test', "salon@example.test&cc=y@example.test", "<salon@example.test>"]) {
+      expect(confirmationLetter(withMail(bad), o()).html, bad).not.toContain("mailto:");
+    }
+    expect(visitLetter("cancelled", { ...withMail("salon@example.test"), status: "cancelled" }, o()).html).not.toContain("mailto:");
+  });
+});
+
+/* Who is greeted: src/lib/outbox.ts greetingName. The card's name belongs to the phone. */
+describe("round 19: the greeting through the outbox", () => {
+  const letterTo = (to: string) => sentToConsole.filter((l) => l.to === to).at(-1)!;
+
+  it("a new client is greeted by the name just typed, in the confirmation and in the reminder", async () => {
+    const r = await book(query, demo.business, input({ name: "Test Client", locale: "en" }), { now: NOW });
+    if (!r.ok) throw new Error(r.code);
+    await sendForVisit(query, r.visit.id, NOW, DEV);
+    const conf = letterTo("client@example.test");
+    expect(conf.subject).toBe("You're booked at REMPIRE: 17.11, 10:00");
+    expect(conf.html).toContain(">Hello, Test Client!</p>");
+    expect(conf.text.split("\n")[0]).toBe("Hello, Test Client!");
+    // the salon's e-mail from «Контакты» (050; the demo salon's own), under the phone
+    expect(conf.html).toMatch(/href="tel:[^"]+"[\s\S]*href="mailto:info@rempire\.me"/);
+    expect(conf.text).toContain("E-mail: info@rempire.me");
+
+    // the reminder, at the visit's own lead: one hour before 10:00
+    await query("update appointments set reminder_min = 60 where id = $1", [r.visit.id]);
+    expect(await planEmailReminders(query, NOW)).toEqual({ added: 1, cancelled: 0 });
+    sentToConsole.length = 0;
+    await runOutbox(query, at(TUE, "09:00"), DEV);
+    const rem = letterTo("client@example.test");
+    expect(rem.subject).toBe("Reminder: your REMPIRE visit on 17.11 at 10:00");
+    expect(rem.html).toContain(">Hello, Test Client!</p>");
+    expect(rem.html).toContain("Your visit to REMPIRE is in 1 hour</h1>");
+  });
+
+  it("a stranger who books with someone's phone is never told whose number it is", async () => {
+    // two cards from before: one with no address, one with its own
+    await query(
+      `insert into clients (business_id, name, phone_e164, email, created_at) values
+         ($1, 'Stored Name', '+37255550191', null, now() - interval '30 days'),
+         ($1, 'Other Stored', '+37255550192', 'owner-of-card@example.test', now() - interval '30 days')`,
+      [demo.business.id],
+    );
+    const a = await book(query, demo.business, input({ name: "Typed Name", phone: "+372 5555 0191", email: "stranger@example.test", time: "10:00" }), { now: NOW });
+    const b = await book(query, demo.business, input({ name: "Typed Name", phone: "+372 5555 0192", email: "stranger2@example.test", time: "12:00" }), { now: NOW });
+    if (!a.ok || !b.ok) throw new Error("booking failed");
+    await sendForVisit(query, a.visit.id, NOW, DEV);
+    await sendForVisit(query, b.visit.id, NOW, DEV);
+    for (const to of ["stranger@example.test", "stranger2@example.test"]) {
+      const l = letterTo(to);
+      expect(l.html, to).not.toMatch(/Здравствуйте|Stored|Typed Name/);
+      expect(l.text).not.toMatch(/Здравствуйте|Stored|Typed Name/);
+      expect(l.html).toContain("Вы записаны на вторник, 17 ноября");
+    }
+  });
+
+  it("a returning client is greeted once the address is known to be his: a letter to it for a visit that took place", async () => {
+    const first = await book(query, demo.business, input({ name: "Test Client", time: "10:00" }), { now: NOW });
+    if (!first.ok) throw new Error(first.code);
+    await sendForVisit(query, first.visit.id, NOW, DEV);
+    // the card is a day old by now
+    await query("update clients set created_at = created_at - interval '1 day' where phone_e164 = '+37255550101'");
+
+    // the same phone and address again, the first visit still ahead: not proven yet
+    sentToConsole.length = 0;
+    const second = await book(query, demo.business, input({ name: "Typed Again", time: "12:00" }), { now: NOW });
+    if (!second.ok) throw new Error(second.code);
+    await sendForVisit(query, second.visit.id, NOW, DEV);
+    expect(letterTo("client@example.test").html).not.toMatch(/Здравствуйте|Test Client|Typed Again/);
+
+    // the first visit took place: the card's name, never the one typed now
+    await query("update appointments set status = 'done' where id = $1", [first.visit.id]);
+    sentToConsole.length = 0;
+    const third = await book(query, demo.business, input({ name: "Typed Again", time: "14:00" }), { now: NOW });
+    if (!third.ok) throw new Error(third.code);
+    await sendForVisit(query, third.visit.id, NOW, DEV);
+    const l = letterTo("client@example.test");
+    expect(l.html).toContain(">Здравствуйте, Test Client!</p>");
+    expect(l.html).not.toContain("Typed Again");
+
+    // another address on the same phone: no greeting
+    sentToConsole.length = 0;
+    const fourth = await book(query, demo.business, input({ name: "Typed Again", email: "elsewhere@example.test", time: "16:00" }), { now: NOW });
+    if (!fourth.ok) throw new Error(fourth.code);
+    await sendForVisit(query, fourth.visit.id, NOW, DEV);
+    expect(letterTo("elsewhere@example.test").html).not.toMatch(/Здравствуйте|Test Client/);
+  });
+
+  it("a name that is a phone number, and an anonymised client: no greeting", async () => {
+    const r = await book(query, demo.business, input({ name: "+372 5555 0101" }), { now: NOW });
+    if (!r.ok) throw new Error(r.code);
+    await sendForVisit(query, r.visit.id, NOW, DEV);
+    expect(letterTo("client@example.test").html).not.toMatch(/Здравствуйте|5555 0101!/);
+
+    // a card anonymised before the letter went: its name is gone from the letters too
+    const s = await book(query, demo.business, input({ name: "Test Client", phone: "+372 5555 0103", email: "anon@example.test", time: "12:00" }), { now: NOW });
+    if (!s.ok) throw new Error(s.code);
+    await query("update clients set anonymised_at = now(), name = '—', phone_e164 = null, email = null where phone_e164 = '+37255550103'");
+    await sendForVisit(query, s.visit.id, NOW, DEV);
+    const l = letterTo("anon@example.test");
+    expect(l.html).toContain("Вы записаны на вторник, 17 ноября");
+    expect(l.html).not.toMatch(/Здравствуйте|Test Client/);
+  });
+
+  it("the letter is from the salon by name, not from a bare address", async () => {
+    const env = { ...DEV, EMAIL_FROM: "noreply@example.test" };
+    const r = await book(query, demo.business, input(), { now: NOW });
+    if (!r.ok) throw new Error(r.code);
+    await sendForVisit(query, r.visit.id, NOW, env);
+    expect(letterTo("client@example.test").from).toBe("REMPIRE <noreply@example.test>");
+
+    // the name in front is the business's own, quoted where it must be
+    await query("update businesses set name = 'Salon, Test' where id = $1", [demo.business.id]);
+    const again = await book(query, demo.business, input({ phone: "+372 5555 0102", email: "second@example.test", time: "12:00" }), { now: NOW });
+    if (!again.ok) throw new Error(again.code);
+    await sendForVisit(query, again.visit.id, NOW, env);
+    expect(letterTo("second@example.test").from).toBe('"Salon, Test" <noreply@example.test>');
   });
 });

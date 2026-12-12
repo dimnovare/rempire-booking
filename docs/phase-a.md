@@ -111,7 +111,12 @@ done), in that booking's language; the 5-minute cron sends it. The stored
 `clients.email` is not enough: anyone can book online with someone's phone
 and their own address. When SMS can prove the phone (A8), this can loosen.
 The letter is built at send time, so a
-visit cancelled meanwhile gets none, and it carries no client name.
+visit cancelled meanwhile gets none. It greets the client by name (Dim,
+round 19, 12.12.2026: «Здравствуйте, {имя}!») only when it goes to the
+address on the client's card and that address is known to be his: this
+booking made the card, or a confirmation to it went out for a visit that
+took place (`greetingName` in `src/lib/outbox.ts`). In every other case it
+carries no client name, as before: the card's name belongs to the phone.
 
 **Moved or cancelled by the admin** (`queueChangeLetter` in
 `src/lib/booking.ts`, Dim 17.11): a new time or barber for a visit still

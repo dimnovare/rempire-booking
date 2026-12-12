@@ -18,6 +18,7 @@
  *   country            ISO 3166-1 alpha-2, upper case; 'EE' when none is given
  *   postcode           as typed: letters, digits, a space or a dash
  *   website            as typed: https://… or a bare domain (www.rempire.ee)
+ *   email              as typed: one address, name@domain (migration 050)
  *   instagram, facebook, telegram
  *                      a full https:// address, or a name kept as «@name»
  *   whatsapp, viber    the number in E.164 (+3725…); a wa.me link gives its number
@@ -34,6 +35,7 @@ export const LOC_MAX = {
   phoneLabel: 30,
   postcode: 12,
   website: 200,
+  email: 120,
   social: 200,
 } as const;
 
@@ -65,13 +67,22 @@ export type ContactsInput = {
   country?: string;
   postcode?: string;
   website: string;
+  /** the salon's e-mail for clients (migration 050); not sent: the stored one stays */
+  email?: string;
   facebook: string;
   instagram: string;
   whatsapp: string;
   telegram: string;
   viber: string;
 };
-export type CleanContacts = Omit<ContactsInput, "pin" | "phones" | "country" | "postcode"> & { pin: Pin | null; phones: PhoneEntry[]; country: string; postcode: string };
+export type CleanContacts = Omit<ContactsInput, "pin" | "phones" | "country" | "postcode" | "email"> & {
+  pin: Pin | null;
+  phones: PhoneEntry[];
+  country: string;
+  postcode: string;
+  /** '' for none; null: the page sent no such field, the stored one stays */
+  email: string | null;
+};
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; field: string };
 
@@ -305,6 +316,24 @@ export function cleanWebsite(v: unknown): string | null {
   return webAddress(/^https?:\/\//i.test(s) ? s : `https://${s}`) ? s : null;
 }
 
+/**
+ * The salon's e-mail: '' or one address, kept as typed. A light check, as
+ * a form does: a name of the usual characters, «@», a real host name. Null:
+ * not an address (a space, two «@», «mailto:», a name with a comma).
+ * Nothing a mailto: link could not carry: what is kept here is what the
+ * letters show (src/lib/letters.ts mailOf).
+ */
+export function cleanEmail(v: unknown): string | null {
+  const s = line(v);
+  if (!s) return "";
+  if (s.length > LOC_MAX.email) return null;
+  const at = s.lastIndexOf("@");
+  if (at < 1) return null;
+  const name = s.slice(0, at);
+  if (!/^[A-Za-z0-9._+-]{1,64}$/.test(name) || name.startsWith(".") || name.endsWith(".") || name.includes("..")) return null;
+  return HOST.test(s.slice(at + 1)) ? s : null;
+}
+
 export type SocialKind = "instagram" | "facebook" | "telegram";
 
 /** Where each network's own addresses start: typed without https://, they are still links, not names. */
@@ -364,6 +393,9 @@ export function cleanContacts(input: unknown): Checked<CleanContacts> {
   const phone = phones[0]?.number ?? "";
   const website = cleanWebsite(o.website);
   if (website === null) return { ok: false, field: "website" };
+  // a page loaded before the field existed sends none: the stored address stays (src/lib/admin/location.ts)
+  const email = o.email === undefined ? null : cleanEmail(o.email);
+  if (o.email !== undefined && email === null) return { ok: false, field: "email" };
   const facebook = cleanSocial("facebook", o.facebook);
   if (facebook === null) return { ok: false, field: "facebook" };
   const instagram = cleanSocial("instagram", o.instagram);
@@ -374,7 +406,7 @@ export function cleanContacts(input: unknown): Checked<CleanContacts> {
   if (telegram === null) return { ok: false, field: "telegram" };
   const viber = cleanChatNumber(o.viber);
   if (viber === null) return { ok: false, field: "viber" };
-  return { ok: true, value: { address, country, postcode, pin: pin.pin, schedule, phone, phones, website, facebook, instagram, whatsapp, telegram, viber } };
+  return { ok: true, value: { address, country, postcode, pin: pin.pin, schedule, phone, phones, website, email, facebook, instagram, whatsapp, telegram, viber } };
 }
 
 /** {ru, et, en} as stored: only the languages that have words ('{}' is «not set», as 028 has it). */

@@ -816,7 +816,7 @@ test.describe("clients", () => {
       await page.waitForURL(/\/admin$/);
       await page.getByRole("group", { name: A.frame.tiles }).getByRole("button", { name: A.sale.title }).click();
       const sale = page.getByRole("dialog", { name: A.sale.title });
-      await sale.getByLabel(A.sale.seller).selectOption({ label: "Milena" });
+      await sale.getByLabel(A.sale.seller).selectOption({ label: "Milena Orehhova" });
       await sale.getByPlaceholder(A.sale.search).fill("matte");
       await sale.getByRole("list", { name: A.sale.product }).getByRole("button").first().click();
       await sale.getByPlaceholder(A.visit.searchHint).fill(who);

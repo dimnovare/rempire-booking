@@ -1,8 +1,10 @@
 /**
- * The booking page as /{locale} and /{locale}/about render it: the same
- * flow, read fresh for each request; /about opens with the salon's page on
- * top (booking-flow.tsx). Server code only.
+ * The booking page as /{locale}, /{locale}/about and /{locale}/barber/{slug}
+ * render it: the same flow, read fresh for each request; /about opens with
+ * the salon's page on top, /barber/{slug} with that barber's
+ * (booking-flow.tsx). Server code only.
  */
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { LogoMark } from "@/components/brand";
@@ -19,7 +21,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export function BookingPage({ locale, searchParams, about = false }: { locale: Locale; searchParams: SearchParams; about?: boolean }) {
   return (
     <Suspense fallback={<Shell locale={locale} text={COPY[locale].loading} />}>
-      <Booking locale={locale} searchParams={searchParams} about={about} />
+      <Booking locale={locale} searchParams={searchParams} about={about} profile={null} />
     </Suspense>
   );
 }
@@ -49,13 +51,20 @@ function Shell({ locale, text }: { locale: Locale; text: string }) {
   );
 }
 
-async function Booking({ locale, searchParams, about }: { locale: Locale; searchParams: SearchParams; about: boolean }) {
+/**
+ * The flow itself. `profile`: the slug of the barber whose own page is open
+ * on top (barber/[slug]/page.tsx, which renders this inside its own
+ * Suspense: the slug is known only at request time).
+ */
+export async function Booking({ locale, searchParams, about, profile }: { locale: Locale; searchParams: SearchParams; about: boolean; profile: string | null }) {
   // every request reads today's barbers and prices
   await connection();
   if (!dbConfigured()) return <Shell locale={locale} text={COPY[locale].noDb} />;
   const business = await currentBusiness();
   if (!business) return <Shell locale={locale} text={COPY[locale].noDb} />;
   const [catalog, sp] = await Promise.all([loadCatalog(query, business.id), searchParams]);
+  // a barber who is no longer booked online (an old link): the booking start
+  if (profile !== null && !catalog.staff.some((s) => s.slug === profile)) redirect(`/${locale}`);
   return (
     <BookingFlow
       locale={locale}
@@ -70,6 +79,7 @@ async function Booking({ locale, searchParams, about }: { locale: Locale; search
       initialBarber={typeof sp.b === "string" ? sp.b : null}
       moving={null}
       about={about}
+      profile={profile}
     />
   );
 }

@@ -27,9 +27,14 @@ export type VisitView = {
   clientName: string;
   locale: string;
   reminder: boolean;
+  /** the visit's own reminder lead, minutes before its start (appointments.reminder_min); null: no reminder. The reminder letter says «in 2 hours» from it */
+  reminderMin?: number | null;
   services: { serviceId: string; name: L10n; durationMin: number; priceCents: number }[];
-  /** website: the salon's site for the letters' last line (locations.website) */
-  location: { name: string; address: string; phone: string; website?: string };
+  /**
+   * website: the salon's site for the letters' last line (locations.website);
+   * email: the salon's e-mail for clients, '' for none (locations.email, 050)
+   */
+  location: { name: string; address: string; phone: string; website?: string; email?: string };
 };
 
 // 16 characters (96 bits) is the SMS short link's; letters and the booking screen use 32
@@ -81,10 +86,11 @@ async function loadVisit(q: Querier, where: string, params: unknown[]): Promise<
     address: string;
     phone: string;
     website: string;
+    loc_email: string | null;
   }>(
     `select a.id, a.status, a.starts_at, a.ends_at, a.total_cents, a.extra_cents, a.staff_id, s.display_name as staff_name,
             s.photo_url as staff_photo, a.any_staff, c.name as client_name, a.locale, a.reminder_min,
-            l.name as loc_name, l.address, l.phone, l.website
+            l.name as loc_name, l.address, l.phone, l.website, l.email as loc_email
        from appointments a
        join staff s on s.id = a.staff_id
        join clients c on c.id = a.client_id
@@ -111,8 +117,9 @@ async function loadVisit(q: Querier, where: string, params: unknown[]): Promise<
     clientName: row.client_name,
     locale: row.locale,
     reminder: row.reminder_min != null,
+    reminderMin: row.reminder_min,
     services: services.map((s) => ({ serviceId: s.service_id, name: s.name, durationMin: s.duration_min, priceCents: s.price_cents })),
-    location: { name: row.loc_name, address: row.address, phone: row.phone, website: row.website },
+    location: { name: row.loc_name, address: row.address, phone: row.phone, website: row.website, email: row.loc_email ?? "" },
   };
 }
 
@@ -148,7 +155,17 @@ export async function cancelByClient(business: Business, token: string, now = Da
     // confirmation went to, and not when he switched these letters off
     await queueChangeLetter(tx, business.id, row.id, "cancelled", null, now);
     // Phase B: the barber, and Renat if he wants it, hear of it by push
-    await pushVisitChange(tx, { businessId: business.id, appointmentId: row.id, staffIds: [row.staff_id], kind: "visit_cancelled", owners: { kind: "own_client", action: "cancelled" }, actor: null, now });
+    // (the barber's notice says who cancelled: the client)
+    await pushVisitChange(tx, {
+      businessId: business.id,
+      appointmentId: row.id,
+      staffIds: [row.staff_id],
+      kind: "visit_cancelled",
+      owners: { kind: "own_client", action: "cancelled" },
+      actor: null,
+      extra: { by: "client" },
+      now,
+    });
     return "cancelled";
   });
 }

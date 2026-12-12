@@ -208,7 +208,7 @@ describe("the reminder in the outbox", () => {
     expect(told).toHaveLength(1);
     expect(told[0].visitId).toBe(v.id);
     expect(told[0].msg.title).toBe("REMPIRE");
-    expect(told[0].msg.body).toBe(`Напоминаем о записи ${DDMM} в 12:00, барбер Slava. Mardi 1, Tallinn.`);
+    expect(told[0].msg.body).toBe(`Напоминаем о записи ${DDMM} в 12:00, барбер Slava Krasytel. Mardi 1, Tallinn.`);
     expect(told[0].msg.tag).toBe(`visit-${v.id}`);
     // the notification opens this visit's own link
     const token = /^\/v\/([A-Za-z0-9_-]{16})$/.exec(told[0].msg.url)?.[1] ?? "";

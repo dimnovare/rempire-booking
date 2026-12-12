@@ -14,13 +14,24 @@
  * (`extra`), under the visit's details. Every letter has a plain-text part
  * with the same words. Every value from the database goes through esc();
  * links are built here from the app's own address.
+ *
+ * Round 19 (Dim, decision page of 12.12.2026), in our own words:
+ *   - the confirmation and the reminder greet the client by name when the
+ *     caller hands one over (`greetName`; src/lib/outbox.ts decides whether
+ *     this address may be told the name), and stay as they were without;
+ *   - the reminder says how soon the visit is, from the visit's own lead
+ *     (howSoon: «через 2 часа», «homme», «in 3 hours»); the subjects stay;
+ *   - the barber is shown with his portrait where a mail client can load
+ *     it (letter-kit photoSrc), with his initial where not;
+ *   - «how to find us» has the salon's e-mail under the phone when one is
+ *     set (locations.email, 050).
  */
 import type { Business } from "./availability";
 import type { Attachment, LetterBody } from "./email";
-import { COPY, INTL, eur, pick, type Locale } from "./i18n";
+import { COPY, INTL, eur, pick, ruPlural, type Locale } from "./i18n";
 import { visitIcsFor } from "./ics";
 import * as K from "./letter-kit";
-import { localParts } from "./tz";
+import { addDays, localParts } from "./tz";
 import type { VisitView } from "./visits";
 
 export const esc = K.esc;
@@ -56,6 +67,8 @@ type LookCopy = {
   details: string;
   services: string;
   findUs: string;
+  /** the label of the salon's e-mail in the plain-text part */
+  email: string;
   openMap: string;
   cancel: string;
   move: string;
@@ -76,6 +89,7 @@ const LOOK: Record<Locale, LookCopy> = {
     details: "Детали записи",
     services: "Услуги",
     findUs: "Как нас найти",
+    email: "E-mail",
     openMap: "открыть карту",
     cancel: "Отменить",
     move: "Перенести",
@@ -88,6 +102,7 @@ const LOOK: Record<Locale, LookCopy> = {
     details: "Broneeringu andmed",
     services: "Teenused",
     findUs: "Kuidas meid leida",
+    email: "E-post",
     openMap: "ava kaart",
     cancel: "Tühista",
     move: "Muuda aega",
@@ -100,6 +115,7 @@ const LOOK: Record<Locale, LookCopy> = {
     details: "Booking details",
     services: "Services",
     findUs: "How to find us",
+    email: "E-mail",
     openMap: "open map",
     cancel: "Cancel",
     move: "Reschedule",
@@ -109,6 +125,59 @@ const LOOK: Record<Locale, LookCopy> = {
     dur: (m) => hm(m, "h", "min"),
   },
 };
+
+/** The greeting by name, above the title of a confirmation and of a reminder. */
+const HELLO: Record<Locale, (name: string) => string> = {
+  ru: (n) => `Здравствуйте, ${n}!`,
+  et: (n) => `Tere, ${n}!`,
+  en: (n) => `Hello, ${n}!`,
+};
+
+/** How soon a visit is, in words: the day before, minutes, hours, days, or hours and minutes. */
+type SoonCopy = { tomorrow: string; minutes: (n: number) => string; hours: (n: number) => string; days: (n: number) => string; mixed: (h: number, m: number) => string };
+
+const SOON: Record<Locale, SoonCopy> = {
+  ru: {
+    tomorrow: "завтра",
+    minutes: (n) => `через ${n} ${ruPlural(n, "минуту", "минуты", "минут")}`,
+    hours: (n) => `через ${n} ${ruPlural(n, "час", "часа", "часов")}`,
+    days: (n) => `через ${n} ${ruPlural(n, "день", "дня", "дней")}`,
+    mixed: (h, m) => `через ${h} ч ${m} мин`,
+  },
+  et: {
+    tomorrow: "homme",
+    minutes: (n) => `${n} minuti pärast`,
+    hours: (n) => `${n} tunni pärast`,
+    days: (n) => `${n} päeva pärast`,
+    mixed: (h, m) => `${h} h ${m} min pärast`,
+  },
+  en: {
+    tomorrow: "tomorrow",
+    minutes: (n) => `in ${n} ${n === 1 ? "minute" : "minutes"}`,
+    hours: (n) => `in ${n} ${n === 1 ? "hour" : "hours"}`,
+    days: (n) => `in ${n} ${n === 1 ? "day" : "days"}`,
+    mixed: (h, m) => `in ${h} h ${m} min`,
+  },
+};
+
+/**
+ * «How soon» for the reminder, from the visit's own lead in minutes
+ * (appointments.reminder_min): 60 «через 1 час», 120 «через 2 часа», 180
+ * «in 3 hours», 1440 «завтра» / «homme» / «tomorrow». Any other lead the
+ * salon set reads sensibly too: minutes under an hour, whole hours, whole
+ * days above a day, else hours and minutes. No lead (or not a positive
+ * number): '' and the reminder keeps its plain title.
+ */
+export function howSoon(min: number | null | undefined, L: Locale): string {
+  if (typeof min !== "number" || !Number.isFinite(min) || min < 1) return "";
+  const m = Math.round(min);
+  const k = SOON[L] ?? SOON.ru;
+  if (m === 1440) return k.tomorrow;
+  if (m < 60) return k.minutes(m);
+  if (m % 1440 === 0) return k.days(m / 1440);
+  if (m % 60 === 0) return k.hours(m / 60);
+  return k.mixed(Math.floor(m / 60), m % 60);
+}
 
 /** One kind of visit letter: its subject, its pill, its title and lead. `day` is already in its sentence form. */
 type VisitCopy = {
@@ -206,25 +275,29 @@ const CANCELLED: Record<Locale, VisitCopy & { call: (phone: string) => string; w
   },
 };
 
-// ---- the reminder before a visit (type 1: 12 hours before) ------------------
+// ---- the reminder before a visit (at the visit's own lead, with the SMS) ----
 
-const REMINDER: Record<Locale, VisitCopy> = {
+/** `soon`: the title when the lead is known: the salon and howSoon's words. `title` stays for a visit with none. */
+const REMINDER: Record<Locale, VisitCopy & { soon: (salon: string, how: string) => string }> = {
   ru: {
     subject: (d, t) => `Напоминание о записи в REMPIRE: ${d}, ${t}`,
     pill: "Напоминание",
     title: (_, __, s) => `Скоро ваш визит в\u00a0${s}`,
+    soon: (s, how) => `Ваш визит в\u00a0${s} ${how}`,
     lead: () => "Напоминаем о вашей записи.",
   },
   et: {
     subject: (d, t) => `Meeldetuletus: REMPIRE ${d} kell ${t}`,
     pill: "Meeldetuletus",
     title: (_, __, s) => `Peagi näeme ${s}'is`,
+    soon: (s, how) => `Näeme ${s}'is ${how}`,
     lead: () => "Tuletame meelde sinu broneeringut.",
   },
   en: {
     subject: (d, t) => `Reminder: your REMPIRE visit on ${d} at ${t}`,
     pill: "Reminder",
     title: (_, __, s) => `Your visit to ${s} is coming up`,
+    soon: (s, how) => `Your visit to ${s} is ${how}`,
     lead: () => "A reminder of your booking.",
   },
 };
@@ -241,6 +314,20 @@ type VisitLetterOptions = {
   from?: { startsAt: string; staffName?: string };
   /** the salon's own text for this kind of letter («Дополнительная информация в Email») */
   extra?: string | null;
+  /**
+   * The client's name for the greeting («Здравствуйте, {имя}!») of a
+   * confirmation or a reminder; none: no greeting, the letter as before.
+   * Whether this address may be told the name is the caller's to decide
+   * (src/lib/outbox.ts greetingName): the card's name belongs to the phone,
+   * and anyone can book with any phone and their own e-mail.
+   */
+  greetName?: string | null;
+};
+
+/** One e-mail address and nothing else, or '': what a mailto: link may carry. */
+const mailOf = (s: string | null | undefined) => {
+  const t = (s ?? "").trim();
+  return t.length <= 200 && /^[^\s@<>"'\\,;:()[\]?&#%]+@[^\s@<>"'\\,;:()[\]?&#%]+\.[^\s@<>"'\\,;:()[\]?&#%]+$/.test(t) ? t : "";
 };
 
 export function confirmationLetter(v: VisitView, o: VisitLetterOptions): Letter & { attachments: Attachment[] } {
@@ -257,20 +344,25 @@ function visitParts(v: VisitView, L: Locale, origin: string, tz: string, salon: 
   const phone = v.location.phone;
   const place = [v.location.name, v.location.address].filter(Boolean).join(", ");
   const maps = v.location.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v.location.address)}` : "";
-  const barber = K.discRow({ origin, disc: { initial: K.initial(v.staffName) }, title: esc(v.staffName), sub: esc(c.barberK) });
+  // the barber as he comes (staff.display_name, his full name), with his portrait or his initial
+  const barber = K.discRow({ origin, disc: { initial: K.initial(v.staffName), photo: v.staffPhoto }, title: esc(v.staffName), sub: esc(c.barberK) });
   const mapRow = v.location.address
     ? K.discRow({ origin, disc: { icon: "pin" }, title: esc(v.location.name || salon), sub: `${esc(v.location.address)} · ${esc(LOOK[L].openMap)}`, href: maps })
     : "";
   const phoneRow = phone ? K.discRow({ origin, disc: { icon: "phone", px: 19 }, title: esc(phone), href: `tel:${phone.replace(/[^\d+]/g, "")}`, chevron: false, bold: false }) : "";
+  // the salon's e-mail under the phone; none set, no row
+  const mail = mailOf(v.location.email);
+  const mailRow = mail ? K.discRow({ origin, disc: { icon: "mail", px: 19 }, title: esc(mail), href: `mailto:${mail}`, chevron: false, bold: false }) : "";
   const foot = K.footLine(salon, v.location.address, v.location.website);
-  return { c, start, s, e, dayLong, phone, place, maps, barber, mapRow, phoneRow, foot };
+  return { c, start, s, e, dayLong, phone, place, maps, barber, mapRow, phoneRow, mail, mailRow, foot };
 }
 
 /**
  * The letter about one visit: its confirmation, its reminder, or that the
- * salon moved or cancelled it. All show the visit as it is now; none
- * carries the client's name (see below). The reminder carries no .ics: the
- * confirmation brought it.
+ * salon moved or cancelled it. All show the visit as it is now. The
+ * confirmation and the reminder greet by name when the caller hands one
+ * over (`greetName`, see below); the others never carry it. The reminder
+ * carries no .ics: the confirmation brought it.
  */
 export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterOptions): Letter & { attachments: Attachment[] } {
   const L = o.locale;
@@ -278,7 +370,7 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
   const look = LOOK[L];
   const tz = o.business.timezone;
   const salon = o.business.name || "REMPIRE";
-  const { c, start, s, e, dayLong, phone, place, barber, mapRow, phoneRow, foot } = visitParts(v, L, o.origin, tz, salon);
+  const { c, start, s, e, dayLong, phone, place, barber, mapRow, phoneRow, mail, mailRow, foot } = visitParts(v, L, o.origin, tz, salon);
   const [, mm, dd] = s.date.split("-").map(Number);
   const short = `${pad2(dd)}.${pad2(mm)}`;
   const when = `${dayLong}, ${s.time}–${e.time}`;
@@ -302,13 +394,25 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
 
   const copy = kind === "moved" ? MOVED[L] : kind === "cancelled" ? CANCELLED[L] : kind === "reminder" ? REMINDER[L] : CONFIRM[L];
   const subject = copy.subject(short, s.time);
-  const title = copy.title(inSentence(dayLong, L), s.time, salon);
+  // The reminder says how soon, from the visit's own lead. A letter that goes
+  // much later than planned (the provider was down, retries) keeps the plain
+  // title: «через 2 часа» half an hour before the visit would be wrong, and
+  // so would «завтра» once the visit's day has begun on the salon's clock.
+  const leadMin = kind === "reminder" ? (v.reminderMin ?? null) : null;
+  const onTime = leadMin === null || o.now === undefined || start - o.now >= (leadMin * 60_000) / 2;
+  const dayBefore = leadMin !== 1440 || o.now === undefined || addDays(localParts(o.now, tz).date, 1) === s.date;
+  const soon = onTime && dayBefore ? howSoon(leadMin, L) : "";
+  const title = soon ? REMINDER[L].soon(salon, soon) : copy.title(inSentence(dayLong, L), s.time, salon);
   const lead = copy.lead(salon, !!phone);
+  // The greeting by name: only these two kinds, and only with a name the caller chose to hand over.
+  const who = kind === "confirmation" || kind === "reminder" ? (o.greetName ?? "").replace(/\s+/g, " ").trim().slice(0, 60) : "";
+  const hello = who ? HELLO[L](who) : "";
   const extra = (o.extra ?? "").trim();
   const rules = kind === "cancelled" ? [phone ? CANCELLED[L].call(phone) : ""].filter(Boolean) : [cut > 0 ? k.cutoff(span) : "", phone ? k.call(phone) : ""].filter(Boolean);
   const rulesHtml = (kind === "cancelled" ? [] : [cut > 0 ? esc(k.cutoff(span)) : "", phone ? withTel(k.call, phone) : ""]).filter(Boolean).join(" ");
 
   const text = [
+    ...(hello ? [hello] : []),
     title,
     "",
     lead,
@@ -319,15 +423,18 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
     `${look.services}: ${services.join(" + ")}`,
     ...(kind === "cancelled" ? [] : [`${c.total}: ${total}${extraFee ? ` (${extraFee})` : ""}`]),
     `${c.whereK}: ${place}`,
+    ...(mail && kind !== "cancelled" ? [`${look.email}: ${mail}`] : []),
     "",
     ...(kind === "cancelled" ? [`${c.again}: ${again}`] : [`${c.changeCancel}: ${manage}`, ...(kind === "reminder" ? [] : [`${c.addCal}: ${ics}`])]),
     ...(extra ? ["", extra] : []),
     ...(rules.length ? ["", rules.join(" ")] : []),
   ].join("\n");
 
-  // No client name anywhere: the stored one belongs to the phone, and anyone
-  // can book with any phone and any e-mail, so it would tell a stranger whose
-  // number it is. Nothing the booker typed goes into the letter either.
+  // The client's name is in the greeting only, and only when the caller
+  // handed it over: the stored one belongs to the phone, and anyone can book
+  // with any phone and any e-mail, so it would tell a stranger whose number
+  // it is (src/lib/outbox.ts greetingName keeps it from him). Nothing else
+  // the booker typed goes into the letter.
   const lines: [string, string][] = [...v.services.map((x): [string, string] => [pick(x.name, L), eur(x.priceCents)]), ...(v.extraCents > 0 ? [[look.extraFee, eur(v.extraCents)] as [string, string]] : [])];
   const priceList = (pad?: number) => K.prices(lines, [c.total, total], pad);
   const timeRow = K.discRow({ origin: o.origin, disc: { icon: "clock" }, title: esc(dayLong), sub: esc(`${s.time}–${e.time} · ${look.dur(Math.round((Date.parse(v.endsAt) - start) / 60_000))}`) });
@@ -336,12 +443,12 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
   let body: string[];
   if (kind === "reminder") {
     body = [
-      K.intro({ origin: o.origin, pill: ["bell", copy.pill], title }),
-      K.block(K.timeBox({ origin: o.origin, day: dayLong, time: `${s.time}–${e.time}`, person: v.staffName, role: c.barberK })),
+      K.intro({ origin: o.origin, pill: ["bell", copy.pill], hello, title }),
+      K.block(K.timeBox({ origin: o.origin, day: dayLong, time: `${s.time}–${e.time}`, person: v.staffName, role: c.barberK, photo: v.staffPhoto })),
       K.block(priceList(8)),
       K.block(K.button({ origin: o.origin, href: manage, label: c.changeCancel, dark: true })),
       K.extraBlock(extra),
-      ...(mapRow || phoneRow ? [K.block(K.divider()), K.block(K.stack([mapRow, phoneRow], 12))] : []),
+      ...(mapRow || phoneRow || mailRow ? [K.block(K.divider()), K.block(K.stack([mapRow, phoneRow, mailRow], 12))] : []),
       rulesBlock,
     ];
   } else if (kind === "cancelled") {
@@ -355,7 +462,7 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
   } else {
     const was = fromWhen ? esc(MOVED[L].was("\u0000")).replace("\u0000", `<span style="text-decoration:line-through;">${esc(fromWhen)}</span>`) : undefined;
     body = [
-      K.intro({ origin: o.origin, pill: [kind === "moved" ? "moved" : "ok", copy.pill], title, lead: esc(lead), after: was }),
+      K.intro({ origin: o.origin, pill: [kind === "moved" ? "moved" : "ok", copy.pill], hello, title, lead: esc(lead), after: was }),
       K.block(
         K.buttonPair(
           K.button({ origin: o.origin, href: manage, label: look.cancel, icon: "btn-cancel" }),
@@ -367,7 +474,7 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
       K.block(K.divider()),
       K.block(K.h2(look.details) + K.space(16) + K.stack([barber, timeRow, priceList(), K.note(o.origin, look.priceNote)], 16)),
       K.extraBlock(extra),
-      ...(mapRow || phoneRow ? [K.block(K.divider()), K.block(K.h2(look.findUs, 16) + K.stack([mapRow, phoneRow], 12))] : []),
+      ...(mapRow || phoneRow || mailRow ? [K.block(K.divider()), K.block(K.h2(look.findUs, 16) + K.stack([mapRow, phoneRow, mailRow], 12))] : []),
       rulesBlock,
     ];
   }
@@ -446,7 +553,7 @@ export function reviewLetter(v: VisitView, o: InviteOptions): Letter {
   const text = [k.title(salon), "", k.lead, "", `${v.staffName} · ${dayLong} · ${services}`, "", `${k.write}: ${url}`, ...(extra ? ["", extra] : [])].join("\n");
   const body = [
     K.intro({ origin: o.origin, pill: ["star", k.pill], title: k.title(salon), lead: esc(k.lead) }),
-    K.block(K.discRow({ origin: o.origin, disc: { initial: K.initial(v.staffName) }, title: esc(v.staffName), sub: esc(`${dayLong} · ${services}`) })),
+    K.block(K.discRow({ origin: o.origin, disc: { initial: K.initial(v.staffName), photo: v.staffPhoto }, title: esc(v.staffName), sub: esc(`${dayLong} · ${services}`) })),
     K.block(K.stars(o.origin, url, k.stars) + K.space(20) + K.button({ origin: o.origin, href: url, label: k.write, dark: true })),
     K.extraBlock(extra),
   ];

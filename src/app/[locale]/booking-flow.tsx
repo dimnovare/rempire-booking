@@ -6,8 +6,9 @@
  * texts): 1 barber, 2 services, 3 day and time, 4 details, then «booked»
  * and a goodbye. Every step ends on one «Continue» at the bottom, as there.
  *
- *   /ru?b=<barber's slug>   opens with that barber picked, as the «book
- *                           now» buttons on rempire.ee do today.
+ *   /ru?b=<barber's slug>   opens with that barber picked and first in the
+ *                           list, as the «book now» buttons on rempire.ee
+ *                           do today.
  *   /ru/visit/<token>/move  moves that visit (its own page renders this
  *                           flow with `moving`): the day and time step
  *                           alone, same barber and services, then back to
@@ -22,12 +23,26 @@
  * map and the reviews about the salon, «Записаться» at the bottom. Its
  * address is /{locale}/about (pushed, so the phone's back closes it, and
  * that address opens it by itself too); the step under it stays as it was.
+ *
+ * Round 19 (Dim, 12.12.2026), each as the widget does it:
+ *   - «any available barber» is picked from the start;
+ *   - the «i» on every barber's row opens his own page the way the salon's
+ *     opens, at /{locale}/barber/{slug}: photo, name, role, stars, his
+ *     words, the card to write a review about him and his reviews, and
+ *     «choose this barber» at the bottom;
+ *   - a pencil on the details changes one thing and comes straight back
+ *     (`edit`): the services (the chosen time is kept when it still fits
+ *     them), the day and time, or the barber, on a screen of its own
+ *     («pick»: who does these services, each at his price; who is not free
+ *     at the chosen time is grey). What was typed in the form stays;
+ *   - the reminder is a short list of leads (src/lib/reminder-leads.ts).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { InstallOffer } from "./install-offer";
 import { RemindMe } from "./remind-me";
 import { ReviewCard, ReviewSheet } from "./salon-review";
 import "./salon-page.css";
+import "./barber-page.css";
 import { OsmMap } from "@/components/osm-map";
 import {
   AtIcon,
@@ -48,6 +63,7 @@ import {
 } from "@/components/brand";
 import type { Catalog, CatalogLocation, CatalogStaff } from "@/lib/catalog";
 import { COPY, duration, eur, euroRange, INTL, LOCALES, pick, type Locale } from "@/lib/i18n";
+import { reminderLeads } from "@/lib/reminder-leads";
 import type { SalonReview } from "@/lib/reviews";
 import { monthEnd, monthStep, pageToAsk, SLOT_PAGE } from "@/lib/slot-pages";
 import { localParts } from "@/lib/tz";
@@ -59,7 +75,7 @@ type Props = {
   horizonDays: number;
   /** 0 = a client moves or cancels at any time before the visit */
   cutoffHours: number;
-  /** how long before the visit the SMS goes */
+  /** the salon's own reminder lead, in minutes before the visit: the one picked in the details' list when the form opens */
   reminderMin: number;
   demo: boolean;
   /** the key a phone subscribes with, when the salon offers the reminder as a notification; "" when not */
@@ -70,11 +86,14 @@ type Props = {
   moving: Moving | null;
   /** /{locale}/about: the salon's page is open from the start, the first step under it */
   about?: boolean;
+  /** /{locale}/barber/{slug}: that barber's own page is open from the start, the first step under it */
+  profile?: string | null;
 };
 
 export type Moving = { token: string; staffId: string; services: string[]; start: number; url: string };
 
-type Screen = "barber" | "services" | "time" | "details" | "done" | "bye";
+/** «pick»: the barbers to choose from, opened by the pencil on the details' barber. */
+type Screen = "barber" | "services" | "time" | "details" | "pick" | "done" | "bye";
 /** [start ms, the barber «anyone» gets, his special-time extra in cents] */
 type Tuple = [number, string, number?];
 type Day = { d: string; open: boolean; s: Tuple[] };
@@ -86,9 +105,20 @@ type Slot = { t: number; staffId: string; extra: number };
 /** The visit this device booked, as remembered here and checked against the server (/api/visit/<token>). */
 type NextVisit = { url: string; start: number; end: number; staffId: string; services: string[] };
 type Done = { start: number; end: number; staffId: string; totalCents: number; extraCents: number; manageUrl: string | null };
-type Sheet = { kind: "lang" } | { kind: "barber"; id: string } | null;
+type Sheet = { kind: "lang" } | null;
 /** The salon's reviews as far as they are shown: the first six, then six more each time. */
 type SalonReviews = { rows: SalonReview[]; more: boolean };
+/**
+ * A pencil on the details step: what is being changed, and the visit as it
+ * was when the pencil was pressed. «Back» puts that back; «Continue» keeps
+ * the change and returns to the details.
+ */
+type Edit = {
+  what: "services" | "time" | "barber";
+  was: { barber: string | null; services: string[]; day: string | null; slot: Slot; calMonth: string | null; taken: Tuple[] | null };
+};
+/** Who of the barbers is free at the chosen time, for the chosen services: his special-time extra there in cents, or null when he is not. */
+type FreeThen = { key: string; by: Record<string, number | null> };
 
 const STORE = "rempire-booking:client";
 // the last barber + services booked on this device: that barber is picked when the page opens
@@ -103,10 +133,23 @@ const dateOf = (d: string) => {
   return new Date(Date.UTC(y, m - 1, dd));
 };
 const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/**
+ * One day of free times for these services and this barber («any» as the time step asks it), and in it
+ * the start asked for: [start, the barber, his extra there], or null when that start is not free.
+ */
+async function freeAt(ids: string[], staff: string, t: number, tz: string, signal?: AbortSignal): Promise<Tuple | null> {
+  const r = await fetch(`/api/slots?services=${ids.join(",")}&staff=${staff}&from=${localParts(t, tz).date}&days=1`, { signal, cache: "no-store" });
+  if (!r.ok) throw new Error(String(r.status));
+  const j = (await r.json()) as SlotsPage;
+  for (const d of j.days) for (const x of d.s) if (x[0] === t) return x;
+  return null;
+}
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}-${Math.random()}`);
 
-/* ---------- the salon's page ---------- */
+/* ---------- the salon's page, and a barber's ---------- */
 const ABOUT_PATH = /^\/(ru|et|en)\/about\/?$/;
+/** A barber's own page: /{locale}/barber/{slug}. */
+const BARBER_PATH = /^\/(ru|et|en)\/barber\/([^/]+)\/?$/;
 /** How many reviews each «Ещё отзывы» adds, as the widget: six. */
 const REVIEWS_STEP = 6;
 const http = (s: string) => /^https?:\/\//i.test(s);
@@ -151,13 +194,25 @@ function contactRows(l: CatalogLocation): ContactRow[] {
   return rows;
 }
 
-export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, reminderMin, demo, pushKey, initialBarber, moving, about: aboutFirst = false }: Props) {
+export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, reminderMin, demo, pushKey, initialBarber, moving, about: aboutFirst = false, profile: profileFirst = null }: Props) {
   const [lang, setLang] = useState<Locale>(locale);
   const c = COPY[lang];
   const asked = useMemo(() => catalog.staff.find((s) => s.slug === initialBarber)?.id ?? null, [catalog.staff, initialBarber]);
   const [screen, setScreen] = useState<Screen>(moving ? "time" : "barber");
-  const [barber, setBarber] = useState<string | null>(moving ? moving.staffId : asked); // staff id, "any", or null
+  // staff id, "any", or null. «Any available barber» is picked from the start, as in the widget (Dim, round 19),
+  // unless the link asked for a barber; with «Любой специалист» off there is nobody to pick for the client
+  const [barber, setBarber] = useState<string | null>(moving ? moving.staffId : asked ?? (catalog.anyStaff ? "any" : null));
   const [services, setServices] = useState<string[]>(moving ? moving.services : []);
+  // a pencil on the details: what it changes, and the visit as it was (null: the usual path)
+  const [edit, setEdit] = useState<Edit | null>(null);
+  // the time step was opened because the chosen time does not fit the changed services: one line says so
+  const [refit, setRefit] = useState(false);
+  const [fitBusy, setFitBusy] = useState(false);
+  const [fitError, setFitError] = useState(false);
+  // «pick»: the barber ticked there (kept only by «Continue»), and who is free at the chosen time
+  const [pickId, setPickId] = useState<string | null>(null);
+  const [freeThen, setFreeThen] = useState<FreeThen | null>(null);
+  const [freeError, setFreeError] = useState(false);
   const [moveBusy, setMoveBusy] = useState(false);
   const [moveError, setMoveError] = useState("");
   const [avail, setAvail] = useState<Avail | null>(null);
@@ -165,7 +220,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const [day, setDay] = useState<string | null>(null);
   const [slot, setSlot] = useState<Slot | null>(null);
   const [form, setForm] = useState({ name: "", phone: "+372 ", email: "", comment: "" });
-  const [sms, setSms] = useState(true);
+  // the reminder's lead in minutes before the visit, null for none: the salon's own until the client picks another
+  const leads = useMemo(() => reminderLeads(reminderMin), [reminderMin]);
+  const [remind, setRemind] = useState<number | null>(reminderMin);
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
@@ -181,19 +238,29 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const [sheet, setSheet] = useState<Sheet>(null);
   // the salon's page, over whatever step is open
   const [about, setAbout] = useState(aboutFirst);
-  const [bar, setBar] = useState<0 | 1 | 2>(0); // its top bar: clear, white, white with the salon's name
+  // a barber's own page (the «i» on his row), over the step the same way: his staff id, or null
+  const [profile, setProfile] = useState<string | null>(() => (profileFirst ? catalog.staff.find((s) => s.slug === profileFirst)?.id ?? null : null));
+  // one of the two pages is open over the step
+  const over = about || profile !== null;
+  const [bar, setBar] = useState<0 | 1 | 2>(0); // the open page's top bar: clear, white, white with its name
   const [reviews, setReviews] = useState<SalonReviews | null>(null);
   const [reviewsBusy, setReviewsBusy] = useState(false);
   const [reviewsError, setReviewsError] = useState(false);
+  // the reviews about the barber whose page is open, as far as they are shown
+  const [hisReviews, setHisReviews] = useState<(SalonReviews & { id: string }) | null>(null);
+  const [hisBusy, setHisBusy] = useState(false);
+  const [hisError, setHisError] = useState(false);
+  const hisAsked = useRef<string | null>(null);
   // «Оцените и напишите отзыв»: the stars tapped (0: the sheet is closed), and whether one went from here
   const [rateWith, setRateWith] = useState(0);
   const [reviewSent, setReviewSent] = useState(false);
   const closeReview = useCallback(() => setRateWith(0), []);
   const onReviewSent = useCallback(() => setReviewSent(true), []);
-  // the salon's page closed under an open sheet: the sheet goes with it
-  if (!about && rateWith > 0) setRateWith(0);
+  // the page closed under an open sheet: the sheet goes with it
+  if (!over && rateWith > 0) setRateWith(0);
   const aboutPushed = useRef(false); // the page has its own history entry: back closes it
-  const aboutFrom = useRef<{ y: number; el: HTMLElement | null }>({ y: 0, el: null }); // where the step was, and what opened the page
+  const profilePushed = useRef(false); // the same for a barber's page
+  const overFrom = useRef<{ y: number; el: HTMLElement | null }>({ y: 0, el: null }); // where the step was, and what opened the page
   const reviewsAsked = useRef(false);
   const barRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -203,6 +270,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const byeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const staffById = useMemo(() => new Map(catalog.staff.map((s) => [s.id, s])), [catalog.staff]);
+  // the barbers as listed: a barber's own link (?b=) puts him first, right under «any», and the others keep
+  // their order, as the widget does it (Dim, round 19); the barber remembered from last time stays in his place
+  const listed = useMemo(() => {
+    const first = asked ? catalog.staff.find((s) => s.id === asked) : null;
+    return first ? [first, ...catalog.staff.filter((s) => s.id !== first.id)] : catalog.staff;
+  }, [asked, catalog.staff]);
   // «Название локации при онлайн-записи» and «Логотип» («Настройки → Бренд»); the business's name and REMPIRE's mark until they are set
   const salonName = catalog.location.name.trim() || catalog.business.name;
   const salonLogo = catalog.location.logo;
@@ -223,8 +296,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       }
       // the barber of last time, unless the link asked for one
       const l = JSON.parse(localStorage.getItem(LAST) || "null");
-      // («anyone» only while the salon offers it: «Любой специалист», catalog.anyStaff)
-      if (!asked && !moving && l && typeof l.barber === "string" && (l.barber === "any" ? catalog.anyStaff : staffById.has(l.barber))) setBarber((b) => b ?? l.barber);
+      // («anyone» only while the salon offers it: «Любой специалист», catalog.anyStaff); he takes the place of
+      // the «any» picked from the start: nobody has tapped anything yet when this runs
+      if (!asked && !moving && l && typeof l.barber === "string" && (l.barber === "any" ? catalog.anyStaff : staffById.has(l.barber))) setBarber(l.barber);
       // until the visit is over
       const v = JSON.parse(localStorage.getItem(VISIT) || "null");
       if (v && typeof v.url === "string" && /^\/(ru|et|en)\/visit\/[A-Za-z0-9_-]+$/.test(v.url) && typeof v.end === "number" && v.end > Date.now()) {
@@ -279,9 +353,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     };
   }, [sheet]);
 
-  /* ---------- the salon's page ---------- */
+  /* ---------- the salon's page, and a barber's ---------- */
   const openAbout = () => {
-    aboutFrom.current = { y: window.scrollY, el: document.activeElement instanceof HTMLElement ? document.activeElement : null };
+    overFrom.current = { y: window.scrollY, el: document.activeElement instanceof HTMLElement ? document.activeElement : null };
     setSheet(null);
     setAbout(true);
     if (!ABOUT_PATH.test(window.location.pathname)) {
@@ -301,35 +375,72 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     setAbout(false);
   }, [lang]);
 
-  // the phone's back and forward: the address says whether the page is open
+  // the «i» on a barber's row: his own page, opened and closed as the salon's is. Its address is
+  // /{locale}/barber/{slug}, a pushed entry, so the phone's back closes it and a reload opens it again
+  const openProfile = (id: string) => {
+    const b = staffById.get(id);
+    if (!b) return;
+    overFrom.current = { y: window.scrollY, el: document.activeElement instanceof HTMLElement ? document.activeElement : null };
+    setSheet(null);
+    setProfile(id);
+    if (!BARBER_PATH.test(window.location.pathname)) {
+      window.history.pushState(null, "", `/${lang}/barber/${encodeURIComponent(b.slug)}`);
+      profilePushed.current = true;
+    }
+  };
+
+  const closeProfile = useCallback(() => {
+    if (profilePushed.current) {
+      window.history.back(); // popstate below closes it
+      return;
+    }
+    window.history.replaceState(null, "", `/${lang}${window.location.search}`);
+    setProfile(null);
+  }, [lang]);
+
+  // the phone's back and forward: the address says which page is open, if any
   useEffect(() => {
     const onPop = () => {
-      const open = ABOUT_PATH.test(window.location.pathname);
+      const path = window.location.pathname;
+      const open = ABOUT_PATH.test(path);
       aboutPushed.current = open;
       setAbout(open);
+      const slug = BARBER_PATH.exec(path)?.[2];
+      let id: string | null = null;
+      if (slug) {
+        try {
+          const want = decodeURIComponent(slug);
+          id = catalog.staff.find((s) => s.slug === want)?.id ?? null;
+        } catch {
+          /* not an address of ours */
+        }
+      }
+      profilePushed.current = id !== null;
+      setProfile(id);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [catalog.staff]);
 
   // open: from the top; closed: the step where it was, and the button that opened it
-  const aboutSeen = useRef(aboutFirst);
+  const overSeen = useRef(over);
   useLayoutEffect(() => {
-    if (about === aboutSeen.current) return;
-    aboutSeen.current = about;
-    if (about) {
+    if (over === overSeen.current) return;
+    overSeen.current = over;
+    if (over) {
       window.scrollTo(0, 0);
       return;
     }
-    window.scrollTo(0, aboutFrom.current.y);
-    aboutFrom.current.el?.focus({ preventScroll: true });
-    aboutFrom.current.el = null;
-  }, [about]);
+    window.scrollTo(0, overFrom.current.y);
+    overFrom.current.el?.focus({ preventScroll: true });
+    overFrom.current.el = null;
+  }, [over]);
 
-  // Escape closes it; the top bar turns white under the panel, and names the salon once its name is gone under it
+  // Escape closes it; the top bar turns white under the panel, and names the salon (or the barber) once the name is gone under it
   useEffect(() => {
-    if (!about) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeAbout();
+    if (!over) return;
+    const close = about ? closeAbout : closeProfile;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     const onScroll = () => {
       const h = barRef.current?.offsetHeight ?? 64;
       const name = nameRef.current?.getBoundingClientRect().bottom ?? Infinity;
@@ -346,7 +457,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       window.removeEventListener("resize", onScroll);
       setBar(0);
     };
-  }, [about, closeAbout]);
+  }, [over, about, closeAbout, closeProfile]);
 
   // the salon's reviews: the first six when the page opens, six more on «Ещё отзывы»
   const loadReviews = useCallback(async (before?: string) => {
@@ -368,6 +479,36 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     reviewsAsked.current = true;
     void loadReviews();
   }, [about, catalog.location.reviewCount, loadReviews]);
+
+  // a barber's own reviews, the same way: six when his page opens, six more on «Ещё отзывы». An answer
+  // that comes after another barber's page was opened is dropped
+  const loadHisReviews = useCallback(async (staffId: string, before?: string) => {
+    setHisBusy(true);
+    setHisError(false);
+    try {
+      const r = await fetch(`/api/salon/reviews?staff=${staffId}&limit=${REVIEWS_STEP}${before ? `&before=${before}` : ""}`, { cache: "no-store" });
+      if (!r.ok) throw new Error(String(r.status));
+      const j = (await r.json()) as SalonReviews;
+      if (hisAsked.current !== staffId) return;
+      setHisReviews((was) =>
+        before && was && was.id === staffId
+          ? { id: staffId, rows: [...was.rows, ...j.rows.filter((x) => !was.rows.some((y) => y.id === x.id))], more: j.more }
+          : { id: staffId, rows: j.rows, more: j.more },
+      );
+    } catch {
+      if (hisAsked.current === staffId) setHisError(true);
+    } finally {
+      if (hisAsked.current === staffId) setHisBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (!profile || hisAsked.current === profile) return;
+    hisAsked.current = profile;
+    setHisReviews(null);
+    setHisError(false);
+    setHisBusy(false);
+    if ((staffById.get(profile)?.reviewCount ?? 0) > 0) void loadHisReviews(profile);
+  }, [profile, staffById, loadHisReviews]);
 
   // free times for the current choice, a page of days at a time (src/lib/slot-pages.ts): the first two
   // months now, then a page more while no free day is found yet, or when the calendar goes past them
@@ -416,6 +557,24 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     return () => ctl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [more, availKey]);
+
+  // «pick» (the pencil on the details' barber): who of those doing the chosen services is free at the chosen
+  // time. Each is asked for that one day, the way the time step would ask him, every time the screen opens
+  const pickKey = screen === "pick" && slot && services.length ? `${slot.t}|${services.join(",")}` : "";
+  useEffect(() => {
+    if (!pickKey || !slot || freeThen?.key === pickKey) return;
+    const ctl = new AbortController();
+    const t = slot.t;
+    setFreeError(false);
+    Promise.all(capable(services).map((b) => freeAt(services, b.id, t, tz, ctl.signal).then((x) => [b.id, x ? x[2] ?? 0 : null] as const)))
+      .then((rows) => setFreeThen({ key: pickKey, by: Object.fromEntries(rows) }))
+      .catch((e) => {
+        if ((e as Error).name !== "AbortError") setFreeError(true);
+      });
+    return () => ctl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickKey, freeThen?.key]);
+  const freeNow = freeThen && pickKey && freeThen.key === pickKey ? freeThen.by : null;
 
   /* ---------- formatting ---------- */
   const fmtTime = (ms: number) =>
@@ -466,9 +625,119 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     }
   };
 
+  // (the pencil on the details' services keeps the chosen time: «Continue» there checks that it still fits)
   const toggleService = (id: string) => {
-    resetTime();
+    if (!edit) resetTime();
+    setFitError(false);
     setServices((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  };
+
+  /* ---------- the pencils of the details step ---------- */
+  // one thing changes, and the details come straight back; the form is not touched on the way
+  const startEdit = (what: Edit["what"]) => {
+    if (!slot) return;
+    setEdit({ what, was: { barber, services, day, slot, calMonth, taken } });
+    setRefit(false);
+    setFitError(false);
+    if (what === "barber") {
+      setPickId(slot.staffId);
+      setFreeThen(null); // asked anew: a chair may have been taken since
+      setFreeError(false);
+      setScreen("pick");
+    } else {
+      setScreen(what);
+    }
+  };
+
+  // «Back» on a step a pencil opened: the visit as it was when the pencil was pressed
+  const cancelEdit = () => {
+    if (!edit) return;
+    const w = edit.was;
+    setBarber(w.barber);
+    setServices(w.services);
+    setDay(w.day);
+    setSlot(w.slot);
+    setCalMonth(w.calMonth);
+    setTaken(w.taken);
+    setRefit(false);
+    setFitError(false);
+    setEdit(null);
+    setScreen("details");
+  };
+
+  const backToDetails = () => {
+    setRefit(false);
+    setFitError(false);
+    setEdit(null);
+    setScreen("details");
+  };
+
+  // the booking starts over from the first step while a pencil's change is half made: the change is dropped,
+  // and the time with it (it was chosen for other services)
+  const dropEdit = () => {
+    if (edit) resetTime();
+    setEdit(null);
+    setRefit(false);
+    setFitError(false);
+  };
+
+  // «Continue» on the services a pencil opened: the chosen time stays when it still fits them for the
+  // barber (asked the way the time step asks); only when it does not, the time step opens and says why
+  const confirmServices = async () => {
+    if (!edit || !slot || !barber || !services.length || fitBusy) return;
+    const was = edit.was.services;
+    if (was.length === services.length && was.every((id) => services.includes(id))) {
+      // nothing changed: as they were, in the order they were
+      setServices(was);
+      backToDetails();
+      return;
+    }
+    setFitBusy(true);
+    setFitError(false);
+    try {
+      const x = await freeAt(services, barber, slot.t, tz);
+      if (x) {
+        setSlot({ t: x[0], staffId: x[1], extra: x[2] ?? 0 });
+        setTaken(null);
+        key.current = newKey();
+        backToDetails();
+      } else {
+        // the day stays open on the time step: its other times are the nearest ones
+        setSlot(null);
+        setTaken(null);
+        setRefit(true);
+        setScreen("time");
+      }
+    } catch {
+      setFitError(true);
+    } finally {
+      setFitBusy(false);
+    }
+  };
+
+  // «Back» on the time step that opened because the time did not fit: the services again, the time as it was
+  const backToServices = () => {
+    if (!edit) return;
+    setDay(edit.was.day);
+    setSlot(edit.was.slot);
+    setCalMonth(edit.was.calMonth);
+    setTaken(edit.was.taken);
+    setRefit(false);
+    setScreen("services");
+  };
+
+  // «Continue» on the barbers a pencil opened: the barber ticked there, at the same time, with his price
+  const confirmBarber = () => {
+    if (!slot || !pickId) return;
+    const x = freeNow?.[pickId];
+    if (pickId !== slot.staffId) {
+      if (x == null) return; // not free then: his row cannot be ticked, and this is not reached
+      setBarber(pickId);
+      setSlot({ t: slot.t, staffId: pickId, extra: x });
+      setTaken(null);
+      key.current = newKey();
+    }
+    backToDetails();
   };
 
   const pickDay = (d: string) => {
@@ -518,7 +787,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
           email: form.email || null,
           comment: form.comment || null,
           locale: lang,
-          smsReminder: sms,
+          // the lead picked in the details' list, in minutes before the visit; null: no reminder
+          reminderMin: remind,
         }),
       });
       const j = await res.json().catch(() => ({}));
@@ -683,8 +953,17 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     </div>
   );
 
+  // the «i» on a barber's row, on every row (Dim, round 19): his own page
+  const infoBtn = (s: CatalogStaff) => (
+    <button type="button" className="info-btn" aria-label={c.about(s.name)} onClick={() => openProfile(s.id)}>
+      <span>
+        <InfoIcon />
+      </span>
+    </button>
+  );
+
   /** The visit as chosen or as booked: who, when, what, how much. Pencils only while it can still change. */
-  const summary = (edit: boolean) => {
+  const summary = (pencils: boolean) => {
     if (!slot) return null;
     const start = done?.start ?? slot.t;
     const mins = done ? Math.round((done.end - done.start) / 60_000) : durOf(assigned, services);
@@ -698,8 +977,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
             <span>{who()}</span>
             <span className="sub">{assigned ? roleOf(assigned) : c.anyRole}</span>
           </span>
-          {edit && (
-            <button type="button" className="pencil" aria-label={c.editBarber} onClick={() => setScreen("barber")}>
+          {pencils && (
+            <button type="button" className="pencil" aria-label={c.editBarber} onClick={() => startEdit("barber")}>
               <PencilIcon />
             </button>
           )}
@@ -714,8 +993,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
               {fmtTime(start)} — {fmtTime(end)}
             </span>
           </span>
-          {edit && (
-            <button type="button" className="pencil" aria-label={c.editTime} onClick={() => setScreen("time")}>
+          {pencils && (
+            <button type="button" className="pencil" aria-label={c.editTime} onClick={() => startEdit("time")}>
               <PencilIcon />
             </button>
           )}
@@ -723,8 +1002,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
         <div className="sum-h">
           <h2 className="t2">{c.services}</h2>
           <span className="sub">{duration(mins, c)}</span>
-          {edit && (
-            <button type="button" className="pencil" aria-label={c.editServices} onClick={() => setScreen("services")}>
+          {pencils && (
+            <button type="button" className="pencil" aria-label={c.editServices} onClick={() => startEdit("services")}>
               <PencilIcon />
             </button>
           )}
@@ -818,10 +1097,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
             </button>
           </div>
         )}
-        {catalog.staff.map((s) => {
-          const bio = pick(s.bio, lang);
+        {listed.map((s) => {
           return (
-            <div key={s.id} className={`cell${bio ? " has-info" : ""}`}>
+            <div key={s.id} className="cell has-info">
               <button
                 type="button"
                 className="cell-main"
@@ -838,19 +1116,81 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
                 </span>
                 <span className="radio" />
               </button>
-              {bio && (
-                <button type="button" className="info-btn" aria-label={c.about(s.name)} onClick={() => setSheet({ kind: "barber", id: s.id })}>
-                  <span>
-                    <InfoIcon />
-                  </span>
-                </button>
-              )}
+              {infoBtn(s)}
             </div>
           );
         })}
       </div>
     </>
   );
+
+  /**
+   * The pencil on the details' barber: who does the chosen services, each at his own price for them; a
+   * barber who is not free at the chosen time is grey and cannot be ticked. «Continue» keeps the one ticked.
+   */
+  const pickScreen = () => {
+    if (!slot) return null;
+    const list = listed.filter((b) => can(b, services));
+    return (
+      <>
+        <h1 className="t1 pg-title">{c.chooseBarber}</h1>
+        {freeError ? (
+          <p className="alert stack" role="alert">
+            {c.errGeneric}
+          </p>
+        ) : !freeNow ? (
+          <p className="wait" role="status">
+            {c.loading}
+          </p>
+        ) : (
+          <div className="cells" role="radiogroup" aria-label={c.barber}>
+            {list.map((s) => {
+              const x = freeNow[s.id];
+              const free = x != null;
+              const price = eur(priceOf(s, services) + (x ?? 0));
+              const said = [s.name, roleOf(s), ...(s.rating != null && s.reviewCount > 0 ? [ratedOf(s), c.nReviews(s.reviewCount)] : []), price, ...(free ? [] : [c.busyThen])];
+              return (
+                <div key={s.id} className={`cell has-info${free ? "" : " off"}`}>
+                  <button type="button" className="cell-main" role="radio" aria-checked={pickId === s.id} aria-label={said.join(", ")} disabled={!free} onClick={() => setPickId(s.id)}>
+                    <span className="ava">{face(s)}</span>
+                    <span className="cell-txt">
+                      <span>{s.name}</span>
+                      <span className="sub">{roleOf(s)}</span>
+                      {stars(s)}
+                      <span className="cell-price">{price}</span>
+                      {!free && <span className="tiny">{c.busyThen}</span>}
+                    </span>
+                    <span className="radio" />
+                  </button>
+                  {infoBtn(s)}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </>
+    );
+  };
+
+  // its bottom bar, as the services' one: how many services, how long and how much with the barber ticked
+  const pickBar = () => {
+    const b = pickId ? staffById.get(pickId) ?? null : null;
+    const x = b ? freeNow?.[b.id] ?? (b.id === slot?.staffId ? slot.extra : 0) : 0;
+    return (
+      <div className="basket">
+        <div className="basket-in">
+          <div className="basket-row">
+            <span>{c.nServices(services.length)}</span>
+            <span className="tiny">{duration(durOf(b, services), c)}</span>
+            <span className="pr">{b ? eur(priceOf(b, services) + x) : ""}</span>
+          </div>
+          <button key="go-pick" type="button" className="btn btn-primary" disabled={!b || !freeNow} onClick={confirmBarber}>
+            {c.cont}
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const servicesScreen = () => {
     const b = barber && barber !== "any" ? staffById.get(barber) ?? null : null;
@@ -890,7 +1230,13 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
           <span className="tiny">{duration(durOf(assigned, services), c)}</span>
           <span className="pr">{priceNow()}</span>
         </div>
-        <button key="go-services" type="button" className="btn btn-primary" onClick={() => setScreen("time")}>
+        {fitError && (
+          <p className="alert" role="alert">
+            {c.errGeneric}
+          </p>
+        )}
+        {/* opened by the details' pencil, «Continue» goes back there when the chosen time still fits (confirmServices) */}
+        <button key="go-services" type="button" className="btn btn-primary" disabled={fitBusy} onClick={edit ? () => void confirmServices() : () => setScreen("time")}>
           {c.cont}
           <span className="badge">{services.length}</span>
         </button>
@@ -1112,8 +1458,13 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
             )}
             <label className="selrow">
               <span className="flabel">{c.reminder}</span>
-              <select id="f-remind" value={sms ? "on" : "off"} onChange={(e) => setSms(e.target.value === "on")}>
-                <option value="on">{c.remindAt(reminderMin)}</option>
+              {/* a short list of leads, the salon's own picked from the start, then «no reminder» (src/lib/reminder-leads.ts) */}
+              <select id="f-remind" value={remind == null ? "off" : String(remind)} onChange={(e) => setRemind(e.target.value === "off" ? null : Number(e.target.value))}>
+                {leads.map((m) => (
+                  <option key={m} value={m}>
+                    {c.remindAt(m)}
+                  </option>
+                ))}
                 <option value="off">{c.remindNone}</option>
               </select>
               <ChevronIcon dir="right" />
@@ -1173,7 +1524,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
           </div>
           <h1 className="t1">{c.booked}</h1>
           <p className="lead">
-            {c.seeYou(dLong(localParts(done.start, tz).date), fmtTime(done.start))} {sms ? c.smsAt(reminderMin) : ""}
+            {c.seeYou(dLong(localParts(done.start, tz).date), fmtTime(done.start))} {remind != null ? c.smsAt(remind) : ""}
           </p>
           {summary(false)}
         </div>
@@ -1215,12 +1566,11 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
 
   const sheetView = () => {
     if (!sheet) return null;
-    const b = sheet.kind === "barber" ? staffById.get(sheet.id) ?? null : null;
     const close = () => setSheet(null);
     return (
       <div className="sheet-wrap">
         <button type="button" className="sheet-scrim" aria-label={c.close} tabIndex={-1} onClick={close} />
-        <div className="sheet" role="dialog" aria-modal="true" aria-label={sheet.kind === "lang" ? c.lang : b?.name}>
+        <div className="sheet" role="dialog" aria-modal="true" aria-label={c.lang}>
           <button type="button" className="sheet-x" aria-label={c.close} autoFocus onClick={close}>
             <span>
               <CrossIcon size={16} />
@@ -1239,29 +1589,6 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
               </div>
             </>
           )}
-          {b && (
-            <>
-              <div className="sheet-head">
-                <span className="ava big">{face(b)}</span>
-                <span className="cell-txt">
-                  <h2 className="t2">{b.name}</h2>
-                  <span className="sub">{roleOf(b)}</span>
-                  {stars(b)}
-                </span>
-              </div>
-              <p>{pick(b.bio, lang)}</p>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  pickBarber(b.id);
-                  close();
-                }}
-              >
-                {c.pickThis}
-              </button>
-            </>
-          )}
         </div>
       </div>
     );
@@ -1270,12 +1597,159 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   /* ---------- the salon's page ---------- */
   // «Записаться»: the booking start (a visit being moved goes back to its times)
   const bookFromAbout = () => {
-    aboutFrom.current = { y: 0, el: null };
+    overFrom.current = { y: 0, el: null };
     if (!moving) {
       if (screen === "done" || screen === "bye") home();
-      else setScreen("barber");
+      else {
+        dropEdit();
+        setScreen("barber");
+      }
     }
     closeAbout();
+  };
+
+  /* ---------- a barber's own page ---------- */
+  // «Choose this barber»: he is ticked in the list his page was opened from, and the list is back where it was
+  const chooseFromProfile = () => {
+    const id = profile;
+    if (!id) return;
+    if (screen === "pick") {
+      setPickId(id);
+    } else if (!moving) {
+      // (the page can be open over a later step too: the phone's «forward». Then the first step is back)
+      if (screen === "done" || screen === "bye") home();
+      else if (screen !== "barber") {
+        overFrom.current = { y: 0, el: null };
+        dropEdit();
+        setScreen("barber");
+      }
+      pickBarber(id);
+    }
+    closeProfile();
+  };
+
+  /** The reviews on show, as far as they are loaded, and «Ещё отзывы»: the salon's page and a barber's draw them the same. */
+  const reviewList = (list: SalonReviews | null, failed: boolean, busy: boolean, onMore: () => void, about: boolean) => {
+    const s = c.salon;
+    return (
+      <>
+        {list && list.rows.length > 0 && (
+          <ul className="rvs">
+            {list.rows.map((r) => (
+              <li key={r.id} className="rv">
+                <span className="rv-ava" aria-hidden="true">
+                  {initials(r.name)}
+                </span>
+                <span className="rv-head">
+                  <b>{r.name}</b>
+                  <span className="rv-meta">
+                    <span className="rv-stars" role="img" aria-label={c.rated(String(r.rating))}>
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <StarIcon key={n} size={14} on={n <= r.rating} />
+                      ))}
+                    </span>
+                    <time dateTime={new Date(r.at).toISOString()}>{fmtDay(r.at)}</time>
+                    {/* about whom: a barber's name; the salon's own carry none, and on his own page it goes without saying */}
+                    {about && r.staff && <span className="rv-about">{r.staff}</span>}
+                  </span>
+                </span>
+                {r.body && <p className="rv-body">{r.body}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!list && !failed && (
+          <p className="wait" role="status">
+            {c.loading}
+          </p>
+        )}
+        {failed && (
+          <p className="alert" role="alert">
+            {s.noMore}
+          </p>
+        )}
+        {(list?.more || failed) && (
+          <button type="button" className="btn ab-more" disabled={busy} onClick={onMore}>
+            {s.more}
+          </button>
+        )}
+      </>
+    );
+  };
+
+  const profileScreen = () => {
+    const b = profile ? staffById.get(profile) ?? null : null;
+    if (!b) return null;
+    const s = c.salon;
+    const words = pick(b.bio, lang);
+    const his = hisReviews && hisReviews.id === b.id ? hisReviews : null;
+    const last = his?.rows[his.rows.length - 1]?.id;
+    const rated = b.rating != null && b.reviewCount > 0;
+    return (
+      <main className="app ab-app" aria-labelledby="bp-name">
+        {demo && <p className="demo">{c.demo}</p>}
+        <header ref={barRef} className={`ab-bar${bar ? " solid" : ""}${bar === 2 ? " named" : ""}`}>
+          <button type="button" className="rbtn" aria-label={c.back} onClick={closeProfile}>
+            <ChevronIcon dir="left" />
+          </button>
+          <span className="ab-bar-co" aria-hidden="true">
+            <span className="ava bp-ava-s">{face(b)}</span>
+            <b>{b.name}</b>
+          </span>
+        </header>
+        <div className="ab-panel bp-panel" ref={panelRef}>
+          <span className="ava bp-ava">{face(b)}</span>
+          <h1 className="ab-name" id="bp-name" ref={nameRef}>
+            {b.name}
+          </h1>
+          <p className="bp-role">{roleOf(b)}</p>
+          {rated && (
+            <button
+              type="button"
+              className="ab-rating bp-rating"
+              aria-label={`${ratedOf(b)}, ${c.nReviews(b.reviewCount)}. ${s.toReviews}`}
+              onClick={() => reviewsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            >
+              <span className="bp-stars" aria-hidden="true">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <StarIcon key={n} size={20} on={n <= Math.round(b.rating ?? 0)} />
+                ))}
+              </span>
+              <span>{c.nReviews(b.reviewCount)}</span>
+            </button>
+          )}
+          {words && (
+            <section aria-labelledby="bp-about">
+              <h2 className="ab-h" id="bp-about">
+                {c.aboutBarber}
+              </h2>
+              <p className="ab-text">{words}</p>
+            </section>
+          )}
+          {/* always there, as on the salon's page: the card to write one about him, then his reviews on show */}
+          <section className="ab-reviews" ref={reviewsRef} aria-labelledby="bp-reviews">
+            <h2 className="ab-h" id="bp-reviews">
+              {s.reviews}
+            </h2>
+            <p className="sub">{b.reviewCount > 0 ? c.nReviews(b.reviewCount) : s.noneYet}</p>
+            <ReviewCard c={c} sent={reviewSent} onRate={setRateWith} />
+            {b.reviewCount > 0 && reviewList(his, hisError, hisBusy, () => void loadHisReviews(b.id, his ? last : undefined), false)}
+          </section>
+        </div>
+        {rateWith > 0 && (
+          <ReviewSheet
+            c={c}
+            stars={rateWith}
+            name={(form.name.trim().split(/\s+/)[0] ?? "").slice(0, 60)}
+            staff={catalog.staff.map((x) => ({ id: x.id, name: x.name }))}
+            // «about whom»: this barber from the start
+            whom={b.id}
+            onSent={onReviewSent}
+            onClose={closeReview}
+          />
+        )}
+      </main>
+    );
   };
 
   const fmtDay = (ms: number) => {
@@ -1415,50 +1889,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
             </h2>
             <p className="sub">{L.reviewCount > 0 ? c.nReviews(L.reviewCount) : s.noneYet}</p>
             <ReviewCard c={c} sent={reviewSent} onRate={setRateWith} />
-            {L.reviewCount > 0 && (
-              <>
-                {reviews && reviews.rows.length > 0 && (
-                  <ul className="rvs">
-                    {reviews.rows.map((r) => (
-                      <li key={r.id} className="rv">
-                        <span className="rv-ava" aria-hidden="true">
-                          {initials(r.name)}
-                        </span>
-                        <span className="rv-head">
-                          <b>{r.name}</b>
-                          <span className="rv-meta">
-                            <span className="rv-stars" role="img" aria-label={c.rated(String(r.rating))}>
-                              {[1, 2, 3, 4, 5].map((n) => (
-                                <StarIcon key={n} size={14} on={n <= r.rating} />
-                              ))}
-                            </span>
-                            <time dateTime={new Date(r.at).toISOString()}>{fmtDay(r.at)}</time>
-                            {/* about whom: a barber's name; the salon's own carry none */}
-                            {r.staff && <span className="rv-about">{r.staff}</span>}
-                          </span>
-                        </span>
-                        {r.body && <p className="rv-body">{r.body}</p>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {!reviews && !reviewsError && (
-                  <p className="wait" role="status">
-                    {c.loading}
-                  </p>
-                )}
-                {reviewsError && (
-                  <p className="alert" role="alert">
-                    {s.noMore}
-                  </p>
-                )}
-                {(reviews?.more || reviewsError) && (
-                  <button type="button" className="btn ab-more" disabled={reviewsBusy} onClick={() => void loadReviews(reviews ? last : undefined)}>
-                    {s.more}
-                  </button>
-                )}
-              </>
-            )}
+            {L.reviewCount > 0 && reviewList(reviews, reviewsError, reviewsBusy, () => void loadReviews(reviews ? last : undefined), true)}
           </section>
           {/* the page's foot: the privacy policy, in a new tab, so this page stays where it was */}
           <p className="ab-label">
@@ -1484,11 +1915,23 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
 
   const ground = screen === "details" || screen === "done";
   const timePicked = !!slot && !!ready && localParts(slot.t, tz).date === (shownDay ?? "");
-  const hasCta = !about && (screen === "barber" || (screen === "time" && timePicked));
-  const hasBasket = !about && screen === "services" && services.length > 0;
+  const hasCta = !over && (screen === "barber" || (screen === "time" && timePicked));
+  const servicesBar = screen === "services" && services.length > 0;
+  const hasBasket = !over && (servicesBar || screen === "pick");
+  // a barber's page opened from «pick»: he can be chosen only when he is free at the chosen time
+  const profileFree = screen !== "pick" || !profile || profile === slot?.staffId || freeNow?.[profile] != null;
+  // «Back» on the time step: the visit's page when it is being moved; the details (or the services whose
+  // change brought the client here) when a pencil opened it; the services otherwise
+  const timeBack = moving
+    ? () => window.location.assign(moving.url.replace(/^\/(ru|et|en)\//, `/${lang}/`))
+    : edit
+      ? edit.what === "services"
+        ? backToServices
+        : cancelEdit
+      : () => setScreen("services");
   return (
     <>
-      {about && aboutScreen()}
+      {about ? aboutScreen() : profile ? profileScreen() : null}
       {about && (
         <div className="cta">
           <div className="cta-in">
@@ -1498,19 +1941,33 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
           </div>
         </div>
       )}
-      {/* the step under the salon's page stays as it was, out of sight */}
-      <main hidden={about} className={`app${ground ? " ground" : ""}${hasCta ? " has-cta" : ""}${hasBasket ? " has-basket" : ""}`} aria-live="polite">
+      {!about && profile && (
+        <div className="cta">
+          <div className="cta-in">
+            <button key="go-profile" type="button" className="btn btn-primary" disabled={!profileFree} onClick={chooseFromProfile}>
+              {profileFree ? c.pickThis : c.busyThen}
+            </button>
+          </div>
+        </div>
+      )}
+      {/* the step under the salon's page, or a barber's, stays as it was, out of sight */}
+      <main hidden={over} className={`app${ground ? " ground" : ""}${hasCta ? " has-cta" : ""}${hasBasket ? " has-basket" : ""}${hasBasket && fitError ? " has-note" : ""}`} aria-live="polite">
         {demo && screen !== "bye" && <p className="demo">{c.demo}</p>}
         {screen === "barber" && barberScreen()}
         {screen === "services" && (
           <>
-            {header(() => setScreen("barber"))}
+            {header(edit ? cancelEdit : () => setScreen("barber"))}
             {servicesScreen()}
           </>
         )}
         {screen === "time" && (
           <>
-            {header(moving ? () => window.location.assign(moving.url.replace(/^\/(ru|et|en)\//, `/${lang}/`)) : () => setScreen("services"))}
+            {header(timeBack)}
+            {refit && (
+              <p className="refit" role="status">
+                {c.refit}
+              </p>
+            )}
             {timeScreen()}
           </>
         )}
@@ -1518,6 +1975,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
           <>
             {header(() => setScreen("time"))}
             {detailsScreen()}
+          </>
+        )}
+        {screen === "pick" && (
+          <>
+            {header(cancelEdit)}
+            {pickScreen()}
           </>
         )}
         {screen === "done" && (
@@ -1528,9 +1991,10 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
         )}
         {screen === "bye" && byeScreen()}
       </main>
-      {!about && screen === "barber" && cta(c.cont, () => setScreen("services"), !barber)}
-      {hasBasket && basket()}
-      {!about && screen === "time" && timePicked && (moving ? cta(moveBusy ? c.movingBusy : c.moveHere, moveVisit, moveBusy) : cta(c.cont, () => setScreen("details")))}
+      {!over && screen === "barber" && cta(c.cont, () => setScreen("services"), !barber)}
+      {hasBasket && (screen === "pick" ? pickBar() : basket())}
+      {/* (a pencil's time step ends its change here: backToDetails) */}
+      {!over && screen === "time" && timePicked && (moving ? cta(moveBusy ? c.movingBusy : c.moveHere, moveVisit, moveBusy) : cta(c.cont, backToDetails))}
       {sheetView()}
     </>
   );

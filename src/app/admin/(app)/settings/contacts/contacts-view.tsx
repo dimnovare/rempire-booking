@@ -14,6 +14,8 @@
  *               pasted map link or two numbers stay, folded, as before.
  *   «Телефоны»  every number with an optional label; «+ Добавить номер»;
  *               the first is the main one (letters, SMS, the booking site).
+ *   «E-mail»    the salon's address for clients (Dim, round 19): the
+ *               letters show it under the phone; empty, they have no line.
  *   «Расписание», «Сайт», «Социальные сети», «Мессенджеры» as before.
  *
  * Everything saves by itself (autosave.tsx), checked here with the
@@ -37,13 +39,14 @@ export type ContactsDraft = {
   schedule: Text3;
   phones: PhoneEntry[];
   website: string;
+  email: string;
   facebook: string;
   instagram: string;
   whatsapp: string;
   telegram: string;
   viber: string;
 };
-type Flat = "address" | "postcode" | "pin" | "website" | "facebook" | "instagram" | "whatsapp" | "telegram" | "viber";
+type Flat = "address" | "postcode" | "pin" | "website" | "email" | "facebook" | "instagram" | "whatsapp" | "telegram" | "viber";
 type Geo = { st: "idle" } | { st: "busy" } | { st: "found"; place: string } | { st: "none" | "gate" | "failed" | "empty" };
 
 const LANGS = ["ru", "et", "en"] as const;
@@ -249,6 +252,16 @@ export function ContactsView({ initial, view }: { initial: ContactsDraft; view: 
             <small className="adm-meta">{C.phonesFull(MAX_PHONES)}</small>
           )}
           <small className="adm-meta">{C.phonesHint}</small>
+        </section>
+
+        <section className="adm-card loc-card" aria-labelledby="loc-mail">
+          <h2 className="loc-h" id="loc-mail">
+            {C.email}
+          </h2>
+          <LocField id="loc-email" label={C.emailField} hint={C.emailHint}>
+            {/* not type="email": the server's own check says what is wrong, in the page's words */}
+            <input id="loc-email" aria-describedby="loc-email-hint" {...RAW} inputMode="email" maxLength={LOC_MAX.email} value={d.email} onChange={set("email")} />
+          </LocField>
         </section>
 
         <section className="adm-card loc-card" aria-labelledby="loc-hours">

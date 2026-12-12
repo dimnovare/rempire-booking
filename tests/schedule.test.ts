@@ -162,7 +162,7 @@ describe("a day on the grid is the day booking sees", () => {
     expect(totalsOf(cells, [SUN, MON])).toEqual({ shifts: 0, minutes: 0 });
     // every working barber has a row, in the list's order
     const all = await loadSchedule(query, demo.business, WEEK, owner);
-    expect(all.staff.map((s) => s.name)).toEqual(["Jevgeni", "Slava", "Renat", "Valentin", "Milena"]);
+    expect(all.staff.map((s) => s.name)).toEqual(["Jevgeni Hair", "Slava Krasytel", "Renat Gayanov", "Valentin Nachinov", "Milena Orehhova"]);
     expect(all.staff.find((s) => s.id === renat)!.cells[TUE].visits).toBe(1);
   });
 });
@@ -176,10 +176,10 @@ describe("whose days: only the barbers a login sees in the journal", () => {
   it("the grid has a row only for them: nothing of the others is drawn, counted or summed", async () => {
     await visit(renat, TUE, "12:00");
     const one = await loadSchedule(query, demo.business, WEEK, seeing(slava));
-    expect(one.staff.map((s) => s.name)).toEqual(["Slava"]);
+    expect(one.staff.map((s) => s.name)).toEqual(["Slava Krasytel"]);
     expect(JSON.stringify(one)).not.toContain(renat);
     const two = await loadSchedule(query, demo.business, WEEK, seeing(milena, renat));
-    expect(two.staff.map((s) => s.name)).toEqual(["Renat", "Milena"]);
+    expect(two.staff.map((s) => s.name)).toEqual(["Renat Gayanov", "Milena Orehhova"]);
     expect(two.staff[0].cells[TUE].visits).toBe(1);
     // «all» has everyone; a login that sees no column (the journal's group off) has nobody
     expect((await loadSchedule(query, demo.business, WEEK, owner)).staff).toHaveLength(5);

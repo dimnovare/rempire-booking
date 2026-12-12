@@ -146,7 +146,7 @@ test.describe("«Он же барбер» on a phone", () => {
     const picks = menu.getByRole("menuitemradio");
     await expect(picks.first()).toHaveText(T.notBarber);
     const none = menu.getByRole("menuitemradio", { name: T.notBarber, exact: true });
-    const slava = menu.getByRole("menuitemradio", { name: "Slava", exact: true });
+    const slava = menu.getByRole("menuitemradio", { name: "Slava Krasytel", exact: true });
     await expect(none).toHaveAttribute("aria-checked", "true");
     await expect(none).toBeFocused();
     await expect(slava).toHaveAttribute("aria-checked", "false");
@@ -159,9 +159,9 @@ test.describe("«Он же барбер» on a phone", () => {
     await slava.click();
     await saved;
     await expect(also).toHaveAttribute("aria-expanded", "false");
-    await expect(also).toHaveText(`${T.alsoBarber}: Slava`);
+    await expect(also).toHaveText(`${T.alsoBarber}: Slava Krasytel`);
     await expect(also).toBeFocused();
-    await expect(role).toHaveText(`${PRESETS.AD.ru} · ${T.barberIs("Slava")}`);
+    await expect(role).toHaveText(`${PRESETS.AD.ru} · ${T.barberIs("Slava Krasytel")}`);
     // Escape closes the sheet
     await page.keyboard.press("Escape");
     await expect(acts).toHaveCount(0);
@@ -169,7 +169,7 @@ test.describe("«Он же барбер» on a phone", () => {
     // saved: still there after a reload, on one line
     await page.reload();
     await hydrated(page);
-    await expect(role).toHaveText(`${PRESETS.AD.ru} · ${T.barberIs("Slava")}`);
+    await expect(role).toHaveText(`${PRESETS.AD.ru} · ${T.barberIs("Slava Krasytel")}`);
     expect(Math.round((await role.boundingBox())!.height)).toBeLessThanOrEqual(20);
     await expectNoSideScroll(page);
     await shot(page, "logins-phone-cards");

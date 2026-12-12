@@ -109,7 +109,9 @@ describe("nothing stored is today's behaviour", () => {
     expect(OFF_BY_DEFAULT).toEqual(["review_request"]);
     for (const ch of ["email", "push", "sms"] as const) expect(sends(ns, "review_request", ch), ch).toBe(false);
     expect(timing(ns, "reminder", "sms")).toEqual({ kind: "lead", min: 120 });
-    expect(timing(ns, "reminder", "email")).toEqual({ kind: "lead", min: 720 });
+    // the letter at the SMS's lead since round 19 (it was 12 hours of its own)
+    expect(timing(ns, "reminder", "email")).toEqual({ kind: "lead", min: 120 });
+    expect(timing(readNotify({ reminder_min: 60, reminder_email_min: 600 }), "reminder", "email")).toEqual({ kind: "lead", min: 60 });
     expect(timing(ns, "reminder", "push")).toEqual({ kind: "withSms", min: 120 });
     expect(timing(ns, "birthday", "email")).toEqual({ kind: "at", time: "10:00" });
     expect(timing(ns, "birthday", "sms")).toEqual({ kind: "fallback", time: "10:00", min: 40 });
@@ -173,7 +175,7 @@ describe("nothing stored is today's behaviour", () => {
     expect(new Date(r.send_at).getTime()).toBe(at(TUE, "10:00"));
     await runOutbox(query, at(TUE, "10:00"), DEV);
     expect(sentSms).toHaveLength(1);
-    expect(sentSms[0].text).toMatch(/^REMPIRE: reminder of your visit on 17\.11 at 12:00 with Renat\./);
+    expect(sentSms[0].text).toMatch(/^REMPIRE: reminder of your visit on 17\.11 at 12:00 with Renat Gayanov\./);
     expect((await rows("reminder"))[0].payload.template).toBeUndefined();
     expect(id).toBeTruthy();
   });
@@ -420,6 +422,18 @@ describe("the outbox follows the page", () => {
     expect(planned.map((r) => new Date(r.send_at).getTime())).toEqual([at(TUE, "11:00")]);
   });
 
+  it("a new lead is for the visits that had the salon's old one: a client's own pick and «no reminder» stay", async () => {
+    const salon = await visit({ time: "10:00" });
+    const own = await visit({ time: "12:00" });
+    const none = await visit({ time: "14:00" });
+    // as the booking page leaves them (round 19): the day before, and no reminder at all
+    await query("update appointments set reminder_min = 1440 where id = $1", [own]);
+    await query("update appointments set reminder_min = null where id = $1", [none]);
+    expect(await saveType(demo.business, await me(), "reminder", { lead: { sms: 180 } }, NOW)).toEqual({ ok: true, changed: ["lead.sms"] });
+    const leads = await query<{ id: string; reminder_min: number | null }>("select id, reminder_min from appointments where id = any($1::uuid[])", [[salon, own, none]]);
+    expect(Object.fromEntries(leads.map((r) => [r.id, r.reminder_min]))).toEqual({ [salon]: 180, [own]: 1440, [none]: null });
+  });
+
   it("the SMS reminder off: the queued ones are cancelled at the next run, none planned", async () => {
     await visit();
     await planReminders(query, NOW);
@@ -504,7 +518,9 @@ describe("what the pages show", () => {
   it("a type's page: its options, its text, and previews made from a made-up visit", async () => {
     const may = notifyMay(await me());
     const d = typeDetail(readNotify({}), may, "reminder");
-    expect(d.lead).toMatchObject({ sms: 120, email: 720 });
+    // one lead, the SMS's and the letter's: the page has no field for the letter's own any more
+    expect(d.lead).toMatchObject({ sms: 120 });
+    expect(Object.keys(d.lead ?? {}).sort()).toEqual(["options", "sms"]);
     expect(d.lead?.options).toContain(120);
     expect(d.sms).toMatchObject({ template: null, standard: DEFAULT_SMS.reminder });
     expect(typeDetail(readNotify({}), may, "birthday").at).toMatchObject({ value: "10:00" });
@@ -520,7 +536,11 @@ describe("what the pages show", () => {
     const p = previews("reminder", sample, b, ORIGIN);
     expect(Object.keys(p.email)).toEqual(["ru", "et", "en"]);
     expect(p.email.ru?.html).toContain("<html");
-    expect(p.email.ru?.html).not.toContain("Demo client");
+    // the preview greets the made-up client and says how soon, from the salon's lead (round 19)
+    expect(p.email.ru?.html).toContain("Здравствуйте, Demo client!");
+    expect(p.email.ru?.html).toContain("через 2 часа</h1>");
+    expect(p.email.en?.html).toContain("Hello, Demo client!");
+    expect(p.email.et?.html).toContain("2 tunni pärast</h1>");
     expect(p.push.en?.body).toMatch(/^Reminder: your visit on 17\.11 at 14:30/);
     expect(previews("visit_new", sample, b, ORIGIN).push.ru).toMatchObject({ title: "Новая запись" });
     expect(previews("own_request", sample, b, ORIGIN).push.ru?.title).toBeTruthy();

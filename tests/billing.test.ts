@@ -228,7 +228,7 @@ describe("receivers, issuer, rent (C1)", () => {
     expect(issuers).toHaveLength(1);
     expect(issuers[0]).toMatchObject({ legalName: "Näidis Salong OÜ", isDefault: true });
     const recv = await listReceivers(query, biz.id);
-    expect(recv.map((r) => r.staffName).sort()).toEqual(["Jevgeni", "Milena", "Slava", "Valentin"]);
+    expect(recv.map((r) => r.staffName).sort()).toEqual(["Jevgeni Hair", "Milena Orehhova", "Slava Krasytel", "Valentin Nachinov"]);
     expect((await rentOn(query, demo.staff.valentin, "2026-10-01"))?.amountCents).toBe(40000);
     expect(await rentOn(query, demo.staff.renat, "2026-10-01")).toBeNull();
   });

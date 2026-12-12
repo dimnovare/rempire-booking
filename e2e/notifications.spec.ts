@@ -57,7 +57,8 @@ test.describe("«Уведомления» on a phone", () => {
     const reminder = row(page, "reminder");
     await expect(reminder.locator(".ntf-chip")).toHaveText([N.ch.sms, N.ch.email, N.ch.push]);
     await expect(reminder.locator(".ntf-name small")).toContainText(`${N.chLow.sms} ${N.lead(N.dur(120))}`);
-    await expect(reminder.locator(".ntf-name small")).toContainText(`${N.chLow.email} ${N.lead(N.dur(720))}`);
+    // the letter goes when the SMS does (Dim, round 19): the visit's own lead, the salon's two hours here
+    await expect(reminder.locator(".ntf-name small")).toContainText(`${N.chLow.email} ${N.lead(N.dur(120))}`);
     await expect(row(page, "birthday").locator(".ntf-name small")).toHaveText(N.sub.birthday("10:00"));
     await expect(row(page, "confirmation").locator(".ntf-name small")).toHaveText(N.sub.confirmation);
     await expect(row(page, "day_plan").locator(".ntf-name small")).toHaveText(N.sub.plan("20:00"));
@@ -82,7 +83,12 @@ test.describe("«Уведомления» on a phone", () => {
     await hydrated(page);
     await expect(page.getByText(N.about.reminder)).toBeVisible();
     await expect(page.getByRole("heading", { name: `${N.ch.sms} — ${N.leadLong(N.dur(120))}` })).toBeVisible();
-    await expect(page.getByRole("heading", { name: `${N.ch.email} — ${N.leadLong(N.dur(720))}` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `${N.ch.email} — ${N.leadLong(N.dur(120))}` })).toBeVisible();
+    // one lead, on the SMS's card; the letter's card has no field of its own and says it goes with the SMS
+    const card = (ch: string) => page.locator("section.ntf-card", { has: page.locator(`#ntf-ch-${ch}`) });
+    await expect(card("sms").getByLabel(N.when)).toHaveValue("120");
+    await expect(card("email").getByLabel(N.when)).toHaveCount(0);
+    await expect(card("email").getByText(N.emailWithSms)).toBeVisible();
     await expect(page.getByRole("group", { name: N.mode }).getByRole("button")).toHaveText([N.modeBy.sms, N.modeBy.push, N.modeBy.both]);
 
     // the standard text, drawn with the made-up visit: one SMS

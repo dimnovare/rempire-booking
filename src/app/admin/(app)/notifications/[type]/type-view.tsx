@@ -31,7 +31,8 @@ type Draft = {
   on: boolean;
   /** the channels with a switch of their own: a type with more than one, but never the reminder's push (its «SMS, push or both») */
   channels: Partial<Record<NChannel, boolean>>;
-  lead: { sms: number; email: number } | null;
+  /** the reminder's lead: the SMS's, and the letter goes with it */
+  lead: { sms: number } | null;
   at: string | null;
   delay: number | null;
   mode: string | null;
@@ -47,7 +48,7 @@ function draftOf(d: TypeDetail): Draft {
   return {
     on: d.on,
     channels: Object.fromEntries(d.channels.filter((c) => switchable(d, c.ch)).map((c) => [c.ch, c.on])),
-    lead: d.lead ? { sms: d.lead.sms, email: d.lead.email } : null,
+    lead: d.lead ? { sms: d.lead.sms } : null,
     at: d.at?.value ?? null,
     delay: d.delay?.value ?? null,
     mode: d.mode ?? null,
@@ -61,10 +62,7 @@ function changeOf(was: Draft, now: Draft): TypeChange {
   const c: TypeChange = {};
   if (now.on !== was.on) c.on = now.on;
   for (const ch of ["sms", "email", "push"] as const) if (now.channels[ch] !== undefined && now.channels[ch] !== was.channels[ch]) (c.channels ??= {})[ch] = now.channels[ch];
-  if (now.lead && was.lead) {
-    if (now.lead.sms !== was.lead.sms) (c.lead ??= {}).sms = now.lead.sms;
-    if (now.lead.email !== was.lead.email) (c.lead ??= {}).email = now.lead.email;
-  }
+  if (now.lead && was.lead && now.lead.sms !== was.lead.sms) c.lead = { sms: now.lead.sms };
   if (now.at !== null && now.at !== was.at) c.at = now.at;
   if (now.delay !== null && now.delay !== was.delay) c.delay = now.delay;
   if (now.mode !== null && now.mode !== was.mode) c.mode = now.mode as TypeChange["mode"];
@@ -99,7 +97,8 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
   /** When a channel goes, from what is on the page now (not yet saved). */
   const timingOf = (ch: NChannel): Timing => {
     const now = d.channels.find((c) => c.ch === ch)!.timing;
-    if (d.key === "reminder" && draft.lead) return ch === "sms" ? { kind: "lead", min: draft.lead.sms } : ch === "email" ? { kind: "lead", min: draft.lead.email } : now;
+    // the letter goes with the SMS: one lead for both
+    if (d.key === "reminder" && draft.lead) return ch === "push" ? now : { kind: "lead", min: draft.lead.sms };
     if (draft.at && now.kind === "at") return { kind: "at", time: draft.at };
     if (draft.at && now.kind === "fallback") return { ...now, time: draft.at };
     if (draft.delay !== null && now.kind === "delay") return { kind: "delay", min: draft.delay };
@@ -214,15 +213,12 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
                       />
                     )}
                   </div>
-                  {d.key === "reminder" && draft.lead && d.lead && ch !== "push" && (
+                  {/* one lead, on the SMS's card; the letter has no field of its own (Dim, round 19): it goes with the SMS */}
+                  {d.key === "reminder" && draft.lead && d.lead && ch === "sms" && (
                     <label className="ntf-field">
                       <span>{N.when}</span>
-                      <select
-                        value={String(ch === "sms" ? draft.lead.sms : draft.lead.email)}
-                        disabled={!d.rights[ch]}
-                        onChange={(e) => set({ lead: { ...draft.lead!, [ch]: Number(e.target.value) } })}
-                      >
-                        {(ch === "sms" ? d.lead.options : d.lead.emailOptions).map((m) => (
+                      <select value={String(draft.lead.sms)} disabled={!d.rights.sms} onChange={(e) => set({ lead: { sms: Number(e.target.value) } })}>
+                        {d.lead.options.map((m) => (
                           <option key={m} value={m}>
                             {N.lead(N.dur(m))}
                           </option>
@@ -230,6 +226,7 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
                       </select>
                     </label>
                   )}
+                  {d.key === "reminder" && ch === "email" && <p className="adm-meta">{N.emailWithSms}</p>}
                   {ch === "email" && d.email && draft.email !== null && <EmailExtra text={draft.email} max={d.email.max} may={d.rights.email} set={(email) => set({ email })} />}
                 </section>
               ))}

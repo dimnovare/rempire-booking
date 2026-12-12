@@ -284,7 +284,7 @@ describe("the client cancels online himself", () => {
     const rows = await pushRows();
     expect(who(rows)).toEqual(["jevgeni:visit_cancelled", "owner:own_client"]);
     expect(rows.every((r) => r.appointment_id === v.id && r.status === "queued")).toBe(true);
-    expect(rows.find((r) => r.kind === "own_client")?.payload).toMatchObject({ action: "cancelled", staff: "Jevgeni", client: "Test Client" });
+    expect(rows.find((r) => r.kind === "own_client")?.payload).toMatchObject({ action: "cancelled", staff: "Jevgeni Hair", client: "Test Client" });
 
     // free again for the booking page, and another client books it
     expect((await starts({ staff: "jevgeni" })).map((s) => s.start)).toContain(at(TUE, "12:00"));
@@ -369,11 +369,11 @@ describe("the client moves his visit online", () => {
 
     const pushes = await pushRows("visit_moved");
     expect(who(pushes)).toEqual(["jevgeni:visit_moved"]);
-    expect(pushes[0].payload).toMatchObject({ fromStart: iso(from), startsAt: iso(to), staff: "Jevgeni" });
+    expect(pushes[0].payload).toMatchObject({ fromStart: iso(from), startsAt: iso(to), staff: "Jevgeni Hair" });
     // Renat hears of it too, as «Клиент перенёс или отменил» says (fixed 24.11.2026)
     const owner = await pushRows("own_client");
     expect(who(owner)).toEqual(["owner:own_client"]);
-    expect(owner[0].payload).toMatchObject({ action: "moved", staff: "Jevgeni" });
+    expect(owner[0].payload).toMatchObject({ action: "moved", staff: "Jevgeni Hair" });
 
     // the old time is offered again and another client takes it; the new one is taken
     const free = (await starts({ staff: "jevgeni", date: day.date, now: Date.now() })).map((s) => s.start);

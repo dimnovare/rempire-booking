@@ -469,16 +469,16 @@ describe("the lists", () => {
     );
     const v = await barberTimeOff(b, val, { offKind: "vacation", fromDate: DAY, toDate: DAY }, NOW);
     if (!v.ok) throw new Error("no request");
-    const blockReq = (await listRequests(query, b.id, { now: NOW })).find((x) => x.staffName === "Jevgeni")!;
+    const blockReq = (await listRequests(query, b.id, { now: NOW })).find((x) => x.staffName === "Jevgeni Hair")!;
     await answerRequest(b, owner, blockReq.id, "approved", "", NOW);
     const list = await listRequests(query, b.id, { now: NOW });
     expect(list.map((x) => [x.staffName, x.status, x.visitsInside])).toEqual([
-      ["Valentin", "requested", 1],
-      ["Jevgeni", "approved", 0],
+      ["Valentin Nachinov", "requested", 1],
+      ["Jevgeni Hair", "approved", 0],
     ]);
     expect(requestWords(list[0].what, TZ, "en")).toBe("Vacation · Tue 1.12");
     // his own list has only his
-    expect((await listRequests(query, b.id, { staffId: jev.staffId, now: NOW })).map((x) => x.staffName)).toEqual(["Jevgeni"]);
+    expect((await listRequests(query, b.id, { staffId: jev.staffId, now: NOW })).map((x) => x.staffName)).toEqual(["Jevgeni Hair"]);
   });
 
   it("Renat looking at the app as a barber changes it at once, without pushing himself", async () => {

@@ -20,16 +20,24 @@ export type BusinessSettings = {
    * switched off, as REMPIRE's Altegio has it.
    */
   any_staff_on: boolean;
-  /** The SMS reminder goes this long before the visit. */
+  /**
+   * The reminder goes this long before the visit, by SMS and by e-mail: the
+   * lead a visit gets when its client picks no other (appointments.reminder_min).
+   */
   reminder_min: number;
-  /** The e-mail reminder goes this long before the visit (Altegio's type 1: 12 hours; src/lib/outbox.ts). */
+  /**
+   * Not read any more (Dim, decision page round 19, 12.12.2026): the e-mail
+   * reminder had its own lead, 12 hours; it now goes at the visit's own
+   * lead, with the SMS (src/lib/outbox.ts). Kept so a stored value still
+   * validates.
+   */
   reminder_email_min: number;
   /**
    * Altegio's «on / off» per type (docs/altegio-pages.md, «Уведомления, per
    * type») for the client messages added 20.11.2026 (Dim: «All three now,
    * as Altegio does»). Each is on until switched off; src/lib/outbox.ts
    * plans none of a type that is off and drops one queued before.
-   *   email_reminder_on  the reminder by e-mail, reminder_email_min before;
+   *   email_reminder_on  the reminder by e-mail, at the visit's own lead;
    *   birthday_on        the greeting at 10:00 on the client's birthday;
    *   no_show_on         «Приглашение недошедших», when a visit is marked
    *                      «Не пришёл».

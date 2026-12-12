@@ -28,6 +28,7 @@ const CAL_PLUS = '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3
 const CLOCK = '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>';
 const PIN = '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>';
 const PHONE = '<path d="M6.5 3.5h3l1.5 4.5-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4.5 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>';
+const MAIL = '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 8l7.5 5.5L19.5 8"/>';
 const GLOBE = '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/>';
 const CHEVRON = '<path d="M9 5l7 7-7 7"/>';
 const INFO = '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>';
@@ -53,6 +54,7 @@ const ICONS = {
   pin: [PIN, "#262626", 20, 1.8],
   phone: [PHONE, "#262626", 19, 1.8],
   globe: [GLOBE, "#262626", 19, 1.8],
+  mail: [MAIL, "#262626", 19, 1.8],
   chevron: [CHEVRON, "#8a8a8a", 18, 2],
   info: [INFO, "#6b6b6b", 18, 1.8],
 };

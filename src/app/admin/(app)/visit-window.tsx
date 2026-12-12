@@ -34,6 +34,11 @@
  *
  * What the login may do comes as `may` (calendar.ts, CalMay): a control it
  * has no right to is not drawn, and the actions ask the same rights again.
+ *
+ * A cancelled visit («Записи» opens one) says who cancelled it and when,
+ * beside «Отменён» (Dim, round 19): «Отменил: Слава (администратор)» or
+ * «Клиент отменил запись», from its history's «cancel» row, in the words
+ * the barber's push has (src/lib/cancelled-by.ts).
  */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -41,7 +46,9 @@ import type { CalendarData, CalMay, CalVisit } from "@/lib/admin/calendar";
 import { momentAt } from "@/lib/admin/grid";
 import type { RecordMaker } from "@/lib/admin/records";
 import type { VisitExtras, WindowLog } from "@/lib/admin/visit-window";
+import { cancelledByText } from "@/lib/cancelled-by";
 import { shownName } from "@/lib/client-anon";
+import type { Locale } from "@/lib/i18n";
 import { euroText } from "@/lib/money";
 import { Ava, BinIcon, CaretIcon, PencilIcon, PlusIcon } from "../icons";
 import { useA } from "../lang";
@@ -113,6 +120,19 @@ export function VisitPanel(props: PanelProps) {
 
 /* ---------- the window from 900px ---------- */
 
+/**
+ * Who cancelled a cancelled visit and when, from its history: «Отменил:
+ * Слава (администратор) · 12.12 14:03», «Клиент отменил запись · …». ''
+ * while the history is not read yet, and when nobody is named (a cancel by
+ * the system, a row from before the audit named logins).
+ */
+function cancelledNote(log: readonly WindowLog[] | undefined, lang: Locale, intl: string, tz: string): string {
+  const r = log?.find((x) => x.action === "cancel");
+  if (!r) return "";
+  const who = cancelledByText(r.by.kind === "client" ? "client" : r.by.kind === "user" ? { name: r.by.name, role: r.role ?? "" } : null, lang);
+  return who ? `${who} · ${fmt(intl, tz, { day: "2-digit", month: "2-digit" }).format(r.at)} ${timeOf(tz, r.at)}` : "";
+}
+
 type Look = "idle" | "looking" | "nothing" | "shop_down" | "not_configured";
 const DELAY = 300;
 
@@ -171,6 +191,8 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
     };
   }, [v.id, again]);
   const x = extras && extras !== "failed" ? extras : null;
+  // a cancelled visit says who cancelled it, once its history is read
+  const goneNote = gone ? cancelledNote(x?.log, A.lang, A.intl, tz) : "";
   const client = x?.client ?? null;
   const changed = () => {
     setAgain((n) => n + 1);
@@ -445,9 +467,12 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
       {/* ---------------- centre: the status, the services, the products ---------------- */}
       <section className="vw-col vw-mid" aria-label={W.cols.services}>
         {gone ? (
-          <p className="vw-gone">
-            <span className="adm-tag warn">{A.visit.status.cancelled}</span>
-          </p>
+          <>
+            <p className="vw-gone">
+              <span className="adm-tag warn">{A.visit.status.cancelled}</span>
+            </p>
+            {goneNote && <p className="vw-gone-by">{goneNote}</p>}
+          </>
         ) : (
           <Chips current={current} disabled={() => busy || !canEdit} onPick={(c) => void chip(c)} />
         )}
@@ -955,6 +980,7 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
           : undefined
       }
       gone={gone}
+      goneNote={gone ? cancelledNote(extras?.log, A.lang, A.intl, tz) : ""}
       chip={chipOf(st.status, st.confirmed)}
       onChip={
         canEdit

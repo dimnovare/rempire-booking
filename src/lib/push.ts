@@ -224,12 +224,38 @@ async function ringBell(q: Querier, m: PushMessage): Promise<string[]> {
   return rows.map((r) => r.user_id);
 }
 
+const LOGIN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Who cancelled a visit, for the barber's notice (Dim, round 19): the
+ * login of the admin or the barber app, by its name and its role as they
+ * are now. The name is the login's own, else its barber's, else the part
+ * of its e-mail before «@» (as «Записи» names who made a visit). An actor
+ * that is no login of this business (the system, a test's): undefined, and
+ * the notice stays plain.
+ */
+async function cancelledByLogin(q: Querier, businessId: string, actor: string | null | undefined): Promise<VisitPayload["by"]> {
+  if (!actor || !LOGIN_ID.test(actor)) return undefined;
+  const [u] = await q<{ name: string | null; email: string | null; role: string; staff: string | null }>(
+    `select u.name, u.email, u.role, s.display_name as staff
+       from users u left join staff s on s.id = u.staff_id
+      where u.id = $1 and u.business_id = $2`,
+    [actor, businessId],
+  );
+  if (!u) return undefined;
+  const name = (u.name || u.staff || (u.email ?? "").split("@")[0] || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  return name ? { name, role: u.role } : undefined;
+}
+
 /**
  * A change to a visit, told by push: to the barber(s) whose column it is
  * (`kind`), and to Renat and the front desk when `owners` says so. The
  * words are a snapshot of the visit now (time, client's name, services,
  * barber), never the phone. Nothing for a visit already over, and nothing
  * to the login that made the change.
+ *
+ * A cancel also carries who cancelled (`by`): «client» when the caller
+ * says so (src/lib/visits.ts cancelByClient), else the login in `actor`.
  *
  * The bell (046_bell.sql) gets the same, by the same rules, for every
  * login with or without a phone, and also where push is not set up. The
@@ -260,6 +286,7 @@ export async function pushVisitChange(
     [o.appointmentId, o.businessId],
   );
   if (!v || new Date(v.blocked_until).getTime() <= now) return 0;
+  const by = o.kind === "visit_cancelled" ? (o.extra?.by ?? (await cancelledByLogin(q, o.businessId, o.actor))) : undefined;
   const payload: VisitPayload = {
     visitId: v.id,
     startsAt: new Date(v.starts_at).toISOString(),
@@ -268,6 +295,7 @@ export async function pushVisitChange(
     services: v.services,
     staff: v.staff,
     ...o.extra,
+    ...(by ? { by } : {}),
     ...(o.owners?.action ? { action: o.owners.action } : {}),
   };
   const columns = [...new Set(o.staffIds)].map((staffId): PushMessage => ({ businessId: o.businessId, appointmentId: v.id, kind: o.kind, to: { staffId }, exceptUserId: o.actor, payload, now }));

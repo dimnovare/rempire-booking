@@ -321,7 +321,7 @@ test.describe("the journal", () => {
       await dialog.getByRole("button", { name: A.save, exact: true }).click();
       await expect(dialog.getByRole("alert")).toHaveText(A.schedule.bad.staff);
       // Slava, 11:00–17:00, a break 13:00–14:00
-      await who.selectOption({ label: "Slava" });
+      await who.selectOption({ label: "Slava Krasytel" });
       await dialog.getByRole("combobox", { name: `${C.workTime}: ${C.timeFrom}`, exact: true }).selectOption("11:00");
       await dialog.getByRole("combobox", { name: `${C.workTime}: ${C.timeTo}`, exact: true }).selectOption("17:00");
       await dialog.getByRole("button", { name: A.schedule.addBreak }).click();
@@ -339,10 +339,10 @@ test.describe("the journal", () => {
       await expect(col.locator(".cal-work")).toHaveCount(2);
 
       // his head's menu: his name and hours that day
-      const head = cal(page).getByRole("button", { name: C.headMenu("Slava") });
+      const head = cal(page).getByRole("button", { name: C.headMenu("Slava Krasytel") });
       await head.click();
-      const menu = cal(page).getByRole("menu", { name: C.headMenu("Slava") });
-      await expect(menu.locator(".jr-head-top b")).toHaveText("Slava");
+      const menu = cal(page).getByRole("menu", { name: C.headMenu("Slava Krasytel") });
+      await expect(menu.locator(".jr-head-top b")).toHaveText("Slava Krasytel");
       await expect(menu.locator(".jr-head-top small")).toHaveText(C.headDay(dayText, "11:00–13:00, 14:00–17:00"));
       await expect(menu.getByRole("menuitem")).toHaveText([C.changeHours, C.makeOff, C.addDays, C.removeDays, C.openSchedule, C.onlineTime]);
       await expect(menu.getByRole("menuitem", { name: C.openSchedule })).toHaveAttribute("href", `/admin/schedule?d=${day}`);
@@ -500,7 +500,7 @@ test.describe("the journal", () => {
       await expect(card.locator(".jr-card-phone span")).toHaveText(phone);
       await expect(card.getByRole("button", { name: C.copyPhone })).toBeVisible();
       await expect(card.locator(".jr-card-when b")).toHaveText(times);
-      await expect(card.locator(".jr-card-when small")).toHaveText(`Milena · ${C.cardBy.online}`);
+      await expect(card.locator(".jr-card-when small")).toHaveText(`Milena Orehhova · ${C.cardBy.online}`);
       // his numbers, from his history
       await expect(card.locator(".jr-card-nums dt")).toHaveText([C.cardVisits, C.cardNoShows, C.cardSpent]);
       await expect(card.locator(".jr-card-nums dd").nth(0)).toHaveText(/^\d+$/);
@@ -610,7 +610,7 @@ test.describe("the journal", () => {
       await page.mouse.click(p.x, p.y);
       const form = page.getByRole("dialog", { name: A.visit.new });
       await expect(form.getByLabel(A.newVisit.starts, { exact: true })).toHaveValue("12:05");
-      await expect(form.getByRole("combobox", { name: A.newVisit.specialist, exact: true }).locator("option:checked")).toHaveText("Slava");
+      await expect(form.getByRole("combobox", { name: A.newVisit.specialist, exact: true }).locator("option:checked")).toHaveText("Slava Krasytel");
       await page.keyboard.press("Escape");
       await expect(form).toHaveCount(0);
       // off the grid: no bar
@@ -679,7 +679,7 @@ test.describe("the journal", () => {
       const form = page.getByRole("dialog", { name: A.visit.new });
       await expect(form.getByLabel(A.newVisit.starts, { exact: true })).toHaveValue("12:00");
       await expect(form.getByLabel(A.visit.date, { exact: true })).toHaveValue(day);
-      await expect(form.getByRole("combobox", { name: A.newVisit.specialist, exact: true }).locator("option:checked")).toHaveText("Slava");
+      await expect(form.getByRole("combobox", { name: A.newVisit.specialist, exact: true }).locator("option:checked")).toHaveText("Slava Krasytel");
       await bookFromSheet(page, who);
       const card = col.locator(".cal-v", { hasText: who });
       await expect(card).toHaveCount(1);
@@ -702,7 +702,7 @@ test.describe("the journal", () => {
       await page.mouse.move(box.x + box.width / 2, box.y + 50, { steps: 4 });
       await page.mouse.move(box.x + box.width / 2, box.y + 80, { steps: 4 });
       await page.mouse.up();
-      await expect(calToast(page)).toHaveText(`${C.moved}: Slava, 13:00`);
+      await expect(calToast(page)).toHaveText(`${C.moved}: Slava Krasytel, 13:00`);
       await expect(card).toHaveAccessibleName(new RegExp(`^13:00–`));
       const [from] = await shown(page);
       expect(Math.round((await card.boundingBox())!.y - (await col.boundingBox())!.y)).toBe(13 * 60 - from);
@@ -712,7 +712,7 @@ test.describe("the journal", () => {
       await page.getByRole("dialog", { name: who }).getByRole("button", { name: A.visit.move, exact: true }).click();
       await expect(cal(page).locator(".cal-moving")).toContainText(who);
       await tapTime(page, col, 15 * 60);
-      await expect(calToast(page)).toHaveText(`${C.moved}: Slava, 15:00`);
+      await expect(calToast(page)).toHaveText(`${C.moved}: Slava Krasytel, 15:00`);
       await expect(card).toHaveAccessibleName(new RegExp(`^15:00–`));
 
       // and cancelled: the column is empty again
@@ -728,12 +728,12 @@ test.describe("the journal", () => {
       const menu = bar(page).getByRole("menu", { name: C.weekOf });
       await expect(menu.getByRole("menuitemradio")).toHaveText(DEMO.staff.map((s) => s.name));
       expect(await menu.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).borderRadius}`)).toBe(`${WHITE} 8px`);
-      await menu.getByRole("menuitemradio", { name: "Milena" }).click();
+      await menu.getByRole("menuitemradio", { name: "Milena Orehhova" }).click();
       await page.waitForURL((u) => u.searchParams.get("v") === "week" && u.searchParams.get("s") === milena && u.searchParams.get("d") === day);
       await expect(cal(page)).toHaveClass(/is-week/);
 
       // the bar: «Неделя» with her name is the dark one, the week is the title, no day's numbers
-      const weekView = bar(page).getByRole("button", { name: `${C.week} · Milena`, exact: true });
+      const weekView = bar(page).getByRole("button", { name: `${C.week} · Milena Orehhova`, exact: true });
       await expect(weekView).toHaveAttribute("aria-pressed", "true");
       await expect(weekView).toHaveCSS("background-color", INK);
       await expect(bar(page).getByRole("button", { name: C.day, exact: true })).toHaveAttribute("aria-pressed", "false");
@@ -760,10 +760,10 @@ test.describe("the journal", () => {
 
       // another barber from the same menu; › goes a week on
       await weekView.click();
-      await expect(bar(page).getByRole("menuitemradio", { name: "Milena" })).toHaveAttribute("aria-checked", "true");
-      await bar(page).getByRole("menuitemradio", { name: "Renat" }).click();
+      await expect(bar(page).getByRole("menuitemradio", { name: "Milena Orehhova" })).toHaveAttribute("aria-checked", "true");
+      await bar(page).getByRole("menuitemradio", { name: "Renat Gayanov" }).click();
       await page.waitForURL((u) => u.searchParams.get("s") === demoId("staff", "renat"));
-      await expect(bar(page).getByRole("button", { name: `${C.week} · Renat`, exact: true })).toBeVisible();
+      await expect(bar(page).getByRole("button", { name: `${C.week} · Renat Gayanov`, exact: true })).toBeVisible();
       await bar(page).getByRole("button", { name: C.next, exact: true }).click();
       await page.waitForURL((u) => u.searchParams.get("d") === plusDays(day, 7) && u.searchParams.get("v") === "week");
       // a day's head opens that day
@@ -835,7 +835,7 @@ test.describe("the journal", () => {
       await bar(page).getByRole("button", { name: C.sell, exact: true }).click();
       const drawer = page.getByRole("dialog", { name: S.title });
       await expect(drawer.getByLabel(S.day, { exact: true })).toHaveValue(tallinnDate(0));
-      await drawer.getByLabel(S.seller).selectOption({ label: "Milena" });
+      await drawer.getByLabel(S.seller).selectOption({ label: "Milena Orehhova" });
       await drawer.getByPlaceholder(S.search).fill("matte");
       await drawer.getByRole("list", { name: S.product }).getByRole("button").click();
       await expect(drawer.locator(".dw-total b")).toHaveText("24,90 €");

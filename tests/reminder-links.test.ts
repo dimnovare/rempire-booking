@@ -52,7 +52,7 @@ describe("SMS reminder: short change link (Dim, 17.11.2026)", () => {
     const text = sentSms[0].text;
     const token = LINK_RE.exec(text)?.[1] ?? "";
     expect(token).toHaveLength(16);
-    expect(text).toMatch(/^REMPIRE: reminder of your visit on 17\.11 at 12:00 with Renat\. Mardi 1, Tallinn\. Change or cancel: https:\/\/broneeri\.rempire\.ee\/v\//);
+    expect(text).toMatch(/^REMPIRE: reminder of your visit on 17\.11 at 12:00 with Renat Gayanov\. Mardi 1, Tallinn\. Change or cancel: https:\/\/broneeri\.rempire\.ee\/v\//);
     expect(smsSegments(text)).toMatchObject({ encoding: "gsm7", segments: 1 });
     expect((await findVisit(query, demo.business.id, token))?.id).toBe(r.visit.id);
     const [link] = await query<{ purpose: string }>("select purpose from visit_links where appointment_id = $1", [r.visit.id]);

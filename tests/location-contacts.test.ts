@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { loadLocationSettings, saveContacts } from "@/lib/admin/location";
-import { cleanContacts, cleanCountry, cleanPhones, cleanPostcode, MAX_PHONES, phonesOf, type ContactsInput } from "@/lib/admin/location-form";
+import { cleanContacts, cleanCountry, cleanEmail, cleanPhones, cleanPostcode, LOC_MAX, MAX_PHONES, phonesOf, type ContactsInput } from "@/lib/admin/location-form";
 import type { Holder } from "@/lib/auth/rights";
 import { legacyHolder } from "@/lib/auth/rights-store";
 import { loadCatalog } from "@/lib/catalog";
@@ -176,6 +176,109 @@ describe("saving «Контакты» with several phones", () => {
     await expect(query("update locations set phones = $2::jsonb where id = $1", [loc.id, six])).rejects.toThrow();
     await expect(query(`update locations set phones = '{}'::jsonb where id = $1`, [loc.id])).rejects.toThrow();
     await expect(query("update locations set country = 'est' where id = $1", [loc.id])).rejects.toThrow();
+  });
+});
+
+/* Round 19 (Dim's decision page, 12.12.2026): the salon's e-mail, shown in the letters under the phone. */
+describe("the salon's e-mail", () => {
+  it("one address as typed, or none; anything else is refused", () => {
+    expect(cleanEmail("")).toBe("");
+    expect(cleanEmail("   ")).toBe("");
+    expect(cleanEmail(undefined)).toBe("");
+    expect(cleanEmail(" salon@example.test ")).toBe("salon@example.test");
+    expect(cleanEmail("First.Last+shop@mail.example.test")).toBe("First.Last+shop@mail.example.test");
+    for (const bad of [
+      "salon",
+      "@example.test",
+      "salon@",
+      "salon@example",
+      "salon@@example.test",
+      "sa lon@example.test",
+      "salon@exa mple.test",
+      "mailto:salon@example.test",
+      "salon@example.test, other@example.test",
+      "Salon <salon@example.test>",
+      ".salon@example.test",
+      "salon.@example.test",
+      "sa..lon@example.test",
+      "salon@example.test?subject=x",
+      "sal%0Aon@example.test",
+      'sal"on@example.test',
+      `${"a".repeat(65)}@example.test`,
+      `a@${"b".repeat(LOC_MAX.email)}.test`,
+    ]) {
+      expect(cleanEmail(bad), bad).toBeNull();
+    }
+  });
+
+  it("on the card: a wrong one names its field; a page that sends none leaves the stored one alone", () => {
+    expect(cleanContacts(contacts({ email: "salon@example.test" }))).toMatchObject({ ok: true, value: { email: "salon@example.test" } });
+    expect(cleanContacts(contacts({ email: "" }))).toMatchObject({ ok: true, value: { email: "" } });
+    expect(cleanContacts(contacts())).toMatchObject({ ok: true, value: { email: null } });
+    expect(cleanContacts(contacts({ email: "not an address" }))).toEqual({ ok: false, field: "email" });
+  });
+
+  it("saved, read back and audited; kept when the page sends none; emptied when it is cleared", async () => {
+    const stored = async () => (await query<{ email: string }>("select email from locations where business_id = $1", [demo.business.id]))[0].email;
+    // the demo salon has one from the start (050, the seed)
+    expect(await stored()).toBe("info@rempire.me");
+    expect(await loadLocationSettings(query, demo.business.id, owner())).toMatchObject({ email: "info@rempire.me" });
+
+    expect(await saveContacts(demo.business, contacts({ email: "salon@example.test" }), owner())).toEqual({ ok: true });
+    expect(await stored()).toBe("salon@example.test");
+    const [a] = await query<{ before: Record<string, unknown>; after: Record<string, unknown> }>("select before, after from audit where entity = 'location'");
+    expect(a.before).toEqual({ email: "info@rempire.me" });
+    expect(a.after).toEqual({ email: "salon@example.test" });
+    expect(await loadLocationSettings(query, demo.business.id, owner())).toMatchObject({ email: "salon@example.test" });
+
+    // an older page, with no such field: the address stays, and nothing is written about it
+    await query("delete from audit");
+    expect(await saveContacts(demo.business, contacts({ postcode: "10145" }), owner())).toEqual({ ok: true });
+    expect(await stored()).toBe("salon@example.test");
+    const [b] = await query<{ after: Record<string, unknown> }>("select after from audit where entity = 'location'");
+    expect(b.after).toEqual({ postcode: "10145" });
+
+    // a wrong one: refused whole, nothing changes
+    expect(await saveContacts(demo.business, contacts({ email: "salon@", postcode: "10146" }), owner())).toEqual({ ok: false, field: "email" });
+    expect(await stored()).toBe("salon@example.test");
+
+    // cleared: none, and the letters have no such line
+    expect(await saveContacts(demo.business, contacts({ email: "", postcode: "10145" }), owner())).toEqual({ ok: true });
+    expect(await stored()).toBe("");
+  });
+
+  it("the database holds it to 200 characters", async () => {
+    const [loc] = await query<{ id: string }>("select id from locations where business_id = $1", [demo.business.id]);
+    await expect(query("update locations set email = $2 where id = $1", [loc.id, `${"a".repeat(190)}@example.test`])).rejects.toThrow();
+  });
+});
+
+describe("migration 050", () => {
+  it("adds the e-mail ('' for none) and fills REMPIRE's own, no other salon's", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "booking-050-"));
+    const pg = await newPglite();
+    try {
+      for (const m of migrationFiles()) if (m.name < "050") writeFileSync(path.join(dir, m.name), m.sql);
+      await migrate(pg, { dir });
+      const [biz] = (await pg.query<{ id: string }>("select id from businesses where slug = 'rempire'")).rows.length
+        ? (await pg.query<{ id: string }>("select id from businesses where slug = 'rempire'")).rows
+        : (await pg.query<{ id: string }>("insert into businesses (slug, name) values ('rempire', 'REMPIRE') returning id")).rows;
+      const [other] = (await pg.query<{ id: string }>("insert into businesses (slug, name) values ('loc-050', 'Test Salon') returning id")).rows;
+      await pg.query("delete from locations where business_id = $1", [biz.id]);
+      await pg.query("insert into locations (business_id, slug, name, address) values ($1, 'main', 'REMPIRE', 'Mardi 1, Tallinn')", [biz.id]);
+      await pg.query("insert into locations (business_id, slug, name, address) values ($1, 'one', 'Test Salon', 'Mardi 1, Tallinn')", [other.id]);
+      expect(await migrate(pg)).toContain("050_location_email.sql");
+
+      const rows = (await pg.query<{ business_id: string; email: string }>("select business_id, email from locations")).rows;
+      expect(rows.find((r) => r.business_id === biz.id)?.email).toBe("info@rempire.me");
+      expect(rows.find((r) => r.business_id === other.id)?.email).toBe("");
+      // a location added later has none until someone types one
+      await pg.query("insert into locations (business_id, slug, name, address) values ($1, 'two', 'Test Salon 2', 'Mardi 1, Tallinn')", [other.id]);
+      expect((await pg.query<{ email: string }>("select email from locations where slug = 'two'")).rows[0].email).toBe("");
+    } finally {
+      await pg.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

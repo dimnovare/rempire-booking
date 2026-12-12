@@ -60,6 +60,8 @@
 .vs-chips button:disabled:not([aria-pressed="true"]) { color: #8a8f9c; }
 
 .vs-gone { margin: 0; padding: 12px 14px; border: 1px solid #f3c4c5; border-radius: 12px; background: #fdeeee; color: #b42318; font: 600 14px/20px var(--body); text-align: center; }
+/* who cancelled it and when, under «Запись отменена» */
+.vs-gone-by { display: block; margin-top: 2px; font: 400 13px/18px var(--body); overflow-wrap: anywhere; }
 
 /* the visit's services and «+ Добавить услугу» */
 .vs-line + .vs-line, .vs-line + .vs-add { border-top: 1px solid #eceef3; }

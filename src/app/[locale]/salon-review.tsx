@@ -63,14 +63,17 @@ type Errors = Partial<Record<"rating" | "name" | "text" | "form", string>>;
 
 /**
  * The sheet. `stars` is the star tapped on the card; `name` the name this
- * device booked with, if any. `onSent` tells the page, so its card thanks
- * too; `onClose` is the cross, the scrim, Escape and «Готово».
+ * device booked with, if any. `whom`: the barber it is about from the
+ * start, when the card was on his own page (the «i» on his row); the salon
+ * otherwise. `onSent` tells the page, so its card thanks too; `onClose` is
+ * the cross, the scrim, Escape and «Готово».
  */
 export function ReviewSheet({
   c,
   stars,
   name: knownName,
   staff,
+  whom: whomFirst,
   onSent,
   onClose,
 }: {
@@ -78,12 +81,13 @@ export function ReviewSheet({
   stars: number;
   name: string;
   staff: { id: string; name: string }[];
+  whom?: string | null;
   onSent: () => void;
   onClose: () => void;
 }) {
   const s = c.salon;
   const [rating, setRating] = useState(stars);
-  const [whom, setWhom] = useState("salon");
+  const [whom, setWhom] = useState(() => (whomFirst && staff.some((x) => x.id === whomFirst) ? whomFirst : "salon"));
   const [name, setName] = useState(knownName);
   const [text, setText] = useState("");
   const [trap, setTrap] = useState("");

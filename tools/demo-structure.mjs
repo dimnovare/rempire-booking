@@ -80,7 +80,12 @@ const ET = {
 // (public/barbers/, 17.11.2026). The order is Altegio's, as its widget and
 // journal show them (Dim, decisions round 15, 24.11.2026); it was Renat,
 // Valentin, Jevgeni, Slava, Milena before (tools/seed-demo.mjs, OLD_SORT).
-const NAMES = ["Jevgeni", "Slava", "Renat", "Valentin", "Milena"];
+// Name and surname, as rempire.ee and the booking widget show them (Dim,
+// decisions round 19, 12.12.2026; db/migrations/049_staff_full_names.sql
+// writes the same into a database seeded before). The slug stays the first
+// name in lower case: the «book now» links (/{locale}?b=milena) and the
+// demo logins (milena@example.test) are made from it.
+const NAMES = ["Jevgeni Hair", "Slava Krasytel", "Renat Gayanov", "Valentin Nachinov", "Milena Orehhova"];
 
 export const DEMO = {
   /** Which structure this is; a new one is written over the old once (seedDemo). */
@@ -122,7 +127,7 @@ export const DEMO = {
   // lines: his own time and price per service; a missing service = he does not do it.
   // hours: the weekly template; days: the dated shifts, each an exact day.
   staff: NAMES.map((name) => {
-    const slug = name.toLowerCase();
+    const slug = name.split(" ")[0].toLowerCase();
     const src = ALTEGIO.staff.find((s) => s.name.split(" ")[0].toLowerCase() === slug);
     if (!src) throw new Error(`tools/demo-structure.mjs: ${name} is not in altegio-structure.json`);
     const days = datedDays(src.shifts);

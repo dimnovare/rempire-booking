@@ -106,6 +106,11 @@ describe("admin: new visit", () => {
     );
     expect(c).toEqual({ phone_e164: null, reminder_min: null });
 
+    // no phone but an e-mail: the reminder letter still goes at the salon's lead
+    const m = await adminCreateVisit(demo.business, visit({ time: "17:00", phone: null, name: "Mail only", email: "mail.only@example.com", smsReminder: true }), ACTOR);
+    const [mc] = await query<{ reminder_min: number | null }>("select reminder_min from appointments where id = $1", [m.ok ? m.id : ""]);
+    expect(mc.reminder_min).toBe(120);
+
     await adminCreateVisit(demo.business, visit({ time: "14:00", phone: "5555 0301", name: "Known" }), ACTOR);
     await adminCreateVisit(demo.business, visit({ time: "16:00", phone: "+3725555 0301", name: "Other name" }), ACTOR);
     const rows = await query<{ name: string }>("select name from clients where phone_e164 = '+37255550301'");
@@ -353,7 +358,7 @@ describe("admin: calendar data", () => {
     await addTimeOff(demo.business, { staffId: demo.staff.slava, from: at(TUE, "00:00"), to: at("2026-11-18", "00:00"), kind: "sick" }, ACTOR);
     await addSpecialTime(demo.business, { staffId: demo.staff.valentin, from: at(TUE, "20:00"), to: at(TUE, "22:00"), extraCents: 2000 }, ACTOR);
     const cal = await loadCalendar(query, demo.business, TUE, 1);
-    expect(cal.staff.map((s) => s.name)).toEqual(["Jevgeni", "Slava", "Renat", "Valentin", "Milena"]);
+    expect(cal.staff.map((s) => s.name)).toEqual(["Jevgeni Hair", "Slava Krasytel", "Renat Gayanov", "Valentin Nachinov", "Milena Orehhova"]);
     expect(cal.work[demo.staff.renat][TUE]).toEqual([[at(TUE, "10:00"), at(TUE, "19:00")]]);
     // a dated shift that is not the template's (Tuesday to 18:00), and a dated day off
     expect(cal.work[demo.staff.slava][TUE]).toEqual([[at(TUE, "10:00"), at(TUE, "18:30")]]);

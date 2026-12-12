@@ -14,7 +14,7 @@ import { A, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, nextWorkda
  * whom no other test bills or counts.
  */
 const F = A.frame;
-const SELLER = "Milena";
+const SELLER = "Milena Orehhova";
 const PRODUCT = "Demo Grooming Matte Paste 100 ml";
 const shot = async (page: Page, name: string) => {
   const body = await page.screenshot({ path: path.join(OUT, "screens", `pc-frame-${name}.png`) });
@@ -421,7 +421,7 @@ test.describe("the frame", () => {
       await expect(page.locator(".adm-frame-toast")).toHaveText(S.saved(`${PRODUCT} × 2`));
 
       // in «Счета», the barber's month: the same list his own sales are on, with the client and «тест» (no shop on staging)
-      await page.goto(`/admin/invoices/barber/${demoId("staff", SELLER.toLowerCase())}?m=${tallinnDate(0).slice(0, 7)}`);
+      await page.goto(`/admin/invoices/barber/${demoId("staff", "milena")}?m=${tallinnDate(0).slice(0, 7)}`);
       await hydrated(page);
       const sold = page.locator(".iv-bm-sale", { hasText: `${PRODUCT} × 2` }).first();
       await expect(sold).toBeVisible();

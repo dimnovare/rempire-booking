@@ -8,7 +8,9 @@
  *                  and the salon's own: the count, the average and the
  *                  list on the salon's page («REMPIRE ▾»,
  *                  /api/salon/reviews), as the widget we follow counts
- *                  them (Dim, round 12: «all reviews»).
+ *                  them (Dim, round 12: «all reviews»). With a barber's
+ *                  id, his alone: the list on his own page (the «i» on
+ *                  the booking page; Dim, round 19).
  *   listReviews   the admin's «Отзывы», as the tool we follow has its
  *                  reviews report: date, client, barber, stars, text.
  *   setReviewHidden  takes one off the booking page or puts it back; a new
@@ -94,11 +96,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * as the widget shows them; 1 to 50). `before` is the id of the last one
  * given: the page goes on after it («Ещё отзывы»). `more` says whether
  * there are any after these. An id that is not one gives nothing.
+ * `staffId`: only the reviews about that barber, for his own page (the «i»
+ * on the booking page); the same order, the same pages.
  */
 export async function salonReviews(
   q: Querier,
   businessId: string,
-  opts: { limit?: number; before?: string | null } = {},
+  opts: { limit?: number; before?: string | null; staffId?: string | null } = {},
 ): Promise<{ rows: SalonReview[]; more: boolean }> {
   const limit = Math.min(Math.max(Math.trunc(Number(opts.limit) || SALON_PAGE), 1), 50);
   const params: unknown[] = [businessId, limit + 1];
@@ -107,7 +111,12 @@ export async function salonReviews(
     if (!UUID.test(opts.before)) return { rows: [], more: false };
     params.push(opts.before);
     // the order's own key, read from the review itself: two at the same moment keep their order
-    after = " and (r.created_at, r.id) < (select b.created_at, b.id from reviews b where b.id = $3 and b.business_id = $1)";
+    after = ` and (r.created_at, r.id) < (select b.created_at, b.id from reviews b where b.id = $${params.length} and b.business_id = $1)`;
+  }
+  if (opts.staffId != null) {
+    if (!UUID.test(opts.staffId)) return { rows: [], more: false };
+    params.push(opts.staffId);
+    after += ` and r.staff_id = $${params.length}`;
   }
   const rows = await q<{ id: string; created_at: Date | string; rating: number; body: string; author_name: string; staff: string | null }>(
     `select r.id, r.created_at, r.rating, r.body, r.author_name, s.display_name as staff

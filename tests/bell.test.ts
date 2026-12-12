@@ -110,7 +110,7 @@ describe("bell: who gets a row", () => {
     expect(who(await pushRows())).toEqual([]);
     const rows = await bellRows();
     expect(who(rows)).toEqual(["quiet:visit_new"]);
-    expect(rows[0]).toMatchObject({ appointment_id: r.ok ? r.id : null, payload: { client: "Test Client", staff: "Slava" } });
+    expect(rows[0]).toMatchObject({ appointment_id: r.ok ? r.id : null, payload: { client: "Test Client", staff: "Slava Krasytel" } });
   });
 
   it("an online booking: the barber, and Renat and the front desk, as the push; the outbox rows as before", async () => {
@@ -405,7 +405,7 @@ describe("bell: the evening plan", () => {
     expect(await planEveningBell(query, evening + 10 * MIN)).toBe(2);
     const [salon] = await bellFeed(query, ids.desk, demo.business.id, "en", evening + 10 * MIN);
     expect(salon).toMatchObject({ title: "Tomorrow at the salon", url: "/admin" });
-    expect(salon.body).toContain("Slava 2");
+    expect(salon.body).toContain("Slava Krasytel 2");
   });
 
   it("before the hour nothing; without the push keys the cron still writes the bell's, and no push", async () => {

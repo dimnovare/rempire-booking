@@ -149,9 +149,11 @@ const checks = (wide: boolean) => {
     // no OpenStreetMap tile is fetched: the map shows its ground; the geocoder is the e2e server's own (GEOCODER=fake)
     await page.route("https://tile.openstreetmap.org/**", (r) => r.abort());
     await open(page, "/admin/settings/contacts", A.nav.contacts);
-    for (const h of [C.where, C.phones, C.hours, C.site, C.socials, C.messengers]) {
+    for (const h of [C.where, C.phones, C.email, C.hours, C.site, C.socials, C.messengers]) {
       await expect(page.getByRole("heading", { level: 2, name: h, exact: true })).toBeVisible();
     }
+    // the salon's own address for its clients' letters (round 19): its card and its field, filled in the demo
+    await expect(page.getByRole("textbox", { name: C.emailField, exact: true })).toHaveValue(/@/);
     const hours = page.getByRole("textbox", { name: `${C.hours} (RU)` });
     const address = page.getByRole("textbox", { name: C.address, exact: true });
     const country = page.getByRole("combobox", { name: C.country, exact: true });

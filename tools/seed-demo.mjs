@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Demo data for staging and tests: REMPIRE, Mardi 1, the five barbers'
- * public first names (as on rempire.ee) and the salon's structure as it
+ * public names (name and surname, as on rempire.ee; their slugs and demo
+ * logins are the first name) and the salon's structure as it
  * stands in Altegio (tools/altegio-structure.json, read 19.11.2026): the
  * eight services, each barber's own time and price for them, the weekly
  * hours and the dated shifts. tools/demo-structure.mjs works that out as
@@ -100,6 +101,8 @@ export async function seedDemo(db) {
       "update locations set phone = $2, website = $3, schedule = $4::jsonb, about = $5::jsonb, photos = $6::jsonb, lat = $7, lng = $8 where id = $1",
       [loc.id, p.phone, p.website, JSON.stringify(p.schedule), JSON.stringify(p.about), JSON.stringify(p.photos), p.lat, p.lng],
     );
+    // the salon's e-mail for clients (migration 050): the letters show it under the phone
+    await db.query("update locations set email = $2 where id = $1", [loc.id, "info@rempire.me"]);
   }
   const svc = {};
   for (const [i, s] of DEMO.services.entries()) {

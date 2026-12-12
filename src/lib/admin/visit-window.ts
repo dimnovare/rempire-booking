@@ -6,7 +6,10 @@
  * cut by calendarFor); this is read when the window opens:
  *
  *   «Данные записи»          when it was made, from where, and by whom;
- *   «История изменений»      its audit rows, the newest first, with who;
+ *   «История изменений»      its audit rows, the newest first, with who
+ *                            (and that login's role: a cancelled visit's
+ *                            card says «Отменил: Слава (администратор)»
+ *                            from its «cancel» row; Dim, round 19);
  *   «Уведомления о визите»   the outbox rows to the client about it;
  *   the client's column      «Статистика», his previous visit (its day,
  *                            its services: the violet «Последний визит»
@@ -40,7 +43,15 @@ export const AWAY_DAYS = 14;
 export const WINDOW_COMMENTS = 3;
 
 /** A row of «История изменений»: create, move, edit, status, cancel, note. */
-export type WindowLog = { at: number; action: string; by: RecordMaker; status: string | null; confirmed: boolean };
+export type WindowLog = {
+  at: number;
+  action: string;
+  by: RecordMaker;
+  /** the login's role (users.role) when a login did it; null for the client, the system, an import */
+  role: string | null;
+  status: string | null;
+  confirmed: boolean;
+};
 
 /** A row of «Уведомления о визите»: what, how, and where it stands. */
 export type WindowMessage = { id: string; kind: string; channel: string; status: string; at: number };
@@ -105,8 +116,8 @@ export async function visitExtras(q: Querier, business: Business, who: Holder, i
   if (from && ms(v.starts_at) < startOfDay(from, tz)) return null;
 
   const [log, messages] = await Promise.all([
-    q<{ at: Date; action: string; actor: string; after: { status?: string; confirmed?: boolean } | null; name: string | null; email: string | null }>(
-      `select au.at, au.action, au.actor, au.after, u.name, coalesce(u.deleted_was->>'email', u.email) as email
+    q<{ at: Date; action: string; actor: string; after: { status?: string; confirmed?: boolean } | null; name: string | null; email: string | null; role: string | null }>(
+      `select au.at, au.action, au.actor, au.after, u.name, coalesce(u.deleted_was->>'email', u.email) as email, u.role
          from audit au left join users u on u.business_id = $2 and u.id::text = au.actor
         where au.entity = 'appointment' and au.entity_id = $1
         order by au.at desc, au.id desc limit ${LOG_MAX}`,
@@ -128,6 +139,7 @@ export async function visitExtras(q: Querier, business: Business, who: Holder, i
       at: ms(r.at),
       action: r.action,
       by: actorOf(r.actor, r.name, r.email),
+      role: r.name || r.email ? (r.role ?? null) : null,
       status: r.action === "status" && typeof r.after?.status === "string" ? r.after.status : null,
       confirmed: r.action === "status" && r.after?.confirmed === true,
     })),

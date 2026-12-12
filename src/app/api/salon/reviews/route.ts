@@ -1,5 +1,5 @@
 /**
- * GET /api/salon/reviews?before=<review id>&limit=6
+ * GET /api/salon/reviews?before=<review id>&limit=6&staff=<barber id>
  * → { rows: [{ id, at, rating, body, name, staff }], more }
  *
  * Every review on show, the barbers' (staff: his name) and the salon's own
@@ -8,6 +8,9 @@
  * first six when it opens, the next six after the last one given for «Ещё
  * отзывы». The name as the review was signed; no client and no phone go out
  * (src/lib/reviews.ts, salonReviews).
+ *
+ * With `staff`: only the reviews about that barber, the same way, for his
+ * own page (the «i» on a barber's row; Dim, round 19).
  *
  * POST /api/salon/reviews
  * { rating, staffId ("" or "salon" for the salon itself), name, text, website, ms }
@@ -35,12 +38,17 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const before = url.searchParams.get("before");
   const limit = Number(url.searchParams.get("limit") || 6);
-  if (before != null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(before)) {
+  const staff = url.searchParams.get("staff");
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (before != null && !uuid.test(before)) {
     return Response.json({ error: "before" }, { status: 400, headers: HEADERS });
+  }
+  if (staff != null && !uuid.test(staff)) {
+    return Response.json({ error: "staff" }, { status: 400, headers: HEADERS });
   }
   const business = dbConfigured() ? await currentBusiness() : null;
   if (!business) return Response.json({ error: "unavailable" }, { status: 503, headers: HEADERS });
-  const page = await salonReviews(query, business.id, { limit, before });
+  const page = await salonReviews(query, business.id, { limit, before, staffId: staff });
   return Response.json(page, { headers: HEADERS });
 }
 

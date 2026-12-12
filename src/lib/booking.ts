@@ -18,6 +18,15 @@
  * (field «staff»), and a start after the barber's «График до»
  * (staff.schedule_until) is no free time of his (loadAvailability leaves
  * those days out), so it is «slot_taken» like any time that is gone.
+ *
+ * The reminder (Dim, round 19): the booking page sends the lead the client
+ * picked, in minutes before the visit, or null for none (`reminderMin`).
+ * Only a lead the page offers is taken (src/lib/reminder-leads.ts: 1, 2, 3
+ * hours, the day before, and the salon's own); any other is «invalid»,
+ * field «reminderMin». The visit keeps it in appointments.reminder_min,
+ * which the reminders are planned from. A request without it (the admin's
+ * and the barber's «Новая запись», a page loaded before the list) says
+ * `smsReminder` as before: true is the salon's lead, false none.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { loadAvailability, type Business } from "./availability";
@@ -27,6 +36,7 @@ import { withTx, type Querier } from "./db";
 import { isLocale, type Locale } from "./i18n";
 import { normalizePhone } from "./phone";
 import { pushVisitChange } from "./push";
+import { isReminderLead } from "./reminder-leads";
 import { localParts } from "./tz";
 
 export type BookingInput = {
@@ -39,7 +49,14 @@ export type BookingInput = {
   email?: string | null;
   comment?: string | null;
   locale: Locale;
+  /** the reminder on or off, at the salon's lead; read only when `reminderMin` is not sent */
   smsReminder: boolean;
+  /**
+   * the reminder's lead the client picked, in minutes before the visit, one
+   * of those the booking page offers (src/lib/reminder-leads.ts); null: no
+   * reminder. Not sent (undefined): `smsReminder` decides.
+   */
+  reminderMin?: number | null;
   idempotencyKey: string;
   /**
    * the special-time extra the client was shown, in cents (for a window
@@ -96,6 +113,8 @@ type Clean = {
   comment: string;
   locale: Locale;
   smsReminder: boolean;
+  /** the lead picked, null for none; undefined: not sent, smsReminder decides */
+  reminderMin: number | null | undefined;
   idempotencyKey: string;
   extraCents: number | null;
   source: "online" | "admin";
@@ -122,6 +141,9 @@ export function validateBooking(input: BookingInput): { ok: true; value: Omit<Cl
   if (key.length < 16 || key.length > 200) return { ok: false, field: "idempotencyKey" };
   const extra = input.extraCents ?? null;
   if (extra !== null && !(Number.isInteger(extra) && extra >= 0 && extra <= MAX_SEEN_EXTRA_CENTS)) return { ok: false, field: "extraCents" };
+  // a whole number of minutes here; whether the salon offers it is asked in book(), which knows the salon
+  const lead = input.reminderMin;
+  if (lead !== undefined && lead !== null && !(Number.isInteger(lead) && lead > 0)) return { ok: false, field: "reminderMin" };
   return {
     ok: true,
     value: {
@@ -134,6 +156,7 @@ export function validateBooking(input: BookingInput): { ok: true; value: Omit<Cl
       comment,
       locale: input.locale,
       smsReminder: input.smsReminder === true,
+      reminderMin: lead,
       idempotencyKey: key,
       extraCents: extra,
     },
@@ -166,6 +189,16 @@ async function findByKey(q: Querier, businessId: string, key: string, phone: str
 
 class KeyReused extends Error {}
 
+/**
+ * The visit's own reminder lead (appointments.reminder_min): the one the
+ * client picked, null for none; with nothing picked, the salon's when the
+ * reminder is on.
+ */
+export function reminderLeadOf(c: { reminderMin?: number | null; smsReminder: boolean }, salonMin: number): number | null {
+  if (c.reminderMin !== undefined) return c.reminderMin;
+  return c.smsReminder ? salonMin : null;
+}
+
 /** Is this phone a client's who may not book online (clients.no_online)? */
 async function bannedOnline(q: Querier, businessId: string, phone: string): Promise<boolean> {
   const [row] = await q<{ id: string }>(
@@ -188,6 +221,10 @@ function pgCode(err: unknown): string | undefined {
 export async function book(q: Querier, business: Business, input: BookingInput, opts: BookOptions = {}): Promise<BookingOutcome> {
   const v = validateBooking(input);
   if (!v.ok) return { ok: false, code: "invalid", field: v.field };
+  // a lead the booking page does not offer for this salon is nobody's pick
+  if (typeof v.value.reminderMin === "number" && !isReminderLead(v.value.reminderMin, business.settings.reminder_min)) {
+    return { ok: false, code: "invalid", field: "reminderMin" };
+  }
   const c: Clean = { ...v.value, source: opts.source ?? "online" };
   const now = opts.now ?? Date.now();
   try {
@@ -297,7 +334,7 @@ async function insertVisit(tx: Querier, business: Business, c: Clean, staffId: s
       c.source,
       anyStaff,
       c.comment,
-      c.smsReminder ? business.settings.reminder_min : null,
+      reminderLeadOf(c, business.settings.reminder_min),
       quote.priceCents + extra,
       c.locale,
       hashToken(token),

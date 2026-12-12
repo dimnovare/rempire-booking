@@ -210,7 +210,7 @@ test.describe("schedule", () => {
       // «Фильтры»: a barber unticked has no row, and the head counts the rest
       await bar(page).getByRole("button", { name: S.filters }).click();
       const who = bar(page).getByRole("menu", { name: S.filterTitle });
-      await who.getByRole("menuitemcheckbox", { name: "Slava" }).click();
+      await who.getByRole("menuitemcheckbox", { name: "Slava Krasytel" }).click();
       await expect(rowOf(page, "slava")).toHaveCount(0);
       await expect(root(page).locator(".sc-badge")).toHaveText("4");
       await who.getByRole("menuitem", { name: S.everyone }).click();
@@ -338,7 +338,7 @@ test.describe("schedule", () => {
       const before = await rowOf(page, "slava").locator(`.sc-cell[data-date="${addDays(monday, 7)}"]`).getAttribute("aria-label");
       await cell(page, "slava", monday).click();
       await panel(page).getByRole("button", { name: S.modes.weekdays, exact: true }).click();
-      await expect(panel(page)).toContainText(S.forStaff("Slava"));
+      await expect(panel(page)).toContainText(S.forStaff("Slava Krasytel"));
       const wd = panel(page).getByRole("group", { name: S.weekdays });
       // the marked cell's own weekday is ticked to start with; the rest are ticked here
       await expect(wd.getByRole("button", { pressed: true })).toHaveText([A.staff.weekdays[0]]);
@@ -394,12 +394,12 @@ test.describe("schedule", () => {
       await expect(root(page).locator(`.sc-row:not(.sc-head) .sc-cell[data-date="${TODAY}"]:not([data-visits="0"])`).first()).toHaveAttribute("data-kind", was!);
 
       /* ---- a barber's «…»: «Скопировать график» asks first; it is not run here ---- */
-      await rowOf(page, "slava").getByRole("button", { name: S.menu("Slava") }).click();
-      const more = page.getByRole("menu", { name: S.menu("Slava") });
+      await rowOf(page, "slava").getByRole("button", { name: S.menu("Slava Krasytel") }).click();
+      const more = page.getByRole("menu", { name: S.menu("Slava Krasytel") });
       await expect(more.getByRole("menuitem")).toHaveText([S.copy, S.editStaff]);
       await expect(more.getByRole("menuitem", { name: S.editStaff })).toHaveAttribute("href", `/admin/staff/${demoId("staff", "slava")}`);
       await more.getByRole("menuitem", { name: S.copy }).click();
-      const copy = page.getByRole("dialog", { name: S.copyTitle("Slava") });
+      const copy = page.getByRole("dialog", { name: S.copyTitle("Slava Krasytel") });
       await expect(copy).toBeVisible();
       // the next two weeks to start with, at most to the end of next month; breaks are copied unless unticked
       await expect(copy.getByLabel(S.dateFrom)).toHaveValue(TODAY);
@@ -410,15 +410,15 @@ test.describe("schedule", () => {
       await expect(copy.getByRole("checkbox", { name: S.copyBreaks })).toBeChecked();
       // himself is not among those it can be given to
       await expect(copy.getByRole("group", { name: S.copyTo }).getByRole("checkbox")).toHaveCount(4);
-      await expect(copy.getByRole("checkbox", { name: "Slava", exact: true })).toHaveCount(0);
+      await expect(copy.getByRole("checkbox", { name: "Slava Krasytel", exact: true })).toHaveCount(0);
       // nobody chosen: it says so
       await copy.getByRole("button", { name: S.copy, exact: true }).click();
       await expect(copy.getByRole("alert")).toHaveText(S.bad.to);
-      await copy.getByRole("checkbox", { name: "Milena", exact: true }).check();
+      await copy.getByRole("checkbox", { name: "Milena Orehhova", exact: true }).check();
       await copy.getByRole("button", { name: S.copy, exact: true }).click();
       // the question, with what cannot be undone; «Назад» and «Отмена» leave everything as it was
-      const sure = page.getByRole("alertdialog", { name: S.copyTitle("Slava") });
-      await expect(sure).toContainText("Milena");
+      const sure = page.getByRole("alertdialog", { name: S.copyTitle("Slava Krasytel") });
+      await expect(sure).toContainText("Milena Orehhova");
       await expect(sure.getByRole("button", { name: S.copyYes })).toBeVisible();
       await sure.getByRole("button", { name: A.back, exact: true }).click();
       await copy.getByRole("button", { name: A.cancel, exact: true }).click();
