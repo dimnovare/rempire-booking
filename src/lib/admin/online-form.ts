@@ -7,7 +7,7 @@
 import { LIMITS, readSettings, type BusinessSettings } from "../settings";
 
 /** The keys of businesses.settings the page changes, in the page's order. */
-export const ONLINE_KEYS = ["slot_step_min", "min_notice_min", "horizon_days", "cancel_cutoff_min", "any_staff_on"] as const;
+export const ONLINE_KEYS = ["slot_step_min", "min_notice_min", "horizon_days", "cancel_cutoff_min", "any_staff_on", "sms_code_on"] as const;
 export type OnlineKey = (typeof ONLINE_KEYS)[number];
 export type OnlineSettings = Pick<BusinessSettings, OnlineKey>;
 
@@ -36,18 +36,25 @@ export const withValue = (list: readonly number[], v: number): number[] => (list
 /** The page's values out of businesses.settings as stored (the defaults where nothing valid is). */
 export function onlineOf(raw: unknown): OnlineSettings {
   const s = readSettings(raw);
-  return { slot_step_min: s.slot_step_min, min_notice_min: s.min_notice_min, horizon_days: s.horizon_days, cancel_cutoff_min: s.cancel_cutoff_min, any_staff_on: s.any_staff_on };
+  return {
+    slot_step_min: s.slot_step_min,
+    min_notice_min: s.min_notice_min,
+    horizon_days: s.horizon_days,
+    cancel_cutoff_min: s.cancel_cutoff_min,
+    any_staff_on: s.any_staff_on,
+    sms_code_on: s.sms_code_on,
+  };
 }
 
-type NumKey = Exclude<OnlineKey, "any_staff_on">;
+type NumKey = Exclude<OnlineKey, "any_staff_on" | "sms_code_on">;
 
 /**
  * Is `v` a value this key may hold? A whole number in readSettings' limits;
  * the step in fives, the horizon up to HORIZON_MAX, the cut-off in whole
- * hours (the visit page says it in hours); the switch true or false.
+ * hours (the visit page says it in hours); the two switches true or false.
  */
 export function validOnline(key: OnlineKey, v: unknown): boolean {
-  if (key === "any_staff_on") return typeof v === "boolean";
+  if (key === "any_staff_on" || key === "sms_code_on") return typeof v === "boolean";
   const [min, max] = LIMITS[key as NumKey];
   if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) return false;
   if (key === "slot_step_min") return v % 5 === 0;

@@ -41,6 +41,8 @@ export type SheetWords = {
   phone: string;
   call: string;
   noPhone: string;
+  /** under the number of a visit booked online with no SMS code (051): «номер не подтверждён» */
+  phoneUnconfirmed: string;
   card: string;
   visits: (n: number) => string;
   clientNote: string;
@@ -100,6 +102,8 @@ export type VisitSheetViewProps = {
   phone: string | null;
   /** the number is whole and the login may call it: a «tel:» link */
   callable: boolean;
+  /** booked online for a number that got no SMS code, as none could be sent (051): a small label under it */
+  phoneUnconfirmed?: boolean;
   /** «Без телефона» when there is none (only for a login that sees the client's data) */
   showNoPhone?: boolean;
   /** «Карточка клиента»: a page to go to, or a sheet to open; `visits`: his count, null while not known */
@@ -291,6 +295,7 @@ export function VisitSheetView(p: VisitSheetViewProps) {
                     <span className="txt">
                       <small>{w.phone}</small>
                       <b>{p.phone ?? w.noPhone}</b>
+                      {p.phone && p.phoneUnconfirmed && <span className="vs-unconf">{w.phoneUnconfirmed}</span>}
                     </span>
                     {p.phone && p.callable && (
                       <a className="vs-call" href={`tel:${p.phone}`}>

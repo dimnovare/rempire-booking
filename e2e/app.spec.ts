@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { COPY } from "../src/lib/i18n";
 import { DEMO_REVIEWS } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asBarber, B, expect, expectNoSideScroll, hydrated, test } from "./helpers";
+import { A, asBarber, B, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, test } from "./helpers";
 
 /**
  * The client app (docs/apps.md): the booking site with its own manifest and
@@ -78,7 +78,10 @@ async function bookMilena(page: Page, phone: string, dayIndex = 3, snap: (name: 
     await expect(page.locator("#f-name")).toHaveValue("App Test Client");
     await expectNoSideScroll(page);
   }
+  const from = logMark();
   await page.getByRole("button", { name: c.book, exact: true }).click();
+  // a number new to the salon: the SMS code first (e2e/booking-code.spec.ts)
+  await passBookingCode(page, phone, from, c);
   await expect(page.getByRole("heading", { level: 1, name: c.booked })).toBeVisible();
 }
 

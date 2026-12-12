@@ -23,6 +23,10 @@
  *   any_staff_on       «Любой специалист»: the booking page offers «Любой
  *                      свободный барбер»; off, /api/slots and the booking
  *                      refuse «anyone» too (availability.ts, booking.ts).
+ *   sms_code_on        «Код по SMS для новых номеров» (Renat, 12.12.2026):
+ *                      an online booking from a number the salon has not
+ *                      seen asks for a code sent by SMS; off, everyone is
+ *                      booked as before (src/lib/booking-code.ts).
  *
  * **The right.** Altegio has no single right for these: its group
  * «Онлайн-запись» says the group's switch gives almost all online-booking
@@ -54,7 +58,7 @@ export const onlineMay = (user: Holder | null | undefined): boolean => canGroup(
 export type OnlineSaved = { ok: true; changed: OnlineKey[] } | { ok: false; field: string };
 
 /**
- * Save what the page sent: any of the five keys, each checked; a key not
+ * Save what the page sent: any of the six keys, each checked; a key not
  * sent stays as it is. Refused whole when the login may not, or a value is
  * not of its kind (by the key's name). A save that changes nothing writes
  * nothing.

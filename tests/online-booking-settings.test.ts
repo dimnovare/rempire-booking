@@ -133,14 +133,31 @@ describe("«Онлайн-запись»: what the page may save", () => {
     expect(readSettings({}).any_staff_on).toBe(true);
     expect(readSettings({ any_staff_on: false }).any_staff_on).toBe(false);
     expect(readSettings({ any_staff_on: "no" }).any_staff_on).toBe(true);
-    expect(onlineOf({ slot_step_min: 15, horizon_days: 14, any_staff_on: false })).toEqual({ slot_step_min: 15, min_notice_min: 0, horizon_days: 14, cancel_cutoff_min: 0, any_staff_on: false });
-    expect(ONLINE_KEYS).toEqual(["slot_step_min", "min_notice_min", "horizon_days", "cancel_cutoff_min", "any_staff_on"]);
+    expect(onlineOf({ slot_step_min: 15, horizon_days: 14, any_staff_on: false })).toEqual({ slot_step_min: 15, min_notice_min: 0, horizon_days: 14, cancel_cutoff_min: 0, any_staff_on: false, sms_code_on: true });
+    expect(ONLINE_KEYS).toEqual(["slot_step_min", "min_notice_min", "horizon_days", "cancel_cutoff_min", "any_staff_on", "sms_code_on"]);
+  });
+
+  it("«Код по SMS для новых номеров» is on unless stored off; it saves as a switch, with its audit row", async () => {
+    expect(DEFAULT_SETTINGS.sms_code_on).toBe(true);
+    expect(readSettings({}).sms_code_on).toBe(true);
+    expect(readSettings({ sms_code_on: false }).sms_code_on).toBe(false);
+    expect(readSettings({ sms_code_on: "no" }).sms_code_on).toBe(true);
+    for (const v of ["yes", 1, 0, null, undefined]) expect(validOnline("sms_code_on", v), `switch ${v}`).toBe(false);
+    expect(validOnline("sms_code_on", false)).toBe(true);
+    expect(await saveOnlineSettings(demo.business, owner, { sms_code_on: "off" })).toEqual({ ok: false, field: "sms_code_on" });
+    expect(await saveOnlineSettings(demo.business, owner, { sms_code_on: false })).toEqual({ ok: true, changed: ["sms_code_on"] });
+    expect((await business()).settings.sms_code_on).toBe(false);
+    const [a] = await audits("business", "settings");
+    expect(a.before).toEqual({ sms_code_on: true });
+    expect(a.after).toEqual({ sms_code_on: false });
+    // a login without the group «Онлайн-запись» cannot switch it
+    expect(await saveOnlineSettings(demo.business, desk, { sms_code_on: true })).toEqual({ ok: false, field: "forbidden" });
   });
 
   it("saves what changed, with one audit row of the keys before and after; the next request reads it", async () => {
     const r = await saveOnlineSettings(demo.business, owner, { slot_step_min: 15, min_notice_min: 120, horizon_days: 30, cancel_cutoff_min: 24 * 60, any_staff_on: false });
     expect(r).toEqual({ ok: true, changed: ["slot_step_min", "min_notice_min", "horizon_days", "cancel_cutoff_min", "any_staff_on"] });
-    expect(onlineOf((await business()).settings)).toEqual({ slot_step_min: 15, min_notice_min: 120, horizon_days: 30, cancel_cutoff_min: 1440, any_staff_on: false });
+    expect(onlineOf((await business()).settings)).toEqual({ slot_step_min: 15, min_notice_min: 120, horizon_days: 30, cancel_cutoff_min: 1440, any_staff_on: false, sms_code_on: true });
     const [a] = await audits("business", "settings");
     expect(a.actor).toBe(owner.id);
     expect(a.entity_id).toBe(demo.business.id);

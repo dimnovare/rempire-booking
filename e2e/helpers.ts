@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { test as base, expect, type Browser, type Page, type TestInfo } from "@playwright/test";
+import { test as base, expect, type APIRequestContext, type APIResponse, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { ru as A } from "../src/app/admin/copy.ru";
 import { ru as B } from "../src/app/b/copy.ru";
 import { LOGIN } from "../src/components/login/words";
@@ -136,6 +136,65 @@ export function lastCode(email: string): string | null {
   if (at < 0) return null;
   const m = /login code: (\d{6})/.exec(text.slice(at, at + 2000));
   return m ? m[1] : null;
+}
+
+/**
+ * The SMS code for a number the salon has not seen (src/lib/booking-code.ts):
+ * the e2e server's console transport prints each SMS to its log
+ * («[sms:console] to=+372… segments=1», then the text). `logMark` is where
+ * the log ends now; `bookingCode` the newest code to that number after it.
+ */
+export function logMark(): number {
+  return readFileSync(SERVER_LOG, "utf8").length;
+}
+/** A number as typed («+372 5555 0401») as the server has it: E.164. */
+export const e164 = (phone: string) => `+${phone.replace(/\D/g, "")}`;
+export function bookingCode(phone: string, from = 0): string | null {
+  const text = readFileSync(SERVER_LOG, "utf8").slice(from);
+  const marker = `[sms:console] to=${e164(phone)} `;
+  let code: string | null = null;
+  for (let at = text.indexOf(marker); at >= 0; at = text.indexOf(marker, at + marker.length)) {
+    // the header line, then the text on the next one
+    const head = text.indexOf("\n", at);
+    if (head < 0) break;
+    const end = text.indexOf("\n", head + 1);
+    const m = /booking code is (\d{4})/.exec(text.slice(head + 1, end < 0 ? undefined : end));
+    if (m) code = m[1];
+  }
+  return code;
+}
+/** Wait for a new code to that number, printed after `from`. */
+export async function waitBookingCode(phone: string, from: number): Promise<string> {
+  let code: string | null = null;
+  await expect.poll(() => (code = bookingCode(phone, from)), { message: `a booking code to ${phone}` }).not.toBeNull();
+  return code!;
+}
+
+/**
+ * POST /api/bookings as the booking page does it, through the SMS code when
+ * the number is new to the salon (202: the code from the server's log, then
+ * the same request with it). The last answer.
+ */
+export async function postBooking(request: APIRequestContext, key: string, data: Record<string, unknown>): Promise<APIResponse> {
+  const from = logMark();
+  const first = await request.post("/api/bookings", { headers: { "idempotency-key": key }, data });
+  if (first.status() !== 202) return first;
+  const code = await waitBookingCode(String(data.phone), from);
+  return request.post("/api/bookings", { headers: { "idempotency-key": key }, data: { ...data, code } });
+}
+
+/**
+ * The booking page after «Записаться» (taken at `from`, a logMark): a number
+ * the salon has not seen gets the code step, filled in here with the code
+ * the server printed; any other goes straight on. (No code step either when
+ * none can be sent: the visit is booked, marked.)
+ */
+export async function passBookingCode(page: Page, phone: string, from: number, words: { booked: string; codeConfirm: string }): Promise<void> {
+  const input = page.locator("#f-code");
+  await expect(input.or(page.getByRole("heading", { level: 1, name: words.booked }))).toBeVisible();
+  if (!(await input.isVisible())) return;
+  await input.fill(await waitBookingCode(phone, from));
+  await page.getByRole("button", { name: words.codeConfirm, exact: true }).click();
 }
 
 /** Log in on /b/login by an e-mail code, as a barber does. */

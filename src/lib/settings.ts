@@ -21,6 +21,13 @@ export type BusinessSettings = {
    */
   any_staff_on: boolean;
   /**
+   * «Код по SMS для новых номеров» (Renat, 12.12.2026; migration 051): an
+   * online booking from a number the salon has not seen asks for a 4-digit
+   * code sent to it by SMS; regulars never see it (src/lib/booking-code.ts).
+   * Off: everyone is booked as before. On until switched off.
+   */
+  sms_code_on: boolean;
+  /**
    * The reminder goes this long before the visit, by SMS and by e-mail: the
    * lead a visit gets when its client picks no other (appointments.reminder_min).
    */
@@ -88,6 +95,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   min_notice_min: 0,
   cancel_cutoff_min: 0,
   any_staff_on: true,
+  sms_code_on: true,
   reminder_min: 120,
   reminder_email_min: 720,
   email_reminder_on: true,
@@ -100,7 +108,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
 };
 
 /** The whole numbers and their bounds, both in; readSettings keeps a stored value only inside them («Онлайн-запись» saves through them too). */
-export const LIMITS: Record<Exclude<keyof BusinessSettings, "commission_basis" | "client_reminder" | "any_staff_on" | MessageSwitch>, [number, number]> = {
+export const LIMITS: Record<Exclude<keyof BusinessSettings, "commission_basis" | "client_reminder" | "any_staff_on" | "sms_code_on" | MessageSwitch>, [number, number]> = {
   slot_step_min: [5, 120],
   horizon_days: [1, 366],
   min_notice_min: [0, 7 * 24 * 60],
@@ -130,5 +138,7 @@ export function readSettings(raw: unknown): BusinessSettings {
   }
   const any = (raw as Record<string, unknown>).any_staff_on;
   if (typeof any === "boolean") out.any_staff_on = any;
+  const code = (raw as Record<string, unknown>).sms_code_on;
+  if (typeof code === "boolean") out.sms_code_on = code;
   return out;
 }

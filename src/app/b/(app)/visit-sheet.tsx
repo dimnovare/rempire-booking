@@ -105,6 +105,7 @@ export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onCancel, 
       end={st.end}
       phone={v.clientPhone}
       callable={!!v.clientPhone && may.call}
+      phoneUnconfirmed={v.phoneUnconfirmed}
       showNoPhone={may.card}
       card={may.card ? { open: onClient, visits: count } : null}
       clientNote={v.clientNote}

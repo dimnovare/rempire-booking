@@ -4,8 +4,9 @@
  * «Онлайн-запись»: how clients book online, in three cards as the admin we
  * follow lays them out (docs/altegio-pages.md, Part 4 C): the time a client
  * is offered («Шаг», «Время до начала визита», how far ahead), until when a
- * client moves or cancels online, and whether «Любой специалист» is offered.
- * Everything saves by itself (autosave.tsx), as «Бренд» and «Контакты».
+ * client moves or cancels online, and whether «Любой специалист» is offered;
+ * then ours: «Код по SMS для новых номеров» (Renat, 12.12.2026), on unless
+ * switched off. Everything saves by itself (autosave.tsx), as «Бренд» and «Контакты».
  *
  * The slot type is a line, not a choice: it stays «Оптимальный»
  * (src/lib/slots.ts). Every select offers only what the server saves
@@ -86,6 +87,21 @@ export function OnlineView({ initial, view, link, test }: { initial: OnlineSetti
             </label>
             <small className="adm-meta" id="onl-any-hint">
               {d.any_staff_on ? O.anyOn : O.anyOff}
+            </small>
+          </div>
+        </section>
+        {/* Renat, 12.12.2026: a code by SMS only for a number the salon has not seen (src/lib/booking-code.ts) */}
+        <section className="adm-card loc-card" aria-labelledby="onl-code-h">
+          <h2 className="loc-h" id="onl-code-h">
+            {O.phoneCheck}
+          </h2>
+          <div>
+            <label className="adm-toggle">
+              <span>{O.smsCode}</span>
+              <input type="checkbox" role="switch" className="adm-sw" aria-describedby="onl-code-hint" checked={d.sms_code_on} onChange={(e) => setD({ ...d, sms_code_on: e.target.checked })} />
+            </label>
+            <small className="adm-meta" id="onl-code-hint">
+              {d.sms_code_on ? O.smsCodeOn : O.smsCodeOff}
             </small>
           </div>
         </section>

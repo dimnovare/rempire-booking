@@ -1,18 +1,28 @@
 /**
  * POST /api/bookings   (Idempotency-Key: <uuid>)
- * { serviceIds, staffId|null, startsAt, extraCents?, name, phone, email?, comment?, locale, reminderMin?, smsReminder? }
+ * { serviceIds, staffId|null, preferStaffId?, startsAt, extraCents?, name, phone, email?, comment?, locale, reminderMin?, smsReminder?, code? }
  * extraCents: the special-time extra the client was shown; a different one is slot_taken.
  * It is money, as /api/slots gave it: a percent window is already worked out
  * for these services and that barber, here and in the alternatives.
+ * preferStaffId: with «anyone» (staffId null), the barber the page showed; tried first.
  * reminderMin: how long before the visit to remind, in minutes, one of the
  * leads the page offers (src/lib/reminder-leads.ts), or null for no
- * reminder; any other is 422, field «reminderMin». Not sent: smsReminder
+ * reminder; a whole number off the list is the salon's own lead now; no
+ * number, zero or less is 422, field «reminderMin». Not sent: smsReminder
  * as before (anything but false is the salon's own lead, false none).
+ * code: the 4 digits sent by SMS to a number the salon has not seen
+ * (src/lib/booking-code.ts), with the same body and Idempotency-Key as the
+ * «Book» that asked for it. Without it, such a number gets a code (202).
  *
  * 201 { visit, manageUrl }    booked (or the same tap again: manageUrl null)
+ * 202 { code: "sent", to, resendIn }  a code went to «to» (E.164); «Send again» in resendIn seconds
  * 409 { error: "slot_taken", alternatives: [[startMs, staffId, extraCents], …] }
  * 422 { error: "invalid", field }
+ * 422 { error: "code_wrong", left }   not the code; tries left
+ * 422 { error: "code_expired" }       no live code for this «Book»: send a new one
  * 429 { error: "too_many" }  many bookings from this address (src/lib/booking-limit.ts)
+ * 429 { error: "code_tries" }  five wrong tries: that code is dead (call the salon)
+ * 429 { error: "code_limit" }  too many codes for this number or address this hour (call the salon)
  *
  * With an e-mail, the booking queued its confirmation; it goes out right
  * after this response (the cron retries it if that fails).
@@ -21,6 +31,7 @@ import { after } from "next/server";
 import { requestAddress } from "@/lib/address-hash";
 import { loadAvailability } from "@/lib/availability";
 import { book, type BookingInput } from "@/lib/booking";
+import { checkPhone, type CodeAnswer } from "@/lib/booking-code";
 import { releaseBooking, reserveBooking } from "@/lib/booking-limit";
 import { currentBusiness } from "@/lib/business";
 import { dbConfigured, query } from "@/lib/db";
@@ -51,6 +62,7 @@ export async function POST(request: Request) {
   const input: BookingInput = {
     serviceIds: Array.isArray(body.serviceIds) ? body.serviceIds.map(String) : [],
     staffId: body.staffId == null || body.staffId === "any" ? null : String(body.staffId),
+    preferStaffId: body.preferStaffId == null ? null : String(body.preferStaffId),
     startsAt: String(body.startsAt ?? ""),
     extraCents: typeof body.extraCents === "number" ? body.extraCents : body.extraCents == null ? null : NaN,
     name: String(body.name ?? ""),
@@ -64,12 +76,18 @@ export async function POST(request: Request) {
     idempotencyKey: request.headers.get("idempotency-key") || "",
   };
   // the place in the limit is taken first, so requests sent at once are counted one by one
-  const held = await reserveBooking(business, "book", requestAddress(request), { idempotencyKey: input.idempotencyKey });
+  const ip = requestAddress(request);
+  const code = typeof body.code === "string" ? body.code.slice(0, 20) : null;
+  const held = await reserveBooking(business, "book", ip, { idempotencyKey: input.idempotencyKey });
   if (!held.ok) return Response.json({ error: "too_many" }, { status: 429, headers: NO_STORE });
   const giveBack = () => releaseBooking(held.id).catch((err) => console.error("booking limit release failed:", err instanceof Error ? err.message : err));
   let r: Awaited<ReturnType<typeof book>>;
   try {
-    r = await book(query, business, input, { source: "online" });
+    // a number the salon has not seen is asked for a code (src/lib/booking-code.ts), once the time is known to be free
+    r = await book(query, business, input, {
+      source: "online",
+      phoneCheck: (x) => checkPhone(query, business, { phone: x.phone, serviceIds: x.serviceIds, staffId: x.staffId, start: x.start, key: x.idempotencyKey }, { code, ip }),
+    });
   } catch (err) {
     await giveBack();
     throw err;
@@ -107,5 +125,22 @@ export async function POST(request: Request) {
       .map((s) => [s.start, s.staffIds[0], s.extraCents]);
     return Response.json({ error: "slot_taken", alternatives }, { status: 409, headers: NO_STORE });
   }
+  if (r.code === "phone_code") return codeAnswer(r.answer);
   return Response.json({ error: r.code, field: r.field }, { status: r.code === "not_offered" ? 409 : 422, headers: NO_STORE });
+}
+
+/** The phone check's answer instead of a booking: never the client's name or anything from his card. */
+function codeAnswer(a: CodeAnswer): Response {
+  switch (a.kind) {
+    case "sent":
+      return Response.json({ code: "sent", to: a.to, resendIn: a.resendIn }, { status: 202, headers: NO_STORE });
+    case "wrong":
+      return Response.json({ error: "code_wrong", left: a.left }, { status: 422, headers: NO_STORE });
+    case "expired":
+      return Response.json({ error: "code_expired" }, { status: 422, headers: NO_STORE });
+    case "tries":
+      return Response.json({ error: "code_tries" }, { status: 429, headers: NO_STORE });
+    case "limit":
+      return Response.json({ error: "code_limit" }, { status: 429, headers: NO_STORE });
+  }
 }

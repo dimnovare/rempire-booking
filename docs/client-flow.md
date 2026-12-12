@@ -81,11 +81,27 @@ Each step ends on one «Продолжить» at the bottom, as in Altegio.
      (`reminder_min`, two hours unless changed) is picked from the start;
      a salon whose time is none of the four has it in the list too, in
      its place. The booking carries the lead in minutes (`reminderMin`,
-     `null` for none); the server takes only a lead of that list and
-     keeps it on the visit (`appointments.reminder_min`), where the SMS
-     queue reads it. A request with the old yes/no switch still books,
-     at the salon's time. «Вы записаны» names the lead picked, and a
-     moved visit keeps it.
+     `null` for none); the server keeps a lead of that list on the visit
+     (`appointments.reminder_min`), where the SMS queue reads it. A whole
+     number that is not on the list (a page opened before the salon
+     changed its own time) books with the salon's time now; no number,
+     zero or less is refused. A request with the old yes/no switch still
+     books, at the salon's time. A moved visit keeps its lead.
+   - Only leads whose time is still 15 minutes ahead or more are offered
+     for the chosen time (worked out again when a pencil changes the
+     time; review of round 19). The salon's time picked from the start,
+     when its moment has passed, gives way to the longest lead still
+     ahead; «Не напоминать» is always there. A visit so soon that no
+     lead is ahead has no reminder row at all, and the booking carries
+     the salon's time: its moment has passed, so the SMS (with the link
+     to change or cancel) goes at the next run of the queue.
+   - «Вы записаны» says what will really happen: «Напомним по SMS за …»
+     with the lead booked; «В ближайшие минуты пришлём SMS с деталями
+     визита» when that moment had already passed; nothing when no SMS
+     goes (no reminder, or a visit less than 15 minutes away, which the
+     queue never texts).
+   - **«Записаться»** for a number the salon has not seen asks for the
+     SMS code first (below, «The code for a new number»).
 5. **«Вы записаны».** The visit again, then «Добавить в календарь»,
    «Перенести или отменить», «Записаться снова», the reminder as a
    notification (when the salon offers it) and the install offer.
@@ -202,8 +218,83 @@ on a step a pencil opened leaves the visit as it was.
   day when the screen opens). The usual bar (count, time, price) and
   «Продолжить», which returns to the details with the new barber, his
   time and his price, at the same start. A visit booked with «любой»
-  opens the same screen with the barber it was given ticked; left as it
-  is, it stays «первый свободный».
+  opens the same screen with the barber it was given ticked; «Продолжить»
+  makes whoever is ticked there the client's own choice, the barber
+  «любой» gave too (review of round 19: before, he stayed «первый
+  свободный» and the booking could go to another). So does «Выбрать
+  барбера» on his page opened from that screen: it ticks him, and
+  «Продолжить» pins him. «Back» leaves the visit as it was.
+- **Services with «любой».** The barber the details show stays when he
+  does the new services at that time (he is asked first); only when he
+  does not is «любой» asked again. The booking sends him along
+  (`preferStaffId`), and the server books him first while he is free at
+  the price shown (`src/lib/booking.ts`).
+
+## The code for a new number
+
+*Renat, 12.12.2026.* Fake online bookings block the barbers' time. An SMS
+code for numbers the salon has not seen; regulars notice nothing. About
+3 cents a new client. Code: `src/lib/booking-code.ts`, migration 051.
+
+- **Who.** At «Записаться» the phone is normalised as always. A number
+  that is a client's of this salon (his phone or his second phone, not
+  anonymised; every client the staff added and every Altegio import
+  counts) books as before. So does every number while the switch
+  «Код по SMS для новых номеров» («Настройки → Онлайн-запись», on unless
+  switched off) is off. A client who exists only through online visits
+  booked without a code (none could be sent then) is asked again, until
+  one of his visits is confirmed by a code, made by the staff, or
+  attended. Visits the staff make (admin, barber app) and a client
+  moving his own visit by its link never meet a code.
+- **The step** («Подтвердите номер», after «Записаться»): «Мы отправили
+  код на +372 …» with the number alone (never the client's name or
+  anything from his card), a 4-digit field (numeric keyboard,
+  `autocomplete="one-time-code"`, a pasted text keeps its four digits),
+  «Подтвердить», «Отправить ещё раз» after a minute with its countdown,
+  and «Изменить номер», back to the details with everything typed kept.
+  A wrong code: one line under the field with the tries left. The time
+  is **not held** while the code is typed: taken by then, «Подтвердить»
+  brings the details back with the nearest free times, as any booking.
+- **The code.** 4 digits, 10 minutes, 5 wrong tries (then dead), tied to
+  the number and to the very request: its Idempotency-Key (the id the
+  page holds; a new time or barber is a new key), services, barber and
+  start. Kept only as an HMAC keyed with the database's own salt (035),
+  the number too; never in a log, the outbox or the database in clear.
+  «Отправить ещё раз» replaces the old code; the same «Записаться»
+  again within the minute sends nothing new. The SMS is English, one
+  GSM-7 part: «REMPIRE: your booking code is 1234. Valid for 10
+  minutes.» (the salon's name in front).
+- **What it may cost.** At most 3 codes a number and 5 an address an hour
+  (the address as the booking limit counts it: none, or this machine, is
+  not counted), 60 a salon in 24 hours. Past a number's or an address's
+  hour, and after five wrong tries, nothing is booked: a line asks to
+  call the salon, with its number.
+- **Deliverability: a code is asked for only when an SMS can reach the
+  number** (`smsReaches` in `src/lib/sms.ts`):
+  - Messaggio set up, and the number one it may text now (on the live
+    site every number; in staging's test run, `ALLOW_INDEXING` not
+    `yes`, only the numbers in `SMS_TEST_TO`): yes.
+  - Otherwise the SMS would only be printed (the console transport, or a
+    staging number outside `SMS_TEST_TO`) or not sent at all (no SMS set
+    up in production). On a deployed site (`VERCEL_ENV` production or
+    preview) nobody reads the print, so no: and a code is never printed
+    there. Locally and in tests the printed SMS stands in for the real
+    one (Vitest reads `sentSms`, Playwright the server's log), so yes.
+- **When no code can go** — the salon's 60 for the day used up, SMS not
+  able to reach the number (the rule above), or the provider refusing or
+  failing — the booking goes through all the same, marked
+  `appointments.phone_unconfirmed`. The staff see «номер не подтверждён»
+  under the number on the visit's card (the admin's wide window and phone
+  sheet, the barber app's sheet). The client sees no difference. A dead
+  SMS provider never costs the salon a real client.
+- **One visit per «Записаться».** The Idempotency-Key still guarantees
+  it: «Подтвердить» twice with the right code books once (the second
+  gets the same visit back), and the code is used up in the visit's own
+  transaction.
+- **API.** `POST /api/bookings` answers 202 `{ code: "sent", to,
+  resendIn }` instead of booking; the same request with `code` books (201)
+  or answers 422 `code_wrong` (`left`) / `code_expired`, 429 `code_tries`
+  / `code_limit`.
 
 ## Moving and cancelling (the visit's own link)
 
@@ -234,7 +325,8 @@ settings, 19.11). Ours does the same from `/{locale}/visit/{token}`:
 | A client-account icon | The language button | No client accounts |
 | «Powered by Altegio» | Nothing | Never their name |
 | A «Service» category chip above the list | No chip | REMPIRE has one category; a chip that does nothing is noise |
-| The reminder: 16 choices, from 1 hour to 7 days | Five: 1, 2 or 3 hours before, the day before, none (and the salon's own time, when it is another) | Round 19: a short list. One SMS per visit, at the lead picked |
+| The reminder: 16 choices, from 1 hour to 7 days | Five: 1, 2 or 3 hours before, the day before, none (and the salon's own time, when it is another); only those still ahead | Round 19: a short list. One SMS per visit, at the lead picked |
+| No check of the number | An SMS code for a number the salon has not seen | Renat, 12.12.2026: fake bookings; regulars never see it |
 | Privacy policy and user agreement links at the tick | Our own privacy policy at the tick (`/{locale}/privacy`, 23.11) | No user agreement: nothing to agree to beyond the booking |
 | The salon's page: an Apple map you can pan | An OpenStreetMap picture, one tap to the maps app | No map keys |
 | Change or cancel until the salon's cutoff | At any time before the visit | Renat, 19.11: no «позвоните в салон». `cancel_cutoff_min` is 0 |

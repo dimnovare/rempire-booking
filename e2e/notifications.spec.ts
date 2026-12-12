@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, smallTargets, tallinnDate, test } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, postBooking, smallTargets, tallinnDate, test } from "./helpers";
 
 /**
  * «Настройки → Уведомления» (decision page round 11): the owner sees every
@@ -249,9 +249,16 @@ test.describe("«Уведомления» on a wide screen", () => {
     const day = ((await res.json()) as { days: { d: string; s: [number, string, number][] }[] }).days.find((d) => d.s.length > 0);
     expect(day).toBeTruthy();
     const slot = day!.s[Math.floor(day!.s.length / 2)];
-    const booked = await page.request.post("/api/bookings", {
-      headers: { "idempotency-key": "e2e-bell-online-0000" },
-      data: { serviceIds: [service], staffId: staff, startsAt: new Date(slot[0]).toISOString(), extraCents: slot[2], name: CLIENT, phone: "+372 5555 0788", locale: "ru", smsReminder: false },
+    // (through the SMS code when the number is new: postBooking)
+    const booked = await postBooking(page.request, "e2e-bell-online-0000", {
+      serviceIds: [service],
+      staffId: staff,
+      startsAt: new Date(slot[0]).toISOString(),
+      extraCents: slot[2],
+      name: CLIENT,
+      phone: "+372 5555 0788",
+      locale: "ru",
+      smsReminder: false,
     });
     expect([200, 201]).toContain(booked.status());
 

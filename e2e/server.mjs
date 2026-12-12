@@ -59,6 +59,8 @@ const env = {
   MESSAGGIO_LOGIN: "",
   MESSAGGIO_SENDER: "",
   SMS_TEST_TO: "",
+  // never a deployed site: the booking code is printed to the log, where the specs read it (src/lib/sms.ts, deployed)
+  VERCEL_ENV: "",
   SHOP_API_URL: "",
   SHOP_API_SECRET: "",
   SHOP_API_READ_SECRET: "",

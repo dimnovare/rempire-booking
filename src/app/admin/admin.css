@@ -2352,6 +2352,7 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .vw-card .n { min-height: 32px; font-weight: 500; overflow-wrap: anywhere; }
 .vw-tag { align-self: flex-start; display: inline-block; padding: 0 6px; border-radius: 4px; background: #eeebfe; color: #583cf1; font: 500 11px/16px var(--body); white-space: nowrap; }
 .vw-right > .vw-tag { line-height: 18px; }
+.vw-tag.vw-unconf { margin-top: 4px; background: #fff3d6; color: #8a5a00; }
 :where(.adm) .vw .vw-pick { align-self: flex-start; width: auto; min-width: 160px; max-width: min(100%, 260px); font-weight: 500; }
 .vw-goods { list-style: none; padding: 0; border: 1px solid #e0e3eb; border-radius: 8px; overflow: hidden; }
 .vw-goods li + li { border-top: 1px solid #e0e3eb; }

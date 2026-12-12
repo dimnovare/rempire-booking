@@ -189,6 +189,7 @@ export const en: Copy = {
     phone: "Phone",
     call: "Call",
     noPhone: "No phone",
+    phoneUnconfirmed: "number not confirmed",
     card: "Client card",
     visits: (n: number) => `${n} ${pl(n, "visit", "visits")}`,
     clientNote: "Note about the client",

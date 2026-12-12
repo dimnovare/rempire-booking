@@ -8,8 +8,11 @@
  * the one picked when the form opens. When it is none of the four, it is
  * in the list too, in its place by length.
  *
- * The booking page offers these (src/app/[locale]/booking-flow.tsx) and the
- * booking takes no other (src/lib/booking.ts): the visit keeps the lead in
+ * The booking page offers these, those whose time is still ahead for the
+ * chosen time (src/app/[locale]/booking-flow.tsx), and the booking takes
+ * them; a whole number off the list, from a page opened before the salon
+ * changed its own lead, gets the salon's lead now (src/lib/booking.ts,
+ * review of round 19). The visit keeps the lead in
  * appointments.reminder_min, which the reminders are planned from
  * (src/lib/outbox.ts). No database and no Node: the page, the booking and
  * the tests share this.

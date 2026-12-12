@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { defaultRecords } from "../src/lib/admin/record-filter";
 import { readXlsx } from "../src/lib/xlsx";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, openFolds, smallTargets, tallinnDate, test, toast } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, openFolds, postBooking, smallTargets, tallinnDate, test, toast } from "./helpers";
 
 /**
  * «Записи» (/admin/records): every visit in one table, the first page of
@@ -58,9 +58,16 @@ async function bookOnline(page: Page, slug: string, n: number, from = 12): Promi
   expect(days.length).toBeGreaterThanOrEqual(n);
   for (const d of days.slice(0, n)) {
     const slot = d.s[Math.floor(d.s.length / 2)];
-    const r = await page.request.post("/api/bookings", {
-      headers: { "idempotency-key": `e2e-records-${slug}-${d.d}-0000` },
-      data: { serviceIds: [service], staffId: staff, startsAt: new Date(slot[0]).toISOString(), extraCents: slot[2], name: CLIENT, phone: PHONE, locale: "ru", smsReminder: false },
+    // (through the SMS code while the number is new: postBooking)
+    const r = await postBooking(page.request, `e2e-records-${slug}-${d.d}-0000`, {
+      serviceIds: [service],
+      staffId: staff,
+      startsAt: new Date(slot[0]).toISOString(),
+      extraCents: slot[2],
+      name: CLIENT,
+      phone: PHONE,
+      locale: "ru",
+      smsReminder: false,
     });
     expect([200, 201]).toContain(r.status());
   }

@@ -38,6 +38,8 @@ export type BVisit = {
   /** appointments.staff_note: this visit's own note */
   staffNote: string;
   reminder: boolean;
+  /** booked online for a number that got no SMS code, as none could be sent (051): «номер не подтверждён» */
+  phoneUnconfirmed?: boolean;
   totalCents: number;
   extraCents: number;
   services: { serviceId: string; name: L10n; durationMin: number; priceCents: number }[];
@@ -172,12 +174,13 @@ export async function loadBarberDays(q: Querier, business: Business, staffId: st
       client_comment: string;
       staff_note: string;
       reminder_min: number | null;
+      phone_unconfirmed: boolean;
       total_cents: number;
       extra_cents: number;
     }>(
       `select a.id, a.starts_at, a.ends_at, a.blocked_until, a.status, a.confirmed_at is not null as confirmed, a.source,
               a.client_id, c.name as client_name, c.phone_e164, c.staff_note as client_note,
-              a.client_comment, a.staff_note, a.reminder_min, a.total_cents, a.extra_cents
+              a.client_comment, a.staff_note, a.reminder_min, a.phone_unconfirmed, a.total_cents, a.extra_cents
          from appointments a join clients c on c.id = a.client_id
         where a.staff_id = $1 and a.business_id = $2 and a.status <> 'cancelled'
           and a.starts_at < $4 and a.blocked_until > $3
@@ -229,6 +232,7 @@ export async function loadBarberDays(q: Querier, business: Business, staffId: st
     comment: v.client_comment,
     staffNote: v.staff_note,
     reminder: v.reminder_min != null,
+    phoneUnconfirmed: v.phone_unconfirmed === true,
     totalCents: v.total_cents,
     extraCents: v.extra_cents,
     services: linesBy.get(v.id) ?? [],

@@ -107,19 +107,55 @@ function testNumbers(env: Env): Set<string> {
   );
 }
 
+/**
+ * A deployed site: Vercel's own production or preview deployment
+ * (VERCEL_ENV, which Vercel sets at build and at run time). `vercel env
+ * pull` writes VERCEL_ENV=development into a local file, and a local run,
+ * `next start` included, has none: both are not deployed.
+ */
+export function deployed(env: Env = process.env): boolean {
+  return env.VERCEL_ENV === "production" || env.VERCEL_ENV === "preview";
+}
+
+/** Messaggio is set up and this number is one it may really text now (outside the staging test run, any number). */
+const viaMessaggio = (to: string, env: Env) => smsTransport(env) === "messaggio" && !(testRun(env) && !testNumbers(env).has(to));
+
+/**
+ * Would an SMS to this number reach a phone? The booking code asks for one
+ * only then (src/lib/booking-code.ts; docs/client-flow.md):
+ *   - Messaggio set up, and the number allowed (staging's test run texts
+ *     only SMS_TEST_TO): yes;
+ *   - otherwise the SMS would be printed (the console transport, or
+ *     staging's number outside SMS_TEST_TO) or not sent at all (SMS not set
+ *     up in production): on a deployed site nobody reads that, so no; on a
+ *     local run and in tests the printed SMS stands in for the real one, so
+ *     yes, unless SMS is not set up at all.
+ */
+export function smsReaches(to: string, env: Env = process.env): boolean {
+  if (smsTransport(env) === "disabled") return false;
+  if (viaMessaggio(to, env)) return true;
+  return !deployed(env);
+}
+
 export type SmsSent = { provider: SmsTransport; ref: string | null; segments: number };
 export type SmsOptions = {
   /** our own id for the message (the outbox row), sent along as Messaggio's external_id */
   externalId?: string;
+  /**
+   * The text holds a secret (a booking code): it is never printed on a
+   * deployed site. Where it would be, sendSms throws SmsDisabled instead.
+   */
+  secret?: boolean;
 };
 
 export async function sendSms(to: string, text: string, env: Env = process.env, opts: SmsOptions = {}): Promise<SmsSent> {
   const transport = smsTransport(env);
   if (transport === "disabled") throw new SmsDisabled();
   const { segments } = smsSegments(text);
-  if (transport === "messaggio" && !(testRun(env) && !testNumbers(env).has(to))) {
+  if (viaMessaggio(to, env)) {
     return { provider: "messaggio", ref: await sendViaMessaggio(to, text, env, opts), segments };
   }
+  if (opts.secret && deployed(env)) throw new SmsDisabled();
   sentSms.push({ to, text });
   if (sentSms.length > 50) sentSms.shift();
   if (env.VITEST !== "true") console.log(`[sms:console] to=${to} segments=${segments}\n${text}`);

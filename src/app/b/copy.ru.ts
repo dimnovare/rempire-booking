@@ -218,6 +218,7 @@ export const ru = {
     phone: "Телефон",
     call: "Позвонить",
     noPhone: "Без телефона",
+    phoneUnconfirmed: "номер не подтверждён",
     card: "Карточка клиента",
     visits: (n: number) => `${n} ${plural(n, "визит", "визита", "визитов")}`,
     clientNote: "Заметка о клиенте",

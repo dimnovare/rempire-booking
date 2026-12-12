@@ -552,6 +552,8 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
           <span className="txt">
             <b>{shownName(v.clientName, A.clients.anonName)}</b>
             {phone && <small>{phone}</small>}
+            {/* booked online with no SMS code, as none could be sent (051) */}
+            {phone && v.phoneUnconfirmed && <span className="vw-tag vw-unconf">{A.vs.phoneUnconfirmed}</span>}
           </span>
           {client?.card && (
             <Link className="vw-txt" href={cardHref} prefetch={false} aria-label={W.editClient}>
@@ -964,6 +966,7 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
       staffName={staff?.name}
       phone={phone}
       callable={!!phone && may.call && !phone.includes("•")}
+      phoneUnconfirmed={v.phoneUnconfirmed}
       card={client?.card ? { href: `/admin/clients/${v.clientId}`, visits: client.stats?.visits ?? null } : null}
       clientNote={v.clientNote}
       comment={v.comment}

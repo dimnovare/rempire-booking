@@ -73,8 +73,8 @@ export const DATA = [
   "time_off", "special_time", "staff_requests", "product_sales", "invoices", "invoice_lines", "invoice_counters",
   // logins and their traces (production gets its own: D4)
   "users", "sessions", "login_codes", "auth_attempts", "push_subscriptions",
-  // messages, the bell, logs, the test run, rate limits, Renat's questions page (D7)
-  "notifications", "bell", "audit", "problem_reports", "heartbeats", "booking_limit", "geocoder_gate",
+  // messages, the bell, logs, the test run, rate limits and the booking codes (051), Renat's questions page (D7)
+  "notifications", "bell", "audit", "problem_reports", "heartbeats", "booking_limit", "booking_codes", "geocoder_gate",
   "qa_forms", "qa_answers", "qa_answer_log",
   // a secret: production makes its own
   "review_salt",

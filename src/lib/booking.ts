@@ -21,18 +21,34 @@
  *
  * The reminder (Dim, round 19): the booking page sends the lead the client
  * picked, in minutes before the visit, or null for none (`reminderMin`).
- * Only a lead the page offers is taken (src/lib/reminder-leads.ts: 1, 2, 3
- * hours, the day before, and the salon's own); any other is «invalid»,
- * field «reminderMin». The visit keeps it in appointments.reminder_min,
- * which the reminders are planned from. A request without it (the admin's
- * and the barber's «Новая запись», a page loaded before the list) says
+ * A lead the page offers is taken as it is (src/lib/reminder-leads.ts: 1,
+ * 2, 3 hours, the day before, and the salon's own). A whole number of
+ * minutes that is not on the list now (a page opened before the salon
+ * changed its own lead) gets the salon's current lead instead of a refusal;
+ * anything else (no number, zero, negative, a fraction) is «invalid», field
+ * «reminderMin». The visit keeps it in appointments.reminder_min, which the
+ * reminders are planned from. A request without it (the admin's and the
+ * barber's «Новая запись», a page loaded before the list) says
  * `smsReminder` as before: true is the salon's lead, false none.
+ *
+ * «Anyone» (staffId null) may name the barber the page showed for it
+ * (`preferStaffId`): he is tried first while he is free at that time at the
+ * same extra, so a change of the services on the details step does not
+ * hand the visit to somebody else. The visit stays an «anyone» visit.
+ *
+ * The phone check (src/lib/booking-code.ts, `phoneCheck`): only the online
+ * booking page's route passes it. It is asked once the time is known to be
+ * free, just before the visit is written; it may answer instead of booking
+ * (a code was sent, a code was wrong), or let the booking through marked
+ * «phone_unconfirmed», or with the right code, used up in the visit's own
+ * transaction. The staff's bookings and the client's own move never ask.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { loadAvailability, type Business } from "./availability";
 import { isAnonName } from "./client-anon";
 import { visitClientTakes } from "./client-notify";
 import { withTx, type Querier } from "./db";
+import { useCode, type CodeAnswer, type PhoneCheck } from "./booking-code";
 import { isLocale, type Locale } from "./i18n";
 import { normalizePhone } from "./phone";
 import { pushVisitChange } from "./push";
@@ -53,10 +69,13 @@ export type BookingInput = {
   smsReminder: boolean;
   /**
    * the reminder's lead the client picked, in minutes before the visit, one
-   * of those the booking page offers (src/lib/reminder-leads.ts); null: no
-   * reminder. Not sent (undefined): `smsReminder` decides.
+   * of those the booking page offers (src/lib/reminder-leads.ts; a whole
+   * number off that list is the salon's own); null: no reminder. Not sent
+   * (undefined): `smsReminder` decides.
    */
   reminderMin?: number | null;
+  /** with «anyone»: the barber the page showed, tried first (see the top of this file) */
+  preferStaffId?: string | null;
   idempotencyKey: string;
   /**
    * the special-time extra the client was shown, in cents (for a window
@@ -66,8 +85,16 @@ export type BookingInput = {
   extraCents?: number | null;
 };
 
+/** What the phone check is asked about: the number and the «Book» it is for. */
+export type PhoneCheckRequest = { phone: string; serviceIds: string[]; staffId: string | null; start: number; idempotencyKey: string };
+
 /** Set by the server route, never read from the request body. */
-export type BookOptions = { source?: "online" | "admin"; now?: number };
+export type BookOptions = {
+  source?: "online" | "admin";
+  now?: number;
+  /** the online booking page's phone check (src/lib/booking-code.ts); left out, nobody is asked for a code */
+  phoneCheck?: (r: PhoneCheckRequest) => Promise<PhoneCheck>;
+};
 
 export type BookedVisit = {
   id: string;
@@ -82,7 +109,9 @@ export type BookedVisit = {
 
 export type BookingOutcome =
   | { ok: true; visit: BookedVisit; manageToken: string | null; replay: boolean }
-  | { ok: false; code: BookingErrorCode; field?: string };
+  | { ok: false; code: BookingErrorCode; field?: string }
+  /** the phone check answered instead of booking (a code was sent, or the one typed did not do) */
+  | { ok: false; code: "phone_code"; answer: CodeAnswer; field?: undefined };
 
 export type BookingErrorCode = "invalid" | "slot_taken" | "not_offered";
 
@@ -115,6 +144,8 @@ type Clean = {
   smsReminder: boolean;
   /** the lead picked, null for none; undefined: not sent, smsReminder decides */
   reminderMin: number | null | undefined;
+  /** with «anyone»: the barber to try first; null: none named */
+  preferStaffId: string | null;
   idempotencyKey: string;
   extraCents: number | null;
   source: "online" | "admin";
@@ -134,6 +165,8 @@ export function validateBooking(input: BookingInput): { ok: true; value: Omit<Cl
   const ids = [...new Set(input.serviceIds ?? [])];
   if (!ids.length || ids.length > 5 || !ids.every((id) => UUID_RE.test(id))) return { ok: false, field: "services" };
   if (input.staffId !== null && !UUID_RE.test(String(input.staffId))) return { ok: false, field: "staff" };
+  const prefer = input.preferStaffId ?? null;
+  if (prefer !== null && !UUID_RE.test(String(prefer))) return { ok: false, field: "staff" };
   const start = Date.parse(input.startsAt);
   if (!Number.isFinite(start)) return { ok: false, field: "startsAt" };
   if (!isLocale(input.locale)) return { ok: false, field: "locale" };
@@ -157,6 +190,8 @@ export function validateBooking(input: BookingInput): { ok: true; value: Omit<Cl
       locale: input.locale,
       smsReminder: input.smsReminder === true,
       reminderMin: lead,
+      // a barber named for «anyone» only; a request for one barber books him
+      preferStaffId: input.staffId === null && prefer !== null ? String(prefer) : null,
       idempotencyKey: key,
       extraCents: extra,
     },
@@ -221,21 +256,20 @@ function pgCode(err: unknown): string | undefined {
 export async function book(q: Querier, business: Business, input: BookingInput, opts: BookOptions = {}): Promise<BookingOutcome> {
   const v = validateBooking(input);
   if (!v.ok) return { ok: false, code: "invalid", field: v.field };
-  // a lead the booking page does not offer for this salon is nobody's pick
-  if (typeof v.value.reminderMin === "number" && !isReminderLead(v.value.reminderMin, business.settings.reminder_min)) {
-    return { ok: false, code: "invalid", field: "reminderMin" };
-  }
-  const c: Clean = { ...v.value, source: opts.source ?? "online" };
+  // a lead that is not on this salon's list now (a page opened before the salon changed its own): the salon's current one
+  const lead = v.value.reminderMin;
+  const reminderMin = typeof lead === "number" && !isReminderLead(lead, business.settings.reminder_min) ? business.settings.reminder_min : lead;
+  const c: Clean = { ...v.value, reminderMin, source: opts.source ?? "online" };
   const now = opts.now ?? Date.now();
   try {
-    return await bookClean(q, business, c, now);
+    return await bookClean(q, business, c, now, opts.phoneCheck);
   } catch (err) {
     if (err instanceof KeyReused) return { ok: false, code: "invalid", field: "idempotencyKey" };
     throw err;
   }
 }
 
-async function bookClean(q: Querier, business: Business, c: Clean, now: number): Promise<BookingOutcome> {
+async function bookClean(q: Querier, business: Business, c: Clean, now: number, phoneCheck?: BookOptions["phoneCheck"]): Promise<BookingOutcome> {
   const replay = async () => {
     const v = await findByKey(q, business.id, c.idempotencyKey, c.phone);
     return v ? ({ ok: true, visit: v, manageToken: null, replay: true } as const) : null;
@@ -262,12 +296,24 @@ async function bookClean(q: Querier, business: Business, c: Clean, now: number):
   // services (src/lib/slots.ts), so the same «+50 %» is another amount for
   // a barber with another price, and he is not a candidate.
   const extra = c.extraCents ?? slot.extraCents;
-  const candidates = slot.staffIds.filter((_, i) => slot.extras[i] === extra);
+  const able = slot.staffIds.filter((_, i) => slot.extras[i] === extra);
+  // the barber the page showed for «anyone» first, while he is one of them
+  const candidates = c.preferStaffId && able.includes(c.preferStaffId) ? [c.preferStaffId, ...able.filter((id) => id !== c.preferStaffId)] : able;
+
+  // The time is free: now the number (the online booking page only). It may
+  // answer instead (a code sent, a code wrong); the time is not held meanwhile.
+  let mark: Mark = { unconfirmed: false, codeId: null };
+  if (phoneCheck && candidates.length) {
+    const check = await phoneCheck({ phone: c.phone, serviceIds: c.serviceIds, staffId: c.staffId, start: c.start, idempotencyKey: c.idempotencyKey });
+    // (the same «Confirm» twice: the first one booked, and its code is used up)
+    if (!check.go) return (await replay()) ?? { ok: false, code: "phone_code", answer: check.answer };
+    mark = { unconfirmed: check.unconfirmed, codeId: check.codeId };
+  }
 
   // «Anyone»: the best barber first, the next one if that chair went in between.
   for (const staffId of candidates) {
     try {
-      const out = await withTx((tx) => insertVisit(tx, business, c, staffId, c.staffId === null, now, extra));
+      const out = await withTx((tx) => insertVisit(tx, business, c, staffId, c.staffId === null, now, extra, mark));
       return { ok: true, visit: out.visit, manageToken: out.token, replay: false };
     } catch (err) {
       if (err instanceof SlotGone || pgCode(err) === "23P01") continue;
@@ -282,7 +328,10 @@ async function bookClean(q: Querier, business: Business, c: Clean, now: number):
   return (await replay()) ?? { ok: false, code: "slot_taken" };
 }
 
-async function insertVisit(tx: Querier, business: Business, c: Clean, staffId: string, anyStaff: boolean, now: number, extra: number) {
+/** What the phone check said about the visit to write: booked for a number that got no code; the code it was booked with. */
+type Mark = { unconfirmed: boolean; codeId: string | null };
+
+async function insertVisit(tx: Querier, business: Business, c: Clean, staffId: string, anyStaff: boolean, now: number, extra: number, mark: Mark = { unconfirmed: false, codeId: null }) {
   // One booking at a time per barber: the check below and the insert see the same chair.
   await tx("select id from staff where id = $1 and business_id = $2 for update", [staffId, business.id]);
   const date = localParts(c.start, business.timezone).date;
@@ -320,8 +369,8 @@ async function insertVisit(tx: Querier, business: Business, c: Clean, staffId: s
   const [row] = await tx<VisitRow>(
     `insert into appointments
        (business_id, location_id, staff_id, client_id, starts_at, ends_at, blocked_until, source, any_staff,
-        client_comment, reminder_min, total_cents, extra_cents, locale, manage_token_hash, idempotency_key)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $16, $13, $14, $15)
+        client_comment, reminder_min, total_cents, extra_cents, locale, manage_token_hash, idempotency_key, phone_unconfirmed)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $16, $13, $14, $15, $17)
      returning id, staff_id, starts_at, ends_at, total_cents, extra_cents, status`,
     [
       business.id,
@@ -340,8 +389,11 @@ async function insertVisit(tx: Querier, business: Business, c: Clean, staffId: s
       hashToken(token),
       c.idempotencyKey,
       extra,
+      mark.unconfirmed,
     ],
   );
+  // the code that booked it is used up with it: one code, one visit
+  if (mark.codeId) await useCode(tx, mark.codeId, row.id, now);
   for (const [position, s] of ordered.entries()) {
     await tx(
       `insert into appointment_services (appointment_id, position, service_id, name, duration_min, price_cents)

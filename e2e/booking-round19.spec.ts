@@ -1,9 +1,10 @@
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { COPY } from "../src/lib/i18n";
+import { zonedToUtc } from "../src/lib/tz";
 import { addDays, DEMO, demoHours } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, tallinnDate, test, toast } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, tallinnDate, test, toast } from "./helpers";
 
 /**
  * The booking form after Dim's round 19 (12.12.2026, docs/client-flow.md):
@@ -417,13 +418,63 @@ test.describe("the booking form, round 19", () => {
     await expect(list.locator("option:checked")).toHaveText("За день до визита");
     await expectNoSideScroll(page);
     await shot(page, "5-reminder");
+    const from = logMark();
     await page.getByRole("button", { name: c.book, exact: true }).click();
+    // a number new to the salon: the SMS code first (e2e/booking-code.spec.ts)
+    await passBookingCode(page, phone, from, c);
     await expect(page.getByRole("heading", { level: 1, name: c.booked })).toBeVisible();
     // «Напомним по SMS за день до визита.»
     await expect(page.locator(".lead")).toContainText(c.smsAt(1440));
     await expect(who(page)).toHaveText(nameOf("milena"));
 
     // and cancelled, so Milena's day is as the other specs expect it
+    await page.getByRole("link", { name: c.changeCancel }).click();
+    await page.waitForURL((u) => /^\/ru\/visit\//.test(u.pathname));
+    await hydrated(page);
+    await page.getByRole("button", { name: c.cancel }).click();
+    await page.getByRole("button", { name: c.cancelYes }).click();
+    await expect(page.getByRole("heading", { level: 1, name: c.cancelled })).toBeVisible();
+  });
+
+  test("review of round 19: «Продолжить» on the barber «any» gave makes him the choice; a reminder whose time has passed is not offered, and the confirmation says what goes", async ({ page }, info) => {
+    const phone = `+372 5555 04${info.project.name === "iphone" ? "78" : "77"}`;
+    // «any», a cut, on a day Renat and Slava both work
+    const day = dayWhere(tallinnDate(info.project.name === "iphone" ? 22 : 20), ["renat", "slava"]);
+    await toDetails(page, { services: [CLIP], date: day });
+    await fillForm(page, phone);
+    const first = (await who(page).innerText()).replace(` (${c.firstFree})`, "");
+    await expect(who(page)).toHaveText(`${first} (${c.firstFree})`);
+
+    // the pencil, he is ticked; «Продолжить» as he is: now he is the client's choice, not «any»
+    await page.getByRole("button", { name: c.editBarber }).click();
+    await expect(row(page, first).getByRole("radio")).toHaveAttribute("aria-checked", "true");
+    await cont(page).click();
+    await expect(details(page)).toBeVisible();
+    await expect(who(page)).toHaveText(first);
+    await formKept(page, phone);
+
+    // this phone's clock 100 minutes before the visit: the day before, three hours and two are past
+    // or too close; one hour is offered and picked; «no reminder» stays
+    const start = zonedToUtc(day, (await when(page).innerText()).slice(0, 5), "Europe/Tallinn");
+    await page.clock.setFixedTime(start - 100 * 60_000);
+    await page.locator("#f-comment").fill("E2E: the reminder soon");
+    const list = page.locator("#f-remind");
+    await expect(list.locator("option")).toHaveText([c.remindAt(60), c.remindNone]);
+    await expect(list).toHaveValue("60");
+    // an hour before: none is ahead any more, so no row; the salon's own lead goes, its SMS at once
+    await page.clock.setFixedTime(start - 60 * 60_000);
+    await page.locator("#f-comment").fill("E2E: the reminder now");
+    await expect(page.locator("#f-remind")).toHaveCount(0);
+    await shot(page, "6-no-reminder");
+    const from = logMark();
+    await page.getByRole("button", { name: c.book, exact: true }).click();
+    await passBookingCode(page, phone, from, c);
+    await expect(page.getByRole("heading", { level: 1, name: c.booked })).toBeVisible();
+    await expect(page.locator(".lead")).toContainText(c.smsSoon);
+    // booked with him
+    await expect(who(page)).toHaveText(first);
+
+    // and cancelled, so the day is as the other specs expect it
     await page.getByRole("link", { name: c.changeCancel }).click();
     await page.waitForURL((u) => /^\/ru\/visit\//.test(u.pathname));
     await hydrated(page);

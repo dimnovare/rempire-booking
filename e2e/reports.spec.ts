@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, smallTargets, tallinnDate, test, toast } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, postBooking, smallTargets, tallinnDate, test, toast } from "./helpers";
 
 /**
  * The reports Dim asked for in round 10 (20.11): «Основные показатели»
@@ -150,9 +150,17 @@ const checks = (wide: boolean) => {
     const day = ((await res.json()) as { days: { d: string; s: [number, string, number][] }[] }).days.find((d) => d.s.length > 0);
     expect(day).toBeTruthy();
     const slot = day!.s[Math.floor(day!.s.length / 2)];
-    const booked = await page.request.post("/api/bookings", {
-      headers: { "idempotency-key": `e2e-reports-feed-${info.project.name}-${wide ? "wide" : "phone"}` },
-      data: { serviceIds: [service], staffId: staff, startsAt: new Date(slot[0]).toISOString(), extraCents: slot[2], name: FEED_CLIENT, phone: FEED_PHONE, comment: FEED_NOTE, locale: "ru", smsReminder: false },
+    // (through the SMS code when the number is new: postBooking)
+    const booked = await postBooking(page.request, `e2e-reports-feed-${info.project.name}-${wide ? "wide" : "phone"}`, {
+      serviceIds: [service],
+      staffId: staff,
+      startsAt: new Date(slot[0]).toISOString(),
+      extraCents: slot[2],
+      name: FEED_CLIENT,
+      phone: FEED_PHONE,
+      comment: FEED_NOTE,
+      locale: "ru",
+      smsReminder: false,
     });
     expect([200, 201]).toContain(booked.status());
 

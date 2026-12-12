@@ -56,6 +56,8 @@ export type CalVisit = {
   comment: string;
   staffNote: string;
   reminder: boolean;
+  /** booked online for a number that got no SMS code, as none could be sent (051): «номер не подтверждён» */
+  phoneUnconfirmed?: boolean;
   totalCents: number;
   extraCents: number;
   services: { serviceId: string; name: L10n; durationMin: number; priceCents: number }[];
@@ -142,12 +144,13 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
       client_comment: string;
       staff_note: string;
       reminder_min: number | null;
+      phone_unconfirmed: boolean;
       total_cents: number;
       extra_cents: number;
     }>(
       `select a.id, a.staff_id, a.starts_at, a.ends_at, a.blocked_until, a.status, a.confirmed_at is not null as confirmed, a.source, a.any_staff,
               a.client_id, c.name as client_name, c.phone_e164, c.email, c.staff_note as client_note,
-              a.client_comment, a.staff_note, a.reminder_min, a.total_cents, a.extra_cents
+              a.client_comment, a.staff_note, a.reminder_min, a.phone_unconfirmed, a.total_cents, a.extra_cents
          from appointments a join clients c on c.id = a.client_id
         where a.business_id = $1 and a.status <> 'cancelled' and a.starts_at < $3 and a.blocked_until > $2
         order by a.starts_at`,
@@ -235,6 +238,7 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
       comment: v.client_comment,
       staffNote: v.staff_note,
       reminder: v.reminder_min != null,
+      phoneUnconfirmed: v.phone_unconfirmed === true,
       totalCents: v.total_cents,
       extraCents: v.extra_cents,
       services: linesBy.get(v.id) ?? [],
@@ -277,13 +281,14 @@ export async function loadVisitData(q: Querier, business: Business, id: string):
     client_comment: string;
     staff_note: string;
     reminder_min: number | null;
+    phone_unconfirmed: boolean;
     total_cents: number;
     extra_cents: number;
     day: string;
   }>(
     `select a.id, a.staff_id, a.starts_at, a.ends_at, a.blocked_until, a.status, a.confirmed_at is not null as confirmed, a.source, a.any_staff,
             a.client_id, c.name as client_name, c.phone_e164, c.email, c.staff_note as client_note,
-            a.client_comment, a.staff_note, a.reminder_min, a.total_cents, a.extra_cents,
+            a.client_comment, a.staff_note, a.reminder_min, a.phone_unconfirmed, a.total_cents, a.extra_cents,
             to_char(a.starts_at at time zone $3::text, 'YYYY-MM-DD') as day
        from appointments a join clients c on c.id = a.client_id
       where a.id = $1 and a.business_id = $2`,
@@ -344,6 +349,7 @@ export async function loadVisitData(q: Querier, business: Business, id: string):
         comment: v.client_comment,
         staffNote: v.staff_note,
         reminder: v.reminder_min != null,
+        phoneUnconfirmed: v.phone_unconfirmed === true,
         totalCents: v.total_cents,
         extraCents: v.extra_cents,
         services: lines.map((l) => ({ serviceId: l.service_id, name: l.name, durationMin: l.duration_min, priceCents: l.price_cents })),

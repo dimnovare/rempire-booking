@@ -130,10 +130,17 @@ describe("a booking with a picked lead", () => {
     expect(reminderLeadOf({ reminderMin: 1440, smsReminder: false }, 90)).toBe(1440);
   });
 
-  it("a lead that is not on the list is refused and nothing is booked", async () => {
-    for (const lead of [45, 90, 240, 2880, 1]) {
-      expect(await book(query, demo.business, input({ reminderMin: lead }), { now: NOW }), String(lead)).toEqual({ ok: false, code: "invalid", field: "reminderMin" });
+  it("a whole lead that is not on the list (a page opened before the salon changed its own) books with the salon's lead now", async () => {
+    // review of round 19: refusing it left that page with a 422 it could not get past
+    const times = ["10:00", "11:00", "12:00", "13:00", "14:00"];
+    for (const [i, lead] of [45, 90, 240, 2880, 1].entries()) {
+      const r = await book(query, demo.business, input({ reminderMin: lead, time: times[i] }), { now: NOW });
+      expect(r.ok, String(lead)).toBe(true);
+      if (r.ok) expect(await leadOf(r.visit.id), String(lead)).toBe(120);
     }
+  });
+
+  it("a lead that is no number, zero, less or a fraction is still refused and nothing is booked", async () => {
     for (const lead of [0, -60, 60.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(validateBooking(input({ reminderMin: lead })), String(lead)).toEqual({ ok: false, field: "reminderMin" });
       expect(await book(query, demo.business, input({ reminderMin: lead }), { now: NOW })).toEqual({ ok: false, code: "invalid", field: "reminderMin" });
@@ -141,7 +148,7 @@ describe("a booking with a picked lead", () => {
     expect(await query("select id from appointments")).toHaveLength(0);
   });
 
-  it("the salon's own lead, when it is none of the four, is taken too; another salon's is not", async () => {
+  it("the salon's own lead, when it is none of the four, is taken too; the one it had before is its lead now", async () => {
     await salonLead(90);
     const r = await book(query, demo.business, input({ reminderMin: 90 }), { now: NOW });
     expect(r.ok).toBe(true);
@@ -150,8 +157,11 @@ describe("a booking with a picked lead", () => {
     const day = await book(query, demo.business, input({ reminderMin: 1440, time: "12:00" }), { now: NOW });
     expect(day.ok).toBe(true);
     if (day.ok) expect(await leadOf(day.visit.id)).toBe(1440);
+    // the salon is back on two hours: a page still offering 90 books with 120
     await salonLead(120);
-    expect(await book(query, demo.business, input({ reminderMin: 90, time: "14:00" }), { now: NOW })).toEqual({ ok: false, code: "invalid", field: "reminderMin" });
+    const old = await book(query, demo.business, input({ reminderMin: 90, time: "14:00" }), { now: NOW });
+    expect(old.ok).toBe(true);
+    if (old.ok) expect(await leadOf(old.visit.id)).toBe(120);
   });
 
   it("a moved visit keeps its own lead", async () => {
@@ -171,6 +181,10 @@ describe("a booking with a picked lead", () => {
 });
 
 describe("POST /api/bookings with a lead", () => {
+  // new numbers each time: the SMS code (tests/booking-code.test.ts) is not what these are about
+  beforeEach(async () => {
+    await query(`update businesses set settings = settings || '{"sms_code_on": false}'::jsonb where id = $1`, [demo.business.id]);
+  });
   // the route reads «now» from the clock: a day the barber works, a week or more ahead
   const day = async () => {
     const r = await loadAvailability(query, { business: demo.business, serviceIds: [demo.services.clip], staffId: demo.staff.renat, from: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10), days: 21 });
@@ -209,14 +223,50 @@ describe("POST /api/bookings with a lead", () => {
     expect(await leadOf((await off.json()).visit.id)).toBeNull();
   });
 
-  it("a lead off the list, or one that is no number, is 422 and books nothing", async () => {
+  it("a lead that is no number, or zero, is 422 and books nothing", async () => {
     const starts = await day();
-    for (const lead of [90, 0, "120", true, {}, [60]]) {
+    for (const lead of [0, -60, "120", true, {}, [60]]) {
       const res = await post(body(starts[0], { reminderMin: lead }));
       expect(res.status, JSON.stringify(lead)).toBe(422);
       expect(await res.json()).toMatchObject({ field: "reminderMin" });
     }
     expect(await query("select id from appointments")).toHaveLength(0);
+  });
+
+  it("a whole lead off the list books with the salon's own lead (a page opened before the salon changed it)", async () => {
+    const starts = await day();
+    const res = await post(body(starts[0], { reminderMin: 90 }));
+    expect(res.status).toBe(201);
+    expect(await leadOf((await res.json()).visit.id)).toBe(120);
+  });
+});
+
+describe("«anyone» keeps the barber the page showed (review of round 19)", () => {
+  /** A Tuesday time two barbers or more are free for a cut at the same extra. */
+  const shared = async () => {
+    const look = await loadAvailability(query, { business: demo.business, serviceIds: [demo.services.clip], staffId: null, from: TUE, days: 1, now: NOW });
+    const s = look.days[0].slots.find((x) => x.staffIds.length >= 2 && new Set(x.extras).size === 1);
+    if (!s) throw new Error("no shared time");
+    return s;
+  };
+
+  it("preferStaffId is tried first while he is free; the visit stays an «anyone» visit", async () => {
+    const s = await shared();
+    const shown = s.staffIds[1];
+    const r = await book(query, demo.business, { ...input({ phone: "+372 5555 0851" }), staffId: null, preferStaffId: shown, startsAt: new Date(s.start).toISOString() }, { now: NOW });
+    if (!r.ok) throw new Error(`not booked: ${JSON.stringify(r)}`);
+    expect(r.visit.staffId).toBe(shown);
+    const [row] = await query<{ any_staff: boolean }>("select any_staff from appointments where id = $1", [r.visit.id]);
+    expect(row.any_staff).toBe(true);
+  });
+
+  it("one not free then (or unknown) is passed over for the first free one; a named barber ignores it; one that is no id is refused", async () => {
+    const s = await shared();
+    const busy = await book(query, demo.business, { ...input({ phone: "+372 5555 0852" }), staffId: null, preferStaffId: "00000000-0000-4000-8000-000000000000", startsAt: new Date(s.start).toISOString() }, { now: NOW });
+    expect(busy.ok && busy.visit.staffId).toBe(s.staffIds[0]);
+    const named = await book(query, demo.business, { ...input({ phone: "+372 5555 0853", time: "16:00" }), preferStaffId: s.staffIds[1] }, { now: NOW });
+    expect(named.ok && named.visit.staffId).toBe(demo.staff.renat);
+    expect(validateBooking({ ...input(), staffId: null, preferStaffId: "renat" })).toEqual({ ok: false, field: "staff" });
   });
 });
 

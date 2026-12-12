@@ -92,8 +92,11 @@ type Props = {
 
 export type Moving = { token: string; staffId: string; services: string[]; start: number; url: string };
 
-/** «pick»: the barbers to choose from, opened by the pencil on the details' barber. */
-type Screen = "barber" | "services" | "time" | "details" | "pick" | "done" | "bye";
+/**
+ * «pick»: the barbers to choose from, opened by the pencil on the details' barber.
+ * «code»: the SMS code for a number the salon has not seen (src/lib/booking-code.ts), after «Book».
+ */
+type Screen = "barber" | "services" | "time" | "details" | "pick" | "code" | "done" | "bye";
 /** [start ms, the barber «anyone» gets, his special-time extra in cents] */
 type Tuple = [number, string, number?];
 type Day = { d: string; open: boolean; s: Tuple[] };
@@ -104,7 +107,14 @@ type SlotsPage = { offered: boolean; days: Day[]; next?: string | null };
 type Slot = { t: number; staffId: string; extra: number };
 /** The visit this device booked, as remembered here and checked against the server (/api/visit/<token>). */
 type NextVisit = { url: string; start: number; end: number; staffId: string; services: string[] };
-type Done = { start: number; end: number; staffId: string; totalCents: number; extraCents: number; manageUrl: string | null };
+/**
+ * `lead`: the reminder the visit was booked with. `sms`: what the done screen promises about it: «at» its
+ * time; «soon», as its time had passed already when the visit was booked (the planner sends it at once,
+ * src/lib/outbox.ts); null, none (no reminder, or a visit too close for any SMS).
+ */
+type Done = { start: number; end: number; staffId: string; totalCents: number; extraCents: number; manageUrl: string | null; lead: number | null; sms: "at" | "soon" | null };
+/** The SMS code on its way: to which number (E.164), and when «Send again» opens. */
+type CodeTo = { to: string; resendAt: number };
 type Sheet = { kind: "lang" } | null;
 /** The salon's reviews as far as they are shown: the first six, then six more each time. */
 type SalonReviews = { rows: SalonReview[]; more: boolean };
@@ -145,6 +155,19 @@ async function freeAt(ids: string[], staff: string, t: number, tz: string, signa
   return null;
 }
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}-${Math.random()}`);
+/**
+ * A reminder's lead is offered only while its time is this far ahead or more: one whose time has passed
+ * would go out within minutes (src/lib/outbox.ts plans it at once), and the page would have promised
+ * «the day before».
+ */
+const LEAD_AHEAD_MS = 15 * 60_000;
+/** The SMS planner sends nothing for a visit this close (src/lib/outbox.ts, reminderMinLeadMin). */
+const SMS_NONE_WITHIN_MS = 15 * 60_000;
+/** An Estonian number as people write it, «+372 5555 0123»; any other as it is. */
+const phoneText = (e164: string) => {
+  const m = /^\+372(\d{3,4})(\d{4})$/.exec(e164);
+  return m ? `+372 ${m[1]} ${m[2]}` : e164;
+};
 
 /* ---------- the salon's page, and a barber's ---------- */
 const ABOUT_PATH = /^\/(ru|et|en)\/about\/?$/;
@@ -228,6 +251,15 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const [formError, setFormError] = useState("");
   const [taken, setTaken] = useState<Tuple[] | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // «code»: the SMS code for a number the salon has not seen; the time is not held while it is typed
+  const [codeTo, setCodeTo] = useState<CodeTo | null>(null);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [codeNote, setCodeNote] = useState(""); // «We sent a new code.»
+  const [codeCall, setCodeCall] = useState(false); // the line under the code asks to call the salon
+  const [tick, setTick] = useState(0); // «Send again in 42 s»: now, once a second while the step is open
+  // the «Book» that asked for the code: «Send again» and «Confirm» send the same request with the same key
+  const codeAsk = useRef<{ body: Record<string, unknown>; key: string } | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [remembered, setRemembered] = useState(false);
   const [mine, setMine] = useState<string | null>(null); // the latest visit's own link
@@ -339,6 +371,13 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   }, [screen]);
 
   useEffect(() => () => void (byeTimer.current && clearTimeout(byeTimer.current)), []);
+
+  // the code step's countdown to «Send again»
+  useEffect(() => {
+    if (screen !== "code") return;
+    const id = setInterval(() => setTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [screen]);
 
   // an open sheet: the page under it stays put, Escape closes it
   useEffect(() => {
@@ -585,7 +624,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
 
   /* ---------- who and how much ---------- */
   // a picked time names the barber only from the details on
-  const late = screen === "details" || screen === "done" || screen === "bye";
+  const late = screen === "details" || screen === "code" || screen === "done" || screen === "bye";
   const slotStaff = slot && late ? staffById.get(slot.staffId) ?? null : null;
   const assigned = slotStaff ?? (barber && barber !== "any" ? staffById.get(barber) ?? null : null);
   const extra = slotStaff ? slot?.extra ?? 0 : 0;
@@ -596,6 +635,16 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     return assigned?.name ?? "";
   };
   const priceNow = () => (assigned ? eur(base + extra) : euroRange(capable(services).map((b) => priceOf(b, services))));
+
+  /* ---------- the reminder ---------- */
+  // the leads whose reminder time is still LEAD_AHEAD_MS ahead or more for the chosen time (worked out
+  // again when a pencil changes it); «no reminder» is always there
+  const nowMs = Date.now();
+  const okLeads = slot ? leads.filter((m) => slot.t - m * 60_000 - nowMs >= LEAD_AHEAD_MS) : leads;
+  // the lead the visit is booked with: the one picked while it is offered, else the longest one offered;
+  // none offered (the visit is very soon): the row is not shown and the salon's own goes, as before (its
+  // time has passed, so the SMS goes at once, with the link to change or cancel). «No reminder» stays none
+  const lead: number | null = remind === null ? null : okLeads.includes(remind) ? remind : okLeads.length ? okLeads[okLeads.length - 1] : reminderMin;
   const names = (ids: string[]) => ids.map((id) => pick(svcById.get(id)?.name, lang)).join(" + ");
 
   /* ---------- actions ---------- */
@@ -695,7 +744,11 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     setFitBusy(true);
     setFitError(false);
     try {
-      const x = await freeAt(services, barber, slot.t, tz);
+      // «anyone»: the barber the details show stays while he does the new services at that time; asked
+      // as «anyone» again, the first free one could be another (and the booking sends him as preferStaffId)
+      const shown = barber === "any" ? staffById.get(slot.staffId) : undefined;
+      const his = shown && can(shown, services) ? await freeAt(services, shown.id, slot.t, tz) : null;
+      const x = his ?? (await freeAt(services, barber, slot.t, tz));
       if (x) {
         setSlot({ t: x[0], staffId: x[1], extra: x[2] ?? 0 });
         setTaken(null);
@@ -726,7 +779,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     setScreen("services");
   };
 
-  // «Continue» on the barbers a pencil opened: the barber ticked there, at the same time, with his price
+  // «Continue» on the barbers a pencil opened: the barber ticked there, at the same time, with his price.
+  // Always the client's own choice now: the one «anyone» gave, ticked, is pinned too, not left as «anyone»
+  // (and so is the one chosen by «Choose this barber» on his page opened from there: it ticks him here)
   const confirmBarber = () => {
     if (!slot || !pickId) return;
     const x = freeNow?.[pickId];
@@ -735,6 +790,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       setBarber(pickId);
       setSlot({ t: slot.t, staffId: pickId, extra: x });
       setTaken(null);
+      key.current = newKey();
+    } else if (barber !== pickId) {
+      setBarber(pickId);
       key.current = newKey();
     }
     backToDetails();
@@ -771,25 +829,73 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       document.getElementById(`f-${Object.keys(errs)[0]}`)?.focus();
       return;
     }
+    codeAsk.current = {
+      key: key.current,
+      body: {
+        serviceIds: services,
+        staffId: barber === "any" ? null : barber,
+        // «anyone»: the barber the details show, booked first while he is still free (src/lib/booking.ts)
+        preferStaffId: barber === "any" ? slot.staffId : null,
+        startsAt: new Date(slot.t).toISOString(),
+        // the price the client saw: the server books it or says the time is gone
+        extraCents: slot.extra,
+        name: form.name,
+        phone: form.phone,
+        email: form.email || null,
+        comment: form.comment || null,
+        locale: lang,
+        // the lead in the details' list, in minutes before the visit (one still ahead, or the salon's own
+        // when none is: see `lead`); null: no reminder
+        reminderMin: lead,
+      },
+    };
+    await post("book");
+  };
+
+  // The code step (src/lib/booking-code.ts): «Confirm» sends the «Book» again with the code typed
+  const confirmCode = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (submitting) return;
+    if (code.length !== 4) {
+      setCodeError(c.codeEmpty);
+      document.getElementById("f-code")?.focus();
+      return;
+    }
+    await post("confirm");
+  };
+  // «Send again»: the same «Book» without a code; a new code replaces the old one
+  const resendCode = () => {
+    if (submitting || !codeTo || codeTo.resendAt > Date.now()) return;
+    void post("resend");
+  };
+  // «Change number»: the details as they were typed
+  const changeNumber = () => {
+    setCodeError("");
+    setCodeNote("");
+    setCodeCall(false);
+    setScreen("details");
+  };
+
+  /**
+   * «Book», and the code step's «Confirm» and «Send again» after it: one request, the same body and key
+   * each time. The answer says where to go: the visit booked, the code step (a code went), the details
+   * (the time was taken meanwhile: the usual alternatives), or a line on the step it came from.
+   */
+  const post = async (why: "book" | "confirm" | "resend") => {
+    const ask = codeAsk.current;
+    if (!ask) return;
+    const onCode = why !== "book";
     setSubmitting(true);
+    if (onCode) {
+      setCodeError("");
+      setCodeNote("");
+      setCodeCall(false);
+    }
     try {
       const res = await fetch("/api/bookings", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": key.current },
-        body: JSON.stringify({
-          serviceIds: services,
-          staffId: barber === "any" ? null : barber,
-          startsAt: new Date(slot.t).toISOString(),
-          // the price the client saw: the server books it or says the time is gone
-          extraCents: slot.extra,
-          name: form.name,
-          phone: form.phone,
-          email: form.email || null,
-          comment: form.comment || null,
-          locale: lang,
-          // the lead picked in the details' list, in minutes before the visit; null: no reminder
-          reminderMin: remind,
-        }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": ask.key },
+        body: JSON.stringify(why === "confirm" ? { ...ask.body, code } : ask.body),
       });
       const j = await res.json().catch(() => ({}));
       if (res.ok && j.visit) {
@@ -806,22 +912,55 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
           setMine(j.manageUrl);
           setNext({ url: j.manageUrl, start, end, staffId: j.visit.staffId, services });
         }
-        setDone({ start, end, staffId: j.visit.staffId, totalCents: j.visit.totalCents, extraCents: j.visit.extraCents ?? 0, manageUrl: j.manageUrl });
+        // what the done screen promises: the reminder at its time, an SMS in a few minutes when that time
+        // has passed (the planner sends it at once while the visit is more than SMS_NONE_WITHIN_MS away), or none
+        const booked = typeof ask.body.reminderMin === "number" ? ask.body.reminderMin : null;
+        const now = Date.now();
+        const sms = booked === null ? null : start - booked * 60_000 >= now ? "at" : start - now > SMS_NONE_WITHIN_MS ? "soon" : null;
+        setDone({ start, end, staffId: j.visit.staffId, totalCents: j.visit.totalCents, extraCents: j.visit.extraCents ?? 0, manageUrl: j.manageUrl, lead: booked, sms });
         setSlot({ t: start, staffId: j.visit.staffId, extra: j.visit.extraCents ?? 0 });
         setAvail(null); // the chair is taken now
+        setCodeTo(null);
+        setCode("");
         setScreen("done");
+      } else if (res.status === 202 && j.code === "sent") {
+        // a code went to the number: the step opens (or a new one replaced it); never a name or the card
+        const now = Date.now();
+        setCodeTo({ to: typeof j.to === "string" ? j.to : "", resendAt: now + Math.max(0, Number(j.resendIn) || 0) * 1000 });
+        setTick(now);
+        setCode("");
+        if (why === "resend") setCodeNote(c.codeResent);
+        else if (why === "book") {
+          setCodeError("");
+          setCodeNote("");
+          setCodeCall(false);
+          setScreen("code");
+        }
       } else if (res.status === 409 && j.error === "slot_taken") {
+        // taken while the code was typed: the details again, with the nearest times, as always
         setTaken(j.alternatives ?? []);
         setAvail(null);
+        if (onCode) setScreen("details");
+      } else if (onCode) {
+        if (j.error === "code_wrong") setCodeError(c.codeWrong(Number(j.left) || 0));
+        else if (j.error === "code_expired") {
+          setCodeError(c.codeExpired);
+          setCodeTo((t) => (t ? { ...t, resendAt: 0 } : t));
+        } else if (j.error === "code_tries" || j.error === "code_limit" || res.status === 429) {
+          setCodeError(j.error === "code_tries" ? c.codeTries : j.error === "code_limit" ? c.codeLimit : c.errTooMany);
+          setCodeCall(true);
+        } else setCodeError(c.errGeneric);
       } else if (res.status === 422 && j.field && ["name", "phone", "email"].includes(j.field)) {
         setErrors({ [j.field]: j.field === "name" ? c.errName : j.field === "phone" ? c.errPhone : c.errEmail });
       } else if (res.status === 429) {
-        setFormError(c.errTooMany);
+        // too many codes for this number or address this hour: no code, no visit; the salon books by phone
+        setFormError(j.error === "code_limit" ? c.codeLimit : c.errTooMany);
       } else {
         setFormError(c.errGeneric);
       }
     } catch {
-      setFormError(c.errGeneric);
+      if (onCode) setCodeError(c.errGeneric);
+      else setFormError(c.errGeneric);
     } finally {
       setSubmitting(false);
     }
@@ -1456,19 +1595,22 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
               c.commentLong,
               <input className="input" id="f-comment" name="comment" placeholder={c.commentHint} value={form.comment} onChange={onField("comment")} maxLength={1000} />,
             )}
-            <label className="selrow">
-              <span className="flabel">{c.reminder}</span>
-              {/* a short list of leads, the salon's own picked from the start, then «no reminder» (src/lib/reminder-leads.ts) */}
-              <select id="f-remind" value={remind == null ? "off" : String(remind)} onChange={(e) => setRemind(e.target.value === "off" ? null : Number(e.target.value))}>
-                {leads.map((m) => (
-                  <option key={m} value={m}>
-                    {c.remindAt(m)}
-                  </option>
-                ))}
-                <option value="off">{c.remindNone}</option>
-              </select>
-              <ChevronIcon dir="right" />
-            </label>
+            {/* a short list of leads, the salon's own picked from the start, then «no reminder» (src/lib/reminder-leads.ts):
+                only those whose time is still ahead for the chosen time (`okLeads`); none ahead: no row */}
+            {okLeads.length > 0 && (
+              <label className="selrow">
+                <span className="flabel">{c.reminder}</span>
+                <select id="f-remind" value={lead == null ? "off" : String(lead)} onChange={(e) => setRemind(e.target.value === "off" ? null : Number(e.target.value))}>
+                  {okLeads.map((m) => (
+                    <option key={m} value={m}>
+                      {c.remindAt(m)}
+                    </option>
+                  ))}
+                  <option value="off">{c.remindNone}</option>
+                </select>
+                <ChevronIcon dir="right" />
+              </label>
+            )}
             {/* the tick is the button, named by its words; a tap on the words ticks it too, as before, but the
                 policy's link only opens the policy, in a new tab, so the form stays as filled in */}
             <div className={`field${errors.consent ? " err" : ""}`}>
@@ -1493,7 +1635,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
                 {formError}
               </p>
             )}
-            {formError === c.errTooMany && catalog.location.phone && (
+            {(formError === c.errTooMany || formError === c.codeLimit) && catalog.location.phone && (
               <a className="btn btn-soft" href={`tel:${catalog.location.phone.replace(/\s/g, "")}`}>
                 {c.callSalon}
               </a>
@@ -1513,6 +1655,73 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     );
   };
 
+  /**
+   * «Подтвердите номер»: a number the salon has not seen got a code by SMS (src/lib/booking-code.ts). The
+   * number as the server has it, and nothing else about the client: no name, nothing from his card. The
+   * time is not held meanwhile; taken by then, «Confirm» brings the details back with the nearest times.
+   */
+  const codeScreen = () => {
+    if (!codeTo) return null;
+    const wait = Math.max(0, Math.ceil((codeTo.resendAt - tick) / 1000));
+    const salonPhone = catalog.location.phone;
+    return (
+      <form id="bf-code" noValidate onSubmit={confirmCode}>
+        <div className="blk top">
+          <h1 className="t1">{c.codeTitle}</h1>
+          <p className="lead">{c.codeSent(phoneText(codeTo.to))}</p>
+        </div>
+        <div className="blk form">
+          <div className="fields">
+            <div className={`field${codeError ? " err" : ""}`}>
+              <label className="flabel" htmlFor="f-code">
+                {c.codeLabel}
+              </label>
+              {/* no maxLength: a pasted «… code is 1234 …» keeps its four digits */}
+              <input
+                className="input code-in"
+                id="f-code"
+                name="code"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="one-time-code"
+                autoFocus
+                value={code}
+                aria-invalid={!!codeError}
+                aria-describedby="f-code-line"
+                onChange={(e) => {
+                  setCode(e.target.value.replace(/\D/g, "").slice(0, 4));
+                  setCodeNote("");
+                }}
+              />
+              <span id="f-code-line" className={codeError ? "ferr" : "hint"} role={codeError ? "alert" : "status"}>
+                {codeError || codeNote}
+              </span>
+            </div>
+            {codeCall && salonPhone && (
+              <a className="btn btn-soft" href={`tel:${salonPhone.replace(/\s/g, "")}`}>
+                {c.callSalon}
+              </a>
+            )}
+          </div>
+        </div>
+        <div className="blk btns code-more">
+          <button type="button" className="btn btn-soft" disabled={submitting || wait > 0} onClick={resendCode}>
+            {wait > 0 ? c.codeResendIn(wait) : c.codeResend}
+          </button>
+          <button type="button" className="btn btn-text" onClick={changeNumber}>
+            {c.codeChange}
+          </button>
+        </div>
+        <div className="foot">
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? c.codeChecking : c.codeConfirm}
+          </button>
+        </div>
+      </form>
+    );
+  };
+
   const doneScreen = () => {
     if (!done) return null;
     const token = done.manageUrl?.split("/").pop();
@@ -1524,7 +1733,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
           </div>
           <h1 className="t1">{c.booked}</h1>
           <p className="lead">
-            {c.seeYou(dLong(localParts(done.start, tz).date), fmtTime(done.start))} {remind != null ? c.smsAt(remind) : ""}
+            {c.seeYou(dLong(localParts(done.start, tz).date), fmtTime(done.start))} {done.sms === "at" && done.lead != null ? c.smsAt(done.lead) : done.sms === "soon" ? c.smsSoon : ""}
           </p>
           {summary(false)}
         </div>
@@ -1913,7 +2122,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     );
   };
 
-  const ground = screen === "details" || screen === "done";
+  const ground = screen === "details" || screen === "code" || screen === "done";
   const timePicked = !!slot && !!ready && localParts(slot.t, tz).date === (shownDay ?? "");
   const hasCta = !over && (screen === "barber" || (screen === "time" && timePicked));
   const servicesBar = screen === "services" && services.length > 0;
@@ -1981,6 +2190,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
           <>
             {header(cancelEdit)}
             {pickScreen()}
+          </>
+        )}
+        {screen === "code" && (
+          <>
+            {header(changeNumber)}
+            {codeScreen()}
           </>
         )}
         {screen === "done" && (

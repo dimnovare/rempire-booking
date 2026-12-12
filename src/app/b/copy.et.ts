@@ -189,6 +189,7 @@ export const et: Copy = {
     phone: "Telefon",
     call: "Helista",
     noPhone: "Telefonita",
+    phoneUnconfirmed: "number pole kinnitatud",
     card: "Kliendikaart",
     visits: (n: number) => `${n} ${pl(n, "külastus", "külastust")}`,
     clientNote: "Märge kliendi kohta",

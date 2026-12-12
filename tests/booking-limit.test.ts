@@ -135,7 +135,11 @@ async function freeStarts(n: number): Promise<number[]> {
 }
 
 describe("POST /api/bookings and POST /api/visit/<token>/move", () => {
-  const post = (start: number, o: { ip?: string; key?: string; i?: number }) =>
+  // new numbers each time: the SMS code has limits of its own (tests/booking-code.test.ts)
+  beforeEach(async () => {
+    await query(`update businesses set settings = settings || '{"sms_code_on": false}'::jsonb where id = $1`, [demo.business.id]);
+  });
+  const post =(start: number, o: { ip?: string; key?: string; i?: number }) =>
     bookRoute(
       new Request("http://x/api/bookings", {
         method: "POST",

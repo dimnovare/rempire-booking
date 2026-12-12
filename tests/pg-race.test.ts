@@ -52,6 +52,8 @@ describe.skipIf(!URL_)("on Postgres (PG_TEST_URL)", () => {
       // every migration, from an empty database
       await migrate(c);
       await seedDemo(c);
+      // new numbers each time: the SMS code (tests/booking-code.test.ts) is not what these race
+      await c.query(`update businesses set settings = settings || '{"sms_code_on": false}'::jsonb`);
     } finally {
       await c.end();
     }

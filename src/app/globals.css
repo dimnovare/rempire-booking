@@ -217,6 +217,9 @@ textarea.input { height: auto; min-height: 84px; padding-block: 12px; resize: ve
 .taken h3 { margin: 0; font: 600 16px/24px var(--body); color: var(--danger); }
 .taken p { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
 .taken .slots { padding: 0; }
+/* the SMS code for a new number (booking-flow.tsx, «code»): four digits, wide apart */
+.input.code-in { max-width: 200px; font: 600 24px/32px var(--body); letter-spacing: 0.4em; font-variant-numeric: tabular-nums; }
+.blk.code-more { padding-top: 12px; padding-bottom: 12px; }
 
 /* 5. booked; the visit page */
 .mark { width: 48px; height: 48px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; }
