@@ -29,7 +29,7 @@ import { can, canGroup, historyFrom, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { Querier } from "../db";
 import { localParts, startOfDay, todayIn } from "../tz";
-import { listComments, type ClientComment } from "./client-card";
+import { listComments, SHOWN_KIND_SQL, type ClientComment } from "./client-card";
 import { clientSeen } from "./client-scope";
 import { makerOf, type RecordMaker } from "./records";
 import { isUuid } from "./visits";
@@ -73,10 +73,11 @@ const LOG_MAX = 100;
 const ms = (v: unknown) => (v instanceof Date ? v.getTime() : Date.parse(String(v)));
 const dayNo = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
 
-/** The audit's actor as a maker: a login by its name, the client, or the salon. */
+/** The audit's actor as a maker: a login by its name, the client, the import from Altegio (tools/import-altegio.mjs), or the salon. */
 function actorOf(actor: string, name: string | null, email: string | null): RecordMaker {
   if (name || email) return { kind: "user", name: name || (email ?? "").split("@")[0] };
   if (actor === "client") return { kind: "client", name: "" };
+  if (actor === "altegio-import") return { kind: "import", name: "" };
   return { kind: "salon", name: "" };
 }
 
@@ -113,7 +114,7 @@ export async function visitExtras(q: Querier, business: Business, who: Holder, i
       [id, business.id],
     ),
     q<{ id: string; kind: string; channel: string; status: string; send_at: Date; sent_at: Date | null }>(
-      `select n.id, n.kind, n.channel, n.status, n.send_at, n.sent_at from notifications n
+      `select n.id, ${SHOWN_KIND_SQL} as kind, n.channel, n.status, n.send_at, n.sent_at from notifications n
         where n.appointment_id = $1 and n.business_id = $2 and n.user_id is null and n.kind = any($3::text[])
         order by coalesce(n.sent_at, n.send_at) desc, n.created_at desc, n.id`,
       [id, business.id, ABOUT_VISIT],

@@ -29,7 +29,7 @@ staging, and what each becomes at the move: `docs/move-log.md`.*
 
 | # | What | Who | Why it blocks |
 |---|---|---|---|
-| B1 | **Altegio import (A7):** clients with phones, future visits. Staff, services, prices and hours are already in from Altegio's public widget | Renat forwards Altegio's Excel exports; Claude builds the importer | Without the future visits, barbers lose every booking made in Altegio |
+| B1 | **Altegio import (A7):** clients with phones, future visits. Staff, services, prices and hours are already in from Altegio's public widget. **The importer is built (12.12)** (below, «Altegio import»). Still: the dress rehearsal on the real exports (step 6) | Renat forwards the exports; the import is run against production the way the setup copy is (below) | Without the future visits, barbers lose every booking made in Altegio |
 | B2 | **rempire.ee DNS:** who holds the Cloudflare zone, and access for one DNS change per host | Renat (or whoever runs rempire.ee) | No address, no Resend domain on rempire.ee, no Google publish |
 | B3 | **Two addresses:** `book.rempire.ee` for clients, `staff.rempire.ee` for staff (round 13). **Built 25.11** (below, «Two addresses»): on staging's trial addresses since 25.11 (`book-rempire.`, `staff-rempire.diipsolutions.eu`). Still: the two apps on one Android phone (Dim), then the rempire.ee DNS (B2) | Dim: two DNS records, two Vercel domains, two env vars, one Google redirect URI (below) | On Android only one of the two apps installs while they share an address (`docs/apps.md`). Renat's iPhone holds both, so his test does not need it |
 | B4 | **Messaggio:** project login and the sender code «REMPIRE» | Renat → Dim puts them into Vercel | No SMS reminders. A new sender name takes 1–5 working days |
@@ -180,6 +180,95 @@ node tools/setup-copy.mjs import <file>                          # DATABASE_URL 
   off, the settings keys, and a warning when a value holds staging's
   address. Read it before the real import.
 
+## Altegio import (B1, built 12.12.2026)
+
+`tools/import-altegio.mjs` loads the salon's clients and its upcoming visits
+from Altegio's two Excel exports («Клиенты» and «Записи»). The real files
+were read with `--dry-run --local-demo` on 12.12 (the demo salon in memory,
+nothing written); the rehearsal against production is step 6 below.
+
+**The exports.** Altegio cuts one export at 5 000 rows, newest first: a
+file of exactly 5 000 rows is not the whole list. Export «Записи» for the
+dates that matter (day one onwards) and compare the report's «read» with
+Altegio's own count. Deleted visits are in the file too, marked «Удалена»;
+the import leaves them out and counts them. The files hold real clients and
+this repository is public: they stay outside it, and both tools refuse a
+path inside it.
+
+**Two steps.** Altegio's files are old-format `.xls`; a small Python helper
+(Python 3 and `xlrd`: `pip install xlrd`) turns each into plain rows, and the
+importer reads those. `DATABASE_URL` is set for the run as in «Setup copy»
+above.
+
+```
+python tools/altegio-xls-to-json.py <clients.xls> <clients.json>
+python tools/altegio-xls-to-json.py <visits.xls> <visits.json>
+
+# no database at all: the demo salon in memory, to see that the files are read
+node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from 2027-01-04 --dry-run --local-demo
+
+# DATABASE_URL = production
+node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from 2027-01-04 --dry-run
+node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from 2027-01-04
+node tools/import-altegio.mjs undo --dry-run
+node tools/import-altegio.mjs undo
+```
+
+`--from` is the first day whose visits come over, on the salon's clock: day
+one. `--default-locale` (default `en`) is the language of a client whose name
+has no Cyrillic letters. `--details` adds names and phones to the report;
+without it the report is counts, barbers, starts and row numbers of the file.
+
+- One transaction: everything or nothing. `--dry-run` does it all and rolls
+  back. A header row that is not Altegio's layout is refused.
+- **Clients:** by phone. One the database has already is left as he is; of
+  two rows with one phone the first wins; a phone that is no phone is
+  skipped and counted. A client with no name (or an e-mail address for a
+  name) is named by his phone, as when the desk books by phone alone. Notes,
+  second phones and birthdays come along. Nobody is open to advertising
+  (`clients.marketing_opt_out` on every imported card: a mass message skips
+  him), since Altegio's consent column says «Нет» for all; reminders of
+  their own visits stay on.
+- **Visits:** the barber by his name, the services by their Russian names,
+  the price from the export, the length from the barber's own times here.
+  An unknown barber or service stops the run with the whole list (a dry run
+  lists them and goes on): rename here or in the file, or add the service.
+  A visit that would run into the barber's next one ends where that one
+  starts. Blocked time, visits with no service or no phone, and visits that
+  clash with something already here are **not** imported: the report lists
+  them with barber and start, to enter by hand.
+- **Messages:** the import itself sends nothing: no confirmation of ours,
+  no push. An imported visit's SMS reminder goes like any visit's, with its
+  own change-or-cancel link, once messages are live (`ALLOW_INDEXING=yes`,
+  step 11).
+- **E-mail, as Altegio gives it today:** Altegio confirmed each visit by
+  e-mail to the address in its row («Клиент → Email»), so that address is
+  proven. For every imported visit with a valid address there the import
+  writes that confirmation down: one outbox row, already sent, provider
+  `altegio`, dated «Создал → Дата». It is the row our letters look for, so
+  the visit gets the e-mail reminder (12 hours before, as «Уведомления»
+  has it) and the «moved», «cancelled», no-show and review-request letters
+  at that address; once the client has come to such a visit, a visit the
+  desk books for him later is confirmed there too. A visit with no address
+  in its row gets the SMS only. The sender never takes the row (it is
+  sent). The visit's window and the client's card show it as
+  «Подтверждение отправил Altegio»; the «Сообщения» report and the booking
+  form's five-letters-a-day limit leave it out; `undo` removes it with its
+  visit. The report counts the visits with and without an address.
+- The visit's window shows «Импорт из Altegio» in its history. The same
+  files twice add nothing.
+- **`undo`** takes the import out again: every imported visit nobody has
+  touched since (no status, move, edit, message of ours or review), then
+  every imported client nothing hangs on. What it keeps is counted with the
+  reason.
+- **A fresher export after an earlier run: `undo` first.** A real `import`
+  refuses, and writes nothing, while a visit still to come from an earlier
+  run is not in the new file (moved, cancelled or deleted in Altegio since:
+  it would stay here beside its new time). It prints the count and
+  `run undo first`; a `--dry-run` lists them and goes on. A visit cancelled
+  here since, or one that has started, does not count. If `undo` keeps such
+  a visit (somebody touched it), cancel it by hand in the journal.
+
 ## The move, in order
 
 **Days before**
@@ -196,13 +285,25 @@ node tools/setup-copy.mjs import <file>                          # DATABASE_URL 
    while there is no business). From here on the setup is changed in
    production, not on staging. Run the production smoke test
    (`docs/test-plan.md` § 9).
-6. Dress rehearsal: import Altegio's exports into production, compare
-   counts and 20 random visits with Altegio, then wipe them.
+6. Dress rehearsal: import Altegio's exports into production («Altegio
+   import» above: `--dry-run` first), compare counts and 20 random visits
+   with Altegio, then take them out again with `undo`. Import and `undo`
+   go in one sitting: while the visits are there the 5-minute cron plans
+   and sends their reminders. Nothing reaches a client, because the test
+   run is still on: SMS is on the console transport, so a reminder is
+   printed into the server log (Vercel's runtime logs: the line has the
+   client's phone); an e-mail reminder goes to the shop inbox, not to the
+   client. A visit an e-mail reminder went about is one `undo` keeps («a
+   message about it went out»), and it then has to be cancelled by hand.
+   So rehearse while the first imported visit is more than 12 hours away
+   (the e-mail reminder's lead), and run `undo` before leaving.
 
 **The evening before day one** (after the salon closes)
 7. Renat stops changes in Altegio (no new bookings by staff).
-8. Fresh Altegio exports → import clients and future visits; reviews with
-   `--no-mask`; check counts against Altegio.
+8. Fresh Altegio exports → import clients and future visits («Altegio
+   import» above, `--from` day one); enter by hand what the report lists
+   (blocked time, visits it could not place); reviews with `--no-mask`;
+   check counts against Altegio.
 9. «Настройки → Уведомления»: check every switch; Renat switches Altegio's
    client SMS and e-mails off.
 10. Barbers' logins in «Доступ»; each barber installs the staff app.

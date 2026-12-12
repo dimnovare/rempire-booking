@@ -315,6 +315,15 @@ export const MESSAGES_MAX = 200;
 const WRITTEN = ["manual", "mass"];
 const TO_CLIENT = ["confirmation", "reminder", "client_reminder", "reminder_email", "moved", "cancelled", "birthday", "no_show", "review_request", ...WRITTEN];
 
+/**
+ * The kind a row of `notifications n` is listed under. A visit brought over
+ * from Altegio has the confirmation Altegio sent as a sent row with the
+ * provider «altegio» (tools/import-altegio.mjs: the letters about the visit
+ * go to its address). It was not a letter of ours, and is named so:
+ * «Подтверждение отправил Altegio» (copy: clients.card.kinds).
+ */
+export const SHOWN_KIND_SQL = "case when n.kind = 'confirmation' and n.provider = 'altegio' then 'confirmation_altegio' else n.kind end";
+
 export type ClientMessage = {
   id: string;
   /** an outbox kind: confirmation, reminder, client_reminder, moved, cancelled, manual, mass */
@@ -338,7 +347,7 @@ export type ClientMessage = {
 export async function listMessages(q: Querier, businessId: string, clientId: string): Promise<ClientMessage[]> {
   if (!isUuid(clientId)) return [];
   const rows = await q<{ id: string; kind: string; channel: ClientChannel; status: string; send_at: Date; sent_at: Date | null; text: string | null; visit_at: Date | null }>(
-    `select n.id, n.kind, n.channel, n.status, n.send_at, n.sent_at,
+    `select n.id, ${SHOWN_KIND_SQL} as kind, n.channel, n.status, n.send_at, n.sent_at,
             case when n.kind = any($4::text[]) then n.payload->>'text' end as text,
             case when not (n.kind = any($4::text[])) then a.starts_at end as visit_at
        from notifications n left join appointments a on a.id = n.appointment_id

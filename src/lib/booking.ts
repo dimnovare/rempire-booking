@@ -340,7 +340,8 @@ export async function queueConfirmation(tx: Querier, businessId: string, appoint
   // parallel bookings to one address count one after another (held to commit)
   await tx("select pg_advisory_xact_lock(hashtext('confirm:' || $1))", [email]);
   const [recent] = await tx<{ n: number }>(
-    "select count(*)::int as n from notifications where kind = 'confirmation' and recipient = $1 and created_at > $2",
+    // ours only: one Altegio sent for a visit brought over from it (tools/import-altegio.mjs) is not a letter of this form
+    "select count(*)::int as n from notifications where kind = 'confirmation' and recipient = $1 and created_at > $2 and provider is distinct from 'altegio'",
     [email, new Date(now - 24 * 3_600_000)],
   );
   if (recent.n >= CONFIRMATIONS_PER_DAY) return false;
