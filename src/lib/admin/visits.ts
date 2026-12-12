@@ -293,8 +293,8 @@ export async function adminCreateVisit(business: Business, input: AdminVisitInpu
           const [c] = await tx<{ id: string }>("insert into clients (business_id, name, email, source) values ($1, $2, $3, 'admin') returning id", [business.id, name, email]);
           cid = c.id;
         }
-        // the visit's reminder lead: the SMS needs a phone, the reminder letter an e-mail (src/lib/outbox.ts)
-        const [reach] = await tx<{ phone_e164: string | null; email: string | null }>("select phone_e164, email from clients where id = $1", [cid]);
+        // the visit's reminder lead, only with a phone: a card without one has no proven address (no online booking), so no reminder letter could follow
+        const [reach] = await tx<{ phone_e164: string | null }>("select phone_e164 from clients where id = $1", [cid]);
         const end = start + duration * MIN;
         const total = base + extra;
         const [row] = await tx<{ id: string }>(
@@ -311,7 +311,7 @@ export async function adminCreateVisit(business: Business, input: AdminVisitInpu
             new Date(end + buffer * MIN),
             text(input.comment, 1000),
             text(input.staffNote, 2000),
-            input.smsReminder !== false && (reach?.phone_e164 || reach?.email) ? business.settings.reminder_min : null,
+            input.smsReminder !== false && reach?.phone_e164 ? business.settings.reminder_min : null,
             total,
             extra,
             key,

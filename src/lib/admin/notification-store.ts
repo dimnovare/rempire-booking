@@ -132,7 +132,9 @@ function auditValue(ns: NotifySettings, type: TypeKey, what: string): unknown {
  * reminders not sent yet (the SMS and the letter) move at the outbox's
  * next run. A visit whose client picked another lead on the booking page
  * (Dim, round 19) keeps it: only a lead equal to the salon's old one is
- * the salon's to change. A visit with no reminder stays without.
+ * the salon's to change. A visit with no reminder stays without, and so
+ * does one whose reminder has gone already or whose new reminder time has
+ * passed: moving it would send the reminder a second time, at once.
  */
 export async function saveType(business: Pick<Business, "id">, user: Holder & { id: string }, type: string, c: TypeChange, now = Date.now()): Promise<SaveResult> {
   if (!isTypeKey(type)) return { ok: false, field: "type" };
@@ -147,7 +149,9 @@ export async function saveType(business: Pick<Business, "id">, user: Holder & { 
     const was = readNotify(row.settings);
     if (r.changed.includes("lead.sms"))
       await tx(
-        "update appointments set reminder_min = $2 where business_id = $1 and reminder_min = $4 and status in ('booked', 'pending') and starts_at > $3",
+        `update appointments set reminder_min = $2
+          where business_id = $1 and reminder_min = $4 and status in ('booked', 'pending')
+            and starts_at - make_interval(mins => $4::int) > $3 and starts_at - make_interval(mins => $2::int) > $3`,
         [business.id, r.patch.reminder_min, new Date(now), was.base.reminder_min],
       );
     const next = readNotify({ ...((row.settings ?? {}) as object), ...r.patch });

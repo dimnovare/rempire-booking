@@ -434,6 +434,15 @@ describe("the outbox follows the page", () => {
     expect(Object.fromEntries(leads.map((r) => [r.id, r.reminder_min]))).toEqual({ [salon]: 180, [own]: 1440, [none]: null });
   });
 
+  it("a new lead spares the visits already reminded and those whose new reminder time has passed", async () => {
+    const gone = await visit({ time: "10:00" }); // its 2-hour reminder went at 08:00
+    const late = await visit({ time: "11:30" }); // 3 hours before is 08:30, already past
+    const ahead = await visit({ time: "15:00" });
+    expect(await saveType(demo.business, await me(), "reminder", { lead: { sms: 180 } }, at(TUE, "09:00"))).toEqual({ ok: true, changed: ["lead.sms"] });
+    const leads = await query<{ id: string; reminder_min: number | null }>("select id, reminder_min from appointments where id = any($1::uuid[])", [[gone, late, ahead]]);
+    expect(Object.fromEntries(leads.map((r) => [r.id, r.reminder_min]))).toEqual({ [gone]: 120, [late]: 120, [ahead]: 180 });
+  });
+
   it("the SMS reminder off: the queued ones are cancelled at the next run, none planned", async () => {
     await visit();
     await planReminders(query, NOW);

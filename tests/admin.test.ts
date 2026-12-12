@@ -106,10 +106,10 @@ describe("admin: new visit", () => {
     );
     expect(c).toEqual({ phone_e164: null, reminder_min: null });
 
-    // no phone but an e-mail: the reminder letter still goes at the salon's lead
+    // no phone but an e-mail: still no lead, since no reminder could go (the card has no proven address)
     const m = await adminCreateVisit(demo.business, visit({ time: "17:00", phone: null, name: "Mail only", email: "mail.only@example.com", smsReminder: true }), ACTOR);
     const [mc] = await query<{ reminder_min: number | null }>("select reminder_min from appointments where id = $1", [m.ok ? m.id : ""]);
-    expect(mc.reminder_min).toBe(120);
+    expect(mc.reminder_min).toBe(null);
 
     await adminCreateVisit(demo.business, visit({ time: "14:00", phone: "5555 0301", name: "Known" }), ACTOR);
     await adminCreateVisit(demo.business, visit({ time: "16:00", phone: "+3725555 0301", name: "Other name" }), ACTOR);
