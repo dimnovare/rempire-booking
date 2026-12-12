@@ -4,7 +4,8 @@
  * B1 and «Altegio import»; docs/move-log.md, D5).
  *
  *   DATABASE_URL=<db> node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from YYYY-MM-DD [--dry-run] [--details] [--business rempire] [--default-locale en]
- *   DATABASE_URL=<db> node tools/import-altegio.mjs undo [--dry-run] [--business rempire]
+ *   DATABASE_URL=<db> node tools/import-altegio.mjs undo --dry-run [--business rempire]
+ *   DATABASE_URL=<db> node tools/import-altegio.mjs undo --yes-remove-import [--business rempire]
  *   node tools/import-altegio.mjs import … --dry-run --local-demo
  *
  * The two files are Altegio's Excel exports («Клиенты», «Записи») as plain
@@ -20,9 +21,16 @@
  * - A header row that is not the layout below is refused, and so are a
  *   missing --from, an unknown business and a file that is not
  *   {"format": "altegio-xls-rows", "version": 1}.
- * - Clients: the phone's digits with a «+» must pass clients.phone_e164's
- *   check, else the row is skipped. A client the database has already is
- *   left exactly as he is; of two rows with one phone the first wins. No
+ * - Phones: the cell's digits with a «+» must pass clients.phone_e164's
+ *   check, else the row is skipped. Nothing is guessed in silence: 7 or 8
+ *   digits with no «+» or «00» are an Estonian number and get 372, and are
+ *   counted; a cell that looks like two numbers (a «/», «,» or «;» between
+ *   two groups of digits, two local numbers side by side, more than 15
+ *   digits) is refused and counted; every number that is not Estonian is
+ *   counted by its country code, so a dry run shows a +55 that should not
+ *   be there.
+ * - Clients: a client the database has already (by his phone) is left
+ *   exactly as he is; of two rows with one phone the first wins. No
  *   name, or an e-mail address for a name: the phone stands in, as when the
  *   salon books a client by phone alone (src/lib/admin/visits.ts). Nobody
  *   is imported as open to advertising (clients.marketing_opt_out: a mass
@@ -33,7 +41,15 @@
  *   the salon's clock, are left out. Time a barber blocked (no client) and
  *   a client's visit with no service are listed to enter by hand. An
  *   unknown barber or service stops the run with the whole list (a dry run
- *   lists them and goes on).
+ *   lists them and goes on), and so does a row that is not understood, if
+ *   it matters: one that is deleted or starts before --from is left out
+ *   and counted, whatever is wrong with it. A visits file of exactly 5 000
+ *   rows was cut by Altegio (newest first): the report warns and shows the
+ *   earliest start in it.
+ * - Whose visit: the card with the row's phone, else the one card that has
+ *   it as its second phone (two such cards: listed to enter by hand), else
+ *   a new card from the row. The row's name and address do not choose the
+ *   card; the report counts the visits whose row names somebody else.
  * - A visit's lines: our service, the barber's own time for it (the
  *   shortest any barber has when he does not offer it), the price of the
  *   export. Starts are the truth and never move: a visit that would run
@@ -45,19 +61,30 @@
  *   visit's is, by the cron from appointments.reminder_min
  *   (src/lib/outbox.ts), and carries a change-or-cancel link of its own.
  * - Altegio confirmed the visit by e-mail to the address in its row when it
- *   was booked there. The import records that: one outbox row per visit
- *   with a valid address (confirmation, e-mail, sent, provider «altegio»,
- *   dated «Создал → Дата»), which is what the e-mail reminder and the
- *   «moved», «cancelled», no-show and review letters look for. A visit with
- *   no address in its row gets the SMS only. The admin shows the row as
- *   «Подтверждение отправил Altegio», and the messages report leaves it out.
+ *   was booked there. The import records that as one outbox row
+ *   (confirmation, e-mail, sent, provider «altegio», dated «Создал →
+ *   Дата»), which is what the e-mail reminder and the «moved», «cancelled»,
+ *   no-show and review letters look for; but only when the address is the
+ *   card's own: the same as the card's e-mail, or the first address of its
+ *   visits' rows, which a card the import made with no e-mail takes. Never a
+ *   placeholder: an address that 5 or more clients have in the two files
+ *   (a card's own two phones are one client). Fewer is a family or one
+ *   person's two numbers: the address is each card's own, as Altegio has
+ *   it. Every other visit gets the SMS only, and is counted. The admin
+ *   shows the row as «Подтверждение отправил Altegio», and the messages
+ *   report leaves it out.
  * - A second run adds nothing: a visit's key is «import:» and the sha-256
  *   of its barber, start and phone. A real run refuses while a visit to
  *   come from an earlier run is not in the file any more (moved, cancelled
  *   or deleted in Altegio since): run undo first. A dry run counts them.
  * - `undo` takes the import out again (the dress rehearsal): every imported
  *   visit nobody has touched since, then every imported client nothing
- *   hangs on. What it keeps is counted, with the reason.
+ *   hangs on. What it keeps is counted, with the reason. A real undo is
+ *   asked for with --yes-remove-import, and is refused once an imported
+ *   visit has started: the salon is live then.
+ * - What it says about the database is what it knows: «nothing was written»
+ *   only before a commit, «was written» after one, and neither when the
+ *   commit itself failed.
  */
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -93,6 +120,16 @@ const V = { staff: 0, client: 2, phone: 3, email: 4, start: 5, created: 7, statu
 const VISIT_OWN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 17, 18, 19];
 const VISIT_LINE = [13, 14, 15, 16];
 const DELETED = "удалена";
+/** Altegio cuts one export at this many rows, newest first. */
+export const EXPORT_MAX = 5000;
+/**
+ * An address that this many clients or more have in the two files is a placeholder (typed at the desk for whoever gave
+ * none): nobody's own, so no card takes it and no confirmation is recorded for it. Fewer clients with one address are a
+ * family or one person's two numbers, and Altegio writes to each of them. In the real exports (13.12.2026) every such
+ * group was small, nearly all of two or three clients and none a placeholder: counting any shared address as nobody's
+ * took the e-mail from a fifth of the visits to come.
+ */
+export const PLACEHOLDER_FROM = 5;
 /** Altegio's status of a visit still to come; any other on an imported visit is counted: it comes in as «booked» all the same */
 const WAITING = "ожидание клиента";
 
@@ -113,7 +150,8 @@ export class Refused extends Error {}
 const USAGE = [
   "Usage:",
   "  node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from YYYY-MM-DD [--dry-run] [--details] [--business <slug>] [--default-locale ru|et|en]",
-  "  node tools/import-altegio.mjs undo [--dry-run] [--business <slug>]",
+  "  node tools/import-altegio.mjs undo --dry-run [--business <slug>]",
+  "  node tools/import-altegio.mjs undo --yes-remove-import [--business <slug>]   (the dress rehearsal only: refused once an imported visit has started)",
   "  node tools/import-altegio.mjs import … --dry-run --local-demo   (no database: the demo salon in memory)",
 ].join("\n");
 
@@ -137,23 +175,76 @@ const fold = (s) => line(s).normalize("NFC").toLowerCase();
 const two = (n) => String(n).padStart(2, "0");
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 
+/** Two numbers in one cell: digits, then «/», «,», «;», «|», a backslash or a new line, then digits again; or a second «+». */
+const TWO_NUMBERS_RE = /\d[^\d+]*[/,;|\\\n][^\d]*\d|\+[^+]*\+/;
+
 /**
- * A phone cell as E.164: its digits with a «+» (xlrd gives a number,
- * 37255500001.0). Null when it does not pass the database's own check.
+ * A phone cell read (xlrd gives a number, 37255500001.0):
+ *   phone    E.164, or null;
+ *   assumed  7 or 8 digits with no country code: Estonia's 372 was put in
+ *            front (never before a leading 0, which is another country's
+ *            own prefix);
+ *   why      for a null: «empty», «two» (the cell looks like two numbers:
+ *            a separator between two groups of digits, two local numbers
+ *            side by side, or more than 15 digits), or «invalid» (it does
+ *            not pass clients.phone_e164's check).
+ * A number that starts with «+» or «00» is taken as written.
  */
-export function phoneOf(v) {
+export function readPhone(v) {
+  const no = (why) => ({ phone: null, assumed: false, why });
   let s;
   if (typeof v === "number") {
-    if (!Number.isFinite(v) || v <= 0 || Math.abs(v - Math.round(v)) > 1e-6) return null;
+    if (!Number.isFinite(v) || v <= 0 || Math.abs(v - Math.round(v)) > 1e-6) return no("invalid");
     s = Math.round(v).toFixed(0);
   } else {
-    s = text(v).replace(/^(\d+)\.0+$/, "$1");
+    s = text(v).replace(/^(\d+)[.,]0+$/, "$1");
+    if (!s) return no("empty");
+    if (TWO_NUMBERS_RE.test(s)) return no("two");
   }
   let digits = s.replace(/\D/g, "");
-  if (digits.startsWith("00")) digits = digits.slice(2);
-  const phone = `+${digits}`;
-  return PHONE_RE.test(phone) ? phone : null;
+  let abroad = /^[\s(]*\+/.test(s);
+  if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+    abroad = true;
+  }
+  if (digits.length > 15) return no("two");
+  // «5550001 5550002»: two local numbers with a space between them, not one number of 14 digits
+  if (!abroad && typeof v !== "number" && /^\d{7,8}\s+\d{7,8}$/.test(s)) return no("two");
+  const assumed = !abroad && (digits.length === 7 || digits.length === 8) && digits[0] !== "0";
+  const phone = `+${assumed ? "372" : ""}${digits}`;
+  return PHONE_RE.test(phone) ? { phone, assumed, why: null } : no("invalid");
 }
+
+/** A phone cell as E.164, or null. */
+export const phoneOf = (v) => readPhone(v).phone;
+
+// E.164: «1» and «7» are whole codes, these are the two-digit ones, every other code has three digits
+const CODES_2 = new Set("20 27 30 31 32 33 34 36 39 40 41 43 44 45 46 47 48 49 51 52 53 54 55 56 57 58 60 61 62 63 64 65 66 81 82 84 86 90 91 92 93 94 95 98".split(" "));
+// the ones a salon in Tallinn is likely to meet, and the ones a number with no code turns into by mistake
+const CODE_NAMES = {
+  1: "USA/Canada", 7: "Russia/Kazakhstan", 30: "Greece", 31: "Netherlands", 32: "Belgium", 33: "France", 34: "Spain", 39: "Italy", 41: "Switzerland", 43: "Austria",
+  44: "UK", 45: "Denmark", 46: "Sweden", 47: "Norway", 48: "Poland", 49: "Germany", 55: "Brazil", 61: "Australia", 86: "China", 90: "Turkey", 91: "India",
+  351: "Portugal", 353: "Ireland", 358: "Finland", 370: "Lithuania", 371: "Latvia", 372: "Estonia", 373: "Moldova", 374: "Armenia", 375: "Belarus", 380: "Ukraine",
+  420: "Czechia", 972: "Israel", 994: "Azerbaijan", 995: "Georgia",
+};
+
+/** The country code an E.164 number starts with: «372» of +37255500001. */
+export function countryCode(phone) {
+  const d = phone.slice(1);
+  if (d[0] === "1" || d[0] === "7") return d[0];
+  return CODES_2.has(d.slice(0, 2)) ? d.slice(0, 2) : d.slice(0, 3);
+}
+
+/** Count a number under its country code, Estonia's apart: «not Estonian, by country code» of the report. */
+function countCountry(counts, phone) {
+  const code = countryCode(phone);
+  if (code !== "372") counts[code] = (counts[code] ?? 0) + 1;
+}
+const countriesText = (counts) =>
+  Object.entries(counts)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([code, n]) => `+${code}${CODE_NAMES[code] ? ` ${CODE_NAMES[code]}` : ""} ${n}`)
+    .join(", ");
 
 /** Estonia's code with anything but 7 or 8 digits after it: imported as it is, and counted. */
 export const oddNumber = (phone) => phone.startsWith("+372") && !/^\+372\d{7,8}$/.test(phone);
@@ -267,10 +358,28 @@ export function reminderMin(settings) {
 
 /* ---------- the files ---------- */
 
-/** The file stays outside the repo: it is public. */
+/** A path with every link and junction followed; of a file that is not there yet, its folder's. */
+function realPath(p) {
+  const full = path.resolve(p);
+  try {
+    return fs.realpathSync.native(full);
+  } catch {
+    const dir = path.dirname(full);
+    return dir === full ? full : path.join(realPath(dir), path.basename(full));
+  }
+}
+const within = (root, file) => {
+  const rel = path.relative(root, file);
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+};
+
+/**
+ * The file stays outside the repo: it is public. Inside is the path as it
+ * is written, and the real one behind a link or a junction (git adds what a
+ * junction in the repo leads to; a link outside it that leads in is in it).
+ */
 export function outsideRepo(file, repo = REPO) {
-  const rel = path.relative(repo, path.resolve(file));
-  return rel.startsWith("..") || path.isAbsolute(rel);
+  return !within(path.resolve(repo), path.resolve(file)) && !within(realPath(repo), realPath(file));
 }
 
 /** The rows of one export, as tools/altegio-xls-to-json.py wrote them. */
@@ -358,16 +467,21 @@ export function readClients(rows, opts = {}) {
   const today = new Date((opts.now ?? Date.now()) + 14 * 3_600_000).toISOString().slice(0, 10);
   const list = [];
   const seen = new Set();
-  const n = { read: 0, noPhone: [], badPhone: [], twice: [], odd: [], noEmail: 0, badEmail: [], noName: [], badPhone2: [], badBirthday: [], mailings: [], noteCut: 0 };
+  const n = {
+    read: 0, noPhone: [], badPhone: [], twoPhones: [], twice: [], odd: [], assumed: [], assumed2: [], countries: {}, noEmail: 0, badEmail: [], noName: [], badPhone2: [], badBirthday: [], mailings: [], noteCut: 0,
+    // Altegio cuts an export at 5 000 rows
+    cut: rows.length - 1 === EXPORT_MAX,
+  };
   for (let i = 1; i < rows.length; i++) {
     const r = Array.isArray(rows[i]) ? rows[i] : [];
     if (r.every(empty)) continue;
     n.read++;
     const row = i + 1;
     const who = { row, pd: shown(r[C.name], r[C.phone]) };
-    const phone = phoneOf(r[C.phone]);
+    const read = readPhone(r[C.phone]);
+    const phone = read.phone;
     if (!phone) {
-      (empty(r[C.phone]) ? n.noPhone : n.badPhone).push(who);
+      (read.why === "empty" ? n.noPhone : read.why === "two" ? n.twoPhones : n.badPhone).push(who);
       continue;
     }
     if (seen.has(phone)) {
@@ -375,11 +489,15 @@ export function readClients(rows, opts = {}) {
       continue;
     }
     seen.add(phone);
+    if (read.assumed) n.assumed.push(who);
+    countCountry(n.countries, phone);
     const mail = emailOf(r[C.email]);
     if (mail.bad) n.badEmail.push({ row, pd: shown(r[C.email]) });
     else if (!mail.email) n.noEmail++;
-    const phone2 = empty(r[C.phone2]) ? null : phoneOf(r[C.phone2]);
+    const second = readPhone(r[C.phone2]);
+    const phone2 = second.phone;
     if (!empty(r[C.phone2]) && !phone2) n.badPhone2.push({ row, pd: shown(r[C.phone2]) });
+    if (second.assumed) n.assumed2.push({ row, pd: shown(r[C.phone2]) });
     const born = birthdayOf(r[C.birthday], today);
     if (born.bad) n.badBirthday.push({ row, pd: "" });
     const note = text(r[C.note]);
@@ -396,13 +514,22 @@ export function readClients(rows, opts = {}) {
 /**
  * The visits file as visits with their service lines. Pure: no database.
  * `unread`: rows the import does not understand; a real run stops on them.
+ * Only a row that matters can be one: a visit that is not deleted and
+ * starts on `from` or later (or whose start cannot be read at all). A row
+ * it does not understand that is deleted («Удалена») or starts before
+ * `from` is left out as those visits are, and listed in `ignored`.
+ * `earliest`: the earliest start in the file; `cut`: the file has exactly
+ * Altegio's 5 000 rows.
  * @param {unknown[][]} rows
- * @param {{details?: boolean}} [opts]
+ * @param {{details?: boolean, from?: string}} [opts]
  */
 export function readVisits(rows, opts = {}) {
   checkHeader("visits file", rows, VISIT_COLUMNS, opts.details);
   const visits = [];
   const unread = [];
+  const ignored = [];
+  let earliest = null;
+  // the visit the rows below belong to; `drop`: a row not understood, its service rows go with it
   let cur = null;
   for (let i = VISIT_COLUMNS.length; i < rows.length; i++) {
     const r = Array.isArray(rows[i]) ? rows[i] : [];
@@ -413,28 +540,31 @@ export function readVisits(rows, opts = {}) {
     if (VISIT_OWN.every((k) => empty(r[k]))) {
       // only the service columns: one more service of the visit above
       if (!cur) unread.push({ row, why: "a service row with no visit above it" });
-      else if (!service.name) unread.push({ row, why: "a service with no name (column O)" });
-      else cur.lines.push(service);
+      else if (cur.drop) continue;
+      else if (service.name) cur.lines.push(service);
+      else if (cur.deleted || cur.early) ignored.push({ row, why: "a service with no name (column O)" });
+      else unread.push({ row, why: "a service with no name (column O)" });
       continue;
     }
-    cur = null;
+    cur = { drop: true };
     const staffName = line(r[V.staff]);
     const at = startOf(r[V.start]);
     const mark = fold(r[V.deleted]);
-    if (!staffName) {
-      unread.push({ row, why: "no barber (column A)" });
-      continue;
-    }
-    if (!at) {
-      unread.push({ row, why: "the start (column F) is not «YYYY-MM-DD HH:MM:SS»" });
-      continue;
-    }
-    if (mark && mark !== DELETED) {
-      unread.push({ row, why: "column K is neither empty nor «Удалена»" });
-      continue;
-    }
-    if (service && !service.name && mark !== DELETED) {
-      unread.push({ row, why: "a service with no name (column O)" });
+    const start = at ? `${at.date} ${at.time}` : null;
+    if (start && (earliest === null || start < earliest)) earliest = start;
+    // before --from 00:00 on the salon's clock: the day alone says it
+    const early = !!at && typeof opts.from === "string" && at.date < opts.from;
+    const why = !staffName
+      ? "no barber (column A)"
+      : !at
+        ? "the start (column F) is not «YYYY-MM-DD HH:MM:SS»"
+        : mark && mark !== DELETED
+          ? "column K is neither empty nor «Удалена»"
+          : service && !service.name && mark !== DELETED
+            ? "a service with no name (column O)"
+            : null;
+    if (why) {
+      (mark === DELETED || early ? ignored : unread).push({ row, why });
       continue;
     }
     cur = {
@@ -446,15 +576,16 @@ export function readVisits(rows, opts = {}) {
       created: text(r[V.created]),
       date: at.date,
       time: at.time,
+      early,
       status: line(r[V.status]),
       source: line(r[V.source]),
       deleted: mark === DELETED,
       comment: text(r[V.comment]),
-      lines: service ? [service] : [],
+      lines: service && service.name ? [service] : [],
     };
     visits.push(cur);
   }
-  return { visits, unread };
+  return { visits, unread, ignored, earliest, cut: rows.length - VISIT_COLUMNS.length === EXPORT_MAX };
 }
 
 /** Did the client book it himself? Altegio's «Источник» for its booking form and its client app. */
@@ -511,7 +642,7 @@ async function addClients(q, businessId, list) {
        select $1::uuid, x.name, x.phone, x.email, x.locale, x.note, 'import', x.phone2, x.bd, x.bm, x.byear, true
          from jsonb_to_recordset($2::jsonb) as x(name text, phone text, email text, locale text, note text, phone2 text, bd smallint, bm smallint, byear smallint)
        on conflict (business_id, phone_e164) do nothing
-       returning id, phone_e164, locale`,
+       returning id, phone_e164, locale, email, name`,
       [businessId, JSON.stringify(chunk)],
     );
     added.push(...rows);
@@ -544,33 +675,58 @@ export async function importAltegio(db, input, opts = {}) {
     await q("select id from staff where business_id = $1 order by id for update", [biz.id]);
     /** @type {{dryRun: boolean, business: string, timezone: string, from: string | null, clients: any, visits: any, stops: string[]}} */
     const report = { dryRun: o.dryRun, business: o.business, timezone: biz.timezone, from: o.from ?? null, clients: null, visits: null, stops: [] };
-    if (people) report.clients = await importClients(q, biz, people);
-    if (booked) report.visits = await importVisits(q, biz, booked, o, report);
+    // the cards this run makes: only they take anything from a visit's row
+    const fresh = new Set();
+    if (people) report.clients = await importClients(q, biz, people, fresh);
+    if (booked) report.visits = await importVisits(q, biz, booked, people, o, report, fresh);
     if (report.stops.length && !o.dryRun) {
       throw new Refused(["The import stopped and nothing was written:", ...report.stops.map((s) => `  ${s}`), "Put that right (names: in the admin or in the file; an earlier run's visits: undo), then run it again. A --dry-run lists everything at once."].join("\n"));
     }
-    await q(o.dryRun ? "rollback" : "commit");
+    await finish(q, o.dryRun, "the import was written");
     return report;
   } catch (err) {
+    // after a commit that failed too: if the connection still stands, nothing is left half open
     await q("rollback").catch(() => {});
     throw err;
   }
 }
 
-async function importClients(q, biz, people) {
+/** A commit that failed is neither «written» nor «nothing was written»: nobody knows. Its own class, so no caller says either. */
+export class Unsure extends Refused {}
+
+/** End the transaction. A failed rollback changed nothing; a failed commit is said as it is. */
+async function finish(q, dryRun, what) {
+  if (dryRun) return q("rollback");
+  try {
+    await q("commit");
+  } catch (err) {
+    throw new Unsure(`The commit failed, so it is not known whether ${what}: ${String((err && err.message) || err).split("\n")[0]}\nLook before running anything again: undo --dry-run counts what is there.`);
+  }
+}
+
+async function importClients(q, biz, people, fresh) {
   const added = await addClients(q, biz.id, people.list);
+  for (const r of added) fresh.add(r.id);
   const byLocale = { ru: 0, et: 0, en: 0 };
   const got = new Set(added.map((r) => r.phone_e164));
   for (const c of people.list) if (got.has(c.phone)) byLocale[c.locale]++;
   return { ...people.n, imported: added.length, already: people.list.length - added.length, byLocale, fromVisits: 0, fromVisitsOdd: 0 };
 }
 
-async function importVisits(q, biz, booked, o, report) {
+async function importVisits(q, biz, booked, people, o, report, fresh) {
   const tz = biz.timezone;
   const fromAt = zonedToUtc(o.from, "00:00", tz);
   const R = {
     read: booked.visits.length,
     unread: booked.unread,
+    // rows not understood that are deleted or before --from: left out, never a reason to stop
+    ignored: booked.ignored,
+    // exactly Altegio's 5 000 rows: the file was cut, newest first. `covered`: its earliest start is before --from, so nothing from --from on is missing
+    cut: booked.cut ? { earliest: booked.earliest, covered: booked.earliest !== null && booked.earliest.slice(0, 10) < o.from } : null,
+    // the clients' phones in the visits that are read as a client's: 372 put in front, and the other countries
+    phones: { assumed: 0, countries: {} },
+    secondPhone: 0,
+    otherName: [],
     deleted: 0,
     before: 0,
     imported: 0,
@@ -587,7 +743,7 @@ async function importVisits(q, biz, booked, o, report) {
     unknownStaff: {},
     unknownServices: {},
     // Altegio's confirmation by e-mail, recorded with the visit: how many, and why not
-    mail: { recorded: 0, undated: 0, none: 0, bad: [] },
+    mail: { recorded: 0, given: 0, undated: 0, none: 0, bad: [], other: [], shared: [] },
     stale: [],
     first: null,
     last: null,
@@ -626,9 +782,10 @@ async function importVisits(q, biz, booked, o, report) {
       R.byHand.push({ ...where, why: "no service in the export", pd });
       continue;
     }
-    const phone = phoneOf(v.phoneCell);
+    const read = readPhone(v.phoneCell);
+    const phone = read.phone;
     if (!phone) {
-      R.byHand.push({ ...where, why: empty(v.phoneCell) ? "the client has no phone" : "the client's phone is not valid", pd });
+      R.byHand.push({ ...where, why: read.why === "empty" ? "the client has no phone" : read.why === "two" ? "the phone cell looks like two numbers" : "the client's phone is not valid", pd });
       continue;
     }
     const barber = matchStaff(staff, v.staffName);
@@ -651,7 +808,14 @@ async function importVisits(q, biz, booked, o, report) {
     if (!barber || lines.length !== v.lines.length) continue;
     // the end and the chair's time as a booking counts them (src/lib/booking.ts): the lines' minutes, then the longest tidy-up
     const end = start + lines.reduce((sum, l) => sum + l.duration_min, 0) * MIN;
-    ready.push({ v, where, pd, phone, barber, lines, notHis, start, end, blocked: end + Math.max(0, ...lines.map((l) => l.buffer)) * MIN, cut: false });
+    ready.push({ v, where, pd, phone, assumed: read.assumed, barber, lines, notHis, start, end, blocked: end + Math.max(0, ...lines.map((l) => l.buffer)) * MIN, cut: false });
+  }
+  // each client's phone once: how many got Estonia's code, and the other countries
+  const guessed = new Map();
+  for (const c of ready) guessed.set(c.phone, guessed.get(c.phone) === true || c.assumed);
+  for (const [phone, assumed] of guessed) {
+    if (assumed) R.phones.assumed++;
+    countCountry(R.phones.countries, phone);
   }
   const unknown = (what, names) => {
     const list = Object.entries(names);
@@ -661,9 +825,50 @@ async function importVisits(q, biz, booked, o, report) {
   unknown("services", R.unknownServices);
   if (R.unread.length) report.stops.push(`rows of the visits file not understood: ${R.unread.map((u) => `row ${u.row} (${u.why})`).join("; ")}`);
 
+  // the card each phone belongs to: the client with that phone, else the one client who has it as his second phone. A client
+  // merged into another: the visit is the other's. One object per card, whichever phone led to it. Every phone of the two
+  // files is asked for, not only the visits to import: whose an address is (below) is counted by card.
+  const rowPhones = booked.visits.map((v) => readPhone(v.phoneCell).phone);
+  const phones = [...new Set([...ready.map((c) => c.phone), ...(people?.list ?? []).map((c) => c.phone), ...rowPhones.filter(Boolean)])];
+  const cards = new Map();
+  const cardOf = (r) => {
+    // own: a card the import made, in this run or an earlier one (the clients first, the visits in a second run)
+    if (!cards.has(r.id)) cards.set(r.id, { id: r.id, locale: r.locale, email: r.email ? String(r.email).toLowerCase() : null, name: r.name, own: r.source === "import" });
+    return cards.get(r.id);
+  };
+  const known = new Map();
+  for (const r of await q(
+    `select c.phone_e164 as phone, t.id, t.locale, t.email, t.name, t.source from clients c join clients t on t.id = coalesce(c.merged_into, c.id)
+      where c.business_id = $1 and c.phone_e164 = any($2::text[])`,
+    [biz.id, phones],
+  )) {
+    known.set(r.phone, cardOf(r));
+  }
+  const seconds = new Map();
+  for (const r of await q(
+    `select c.phone2_e164 as phone, t.id, t.locale, t.email, t.name, t.source from clients c join clients t on t.id = coalesce(c.merged_into, c.id)
+      where c.business_id = $1 and c.phone2_e164 = any($2::text[]) order by t.id`,
+    [biz.id, phones.filter((x) => !known.has(x))],
+  )) {
+    seconds.set(r.phone, [...(seconds.get(r.phone) ?? []).filter((x) => x.id !== r.id), r]);
+  }
+  // two clients with one second phone, and nobody with it as his own: whose visit it is cannot be told
+  const nobodys = new Set();
+  const bySecond = new Set();
+  for (const [phone, owners] of seconds) {
+    if (owners.length > 1) nobodys.add(phone);
+    else {
+      known.set(phone, cardOf(owners[0]));
+      bySecond.add(phone);
+    }
+  }
+
   // each barber's visits from the last to the first, so a visit knows the next one that is in; of two at one start, the file's first
   const columns = new Map();
-  for (const c of ready) columns.set(c.barber.id, [...(columns.get(c.barber.id) ?? []), c]);
+  for (const c of ready) {
+    if (nobodys.has(c.phone)) R.byHand.push({ ...c.where, why: "the phone is the second phone of more than one client here", pd: c.pd });
+    else columns.set(c.barber.id, [...(columns.get(c.barber.id) ?? []), c]);
+  }
   for (const list of columns.values()) list.sort((a, b) => b.start - a.start || a.v.row - b.v.row);
 
   // what the database holds already: the keys of an earlier run, the clients, the taken time
@@ -683,16 +888,6 @@ async function importVisits(q, biz, booked, o, report) {
     const n = R.stale.length;
     report.stops.push(`${n} visit${n > 1 ? "s" : ""} to come from an earlier run ${n > 1 ? "are" : "is"} not in this file any more: run undo first, then import again`);
   }
-  // a client merged into another: the visit is the other's
-  const known = new Map(
-    (
-      await q(
-        `select c.phone_e164, t.id, t.locale from clients c join clients t on t.id = coalesce(c.merged_into, c.id)
-          where c.business_id = $1 and c.phone_e164 = any($2::text[])`,
-        [biz.id, [...new Set(ready.map((c) => c.phone))]],
-      )
-    ).map((r) => [r.phone_e164, r]),
-  );
   const busy = new Map();
   const take = (staffId, x) => busy.set(staffId, [...(busy.get(staffId) ?? []), x]);
   for (const a of await q("select staff_id, starts_at, blocked_until from appointments where business_id = $1 and status <> 'cancelled' and blocked_until > $2", [biz.id, new Date(fromAt)])) {
@@ -703,11 +898,23 @@ async function importVisits(q, biz, booked, o, report) {
     take(t.staff_id, { from: at(t.starts_at), to: at(t.ends_at), off: true, why: "falls in his time off" });
   }
 
-  // a client the clients file does not have, as his visits' rows name him: the first name and the first address in the file
+  // an address that PLACEHOLDER_FROM clients or more have in the two files is a placeholder, nobody's own: no card takes it
+  // from a visit's row, and no confirmation is recorded for it. Fewer (a family, one person's two numbers): it is each
+  // card's own, and the rule at the insert below decides. A card's own two phones are one client.
+  const owners = new Map();
+  const owns = (email, phone) => {
+    if (email && phone) owners.set(email, (owners.get(email) ?? new Set()).add(known.get(phone)?.id ?? phone));
+  };
+  for (const c of people?.list ?? []) owns(c.email, c.phone);
+  booked.visits.forEach((v, i) => owns(emailOf(v.email).email, rowPhones[i]));
+  const shared = new Set([...owners].filter(([, set]) => set.size >= PLACEHOLDER_FROM).map(([email]) => email));
+
+  // what a card this run makes takes from its visits' rows: the first name and the first address of its own in the file
   const strangers = new Map();
   for (const c of ready) {
     const s = strangers.get(c.phone) ?? { name: "", email: null };
-    strangers.set(c.phone, { name: s.name || c.v.clientName, email: s.email ?? emailOf(c.v.email).email });
+    const mail = emailOf(c.v.email).email;
+    strangers.set(c.phone, { name: s.name || c.v.clientName, email: s.email ?? (mail && !shared.has(mail) ? mail : null) });
   }
   const lead = reminderMin(biz.settings);
   const done = new Set();
@@ -745,7 +952,8 @@ async function importVisits(q, biz, booked, o, report) {
     if (!client) {
       // a phone the clients file does not have: the client comes from the visit's own row
       const [made] = await addClients(q, biz.id, [personOf({ ...strangers.get(c.phone), phone: c.phone }, o.defaultLocale)]);
-      client = made ?? (await q("select id, locale from clients where business_id = $1 and phone_e164 = $2", [biz.id, c.phone]))[0];
+      if (made) fresh.add(made.id);
+      client = cardOf(made ?? (await q("select id, locale, email, name, source from clients where business_id = $1 and phone_e164 = $2", [biz.id, c.phone]))[0]);
       known.set(c.phone, client);
       if (report.clients) {
         report.clients.fromVisits++;
@@ -792,8 +1000,23 @@ async function importVisits(q, biz, booked, o, report) {
     // Altegio confirmed it by e-mail to the address in the row, when it was booked there. Kept as the outbox keeps a
     // confirmation that went (sent, never claimed again), so the letters about this visit go to that address
     // (src/lib/outbox.ts, src/lib/booking.ts queueChangeLetter); the provider says it was not a letter of ours.
+    //
+    // A visit lands on the card that owns its phone, whatever name and address its row has. So the address counts only
+    // when it is that card's own: the same as the card's, or the first of its visits' addresses, taken by a card the
+    // import made with none (a card that was here before the import is left as it is). A placeholder (PLACEHOLDER_FROM
+    // clients or more) is nobody's own. Anything else: no row, the SMS only.
     const mail = emailOf(c.v.email);
-    if (mail.email) {
+    if (mail.email && !shared.has(mail.email) && !client.email && (fresh.has(client.id) || client.own)) {
+      const first = strangers.get(c.phone).email;
+      if (first) {
+        await q("update clients set email = $2 where id = $1 and email is null", [client.id, first]);
+        client.email = first;
+        R.mail.given++;
+      }
+    }
+    if (mail.email && shared.has(mail.email)) R.mail.shared.push({ row: c.v.row });
+    else if (mail.email && mail.email !== client.email) R.mail.other.push({ row: c.v.row });
+    else if (mail.email) {
       const made = startOf(c.v.created);
       const madeAt = made ? zonedToUtc(made.date, made.time, tz) : null;
       // no date, or one still to come: now (a reminder whose time has passed by now is then not sent late)
@@ -812,6 +1035,10 @@ async function importVisits(q, biz, booked, o, report) {
     take(c.barber.id, { from: c.start, to: c.blocked, off: false, why: "is at the time of another imported visit of his" });
     R.imported++;
     R.perBarber[c.barber.display_name] = (R.perBarber[c.barber.display_name] ?? 0) + 1;
+    if (bySecond.has(c.phone)) R.secondPhone++;
+    // the row's own name against the card's: the same check the card's name went through, so a nameless row is no difference
+    const named = personOf({ name: c.v.clientName, phone: c.phone }, o.defaultLocale);
+    if (named.named && fold(named.name) !== fold(client.name)) R.otherName.push({ row: c.v.row, pd: `«${named.name}» in the row, «${line(client.name)}» on the card` });
     if (c.cut) R.shortened++;
     if (c.notHis) R.notHis++;
     R.noPrice += c.lines.filter((l) => !l.priced).length;
@@ -820,6 +1047,7 @@ async function importVisits(q, biz, booked, o, report) {
     if (!R.last || c.where.start > R.last) R.last = c.where.start;
   }
   for (const list of [R.blocked, R.byHand, R.clashes, R.twice]) list.sort((a, b) => a.start.localeCompare(b.start) || a.row - b.row);
+  for (const list of [R.otherName, R.mail.bad, R.mail.other, R.mail.shared]) list.sort((a, b) => a.row - b.row);
   return R;
 }
 
@@ -833,6 +1061,9 @@ async function importVisits(q, biz, booked, o, report) {
  * down: it goes with its visit.
  */
 const WENT_OUT = `(n.status = 'sending' or (n.status = 'sent' and coalesce(n.provider, '') not in ('console', '${SENT_BY}')))`;
+
+const STARTED = (n) =>
+  `${n} imported visit${n > 1 ? "s have" : " has"} already started: the salon is live, and undo is the dress rehearsal's tool. Move or cancel what is wrong in the journal.`;
 
 /** Why an imported visit stays: the first of these that holds. */
 const VISIT_KEPT = [
@@ -856,20 +1087,30 @@ const CLIENT_KEPT = [
   ["review", "wrote a review"],
 ];
 
+/** What a real undo is asked with: nobody removes a salon's visits by a slip of the hand. */
+export const UNDO_FLAG = "--yes-remove-import";
+
 /**
- * Take the import out again. Returns, for visits and for clients: found,
- * removed, and what stays, by reason.
+ * Take the import out again: the dress rehearsal's tool. Returns, for
+ * visits and for clients: found, removed, and what stays, by reason; and
+ * `started`, the imported visits whose start has passed. A real run needs
+ * `yes` (the command line's --yes-remove-import), and is refused once an
+ * imported visit has started: the salon is live then, and what is wrong is
+ * put right in the journal. A dry run only counts.
  * @param {{query: Function}} db
- * @param {{business?: string, dryRun?: boolean}} [opts]
+ * @param {{business?: string, dryRun?: boolean, yes?: boolean, now?: number}} [opts]
  */
 export async function undoAltegio(db, opts = {}) {
-  const o = { business: opts.business || "rempire", dryRun: opts.dryRun === true };
+  const o = { business: opts.business || "rempire", dryRun: opts.dryRun === true, yes: opts.yes === true, now: opts.now ?? Date.now() };
+  if (!o.dryRun && !o.yes) throw new Refused(`undo removes the imported visits and clients for good. Say so to do it: undo ${UNDO_FLAG}. undo --dry-run only counts. Nothing was removed.`);
   const q = querier(db);
   await q("begin");
   try {
     const [biz] = await q("select id from businesses where slug = $1", [o.business]);
     if (!biz) throw new Refused(`No business «${o.business}» in this database.`);
     await q("select id from staff where business_id = $1 order by id for update", [biz.id]);
+    const [{ n: started }] = await q("select count(*)::int as n from appointments where business_id = $1 and source = 'import' and starts_at <= $2", [biz.id, new Date(o.now)]);
+    if (started && !o.dryRun) throw new Refused(`${STARTED(started)} Nothing was removed.`);
     const sort = (rows, reasons) => {
       /** @type {Record<string, number>} */
       const kept = {};
@@ -925,9 +1166,9 @@ export async function undoAltegio(db, opts = {}) {
       await q("delete from notifications where client_id = any($1::uuid[])", [clients.go]);
       await q("delete from clients where id = any($1::uuid[])", [clients.go]);
     }
-    await q(o.dryRun ? "rollback" : "commit");
+    await finish(q, o.dryRun, "the import was removed");
     const plain = (x) => ({ found: x.found, removed: x.removed, kept: x.kept });
-    return { dryRun: o.dryRun, business: o.business, visits: plain(visits), clients: plain(clients) };
+    return { dryRun: o.dryRun, business: o.business, started, visits: plain(visits), clients: plain(clients) };
   } catch (err) {
     await q("rollback").catch(() => {});
     throw err;
@@ -963,14 +1204,19 @@ export function formatImport(r, opts = {}) {
   const c = r.clients;
   if (c) {
     out.push("", "CLIENTS");
+    if (c.cut) out.push("  WARNING: the clients file has exactly 5 000 rows. Altegio cuts an export at 5 000 rows: this is probably not the whole list.");
     out.push(count("rows read", c.read));
     out.push(count("imported", c.imported));
     out.push(count("already in the database (left as they are)", c.already));
-    out.push(count("skipped", c.noPhone.length + c.badPhone.length + c.twice.length));
+    out.push(count("skipped", c.noPhone.length + c.badPhone.length + c.twoPhones.length + c.twice.length));
     some("  phone not valid", c.badPhone);
+    some("  two numbers in one cell", c.twoPhones);
     some("  no phone", c.noPhone);
     some("  the same phone again in the file", c.twice);
     some("odd numbers (372 and not 7–8 digits), imported", c.odd);
+    some("no country code (7–8 digits): read as +372", c.assumed);
+    if (c.assumed2.length) some("  the same for a second phone", c.assumed2);
+    out.push(`  not Estonian, by country code: ${countriesText(c.countries) || "none"}`);
     out.push(count("without an e-mail", c.noEmail));
     some("e-mail not valid, left empty", c.badEmail);
     some("no name: the phone stands in", c.noName);
@@ -991,12 +1237,17 @@ export function formatImport(r, opts = {}) {
     };
     const names = (o) => (Object.keys(o).length ? ` ${Object.entries(o).map(([name, n]) => `«${name}» (${n})`).join(", ")}` : "");
     out.push("", "VISITS");
+    if (v.cut) {
+      out.push("  WARNING: the visits file has exactly 5 000 rows. Altegio cut the file at 5 000 rows, newest first: check that the earliest visit in the file is before --from.");
+      out.push(`  earliest start in the file: ${v.cut.earliest ?? "—"}${v.cut.covered ? ` (before ${r.from}: nothing from then on is missing)` : ` (NOT before ${r.from}: visits from then on may be missing; export a shorter period)`}`);
+    }
     out.push(count("read", v.read));
     out.push(count("deleted in Altegio (left out)", v.deleted));
     out.push(count(`before ${r.from} (left out)`, v.before));
     out.push(count("imported", v.imported));
     for (const [name, n] of Object.entries(v.perBarber).sort((a, b) => a[0].localeCompare(b[0]))) out.push(count(`  ${name}`, n));
     if (v.already) out.push(count("already there from an earlier run", v.already));
+    if (v.ignored.length) out.push(count("not understood, deleted or before --from: left out", v.ignored.length) + rowsText(v.ignored));
     // a barber's note on his blocked time is free text and may name a client: shown when asked
     list("blocked time, enter by hand", v.blocked, (x) => (!x.comment ? "" : details ? ` · «${line(x.comment)}»` : " · has a comment (shown with --details)"));
     list("enter by hand", v.byHand, (x) => ` · ${x.why}`);
@@ -1008,10 +1259,18 @@ export function formatImport(r, opts = {}) {
       for (const x of v.stale.slice(0, STALE_SHOWN)) out.push(`      ${x.barber} · ${x.start}`);
       if (v.stale.length > STALE_SHOWN) out.push(`      and ${v.stale.length - STALE_SHOWN} more`);
     }
+    // whose visit it is: by the phone alone
+    out.push(count("clients' phones with no country code: read as +372", v.phones.assumed));
+    out.push(`  clients' phones not Estonian, by country code: ${countriesText(v.phones.countries) || "none"}`);
+    if (v.secondPhone) out.push(count("on the card that has the phone as its second", v.secondPhone));
+    some("the row's name is not the card's name", v.otherName);
     out.push(count("Altegio's e-mail confirmation recorded", v.mail.recorded));
     if (v.mail.undated) out.push(count("  of them dated now (no «Создал → Дата»)", v.mail.undated));
+    if (v.mail.given) out.push(count("  cards with no e-mail that took the row's", v.mail.given));
     out.push(count("no e-mail in the row: SMS reminder only", v.mail.none));
     if (v.mail.bad.length) out.push(count("e-mail in the row not valid: SMS reminder only", v.mail.bad.length) + rowsText(v.mail.bad));
+    out.push(count("row's e-mail is not the card's: SMS reminder only", v.mail.other.length) + rowsText(v.mail.other));
+    out.push(count(`e-mail of ${PLACEHOLDER_FROM} or more clients (a placeholder): SMS only`, v.mail.shared.length) + rowsText(v.mail.shared));
     out.push(count("service not in his list (shortest time used)", v.notHis));
     if (v.noPrice) out.push(count("service lines with no price (0 €)", v.noPrice));
     const other = Object.values(v.otherStatus).reduce((sum, n) => sum + n, 0);
@@ -1044,13 +1303,15 @@ export function formatUndo(r) {
     out.push(count("kept", x.found - x.removed));
     for (const [why, n] of Object.entries(x.kept)) out.push(count(`  ${why}`, n));
   }
+  if (r.dryRun && r.started) out.push("", "A REAL RUN WOULD REFUSE and remove nothing:", `  ${STARTED(r.started)}`);
+  else if (r.dryRun && r.visits.found + r.clients.found > 0) out.push("", `To remove them: undo ${UNDO_FLAG}`);
   return out;
 }
 
 /* ---------- the command line ---------- */
 
 const VALUE_FLAGS = ["--clients", "--visits", "--from", "--business", "--default-locale"];
-const SWITCHES = ["--dry-run", "--details", "--local-demo"];
+const SWITCHES = ["--dry-run", "--details", "--local-demo", UNDO_FLAG];
 
 function parseArgs(argv) {
   const [cmd, ...rest] = argv;
@@ -1089,12 +1350,41 @@ async function localDemo() {
 
 const closeOf = (db) => (typeof db.end === "function" ? db.end() : typeof db.close === "function" ? db.close() : undefined);
 
+const firstLine = (err) => String((err && err.message) || err).split("\n")[0];
+
 /**
- * The command line. `deps.db` hands in a database (the tests); `deps.repo`
- * the folder the files must stay out of.
+ * Do the work on a database, then say it. Once a real run has committed,
+ * nothing that goes wrong afterwards (printing the report, closing the
+ * connection) may read as «nothing was written»: `done` is what to say then.
+ */
+async function onDatabase(db, mine, log, real, done, work, print) {
+  let committed = false;
+  try {
+    const report = await work();
+    committed = real;
+    print(report);
+    return report;
+  } catch (err) {
+    if (committed) throw new Refused(`${done} Then the report failed: ${firstLine(err)}`);
+    throw err;
+  } finally {
+    if (mine) {
+      try {
+        await closeOf(db);
+      } catch (err) {
+        log(`${committed ? `${done} ` : ""}Closing the database connection failed afterwards: ${firstLine(err)}`);
+      }
+    }
+  }
+}
+
+/**
+ * The command line. `deps.db` hands in a database that stays open (the
+ * tests); `deps.connect` makes the one this run opens and closes;
+ * `deps.repo` is the folder the files must stay out of.
  * @param {string[]} argv
  * @param {(line: string) => void} [log]
- * @param {{db?: {query: Function}, env?: Record<string, string | undefined>, repo?: string}} [deps]
+ * @param {{db?: {query: Function}, connect?: Function, env?: Record<string, string | undefined>, repo?: string}} [deps]
  */
 export async function run(argv, log = console.log, deps = {}) {
   const env = deps.env ?? process.env;
@@ -1102,7 +1392,7 @@ export async function run(argv, log = console.log, deps = {}) {
   const business = flags["--business"] || "rempire";
   const dryRun = flags["--dry-run"] === true;
   const details = flags["--details"] === true;
-  const open = async () => (flags["--local-demo"] ? localDemo() : (deps.db ?? connect(env)));
+  const open = async () => (flags["--local-demo"] ? localDemo() : (deps.db ?? (deps.connect ?? connect)(env)));
   if (flags["--local-demo"] && (cmd !== "import" || !dryRun)) throw new Refused("--local-demo is a rehearsal of the import on a throwaway database: use it with import --dry-run.");
   if (cmd === "import") {
     if (!flags["--from"]) throw new Refused("Say from which day on visits are imported: --from YYYY-MM-DD, the salon's own day.");
@@ -1110,26 +1400,39 @@ export async function run(argv, log = console.log, deps = {}) {
     if (!flags["--clients"] || !flags["--visits"]) throw new Refused(`Both files are needed: --clients <clients.json> --visits <visits.json>.\n${USAGE}`);
     const defaultLocale = flags["--default-locale"] || "en";
     if (!LOCALES.includes(defaultLocale)) throw new Refused(`--default-locale is one of ${LOCALES.join(", ")}.`);
+    if (flags[UNDO_FLAG]) throw new Refused(`import takes no ${UNDO_FLAG}.\n${USAGE}`);
     const input = { clients: readRowsFile(flags["--clients"], deps.repo), visits: readRowsFile(flags["--visits"], deps.repo) };
     const db = await open();
-    try {
-      const report = await importAltegio(db, input, { business, from: flags["--from"], dryRun, defaultLocale, details });
-      for (const l of formatImport(report, { details })) log(l);
-      return { report, code: report.stops.length ? 1 : 0 };
-    } finally {
-      if (db !== deps.db) await closeOf(db);
-    }
+    const report = await onDatabase(
+      db,
+      db !== deps.db,
+      log,
+      !dryRun,
+      "The import was written (committed).",
+      () => importAltegio(db, input, { business, from: flags["--from"], dryRun, defaultLocale, details }),
+      (r) => {
+        for (const l of formatImport(r, { details })) log(l);
+      },
+    );
+    return { report, code: report.stops.length ? 1 : 0 };
   }
   if (cmd === "undo") {
     for (const f of ["--clients", "--visits", "--from", "--default-locale", "--details"]) if (flags[f]) throw new Refused(`undo takes no ${f}.\n${USAGE}`);
+    if (dryRun && flags[UNDO_FLAG]) throw new Refused(`undo is either --dry-run or ${UNDO_FLAG}, not both.\n${USAGE}`);
+    if (!dryRun && !flags[UNDO_FLAG]) throw new Refused(`undo removes the imported visits and clients for good. Say so to do it: undo ${UNDO_FLAG}. undo --dry-run only counts. Nothing was removed.`);
     const db = await open();
-    try {
-      const report = await undoAltegio(db, { business, dryRun });
-      for (const l of formatUndo(report)) log(l);
-      return { report, code: 0 };
-    } finally {
-      if (db !== deps.db) await closeOf(db);
-    }
+    const report = await onDatabase(
+      db,
+      db !== deps.db,
+      log,
+      !dryRun,
+      "The import was removed (committed).",
+      () => undoAltegio(db, { business, dryRun, yes: flags[UNDO_FLAG] === true }),
+      (r) => {
+        for (const l of formatUndo(r)) log(l);
+      },
+    );
+    return { report, code: dryRun && report.started ? 1 : 0 };
   }
   throw new Refused(USAGE);
 }

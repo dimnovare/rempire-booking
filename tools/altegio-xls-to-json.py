@@ -28,14 +28,18 @@ VERSION = 1
 TEXT, NUMBER, DATE, BOOLEAN = 1, 2, 3, 4
 
 
-def inside_repo(path, repo=REPO):
-    """Is the file in this repository? The real folder counts, not a link to it."""
+def _within(root, full):
     try:
-        full = os.path.normcase(os.path.realpath(path))
-        root = os.path.normcase(os.path.realpath(repo))
-        return os.path.commonpath([full, root]) == root
+        root = os.path.normcase(root)
+        return os.path.commonpath([os.path.normcase(full), root]) == root
     except ValueError:  # another drive
         return False
+
+
+def inside_repo(path, repo=REPO):
+    """Is the file in this repository? As the path is written, or behind a link or a junction
+    (git adds what a junction in the repository leads to), as tools/import-altegio.mjs reads it."""
+    return _within(os.path.abspath(repo), os.path.abspath(path)) or _within(os.path.realpath(repo), os.path.realpath(path))
 
 
 def cell_value(ctype, value, as_datetime):

@@ -33,18 +33,25 @@ import { cancelByClient, findVisit } from "@/lib/visits";
 import {
   ACTOR,
   CLIENT_COLUMNS,
+  EXPORT_MAX,
+  PLACEHOLDER_FROM,
   Refused,
   SENT_BY,
+  Unsure,
   VISIT_COLUMNS,
   birthdayOf,
+  countryCode,
   formatImport,
   formatUndo,
   importAltegio,
   matchService,
   matchStaff,
   oddNumber,
+  outsideRepo,
   phoneOf,
   readClients,
+  readPhone,
+  readRowsFile,
   readVisits,
   reminderMin,
   rowsOf,
@@ -226,7 +233,7 @@ describe("the files", () => {
     const ok = visitsFile();
     ok[1][0] = "Имя\t";
     ok[1][14] = " Название \t";
-    expect(readVisits(ok)).toEqual({ visits: [], unread: [] });
+    expect(readVisits(ok)).toEqual({ visits: [], unread: [], ignored: [], earliest: null, cut: false });
     const bad = visitsFile();
     bad[1][15] = "Цена";
     expect(() => readVisits(bad)).toThrow(/visits file .* header row 2, column 16 \(P\) should be «Стоимость, €»/);
@@ -253,7 +260,7 @@ describe("the files", () => {
     await expect(imp(twoClients(), visitsFile(), { from: "04.01.2027" })).rejects.toThrow(/--from is a day/);
     await expect(imp(twoClients(), visitsFile(), { from: "2027-02-30" })).rejects.toThrow(/--from is a day/);
     await expect(imp(twoClients(), visitsFile(), { business: "nope" })).rejects.toThrow(/No business «nope»/);
-    await expect(undoAltegio(db, { business: "nope" })).rejects.toThrow(/No business «nope»/);
+    await expect(undoAltegio(db, { business: "nope", yes: true })).rejects.toThrow(/No business «nope»/);
     expect(await count("clients", "source = 'import'")).toBe(0);
   });
 });
@@ -328,7 +335,9 @@ describe("phones", () => {
     expect(r.clients.read).toBe(6);
     expect(r.clients.imported).toBe(4);
     expect(r.clients.odd.map((x: { row: number }) => x.row)).toEqual([2, 3, 4]);
-    expect(r.clients.badPhone.map((x: { row: number }) => x.row)).toEqual([6, 7]);
+    // 16 digits is no phone: more likely two in one cell
+    expect(r.clients.twoPhones.map((x: { row: number }) => x.row)).toEqual([6]);
+    expect(r.clients.badPhone.map((x: { row: number }) => x.row)).toEqual([7]);
     const phones = await query<{ phone_e164: string }>("select phone_e164 from clients where source = 'import' order by phone_e164");
     expect(phones.map((p) => p.phone_e164)).toEqual(["+37255500001111", "+3725550000111", "+372555000011", "+37255500009"].sort());
   });
@@ -861,7 +870,7 @@ describe("messages about an imported visit", () => {
 
   it("the import sends nothing; it writes down the confirmation Altegio sent to the address in the visit's row", async () => {
     const r = await imp(twoClients(), file());
-    expect(r.visits.mail).toEqual({ recorded: 1, undated: 0, none: 1, bad: [] });
+    expect(r.visits.mail).toEqual({ recorded: 1, given: 0, undated: 0, none: 1, bad: [], other: [], shared: [] });
     const { mart } = await both();
     const when = new Date(at(...BOOKED_AT));
     // one row, for the visit with an address: a confirmation that went, by Altegio, when the visit was booked there
@@ -993,7 +1002,9 @@ describe("messages about an imported visit", () => {
       ),
       { now },
     );
-    expect(r.visits.mail).toEqual({ recorded: 3, undated: 2, none: 0, bad: [{ row: 6 }] });
+    // Ivan's card came from the clients file with no address: it took his visit's
+    expect(r.visits.mail).toEqual({ recorded: 3, given: 1, undated: 2, none: 0, bad: [{ row: 6 }], other: [], shared: [] });
+    expect(await query("select email from clients where phone_e164 = $1", [IVAN.e164])).toEqual([{ email: "ivan.testov@example.test" }]);
     expect(await query("select recipient, locale, created_at, sent_at from notifications order by recipient")).toEqual([
       { recipient: "guest.dated@example.test", locale: "en", created_at: new Date(at("2026-11-20", "18:30")), sent_at: new Date(at("2026-11-20", "18:30")) },
       { recipient: "ivan.testov@example.test", locale: "ru", created_at: new Date(now), sent_at: new Date(now) },
@@ -1110,7 +1121,7 @@ describe("a second run, a dry run, undo", () => {
     expect(first.clients).toMatchObject({ imported: 2, already: 0, fromVisits: 1 });
     expect(first.visits).toMatchObject({ read: 4, imported: 3, already: 0 });
     expect(first.visits.twice).toHaveLength(1);
-    expect(first.visits.mail).toEqual({ recorded: 2, undated: 0, none: 1, bad: [] });
+    expect(first.visits.mail).toEqual({ recorded: 2, given: 0, undated: 0, none: 1, bad: [], other: [], shared: [] });
     const after = await counts();
     expect(after.notifications).toBe(2);
     const rows = await query("select * from appointments order by id");
@@ -1119,7 +1130,7 @@ describe("a second run, a dry run, undo", () => {
     expect(second.clients).toMatchObject({ imported: 0, already: 2, fromVisits: 0 });
     expect(second.visits).toMatchObject({ read: 4, imported: 0, already: 4, clashes: [], twice: [], stale: [] });
     // Altegio's confirmation is written with its visit, once
-    expect(second.visits.mail).toEqual({ recorded: 0, undated: 0, none: 0, bad: [] });
+    expect(second.visits.mail).toEqual({ recorded: 0, given: 0, undated: 0, none: 0, bad: [], other: [], shared: [] });
     expect(second.stops).toEqual([]);
     expect(await counts()).toEqual(after);
     expect(await query("select * from appointments order by id")).toEqual(rows);
@@ -1164,7 +1175,7 @@ describe("a second run, a dry run, undo", () => {
       expect((await imported()).map((v) => ms(v.starts_at))).toEqual([at(MON, "10:00"), at(MON, "12:00")]);
 
       // undo, and the fresher file goes in whole
-      expect(await undoAltegio(db)).toMatchObject({ visits: { found: 2, removed: 2 } });
+      expect(await undoAltegio(db, { yes: true })).toMatchObject({ visits: { found: 2, removed: 2 } });
       const r = await imp(twoClients(), fresher());
       expect(r.visits).toMatchObject({ imported: 2, already: 0, stale: [] });
       expect(r.stops).toEqual([]);
@@ -1236,17 +1247,17 @@ describe("a second run, a dry run, undo", () => {
 
     // a dry undo counts and removes nothing
     const dry = await undoAltegio(db, { dryRun: true });
-    expect(dry).toEqual({ dryRun: true, business: "rempire", visits: { found: 3, removed: 3, kept: {} }, clients: { found: 2, removed: 2, kept: {} } });
+    expect(dry).toEqual({ dryRun: true, business: "rempire", started: 0, visits: { found: 3, removed: 3, kept: {} }, clients: { found: 2, removed: 2, kept: {} } });
     expect(await count("appointments", "source = 'import'")).toBe(3);
     expect(formatUndo(dry).join("\n")).toMatch(/DRY RUN: nothing was removed\.[\s\S]*would be removed\s+3/);
 
-    const done = await undoAltegio(db);
+    const done = await undoAltegio(db, { yes: true });
     expect(done).toMatchObject({ dryRun: false, visits: { found: 3, removed: 3, kept: {} }, clients: { found: 2, removed: 2, kept: {} } });
     expect(await counts()).toEqual(before);
     expect(await count("notifications", "provider = 'altegio'")).toBe(0);
     expect(await snapshot()).toEqual(was);
     // and again: nothing left to take out
-    expect(await undoAltegio(db)).toMatchObject({ visits: { found: 0, removed: 0 }, clients: { found: 0, removed: 0 } });
+    expect(await undoAltegio(db, { yes: true })).toMatchObject({ visits: { found: 0, removed: 0 }, clients: { found: 0, removed: 0 } });
   });
 
   it("undo keeps what somebody has touched since, and says why", async () => {
@@ -1280,7 +1291,7 @@ describe("a second run, a dry run, undo", () => {
     // Guest Four's card was changed at the desk
     await query("update clients set staff_note = 'Аллергия на лак', updated_at = now() + interval '1 second' where phone_e164 = '+37255500035'");
 
-    const r = await undoAltegio(db);
+    const r = await undoAltegio(db, { yes: true });
     expect(r.visits).toEqual({
       found: 6,
       removed: 2,
@@ -1311,6 +1322,420 @@ describe("a second run, a dry run, undo", () => {
     const text = formatUndo(r).join("\n");
     expect(text).toMatch(/^REMOVED\./);
     expect(text).toMatch(/kept\s+4\n\s+a message about it went out\s+1/);
+  });
+});
+
+/* ---------- phones: nothing is guessed in silence ---------- */
+
+describe("phones with no country code, and two numbers in one cell", () => {
+  const one = (phone: string, assumed = false) => ({ phone, assumed, why: null });
+  const none = (why: string) => ({ phone: null, assumed: false, why });
+
+  it("7 or 8 digits with no country code are Estonian; a «+» or «00» is taken as written", () => {
+    expect(readPhone("5550 0001")).toEqual(one("+37255500001", true));
+    expect(readPhone("6 123 456")).toEqual(one("+3726123456", true));
+    expect(readPhone(5550001)).toEqual(one("+3725550001", true));
+    expect(readPhone("555-0001")).toEqual(one("+3725550001", true));
+    // written with its code: as it is
+    expect(readPhone("+372 5550 0001")).toEqual(one("+37255500001"));
+    expect(readPhone("(+372) 5550 0001")).toEqual(one("+37255500001"));
+    expect(readPhone("0037255500001")).toEqual(one("+37255500001"));
+    expect(readPhone(37255500001.0)).toEqual(one("+37255500001"));
+    expect(readPhone("37255500001,0")).toEqual(one("+37255500001"));
+    expect(readPhone("+6123456")).toEqual(one("+6123456"));
+    // a leading 0 is another country's own prefix: not ours to complete
+    expect(readPhone("05550001")).toEqual(none("invalid"));
+    expect(readPhone("0551234567")).toEqual(none("invalid"));
+    expect(readPhone(123456)).toEqual(none("invalid"));
+    expect(readPhone("")).toEqual(none("empty"));
+    expect(readPhone(null)).toEqual(none("empty"));
+    // phoneOf is the number alone
+    expect(phoneOf("5550 0001")).toBe("+37255500001");
+    expect(phoneOf("5550001, 5550002")).toBeNull();
+  });
+
+  it("a cell that looks like two numbers is refused, however they are joined", () => {
+    const two = ["5550001, 5550002", "5550 0001 / 5550 0002", "55500001;55500002", "5550001 | 5550002", "5550001\n5550002", "+372 5550 0001 +372 5550 0002", "5550001 5550002", "55500001 55500002", 1234567890123456, "3725550000137255500002"];
+    for (const cell of two) expect(readPhone(cell), String(cell)).toEqual(none("two"));
+    // one number with its usual marks is one number
+    for (const cell of ["+372 5550-0001", "372 (5550) 0001", "+372.5550.0001"]) expect(readPhone(cell), cell).toEqual(one("+37255500001"));
+  });
+
+  it("a number's country code: 1 and 7, the two-digit ones, three digits for the rest", () => {
+    const phones = ["+37255500001", "+79165550001", "+358405550001", "+5511955500001", "+12125550100", "+4915155500001", "+37125550001", "+380505550001"];
+    expect(phones.map(countryCode)).toEqual(["372", "7", "358", "55", "1", "49", "371", "380"]);
+  });
+
+  it("clients: 372 is put in front and counted, two numbers are skipped and counted, the other countries are listed", async () => {
+    const r = await imp(
+      clientsFile(
+        clientRow({ name: "Local Eight", phone: "5550 0001" }),
+        clientRow({ name: "Local Seven", phone: 5550002 }),
+        clientRow({ name: "Two Numbers", phone: "5550003, 5550004" }),
+        clientRow({ name: "From Finland", phone: "+358 40 555 0005" }),
+        clientRow({ name: "From Riga", phone: 37125550006.0 }),
+        clientRow({ name: "No Plus Long", phone: 5511955500007.0 }),
+        clientRow({ name: "With Code", phone: 37255500008.0 }),
+        clientRow({ name: "Second Local", phone: 37255500009.0, phone2: "5550 0010" }),
+      ),
+      null,
+    );
+    expect(r.clients).toMatchObject({ read: 8, imported: 7, countries: { 358: 1, 371: 1, 55: 1 } });
+    expect(r.clients.assumed.map((x: { row: number }) => x.row)).toEqual([2, 3]);
+    expect(r.clients.twoPhones.map((x: { row: number }) => x.row)).toEqual([4]);
+    expect((await query<{ phone_e164: string }>("select phone_e164 from clients where source = 'import' order by phone_e164")).map((c) => c.phone_e164)).toEqual(
+      ["+37255500001", "+3725550002", "+358405550005", "+37125550006", "+5511955500007", "+37255500008", "+37255500009"].sort(),
+    );
+    expect(await query("select phone2_e164 from clients where phone_e164 = '+37255500009'")).toEqual([{ phone2_e164: "+37255500010" }]);
+
+    const text = formatImport(r).join("\n");
+    expect(text).toMatch(/no country code \(7–8 digits\): read as \+372\s+2 \(file rows 2, 3\)/);
+    expect(text).toMatch(/two numbers in one cell\s+1 \(file row 4\)/);
+    expect(text).toMatch(/the same for a second phone\s+1 \(file row 9\)/);
+    expect(text).toMatch(/\n {2}skipped\s+1\n/);
+    expect(text).toContain("not Estonian, by country code: +358 Finland 1, +371 Latvia 1, +55 Brazil 1");
+    // every number Estonian: it says so
+    expect(formatImport(await imp(twoClients(), null, { dryRun: true })).join("\n")).toContain("not Estonian, by country code: none");
+  });
+
+  it("visits: the same reading; a cell with two numbers is listed to enter by hand", async () => {
+    const r = await imp(
+      twoClients(),
+      visitsFile(
+        visitRow({ staff: "Renat Gayanov", client: MART.name, phone: "5550 0001", start: `${MON} 10:00`, service: CUT, price: 35.0 }),
+        visitRow({ staff: "Renat Gayanov", client: IVAN.name, phone: "5550 0002 / 5550 0003", start: `${MON} 12:00`, service: CUT, price: 35.0 }),
+        visitRow({ staff: "Slava Krasytel", client: "Guest Abroad", phone: 79165550004.0, start: `${MON} 12:00`, service: CUT, price: 30.0 }),
+      ),
+    );
+    expect(r.visits).toMatchObject({ imported: 2, phones: { assumed: 1, countries: { 7: 1 } } });
+    expect(r.visits.byHand).toMatchObject([{ barber: "Renat Gayanov", start: `${MON} 12:00`, why: "the phone cell looks like two numbers" }]);
+    // the local number is Mart's own: his card, no second one
+    const [mart] = await query<{ id: string }>("select id from clients where phone_e164 = $1", [MART.e164]);
+    expect((await imported()).find((v) => v.staff_id === demo.staff.renat)?.client_id).toBe(mart.id);
+    expect(await count("clients", "source = 'import'")).toBe(3);
+    const text = formatImport(r).join("\n");
+    expect(text).toMatch(/clients' phones with no country code: read as \+372\s+1\n/);
+    expect(text).toContain("clients' phones not Estonian, by country code: +7 Russia/Kazakhstan 1");
+  });
+});
+
+/* ---------- whose visit it is ---------- */
+
+describe("a visit lands on the card that owns its phone", () => {
+  const cut = (o: VisitCells) => visitRow({ service: CUT, price: 30.0, ...o });
+  const recorded = async () => (await query<{ recipient: string }>("select recipient from notifications where provider = 'altegio' order by recipient")).map((m) => m.recipient);
+  const rowsOfList = (list: { row: number }[]) => list.map((x) => x.row);
+
+  it("Altegio's confirmation is recorded only for an address that is the card's own", async () => {
+    // two cards from before the import: one with an address (in capitals), one with none
+    await query(
+      "insert into clients (business_id, name, phone_e164, email, source) values ($1, 'Desk Client', '+37255500077', 'Desk.Client@Example.Test', 'admin'), ($1, 'No Mail', '+37255500078', null, 'admin')",
+      [demo.business.id],
+    );
+    const older = () => query("select * from clients where source = 'admin' order by phone_e164");
+    const before = await older();
+    const r = await imp(
+      twoClients(),
+      visitsFile(
+        // row 3: the card's own address, whatever the letters' case
+        cut({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, email: "MART.TAMM@Example.Test", start: `${TUE} 10:00` }),
+        // row 4: not the card's
+        cut({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, email: "somebody.else@example.test", start: `${TUE} 12:00` }),
+        // rows 5 and 6: Ivan's card came from the clients file with no address: it takes the first one in the file, and only that one is his
+        cut({ staff: "Slava Krasytel", client: IVAN.name, phone: IVAN.phone, email: "ivan.first@example.test", start: `${TUE} 10:00` }),
+        cut({ staff: "Slava Krasytel", client: IVAN.name, phone: IVAN.phone, email: "ivan.second@example.test", start: `${TUE} 12:00` }),
+        // row 7: an older card's own address
+        cut({ staff: "Jevgeni Hair", client: "Desk Client", phone: 37255500077.0, email: "desk.client@example.test", start: `${TUE} 10:00` }),
+        // row 8: an older card with no address is left exactly as it is
+        cut({ staff: "Milena Orehhova", client: "No Mail", phone: 37255500078.0, email: "no.mail@example.test", start: `${TUE} 10:00` }),
+      ),
+    );
+    expect(r.visits.imported).toBe(6);
+    expect(r.visits.mail).toEqual({ recorded: 3, given: 1, undated: 0, none: 0, bad: [], other: [{ row: 4 }, { row: 6 }, { row: 8 }], shared: [] });
+    expect(await recorded()).toEqual(["desk.client@example.test", "ivan.first@example.test", MART_MAIL]);
+    expect(await query("select email from clients where phone_e164 = $1", [IVAN.e164])).toEqual([{ email: "ivan.first@example.test" }]);
+    expect(await older()).toEqual(before);
+
+    // the other three get the SMS only: no e-mail reminder is planned for them
+    await runOutbox(query, at(MON, "12:00"), LIVE);
+    expect(await count("notifications", "kind = 'reminder_email'")).toBe(3);
+    expect(await count("notifications", "kind = 'reminder' and channel = 'sms'")).toBe(6);
+
+    const text = formatImport(r).join("\n");
+    expect(text).toMatch(/row's e-mail is not the card's: SMS reminder only\s+3 \(file rows 4, 6, 8\)/);
+    expect(text).toMatch(/cards with no e-mail that took the row's\s+1\n/);
+    expect(text).not.toContain("@");
+
+    // the address Ivan's card took is the import's own doing: undo still takes the card out
+    const undone = await undoAltegio(db, { yes: true });
+    expect(undone.clients).toMatchObject({ found: 2, removed: 2 });
+    expect(await older()).toEqual(before);
+  });
+
+  it("the clients in one run, the visits in the next: a card the import made with no e-mail still takes its row's address", async () => {
+    await imp(twoClients(), null);
+    expect(await query("select email from clients where phone_e164 = $1", [IVAN.e164])).toEqual([{ email: null }]);
+    const r = await imp(
+      null,
+      visitsFile(
+        cut({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, email: MART_MAIL, start: `${TUE} 10:00` }),
+        cut({ staff: "Slava Krasytel", client: IVAN.name, phone: IVAN.phone, email: "Ivan.First@example.test", start: `${TUE} 10:00` }),
+      ),
+    );
+    expect(r.visits.mail).toMatchObject({ recorded: 2, given: 1, other: [], shared: [] });
+    expect(await recorded()).toEqual(["ivan.first@example.test", MART_MAIL]);
+    expect(await query("select email from clients where phone_e164 = $1", [IVAN.e164])).toEqual([{ email: "ivan.first@example.test" }]);
+    expect(await undoAltegio(db, { yes: true })).toMatchObject({ visits: { found: 2, removed: 2 }, clients: { found: 2, removed: 2 } });
+  });
+
+  it("an address of 5 or more clients is a placeholder, nobody's own: no confirmation, and no card takes it; 4 clients are not one", async () => {
+    expect(PLACEHOLDER_FROM).toBe(5);
+    const r = await imp(
+      clientsFile(
+        clientRow({ name: MART.name, phone: MART.phone, email: MART_MAIL }),
+        clientRow({ name: IVAN.name, phone: IVAN.phone, email: "desk@example.test" }),
+        clientRow({ name: "Guest Card", phone: 37255500031.0, email: "DESK@example.test" }),
+      ),
+      visitsFile(
+        // row 3: his own, and nobody else's
+        cut({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, email: MART_MAIL, start: `${TUE} 10:00` }),
+        // row 4: the card has it from the clients file, and so have four more clients
+        cut({ staff: "Slava Krasytel", client: IVAN.name, phone: IVAN.phone, email: "desk@example.test", start: `${TUE} 10:00` }),
+        // rows 5 and 6: two cards made from their rows
+        cut({ staff: "Jevgeni Hair", client: "Walk One", phone: 37255500041.0, email: "desk@example.test", start: `${TUE} 10:00` }),
+        cut({ staff: "Milena Orehhova", client: "Walk Two", phone: 37255500042.0, email: "Desk@Example.Test", start: `${TUE} 10:00` }),
+        // row 7: the fifth client is on a deleted visit; he counts all the same
+        cut({ staff: "Valentin Nachinov", client: "Walk Three", phone: 37255500043.0, email: "desk@example.test", start: `${TUE} 14:00`, deleted: true }),
+        // rows 8 to 11: four clients with one address are a family: each card is made with it, each visit has its confirmation
+        cut({ staff: "Valentin Nachinov", client: "Walk Five", phone: 37255500045.0, email: "four@example.test", start: `${TUE} 10:00` }),
+        cut({ staff: "Valentin Nachinov", client: "Walk Six", phone: 37255500046.0, email: "four@example.test", start: `${TUE} 12:00` }),
+        cut({ staff: "Jevgeni Hair", client: "Walk Seven", phone: 37255500047.0, email: "Four@Example.Test", start: `${TUE} 12:00` }),
+        cut({ staff: "Milena Orehhova", client: "Walk Eight", phone: 37255500048.0, email: "four@example.test", start: `${TUE} 12:00` }),
+      ),
+    );
+    expect(r.visits.imported).toBe(8);
+    // (a card made from a visit's row is made with its address: «given» counts the clients file's cards that took one)
+    expect(r.visits.mail).toEqual({ recorded: 5, given: 0, undated: 0, none: 0, bad: [], other: [], shared: [{ row: 4 }, { row: 5 }, { row: 6 }] });
+    expect(await recorded()).toEqual(["four@example.test", "four@example.test", "four@example.test", "four@example.test", MART_MAIL]);
+    // the cards made from the placeholder's rows have no address; the family's have theirs
+    expect(await query("select email from clients where phone_e164 in ('+37255500041', '+37255500042')")).toEqual([{ email: null }, { email: null }]);
+    expect(await count("clients", "email = 'four@example.test'")).toBe(4);
+    const text = formatImport(r).join("\n");
+    expect(text).toMatch(/e-mail of 5 or more clients \(a placeholder\): SMS only\s+3 \(file rows 4, 5, 6\)/);
+    expect(text).not.toContain("@");
+  });
+
+  it("two clients with one address: the visit whose card owns it keeps its confirmation, and so does the other's", async () => {
+    const r = await imp(
+      clientsFile(
+        clientRow({ name: IVAN.name, phone: IVAN.phone, email: "Family@Example.Test" }),
+        clientRow({ name: "Guest Kin", phone: 37255500031.0, email: "family@example.test" }),
+        clientRow({ name: "Guest Apart", phone: 37255500032.0, email: "apart@example.test" }),
+      ),
+      visitsFile(
+        // rows 3 and 4: the address is on both cards
+        cut({ staff: "Slava Krasytel", client: IVAN.name, phone: IVAN.phone, email: "family@example.test", start: `${TUE} 10:00` }),
+        cut({ staff: "Jevgeni Hair", client: "Guest Kin", phone: 37255500031.0, email: "FAMILY@example.test", start: `${TUE} 10:00` }),
+        // row 5: it is not this card's, which has its own: the rule of the card's own address decides
+        cut({ staff: "Milena Orehhova", client: "Guest Apart", phone: 37255500032.0, email: "family@example.test", start: `${TUE} 10:00` }),
+        // rows 6 and 7: two cards made from their rows, one address: each is made with it
+        cut({ staff: "Renat Gayanov", client: "Walk One", phone: 37255500041.0, email: "pair@example.test", start: `${TUE} 10:00` }),
+        cut({ staff: "Valentin Nachinov", client: "Walk Two", phone: 37255500042.0, email: "pair@example.test", start: `${TUE} 10:00` }),
+      ),
+    );
+    expect(r.visits.imported).toBe(5);
+    expect(r.visits.mail).toEqual({ recorded: 4, given: 0, undated: 0, none: 0, bad: [], other: [{ row: 5 }], shared: [] });
+    expect(await recorded()).toEqual(["family@example.test", "family@example.test", "pair@example.test", "pair@example.test"]);
+    expect(await query("select email from clients where phone_e164 in ('+37255500041', '+37255500042')")).toEqual([{ email: "pair@example.test" }, { email: "pair@example.test" }]);
+    // so the e-mail reminder is planned for the four, and the SMS for all five
+    await runOutbox(query, at(MON, "12:00"), LIVE);
+    expect(await count("notifications", "kind = 'reminder_email'")).toBe(4);
+    expect(await count("notifications", "kind = 'reminder' and channel = 'sms'")).toBe(5);
+    expect(formatImport(r).join("\n")).toMatch(/e-mail of 5 or more clients \(a placeholder\): SMS only\s+0\n/);
+  });
+
+  it("the row's name does not choose the card; a visit under another name is counted, and named with --details only", async () => {
+    const r = await imp(
+      twoClients(),
+      visitsFile(
+        // row 3: Mart's phone under another name
+        cut({ staff: "Renat Gayanov", client: "Somebody Else", phone: MART.phone, start: `${TUE} 10:00` }),
+        // row 4: the same name, written another way; row 5: no name in the row
+        cut({ staff: "Slava Krasytel", client: "  иван   ТЕСТОВ ", phone: IVAN.phone, start: `${TUE} 10:00` }),
+        cut({ staff: "Jevgeni Hair", client: "", phone: IVAN.phone, start: `${TUE} 12:00` }),
+        // rows 6 and 7: a card made from the first row; the second names somebody else
+        cut({ staff: "Milena Orehhova", client: "Guest First", phone: 37255500031.0, start: `${TUE} 10:00` }),
+        cut({ staff: "Milena Orehhova", client: "Guest Other", phone: 37255500031.0, start: `${TUE} 12:00` }),
+      ),
+    );
+    expect(r.visits.imported).toBe(5);
+    expect(rowsOfList(r.visits.otherName)).toEqual([3, 7]);
+    const [mart] = await query<{ id: string }>("select id from clients where phone_e164 = $1", [MART.e164]);
+    expect((await imported()).find((v) => v.staff_id === demo.staff.renat)?.client_id).toBe(mart.id);
+    expect(await query("select name from clients where phone_e164 = '+37255500031'")).toEqual([{ name: "Guest First" }]);
+    expect(await count("clients", "source = 'import'")).toBe(3);
+
+    const text = formatImport(r).join("\n");
+    expect(text).toMatch(/the row's name is not the card's name\s+2 \(file rows 3, 7\)/);
+    for (const word of ["Somebody", "Guest", "Mart", "Tamm", "Иван"]) expect(text, word).not.toContain(word);
+    const detailed = formatImport(r, { details: true }).join("\n");
+    expect(detailed).toContain("row 3: «Somebody Else» in the row, «Mart Tamm» on the card");
+    expect(detailed).toContain("row 7: «Guest Other» in the row, «Guest First» on the card");
+  });
+
+  it("a second phone: the visit goes to the one card that has it; with two such cards it is listed", async () => {
+    const before = await count("clients");
+    const r = await imp(
+      clientsFile(
+        clientRow({ name: MART.name, phone: MART.phone, email: MART_MAIL, phone2: 37255500091.0 }),
+        clientRow({ name: IVAN.name, phone: IVAN.phone, phone2: 37255500092.0 }),
+        clientRow({ name: "Guest Twin", phone: 37255500031.0, phone2: 37255500092.0 }),
+        clientRow({ name: "Guest Owner", phone: 37255500093.0 }),
+        clientRow({ name: "Guest Keeper", phone: 37255500032.0, phone2: 37255500093.0 }),
+      ),
+      visitsFile(
+        // row 3: Mart's second phone
+        cut({ staff: "Renat Gayanov", client: MART.name, phone: 37255500091.0, email: MART_MAIL, start: `${TUE} 10:00` }),
+        // row 4: two cards have it as their second, nobody as his own
+        cut({ staff: "Slava Krasytel", client: IVAN.name, phone: 37255500092.0, start: `${TUE} 10:00` }),
+        // row 5: somebody's own phone comes before another card's second
+        cut({ staff: "Jevgeni Hair", client: "Guest Owner", phone: 37255500093.0, start: `${TUE} 10:00` }),
+      ),
+    );
+    expect(r.visits).toMatchObject({ imported: 2, secondPhone: 1, otherName: [] });
+    expect(r.visits.byHand).toMatchObject([{ barber: "Slava Krasytel", start: `${TUE} 10:00`, why: "the phone is the second phone of more than one client here" }]);
+    // no card was made from a visit's row
+    expect(r.clients.fromVisits).toBe(0);
+    expect(await count("clients")).toBe(before + 5);
+    const owner = async (staffId: string) => (await query<{ name: string }>("select c.name from appointments a join clients c on c.id = a.client_id where a.source = 'import' and a.staff_id = $1", [staffId]))[0].name;
+    expect(await owner(demo.staff.renat)).toBe("Mart Tamm");
+    expect(await owner(demo.staff.jevgeni)).toBe("Guest Owner");
+    // the address is Mart's card's own: Altegio's confirmation is recorded
+    expect(await recorded()).toEqual([MART_MAIL]);
+    expect(formatImport(r).join("\n")).toMatch(/on the card that has the phone as its second\s+1\n/);
+  });
+});
+
+/* ---------- rows that do not matter ---------- */
+
+describe("a row the import does not understand", () => {
+  const mart = (start: string, more: Partial<VisitCells> = {}) => visitRow({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, start, service: CUT, price: 35.0, ...more });
+
+  it("does not stop a real run when it is deleted or starts before --from", async () => {
+    const noStart = mart(`${MON} 13:00`, { deleted: true });
+    noStart[5] = "04.01.2027 13:00";
+    const earlyOdd = mart("2026-12-20 10:00");
+    earlyOdd[10] = "Перенесена";
+    const file = visitsFile(
+      mart(`${MON} 10:00`), // row 3: the one that matters
+      mart(`${MON} 12:00`, { staff: "", deleted: true }), // row 4: deleted, no barber
+      noStart, // row 5: deleted, the start unreadable
+      lineRow(BEARD, 20.0), // row 6: its second service goes with it
+      earlyOdd, // row 7: before --from, column K is something else
+      mart("2026-12-21 10:00", { service: "" }), // row 8: before --from, a service with no name
+      mart("2026-12-22 10:00"), // row 9: before --from, and fine
+      lineRow("", 5.0), // row 10: its second service has no name
+    );
+    const read = readVisits(file, { from: FROM });
+    expect(read.unread).toEqual([]);
+    expect(read.ignored.map((u: { row: number }) => u.row)).toEqual([4, 5, 7, 8, 10]);
+    // with no --from to go by, the ones that are not deleted may matter
+    expect(readVisits(file).unread.map((u: { row: number }) => u.row)).toEqual([7, 8, 10]);
+
+    const r = await imp(twoClients(), file);
+    expect(r.stops).toEqual([]);
+    expect(r.visits).toMatchObject({ read: 2, imported: 1, before: 1, deleted: 0, unread: [] });
+    expect(await count("appointments", "source = 'import'")).toBe(1);
+    expect(formatImport(r).join("\n")).toMatch(/not understood, deleted or before --from: left out\s+5 \(file rows 4, 5, 7, 8, 10\)/);
+  });
+
+  it("still stops a real run when it matters; its own service rows are not listed a second time", async () => {
+    const noStart = mart(`${MON} 11:00`);
+    noStart[5] = "04.01.2027 11:00";
+    const liveOdd = mart(`${MON} 12:00`);
+    liveOdd[10] = "Перенесена";
+    const file = visitsFile(noStart, lineRow(BEARD, 20.0), liveOdd, mart(`${MON} 14:00`), lineRow("", 5.0));
+    expect(readVisits(file, { from: FROM }).unread.map((u: { row: number }) => u.row)).toEqual([3, 5, 7]);
+    await expect(imp(twoClients(), file)).rejects.toThrow(/rows of the visits file not understood: row 3 \(the start .*\); row 5 \(column K .*\); row 7 \(a service with no name/);
+    expect(await count("appointments", "source = 'import'")).toBe(0);
+    expect(await count("clients", "source = 'import'")).toBe(0);
+  });
+});
+
+/* ---------- Altegio's 5 000 rows ---------- */
+
+describe("an export of exactly 5 000 rows", () => {
+  it("visits: the report warns that Altegio cut the file, and shows the earliest start in it", async () => {
+    const old = (i: number) => visitRow({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, start: `2026-12-${String(1 + (i % 28)).padStart(2, "0")} 10:00`, service: CUT, price: 35.0, deleted: true });
+    const rows = [visitRow({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, start: `${MON} 10:00`, service: CUT, price: 35.0 }), ...Array.from({ length: EXPORT_MAX - 1 }, (_, i) => old(i))];
+    expect(rows).toHaveLength(5000);
+    const r = await imp(twoClients(), visitsFile(...rows), { dryRun: true });
+    expect(r.visits).toMatchObject({ read: 5000, imported: 1, deleted: 4999, cut: { earliest: "2026-12-01 10:00", covered: true } });
+    const text = formatImport(r).join("\n");
+    expect(text).toContain("WARNING: the visits file has exactly 5 000 rows. Altegio cut the file at 5 000 rows, newest first: check that the earliest visit in the file is before --from.");
+    expect(text).toContain("earliest start in the file: 2026-12-01 10:00 (before 2027-01-04: nothing from then on is missing)");
+
+    // the earliest start is not before --from: visits from --from on may be missing
+    const late = await imp(twoClients(), visitsFile(...rows), { dryRun: true, from: "2026-12-01" });
+    expect(late.visits.cut).toEqual({ earliest: "2026-12-01 10:00", covered: false });
+    expect(formatImport(late).join("\n")).toContain("earliest start in the file: 2026-12-01 10:00 (NOT before 2026-12-01: visits from then on may be missing; export a shorter period)");
+
+    // one row fewer: the whole list, no warning
+    const whole = await imp(twoClients(), visitsFile(...rows.slice(1)), { dryRun: true });
+    expect(whole.visits.cut).toBeNull();
+    expect(formatImport(whole).join("\n")).not.toContain("WARNING");
+  }, 60_000);
+
+  it("clients: the report warns too", async () => {
+    const rows = Array.from({ length: EXPORT_MAX }, (_, i) => clientRow({ name: `Guest ${i}`, phone: 37255500000 + 100 + i }));
+    expect(readClients(clientsFile(...rows)).n.cut).toBe(true);
+    expect(readClients(clientsFile(...rows.slice(1))).n.cut).toBe(false);
+    const r = await imp(clientsFile(...rows), null, { dryRun: true });
+    expect(r.clients.imported).toBe(5000);
+    expect(formatImport(r).join("\n")).toContain("WARNING: the clients file has exactly 5 000 rows. Altegio cuts an export at 5 000 rows: this is probably not the whole list.");
+  }, 60_000);
+});
+
+/* ---------- undo once the salon is live ---------- */
+
+describe("undo is the dress rehearsal's tool", () => {
+  const file = () =>
+    visitsFile(
+      visitRow({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, email: MART_MAIL, start: `${MON} 10:00`, service: CUT, price: 35.0 }),
+      visitRow({ staff: "Slava Krasytel", client: IVAN.name, phone: IVAN.phone, start: `${MON} 12:00`, service: CUT, price: 30.0 }),
+    );
+
+  it("a real undo is asked for in so many words; a dry one only counts", async () => {
+    await imp(twoClients(), file());
+    const after = await counts();
+    await expect(undoAltegio(db)).rejects.toThrow(/Say so to do it: undo --yes-remove-import\. undo --dry-run only counts\. Nothing was removed\./);
+    await expect(undoAltegio(db, { dryRun: false })).rejects.toBeInstanceOf(Refused);
+    expect(await counts()).toEqual(after);
+    const dry = await undoAltegio(db, { dryRun: true });
+    expect(dry).toMatchObject({ started: 0, visits: { found: 2, removed: 2 }, clients: { found: 2, removed: 2 } });
+    expect(formatUndo(dry).join("\n")).toContain("To remove them: undo --yes-remove-import");
+    expect(await counts()).toEqual(after);
+  });
+
+  it("once an imported visit has started the salon is live: a real undo refuses, a dry one says so", async () => {
+    await imp(twoClients(), file());
+    const after = await counts();
+    // Mart's visit starts this minute
+    const err = await undoAltegio(db, { yes: true, now: at(MON, "10:00") }).catch((e) => e);
+    expect(err).toBeInstanceOf(Refused);
+    expect(err.message).toBe("1 imported visit has already started: the salon is live, and undo is the dress rehearsal's tool. Move or cancel what is wrong in the journal. Nothing was removed.");
+    expect(await counts()).toEqual(after);
+
+    const dry = await undoAltegio(db, { dryRun: true, now: at(MON, "12:30") });
+    expect(dry).toMatchObject({ started: 2, visits: { found: 2, removed: 2 } });
+    const text = formatUndo(dry).join("\n");
+    expect(text).toMatch(/A REAL RUN WOULD REFUSE and remove nothing:\n\s+2 imported visits have already started: the salon is live/);
+    expect(text).not.toContain("To remove them");
+    expect(await counts()).toEqual(after);
+
+    // a minute before the first one starts it is still the rehearsal
+    expect(await undoAltegio(db, { yes: true, now: at(MON, "09:59") })).toMatchObject({ started: 0, visits: { found: 2, removed: 2 }, clients: { found: 2, removed: 2 } });
+    expect(await count("appointments", "source = 'import'")).toBe(0);
   });
 });
 
@@ -1497,10 +1922,115 @@ describe("the command line", () => {
     const undoDry = await go(["undo", "--dry-run"]);
     expect(undoDry.text).toMatch(/would be removed\s+2/);
     expect(await count("appointments", "source = 'import'")).toBe(2);
-    const undo = await go(["undo"]);
+    // a real undo is asked for in so many words
+    await expect(go(["undo"])).rejects.toThrow(/Say so to do it: undo --yes-remove-import/);
+    await expect(go(["undo", "--dry-run", "--yes-remove-import"])).rejects.toThrow(/either --dry-run or --yes-remove-import/);
+    expect(await count("appointments", "source = 'import'")).toBe(2);
+    expect(undoDry.text).toContain("To remove them: undo --yes-remove-import");
+    const undo = await go(["undo", "--yes-remove-import"]);
     expect(undo.code).toBe(0);
     expect(undo.text).toMatch(/^REMOVED\./);
     expect(await counts()).toEqual(before);
+  });
+
+  it("after a commit it never says «nothing was written»", async () => {
+    // the connection is this run's own, and closing it fails
+    const own = async () => ({
+      query: db.query,
+      end: async () => {
+        throw new Error("socket hang up");
+      },
+    });
+    const real = await go(["import", ...files(), "--from", FROM], { connect: own });
+    expect(real.code).toBe(0);
+    expect(real.text).toMatch(/^IMPORTED\./);
+    expect(real.text).toContain("The import was written (committed). Closing the database connection failed afterwards: socket hang up");
+    expect(real.text).not.toMatch(/nothing was written/i);
+    expect(await count("appointments", "source = 'import'")).toBe(2);
+
+    // a dry run that ends the same way wrote nothing, and does not say it did
+    const dry = await go(["import", ...files(), "--from", FROM, "--dry-run"], { connect: own });
+    expect(dry.text).toContain("\nClosing the database connection failed afterwards: socket hang up");
+    expect(dry.text).not.toContain("was written (committed)");
+
+    const undo = await go(["undo", "--yes-remove-import"], { connect: own });
+    expect(undo.code).toBe(0);
+    expect(undo.text).toContain("The import was removed (committed). Closing the database connection failed afterwards: socket hang up");
+    expect(await count("appointments", "source = 'import'")).toBe(0);
+
+    // the report cannot be printed: the import is in all the same, and the error says so
+    const deaf = () => {
+      throw new Error("EPIPE");
+    };
+    const err = await run(["import", ...files(), "--from", FROM], deaf, { db }).catch((e) => e);
+    expect(err).toBeInstanceOf(Refused);
+    expect(err.message).toBe("The import was written (committed). Then the report failed: EPIPE");
+    expect(await count("appointments", "source = 'import'")).toBe(2);
+    // the same failure on a dry run is just the failure
+    const plain = await run(["import", ...files(), "--from", FROM, "--dry-run"], deaf, { db }).catch((e) => e);
+    expect(plain).not.toBeInstanceOf(Refused);
+    expect(plain.message).toBe("EPIPE");
+  });
+
+  it("a commit that fails is neither «written» nor «nothing was written»", async () => {
+    const flaky = {
+      query: async (sql: string, params?: unknown[]) => {
+        if (sql === "commit") throw new Error("Connection terminated unexpectedly\nat a line that may quote a row");
+        return db.query(sql, params);
+      },
+    };
+    const err = await go(["import", ...files(), "--from", FROM], { db: flaky }).catch((e) => e);
+    expect(err).toBeInstanceOf(Unsure);
+    expect(err).toBeInstanceOf(Refused);
+    expect(err.message).toBe(
+      "The commit failed, so it is not known whether the import was written: Connection terminated unexpectedly\nLook before running anything again: undo --dry-run counts what is there.",
+    );
+    expect(err.message).not.toMatch(/nothing was written/i);
+    // here the connection stood, and the rollback after it left nothing behind
+    expect(await count("appointments", "source = 'import'")).toBe(0);
+    await imp(twoClients(), visits());
+    const gone = await go(["undo", "--yes-remove-import"], { db: flaky }).catch((e) => e);
+    expect(gone).toBeInstanceOf(Unsure);
+    expect(gone.message).toMatch(/^The commit failed, so it is not known whether the import was removed: /);
+  });
+
+  it("the repository is its real folder: a link or a junction does not get a file past it", () => {
+    const repo = path.join(dir, "repo");
+    const out = path.join(dir, "outside");
+    fs.mkdirSync(path.join(repo, "data"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "..data"));
+    fs.mkdirSync(out);
+    fs.writeFileSync(path.join(repo, "data", "clients.json"), JSON.stringify(wrap(twoClients())));
+    fs.writeFileSync(path.join(out, "clients.json"), JSON.stringify(wrap(twoClients())));
+    // a link outside the repository that leads into it, and one inside it that leads out (git adds what is behind that one)
+    const linkIn = path.join(dir, "link-in");
+    const linkOut = path.join(repo, "link-out");
+    fs.symlinkSync(path.join(repo, "data"), linkIn, "junction");
+    fs.symlinkSync(out, linkOut, "junction");
+    try {
+      expect(outsideRepo(path.join(out, "clients.json"), repo)).toBe(true);
+      expect(outsideRepo(path.join(repo, "data", "clients.json"), repo)).toBe(false);
+      expect(outsideRepo(path.join(linkIn, "clients.json"), repo)).toBe(false);
+      expect(outsideRepo(path.join(linkOut, "clients.json"), repo)).toBe(false);
+      // the repository named through a link is the same repository
+      expect(outsideRepo(path.join(repo, "data", "clients.json"), linkIn)).toBe(false);
+      // a file that is not there yet is judged by its folder
+      expect(outsideRepo(path.join(linkIn, "new.json"), repo)).toBe(false);
+      expect(outsideRepo(path.join(out, "new.json"), repo)).toBe(true);
+      // a folder whose name only begins like the way out is inside
+      expect(outsideRepo(path.join(repo, "..data", "clients.json"), repo)).toBe(false);
+      expect(() => readRowsFile(path.join(linkIn, "clients.json"), repo)).toThrow(/clients\.json is inside this repository/);
+      expect(readRowsFile(path.join(out, "clients.json"), repo)).toHaveLength(3);
+    } finally {
+      // the links alone: what they lead to stays
+      for (const link of [linkIn, linkOut]) {
+        try {
+          fs.unlinkSync(link);
+        } catch {
+          fs.rmdirSync(link);
+        }
+      }
+    }
   });
 
   it("a dry run with names it does not know ends with code 1", async () => {

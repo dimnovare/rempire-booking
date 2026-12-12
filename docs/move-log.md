@@ -88,3 +88,4 @@ Newest last. One line per change to this list.
 - 26.11.2026: D3, the setup copy built (`tools/setup-copy.mjs`, tested on PGlite and on a local Postgres 18); runs at the move, step 5.
 - 12.12.2026: D5, the Altegio importer built (`tools/import-altegio.mjs`, tested on PGlite with made-up rows only); the rehearsal on the real exports is step 6.
 - 12.12.2026: D5, an imported visit keeps the e-mail confirmation Altegio sent (provider `altegio`), so the e-mail reminder and the «moved» / «cancelled» letters reach it; a real import refuses a fresher export until `undo`.
+- 13.12.2026: D5, the importer after review: a phone with no country code is Estonian and counted, two numbers in a cell are refused, other countries are listed; Altegio's confirmation is kept only for the card's own address; a real `undo` needs `--yes-remove-import` and is refused once an imported visit has started.

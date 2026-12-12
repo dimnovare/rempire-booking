@@ -190,10 +190,13 @@ nothing written); the rehearsal against production is step 6 below.
 **The exports.** Altegio cuts one export at 5 000 rows, newest first: a
 file of exactly 5 000 rows is not the whole list. Export «Записи» for the
 dates that matter (day one onwards) and compare the report's «read» with
-Altegio's own count. Deleted visits are in the file too, marked «Удалена»;
-the import leaves them out and counts them. The files hold real clients and
-this repository is public: they stay outside it, and both tools refuse a
-path inside it.
+Altegio's own count. The report warns when a file has exactly 5 000 rows,
+and for the visits file shows the earliest start in it: that has to be
+before `--from`, or visits from day one on may be missing. Deleted visits
+are in the file too, marked «Удалена»; the import leaves them out and counts
+them. The files hold real clients and this repository is public: they stay
+outside it, and both tools refuse a path inside it (as it is written, or
+behind a link or a junction).
 
 **Two steps.** Altegio's files are old-format `.xls`; a small Python helper
 (Python 3 and `xlrd`: `pip install xlrd`) turns each into plain rows, and the
@@ -211,7 +214,7 @@ node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.j
 node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from 2027-01-04 --dry-run
 node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from 2027-01-04
 node tools/import-altegio.mjs undo --dry-run
-node tools/import-altegio.mjs undo
+node tools/import-altegio.mjs undo --yes-remove-import
 ```
 
 `--from` is the first day whose visits come over, on the salon's clock: day
@@ -220,7 +223,19 @@ has no Cyrillic letters. `--details` adds names and phones to the report;
 without it the report is counts, barbers, starts and row numbers of the file.
 
 - One transaction: everything or nothing. `--dry-run` does it all and rolls
-  back. A header row that is not Altegio's layout is refused.
+  back. A header row that is not Altegio's layout is refused. The tool says
+  «nothing was written» only before a commit and «was written» after one;
+  if the commit itself fails it says that it does not know, and to look
+  with `undo --dry-run`.
+- **Phones:** nothing is guessed in silence. A number is taken as written
+  when it has its country code (the real exports have it). 7 or 8 digits
+  with no «+» or «00» are an Estonian number: 372 goes in front, and the
+  report counts them. A cell that looks like two numbers (a «/», «,» or «;»
+  between two groups of digits, two local numbers side by side, more than
+  15 digits) is not read: the client row is skipped, the visit is listed to
+  enter by hand, both counted. The report lists every number that is not
+  Estonian by its country code («+358 Finland 3, +55 Brazil 1»): a country
+  nobody expects is a number to look at before the real run.
 - **Clients:** by phone. One the database has already is left as he is; of
   two rows with one phone the first wins; a phone that is no phone is
   skipped and counted. A client with no name (or an e-mail address for a
@@ -236,38 +251,66 @@ without it the report is counts, barbers, starts and row numbers of the file.
   A visit that would run into the barber's next one ends where that one
   starts. Blocked time, visits with no service or no phone, and visits that
   clash with something already here are **not** imported: the report lists
-  them with barber and start, to enter by hand.
+  them with barber and start, to enter by hand. A row the import does not
+  understand stops a real run only if it matters: one that is deleted or
+  starts before `--from` is left out and counted.
+- **Whose visit:** the card that owns the row's phone, whatever name and
+  e-mail the row has: the client with that phone, else the one client who
+  has it as his second phone (two such clients: listed to enter by hand),
+  else a new card made from the row. The report counts the visits whose
+  row names somebody other than the card (`--details` shows both names):
+  look at those.
 - **Messages:** the import itself sends nothing: no confirmation of ours,
   no push. An imported visit's SMS reminder goes like any visit's, with its
   own change-or-cancel link, once messages are live (`ALLOW_INDEXING=yes`,
   step 11).
 - **E-mail, as Altegio gives it today:** Altegio confirmed each visit by
-  e-mail to the address in its row («Клиент → Email»), so that address is
-  proven. For every imported visit with a valid address there the import
-  writes that confirmation down: one outbox row, already sent, provider
-  `altegio`, dated «Создал → Дата». It is the row our letters look for, so
-  the visit gets the e-mail reminder (12 hours before, as «Уведомления»
-  has it) and the «moved», «cancelled», no-show and review-request letters
-  at that address; once the client has come to such a visit, a visit the
-  desk books for him later is confirmed there too. A visit with no address
-  in its row gets the SMS only. The sender never takes the row (it is
-  sent). The visit's window and the client's card show it as
-  «Подтверждение отправил Altegio»; the «Сообщения» report and the booking
-  form's five-letters-a-day limit leave it out; `undo` removes it with its
-  visit. The report counts the visits with and without an address.
+  e-mail to the address in its row («Клиент → Email»). The import writes
+  that confirmation down as one outbox row, already sent, provider
+  `altegio`, dated «Создал → Дата»: the row our letters look for, so the
+  visit gets the e-mail reminder (12 hours before, as «Уведомления» has
+  it) and the «moved», «cancelled», no-show and review-request letters at
+  that address; once the client has come to such a visit, a visit the desk
+  books for him later is confirmed there too. Since the visit is on the
+  card that owns the phone, the address counts only when it is that card's
+  own: the same as the card's e-mail (capitals aside), or, for a card the
+  import made with no e-mail, the first address of its visits' rows, which
+  the card then takes. Never a placeholder: an address that 5 or more
+  clients have in the two files (a client's own two phones are one client)
+  is nobody's own, and the report counts those visits as «e-mail of 5 or
+  more clients (a placeholder)». Fewer clients with one address are a
+  family or one person's two numbers: it is each card's own, and each gets
+  his letters, as in Altegio. And never for a card that was here before
+  the import with no e-mail or another one. Those visits, and the ones
+  with no address in the row, get the SMS only; the report counts each
+  kind with its file rows. The sender never takes the row (it is sent).
+  The visit's window and the client's card show it as «Подтверждение
+  отправил Altegio»; the «Сообщения» report and the booking form's
+  five-letters-a-day limit leave it out; `undo` removes it with its visit.
+- **Import and go-live in one evening.** The real import (step 8) and the
+  redeploy with `ALLOW_INDEXING=yes` (step 11) go in the same evening, with
+  no imported visit starting within the salon's reminder lead in between
+  (12 hours for the e-mail reminder, 2 hours for the SMS): a reminder that
+  comes due before that redeploy goes to the shop inbox (e-mail) or into
+  the server log (SMS), counts as sent, and is not sent to the client
+  again.
 - The visit's window shows «Импорт из Altegio» in its history. The same
   files twice add nothing.
-- **`undo`** takes the import out again: every imported visit nobody has
-  touched since (no status, move, edit, message of ours or review), then
-  every imported client nothing hangs on. What it keeps is counted with the
-  reason.
+- **`undo`** takes the import out again, and is the dress rehearsal's
+  tool: every imported visit nobody has touched since (no status, move,
+  edit, message of ours or review), then every imported client nothing
+  hangs on. What it keeps is counted with the reason. `undo --dry-run`
+  only counts; a real one is asked for with `undo --yes-remove-import`, and
+  is refused once any imported visit has started: the salon is live then,
+  and what is wrong is moved or cancelled in the journal.
 - **A fresher export after an earlier run: `undo` first.** A real `import`
   refuses, and writes nothing, while a visit still to come from an earlier
   run is not in the new file (moved, cancelled or deleted in Altegio since:
   it would stay here beside its new time). It prints the count and
   `run undo first`; a `--dry-run` lists them and goes on. A visit cancelled
   here since, or one that has started, does not count. If `undo` keeps such
-  a visit (somebody touched it), cancel it by hand in the journal.
+  a visit (somebody touched it), or refuses because the salon is live,
+  cancel it by hand in the journal.
 
 ## The move, in order
 
@@ -287,16 +330,17 @@ without it the report is counts, barbers, starts and row numbers of the file.
    (`docs/test-plan.md` § 9).
 6. Dress rehearsal: import Altegio's exports into production («Altegio
    import» above: `--dry-run` first), compare counts and 20 random visits
-   with Altegio, then take them out again with `undo`. Import and `undo`
-   go in one sitting: while the visits are there the 5-minute cron plans
-   and sends their reminders. Nothing reaches a client, because the test
-   run is still on: SMS is on the console transport, so a reminder is
-   printed into the server log (Vercel's runtime logs: the line has the
-   client's phone); an e-mail reminder goes to the shop inbox, not to the
-   client. A visit an e-mail reminder went about is one `undo` keeps («a
-   message about it went out»), and it then has to be cancelled by hand.
-   So rehearse while the first imported visit is more than 12 hours away
-   (the e-mail reminder's lead), and run `undo` before leaving.
+   with Altegio, then take them out again with `undo --yes-remove-import`.
+   Import and `undo` go in one sitting: while the visits are there the
+   5-minute cron plans and sends their reminders. Nothing reaches a
+   client, because the test run is still on: SMS is on the console
+   transport, so a reminder is printed into the server log (Vercel's
+   runtime logs: the line has the client's phone); an e-mail reminder goes
+   to the shop inbox, not to the client. A visit an e-mail reminder went
+   about is one `undo` keeps («a message about it went out»), and it then
+   has to be cancelled by hand. So rehearse while the first imported visit
+   is more than 12 hours away (the e-mail reminder's lead), and run `undo`
+   before leaving: once an imported visit has started, `undo` refuses.
 
 **The evening before day one** (after the salon closes)
 7. Renat stops changes in Altegio (no new bookings by staff).
