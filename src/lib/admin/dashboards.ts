@@ -705,10 +705,11 @@ export type Feed = { entries: FeedEntry[]; more: boolean; fresh: number };
 /** «новые онлайн»: made online by the client, still waiting and ahead, not confirmed (✓) yet. */
 const FRESH_SQL = (at: string) => ` and a.source = 'online' and a.status in ('pending', 'booked') and a.confirmed_at is null and a.starts_at > ${at}`;
 
-/** The audit's actor as a maker: a login by its name, the client, or the salon (visit-window.ts says it the same way). */
+/** The audit's actor as a maker: a login by its name, the client, the import, or the salon (visit-window.ts says it the same way). */
 function actorOf(actor: string, name: string | null, email: string | null): RecordMaker {
   if (name || email) return { kind: "user", name: name || (email ?? "").split("@")[0] };
   if (actor === "client") return { kind: "client", name: "" };
+  if (actor === "altegio-import") return { kind: "import", name: "" };
   return { kind: "salon", name: "" };
 }
 
@@ -716,7 +717,7 @@ function actorOf(actor: string, name: string | null, email: string | null): Reco
  * The feed of «Визиты»: the bookings something happened to (an audit row:
  * made, moved, changed, a status, cancelled, a barber's note), the latest
  * first, with their history. A booking that nothing happened to here (one
- * imported) is not in it.
+ * imported: its «import» line alone does not bring it in) is not in it.
  */
 export async function listFeed(q: Querier, business: Business, raw: { filter?: unknown; offset?: unknown }, who?: Holder, now = Date.now()): Promise<Feed> {
   if (who && !can(who, "reports.visits")) return { entries: [], more: false, fresh: 0 };
@@ -737,7 +738,7 @@ export async function listFeed(q: Querier, business: Business, raw: { filter?: u
   const rows = await q<DashRow & { client_comment: string; created_at: Date; last_at: Date }>(
     `select ${DASH_COLS}, a.client_comment, a.created_at, f.last_at
        from (select au.entity_id as id, max(au.at) as last_at from audit au
-              where au.entity = 'appointment' and au.entity_id is not null group by au.entity_id) f
+              where au.entity = 'appointment' and au.entity_id is not null and au.action <> 'import' group by au.entity_id) f
        join appointments a on a.id = f.id
        join clients c on c.id = a.client_id
        join staff s on s.id = a.staff_id

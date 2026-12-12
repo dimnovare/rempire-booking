@@ -14,6 +14,10 @@
  * kind: never the code, whatever its payload holds. The payload itself never
  * leaves the server.
  *
+ * Not in the log: the confirmation Altegio sent for a visit brought over
+ * from it (provider «altegio», tools/import-altegio.mjs). The app did not
+ * send it; the visit's window and the client's card name it as Altegio's.
+ *
  * Rights (src/lib/auth/rights.ts): «Просматривать детализацию сообщений»
  * (reports.messages) opens it; the phones and e-mails are whole only with
  * «Показывать номера телефонов в сообщениях» (reports.messages.phones),
@@ -168,7 +172,7 @@ export async function listMessageLog(q: Querier, business: Pick<Business, "id" |
     params.push(v);
     return `$${params.length}`;
   };
-  let where = "n.business_id = $1";
+  let where = "n.business_id = $1 and n.provider is distinct from 'altegio'";
   if (f.from) where += ` and n.created_at >= ${p(new Date(zonedToUtc(f.from, "00:00", business.timezone)).toISOString())}::timestamptz`;
   if (f.to) where += ` and n.created_at < ${p(new Date(zonedToUtc(addDays(f.to, 1), "00:00", business.timezone)).toISOString())}::timestamptz`;
   if (f.kind) where += ` and n.kind = ${p(f.kind)}`;

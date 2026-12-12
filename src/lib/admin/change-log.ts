@@ -13,6 +13,7 @@
  *   «admin», «barber»   the salon, from before the login was named on the row;
  *   «cron»              the app on its own (the monthly invoice drafts);
  *   «isolta-import»     the invoices brought in from the old tool's export;
+ *   «altegio-import»    the visits brought in from Altegio's export (tools/import-altegio.mjs);
  *   anything else       the app.
  *
  * Only the owner sees it: no switch of the rights list matches it, and it
@@ -42,7 +43,7 @@ export type ChangeValue =
 
 export type ChangeField = { key: string; before: ChangeValue | null; after: ChangeValue | null };
 
-export type ChangeAuthorKind = "login" | "gone" | "client" | "salon" | "barber" | "import" | "system";
+export type ChangeAuthorKind = "login" | "gone" | "client" | "salon" | "barber" | "import" | "altegio" | "system";
 
 export type ChangeRow = {
   id: string;
@@ -131,6 +132,7 @@ export function authorOf(actor: string, name: string | null, email: string | nul
   if (actor === "admin") return { kind: "salon", name: null };
   if (actor === "barber") return { kind: "barber", name: null };
   if (actor === "isolta-import") return { kind: "import", name: null };
+  if (actor === "altegio-import") return { kind: "altegio", name: null };
   return { kind: "system", name: null };
 }
 
