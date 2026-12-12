@@ -120,7 +120,12 @@ describe("the statement's fields for the page", () => {
     expect(oct.unbilledCents).toBe(oct.unbilledMonths.reduce((n, r) => n + r.cents, 0));
     // a sale and its minus row in no invoice come to nothing: the month is not named
     const [nov] = await query<{ id: string }>("select id from product_sales where created_at >= $1 and mode = 'client'", [new Date(at("2026-11-01", "00:00"))]);
-    expect(await reverseSale(biz, nov.id, owner)).toMatchObject({ ok: true });
+    const minus = await reverseSale(biz, nov.id, owner);
+    if (!minus.ok) throw new Error(`not reversed: ${minus.code}`);
+    // the minus row is dated by the database's clock (reverseSale takes no
+    // `now`), and a row made in a later month is that month's: Renat's
+    // «Сторно» is made here the same November, not on the day the test runs
+    await query("update product_sales set created_at = $2 where id = $1", [minus.id, new Date(at("2026-11-01", "09:00"))]);
     const again = await monthStatement(query, biz, demo.staff.valentin, "2026-11");
     expect(again.unbilledMonths.map((r) => r.month)).toEqual(["2026-10"]);
     expect(again.clientCount).toBe(0);

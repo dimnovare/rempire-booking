@@ -13,13 +13,26 @@ import { cleanSubscription, pushConfigured, queuePush, removeSubscription, saveS
 import { DEFAULT_ON, kindsFor, OWNER_KINDS, pushText, safeClient, wants, type PushText } from "@/lib/push-kinds";
 import { sendEmail } from "@/lib/email";
 import { sendSms } from "@/lib/sms";
-import { zonedToUtc } from "@/lib/tz";
+import { addDays, isoWeekday, todayIn, zonedToUtc } from "@/lib/tz";
 import { freshDemo, type Demo } from "./helpers";
 
 const TZ = "Europe/Tallinn";
 const at = (date: string, time: string) => zonedToUtc(date, time, TZ);
-// far enough ahead of the real clock that no visit here is «over»
-const DAY = "2026-12-01";
+/**
+ * The visits' day: the first Tuesday two weeks or more after today in
+ * Tallinn, so that no visit here is ever «over», whatever day the tests run.
+ * A Tuesday, as the words below read («вт», «Tue»). Read once, when the
+ * file loads: a run across midnight keeps the same day.
+ */
+const DAY = (() => {
+  let d = addDays(todayIn(TZ), 14);
+  while (isoWeekday(d) !== 2) d = addDays(d, 1);
+  return d;
+})();
+/** DAY as the push writes it, «01.12» */
+const DAY_DM = `${DAY.slice(8, 10)}.${DAY.slice(5, 7)}`;
+/** the evening before DAY, when its plan goes */
+const EVE = addDays(DAY, -1);
 const KEYS = { VAPID_PUBLIC_KEY: "test-public-key", VAPID_PRIVATE_KEY: "test-private-key" };
 const ENV = { NODE_ENV: "test", VITEST: "true", ...KEYS };
 
@@ -153,7 +166,7 @@ describe("push: who gets what", () => {
     expect(kindsFor("owner")).toEqual(OWNER_KINDS);
 
     await query("delete from notifications");
-    await planEveningPush(query, at("2026-11-30", "20:05"));
+    await planEveningPush(query, at(EVE, "20:05"));
     // own_plan is off until he switches it on
     expect(who(await pushRows()).filter((w) => w.startsWith("owner"))).toEqual(["owner:day_plan"]);
   });
@@ -170,10 +183,10 @@ describe("push: the words", () => {
   const payload = { visitId: "v1", startsAt: new Date(at(DAY, "14:30")).toISOString(), tz: TZ, client: "Test Client", services: [{ ru: "Стрижка", et: "Lõikus", en: "Haircut" }], staff: "Valentin" };
 
   it("say when, who and what, in the reader's language, and where a tap goes", () => {
-    expect(pushText("visit_new", payload, "ru")).toEqual({ title: "Новая запись", body: "вт 01.12, 14:30 · Test Client · Стрижка", url: "/b?d=2026-12-01", tag: "visit-v1" });
-    expect(pushText("visit_new", payload, "en")?.body).toBe("Tue 01.12, 14:30 · Test Client · Haircut");
-    expect(pushText("visit_moved", { ...payload, fromStart: new Date(at(DAY, "12:00")).toISOString() }, "ru")?.body).toBe("Test Client: вт 01.12, 12:00 → вт 01.12, 14:30");
-    expect(pushText("own_barber", { ...payload, action: "cancelled", reason: "заболел" }, "ru")).toMatchObject({ title: "Valentin: отмена записи", url: "/admin?d=2026-12-01" });
+    expect(pushText("visit_new", payload, "ru")).toEqual({ title: "Новая запись", body: `вт ${DAY_DM}, 14:30 · Test Client · Стрижка`, url: `/b?d=${DAY}`, tag: "visit-v1" });
+    expect(pushText("visit_new", payload, "en")?.body).toBe(`Tue ${DAY_DM}, 14:30 · Test Client · Haircut`);
+    expect(pushText("visit_moved", { ...payload, fromStart: new Date(at(DAY, "12:00")).toISOString() }, "ru")?.body).toBe(`Test Client: вт ${DAY_DM}, 12:00 → вт ${DAY_DM}, 14:30`);
+    expect(pushText("own_barber", { ...payload, action: "cancelled", reason: "заболел" }, "ru")).toMatchObject({ title: "Valentin: отмена записи", url: `/admin?d=${DAY}` });
     expect(pushText("own_barber", { ...payload, action: "cancelled", reason: "заболел" }, "ru")?.body).toContain("«заболел»");
   });
 
@@ -276,7 +289,7 @@ describe("push: the outbox", () => {
     if (!r.ok) throw new Error(r.code);
     const res = await runOutbox(query, Date.now(), ENV, senders);
     expect(res.sent).toBeGreaterThanOrEqual(1);
-    expect(sent).toEqual([{ userId: ids.valentin, msg: expect.objectContaining({ title: "Uus broneering", url: "/b?d=2026-12-01" }) }]);
+    expect(sent).toEqual([{ userId: ids.valentin, msg: expect.objectContaining({ title: "Uus broneering", url: `/b?d=${DAY}` }) }]);
     expect((await pushRows())[0].status).toBe("sent");
   });
 
@@ -305,8 +318,8 @@ describe("push: the outbox", () => {
     const v = await adminCreateVisit(demo.business, visit("valentin", "10:30"), ids.owner);
     if (!v.ok) throw new Error(v.code);
     await query("delete from notifications");
-    const evening = at("2026-11-30", "20:05");
-    expect(await planEveningPush(query, at("2026-11-30", "19:55"))).toBe(0);
+    const evening = at(EVE, "20:05");
+    expect(await planEveningPush(query, at(EVE, "19:55"))).toBe(0);
     expect(await planEveningPush(query, evening)).toBe(3);
     expect(await planEveningPush(query, evening + 30 * 60_000)).toBe(0);
     expect(who(await pushRows())).toEqual(["jevgeni:day_plan", "owner:own_plan", "valentin:day_plan"]);

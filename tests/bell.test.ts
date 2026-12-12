@@ -17,13 +17,26 @@ import { closeDb, query } from "@/lib/db";
 import { planEveningBell, planEveningPush, runOutbox } from "@/lib/outbox";
 import { queuePush, saveSubscription, setNotify } from "@/lib/push";
 import { pushText } from "@/lib/push-kinds";
-import { zonedToUtc } from "@/lib/tz";
+import { addDays, isoWeekday, todayIn, zonedToUtc } from "@/lib/tz";
 import { freshDemo, type Demo } from "./helpers";
 
 const TZ = "Europe/Tallinn";
 const at = (date: string, time: string) => zonedToUtc(date, time, TZ);
-// far enough ahead of the real clock that no visit here is «over»
-const DAY = "2026-12-01";
+/**
+ * The visits' day: the first Tuesday two weeks or more after today in
+ * Tallinn, so that no visit here is ever «over», whatever day the tests run.
+ * A Tuesday, as the words below read («Tue»). Read once, when the file
+ * loads: a run across midnight keeps the same day.
+ */
+const DAY = (() => {
+  let d = addDays(todayIn(TZ), 14);
+  while (isoWeekday(d) !== 2) d = addDays(d, 1);
+  return d;
+})();
+/** DAY as the push writes it, «01.12» */
+const DAY_DM = `${DAY.slice(8, 10)}.${DAY.slice(5, 7)}`;
+/** the evening before DAY, when its plan goes */
+const EVE = addDays(DAY, -1);
 const KEYS = { VAPID_PUBLIC_KEY: "test-public-key", VAPID_PRIVATE_KEY: "test-private-key" };
 const MIN = 60_000;
 
@@ -226,7 +239,7 @@ describe("bell: what a login reads", () => {
     // the desk reads English
     const desk = await bellFeed(query, ids.desk, demo.business.id, "en");
     expect(desk.map((i) => i.title)).toEqual(["New online booking", "New online booking"]);
-    expect(desk[0].body).toContain("Tue 01.12, 12:00");
+    expect(desk[0].body).toContain(`Tue ${DAY_DM}, 12:00`);
 
     // a barber sees his own visit only, none of the salon's
     const valentin = await bellFeed(query, ids.valentin, demo.business.id, "ru");
@@ -376,7 +389,7 @@ describe("bell: what a login reads", () => {
 });
 
 describe("bell: the evening plan", () => {
-  const evening = at("2026-11-30", "20:05");
+  const evening = at(EVE, "20:05");
 
   it("tomorrow's plan for every login the push would reach, phone or not, once a day, with its numbers", async () => {
     await adminCreateVisit(demo.business, visit("slava", "10:00"), ids.owner);
@@ -409,7 +422,7 @@ describe("bell: the evening plan", () => {
   });
 
   it("before the hour nothing; without the push keys the cron still writes the bell's, and no push", async () => {
-    expect(await planEveningBell(query, at("2026-11-30", "19:55"))).toBe(0);
+    expect(await planEveningBell(query, at(EVE, "19:55"))).toBe(0);
     delete process.env.VAPID_PUBLIC_KEY;
     delete process.env.VAPID_PRIVATE_KEY;
     await runOutbox(query, evening, { NODE_ENV: "test", VITEST: "true" });
