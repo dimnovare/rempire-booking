@@ -22,6 +22,7 @@ import { adminCancelVisit, adminUpdateVisit } from "@/lib/admin/visits";
 import { legacyHolder } from "@/lib/auth/rights-store";
 import { getBusiness } from "@/lib/availability";
 import { CONFIRMATIONS_PER_DAY, hashToken, queueConfirmation } from "@/lib/booking";
+import { knownPhone } from "@/lib/booking-code";
 import { ANON_NAME } from "@/lib/client-anon";
 import { closeDb, query } from "@/lib/db";
 import { sentToConsole } from "@/lib/email";
@@ -478,7 +479,7 @@ describe("visits", () => {
     );
     expect(r.visits.read).toBe(2);
     expect(r.visits.imported).toBe(2);
-    expect(r.visits.perBarber).toEqual({ Renat: 1, Slava: 1 });
+    expect(r.visits.perBarber).toEqual({ "Renat Gayanov": 1, "Slava Krasytel": 1 });
     const visits = await imported();
     const renat = visits.find((v) => v.staff_id === demo.staff.renat)!;
     const lines = await linesOf(renat.id);
@@ -580,9 +581,13 @@ describe("visits", () => {
     expect(matchStaff(staff, "")).toBeNull();
     // one of the two left: the one still working
     expect(matchStaff([staff[0], staff[1], { ...staff[2], active: false }], "Slava Other")?.id).toBe("2");
+    // the whole name here, the surname spelt another way in the export: the first name still finds him
+    expect(matchStaff([{ id: "1", display_name: "Renat Gayanov", active: true }], "Renat Gajanov")?.id).toBe("1");
 
-    // in the database: Slava under his whole name, the others under their first names
-    await query("update staff set display_name = 'Slava Krasytel' where id = $1", [demo.staff.slava]);
+    // in the database the barbers have name and surname (049); two of them put back under the first name alone, as a salon may write them
+    expect(await query("select display_name from staff where id = $1", [demo.staff.slava])).toEqual([{ display_name: "Slava Krasytel" }]);
+    await query("update staff set display_name = 'Jevgeni' where id = $1", [demo.staff.jevgeni]);
+    await query("update staff set display_name = 'Milena' where id = $1", [demo.staff.milena]);
     const r = await imp(
       twoClients(),
       visitsFile(
@@ -890,29 +895,34 @@ describe("messages about an imported visit", () => {
     expect(await query("select status, attempts from notifications where provider = 'altegio'")).toEqual([{ status: "sent", attempts: 0 }]);
   });
 
-  it("with an address: the e-mail reminder at the salon's lead and the SMS at its own; without one: the SMS only", async () => {
+  it("with an address: the e-mail reminder and the SMS at the visit's lead, the salon's; without one: the SMS only", async () => {
     await imp(twoClients(), file());
     const { mart, ivan } = await both();
-    // the day before: planned, nothing due
+    // an imported visit's lead is the salon's own, the one a client who picks no other gets
+    expect(readSettings(demo.business.settings).reminder_min).toBe(120);
+    expect(await query("select distinct reminder_min from appointments where source = 'import'")).toEqual([{ reminder_min: 120 }]);
+    // the day before: planned for the same moment as the SMS, nothing due
     await runOutbox(query, at(MON, "12:00"), LIVE);
     expect(sentSms).toHaveLength(0);
     expect(sentToConsole).toHaveLength(0);
     expect(await query("select appointment_id, recipient, locale, status, send_at from notifications where kind = 'reminder_email'")).toEqual([
-      { appointment_id: mart.id, recipient: MART_MAIL, locale: "en", status: "queued", send_at: new Date(at(TUE, "00:00")) },
+      { appointment_id: mart.id, recipient: MART_MAIL, locale: "en", status: "queued", send_at: new Date(at(TUE, "10:00")) },
     ]);
+    // the old lead of the letter alone (12 hours) is read by nothing: at midnight nothing goes
+    await runOutbox(query, at(TUE, "00:01"), LIVE);
+    expect(sentToConsole).toHaveLength(0);
+    expect(sentSms).toHaveLength(0);
 
-    // 12 hours before 12:00 (reminder_email_min): the letter, to the address Altegio wrote to, in the client's language
-    expect(readSettings(demo.business.settings).reminder_email_min).toBe(720);
-    await runOutbox(query, at(TUE, "00:00"), LIVE);
+    // 2 hours before 12:00: the letter, to the address Altegio wrote to, in the client's language, and the SMS, as for a visit booked here
+    await runOutbox(query, at(TUE, "10:01"), LIVE);
     expect(sentToConsole.map((l) => l.to)).toEqual([MART_MAIL]);
     expect(sentToConsole[0].subject).toContain("05.01");
     expect(sentToConsole[0].html).toContain("https://broneeri.rempire.ee/en/visit/");
-    expect(sentSms).toHaveLength(0);
-
-    // 2 hours before 12:00 the SMS goes, as for a visit booked here; then Ivan's
-    await runOutbox(query, at(TUE, "10:01"), LIVE);
+    // by name (round 19): the card and its address came together, from Altegio's card, in the run that brought the visit
+    expect(sentToConsole[0].html).toContain(">Hello, Mart Tamm!</p>");
     expect(sentSms.map((m) => m.to)).toEqual([MART.e164]);
-    expect(sentSms[0].text).toMatch(/reminder of your visit on 05\.01 at 12:00 with Renat/);
+    expect(sentSms[0].text).toMatch(/reminder of your visit on 05\.01 at 12:00 with Renat Gayanov/);
+    // then Ivan's SMS, two hours before 14:00
     await runOutbox(query, at(TUE, "12:01"), LIVE);
     expect(sentSms.map((m) => m.to)).toEqual([MART.e164, IVAN.e164]);
     expect(sentToConsole).toHaveLength(1);
@@ -1016,14 +1026,23 @@ describe("messages about an imported visit", () => {
     expect(text).not.toContain("@");
   });
 
-  it("booked in Altegio after the e-mail reminder's time: no late letter, as for a booking made here", async () => {
-    const now = at(TUE, "07:00");
-    await imp(twoClients(), visitsFile(visitRow({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, email: MART_MAIL, start: `${TUE} 12:00`, created: `${TUE} 06:00:00`, service: CUT, price: 35.0 })), { now });
-    await runOutbox(query, at(TUE, "07:05"), LIVE);
-    expect(await count("notifications", "kind = 'reminder_email'")).toBe(0);
-    expect(sentToConsole).toHaveLength(0);
-    // the SMS is planned all the same
-    expect(await count("notifications", "kind = 'reminder' and status = 'queued'")).toBe(1);
+  it("booked in Altegio after the reminder's time: no late letter, as for a booking made here", async () => {
+    // the reminder's time is 10:00, two hours before the visits. Altegio booked and confirmed Mart's at 10:30, Ivan's at 09:30
+    const now = at(TUE, "10:40");
+    await imp(
+      twoClients(),
+      visitsFile(
+        visitRow({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, email: MART_MAIL, start: `${TUE} 12:00`, created: `${TUE} 10:30:00`, service: CUT, price: 35.0 }),
+        visitRow({ staff: "Slava Krasytel", client: IVAN.name, phone: IVAN.phone, email: "ivan.testov@example.test", start: `${TUE} 12:00`, created: `${TUE} 09:30:00`, service: CUT, price: 30.0 }),
+      ),
+      { now },
+    );
+    await runOutbox(query, at(TUE, "10:45"), LIVE);
+    // Mart's confirmation has just told him; Ivan's was before the reminder's time, so his letter goes, with his SMS
+    expect(await query("select recipient from notifications where kind = 'reminder_email'")).toEqual([{ recipient: "ivan.testov@example.test" }]);
+    expect(sentToConsole.map((l) => l.to)).toEqual(["ivan.testov@example.test"]);
+    // the SMS has no such rule: both are planned, as for any visit more than a quarter of an hour away
+    expect(await count("notifications", "kind = 'reminder' and channel = 'sms'")).toBe(2);
   });
 
   it("the booking form's daily limit of confirmations to one address counts our letters only", async () => {
@@ -1084,7 +1103,7 @@ describe("the visit's history says it came from Altegio", () => {
     expect(rows[0].author).toEqual({ kind: "altegio", name: null });
     expect(rows[0].object.at).toBe(at(TUE, "12:00"));
     expect(rows[0].fields.find((f) => f.key === "source")?.after).toEqual({ t: "text", v: "altegio" });
-    expect(rows[0].fields.find((f) => f.key === "staff_id")?.after).toEqual({ t: "text", v: "Renat" });
+    expect(rows[0].fields.find((f) => f.key === "staff_id")?.after).toEqual({ t: "text", v: "Renat Gayanov" });
   });
 
   it("an imported visit is not in the feed until something happens to it here", async () => {
@@ -1160,10 +1179,10 @@ describe("a second run, a dry run, undo", () => {
       const after = await counts();
 
       const dry = await imp(twoClients(), fresher(), { dryRun: true });
-      expect(dry.visits).toMatchObject({ imported: 1, already: 1, stale: [{ barber: "Renat", start: `${MON} 10:00` }] });
+      expect(dry.visits).toMatchObject({ imported: 1, already: 1, stale: [{ barber: "Renat Gayanov", start: `${MON} 10:00` }] });
       expect(dry.stops).toEqual([STOP]);
       const text = formatImport(dry).join("\n");
-      expect(text).toMatch(/from an earlier run, not in this file any more\s+1\n\s+Renat · 2027-01-04 10:00\n/);
+      expect(text).toMatch(/from an earlier run, not in this file any more\s+1\n\s+Renat Gayanov · 2027-01-04 10:00\n/);
       expect(text).toMatch(/A REAL RUN WOULD STOP and write nothing:\n\s+1 visit to come from an earlier run is not in this file any more: run undo first/);
       expect(await counts()).toEqual(after);
 
@@ -1197,7 +1216,7 @@ describe("a second run, a dry run, undo", () => {
       expect((await imp(twoClients(), visitsFile(noon()), { dryRun: true })).visits.stale).toEqual([]);
       // Ivan's is still to come at 11:30 and missing from an empty file; at 12:30 it has started
       const empty = (now: number) => imp(twoClients(), visitsFile(), { dryRun: true, now });
-      expect((await empty(at(MON, "11:30"))).visits.stale).toEqual([{ barber: "Slava", start: `${MON} 12:00` }]);
+      expect((await empty(at(MON, "11:30"))).visits.stale).toEqual([{ barber: "Slava Krasytel", start: `${MON} 12:00` }]);
       expect((await empty(at(MON, "12:30"))).visits.stale).toEqual([]);
     });
 
@@ -1208,7 +1227,7 @@ describe("a second run, a dry run, undo", () => {
       expect(dry.visits.stale).toHaveLength(32);
       expect(dry.stops).toEqual(["32 visits to come from an earlier run are not in this file any more: run undo first, then import again"]);
       const text = formatImport(dry).join("\n");
-      expect(text.match(/Renat · 2027-02-/g)).toHaveLength(30);
+      expect(text.match(/Renat Gayanov · 2027-02-/g)).toHaveLength(30);
       expect(text).toContain("      and 2 more");
     });
   });
@@ -1218,7 +1237,7 @@ describe("a second run, a dry run, undo", () => {
     const dry = await imp(twoClients(), visits(), { dryRun: true });
     expect(dry.dryRun).toBe(true);
     expect(dry.clients).toMatchObject({ imported: 2, fromVisits: 1 });
-    expect(dry.visits).toMatchObject({ imported: 3, perBarber: { Renat: 1, Slava: 2 }, first: `${MON} 10:00`, last: `${TUE} 12:00` });
+    expect(dry.visits).toMatchObject({ imported: 3, perBarber: { "Renat Gayanov": 1, "Slava Krasytel": 2 }, first: `${MON} 10:00`, last: `${TUE} 12:00` });
     expect(await counts()).toEqual(before);
     expect(formatImport(dry)[0]).toMatch(/^DRY RUN/);
     const real = await imp(twoClients(), visits());
@@ -1739,6 +1758,32 @@ describe("undo is the dress rehearsal's tool", () => {
   });
 });
 
+/* ---------- the SMS code for new numbers (051) ---------- */
+
+describe("the SMS code for new numbers", () => {
+  it("an imported client's numbers are known to the salon, so he books online without a code; no imported visit is «номер не подтверждён»", async () => {
+    expect(readSettings(demo.business.settings).sms_code_on).toBe(true);
+    const known = (phone: string) => knownPhone(query, demo.business.id, phone);
+    // Mart's phone and his second one, Ivan (no visit), and a card made from a visit's row
+    const phones = [MART.e164, "+37255500091", IVAN.e164, "+37255500033"];
+    for (const phone of phones) expect(await known(phone), phone).toBe(false);
+    await imp(
+      clientsFile(clientRow({ name: MART.name, phone: MART.phone, email: MART_MAIL, phone2: 37255500091.0 }), clientRow({ name: IVAN.name, phone: IVAN.phone })),
+      visitsFile(
+        visitRow({ staff: "Renat Gayanov", client: MART.name, phone: MART.phone, email: MART_MAIL, start: `${MON} 10:00`, service: CUT, price: 35.0 }),
+        visitRow({ staff: "Slava Krasytel", client: "Guest New", phone: 37255500033.0, start: `${MON} 12:00`, service: CUT, price: 30.0 }),
+      ),
+    );
+    for (const phone of phones) expect(await known(phone), phone).toBe(true);
+    expect(await known("+37255500099")).toBe(false);
+    expect(await query("select distinct phone_unconfirmed from appointments where source = 'import'")).toEqual([{ phone_unconfirmed: false }]);
+    expect(await count("booking_codes")).toBe(0);
+    // taken out again, they are new numbers again
+    await undoAltegio(db, { yes: true });
+    for (const phone of phones) expect(await known(phone), phone).toBe(false);
+  });
+});
+
 /* ---------- the report ---------- */
 
 describe("the report", () => {
@@ -1810,8 +1855,8 @@ describe("the report", () => {
     expect(line("  read")).toBe("10");
     expect(line("deleted in Altegio (left out)")).toBe("1");
     expect(line("before 2027-01-04 (left out)")).toBe("1");
-    expect(line("    Renat")).toBe("2");
-    expect(line("    Slava")).toBe("1");
+    expect(line("    Renat Gayanov")).toBe("2");
+    expect(line("    Slava Krasytel")).toBe("1");
     expect(line("blocked time, enter by hand")).toBe("1");
     expect(line("  enter by hand")).toBe("2");
     expect(line("shortened to fit before the next visit")).toBe("1");
@@ -2045,7 +2090,7 @@ describe("the command line", () => {
     const r = await go(["import", ...files(), "--from", FROM, "--dry-run", "--local-demo"], { env: {} });
     expect(r.code).toBe(0);
     expect(r.text).toMatch(/^DRY RUN/);
-    expect(r.report.visits).toMatchObject({ imported: 2, perBarber: { Renat: 1, Slava: 1 } });
+    expect(r.report.visits).toMatchObject({ imported: 2, perBarber: { "Renat Gayanov": 1, "Slava Krasytel": 1 } });
     expect(r.report.clients).toMatchObject({ imported: 2 });
     // the tests' own database was not the one it ran on
     expect(await counts()).toEqual(before);

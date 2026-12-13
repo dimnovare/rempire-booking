@@ -60,6 +60,12 @@
  *   confirmation of ours, no push. Its SMS reminder is planned as any
  *   visit's is, by the cron from appointments.reminder_min
  *   (src/lib/outbox.ts), and carries a change-or-cancel link of its own.
+ *   The lead is the salon's own (settings.reminder_min), the one a client
+ *   who picks no other gets; the e-mail reminder goes at the same moment.
+ * - The SMS code for new numbers (051, src/lib/booking-code.ts): an
+ *   imported client is a client of the salon (clients.source «import»), so
+ *   his numbers are known and he books online without a code; an imported
+ *   visit is never «phone_unconfirmed» (the column's default stands).
  * - Altegio confirmed the visit by e-mail to the address in its row when it
  *   was booked there. The import records that as one outbox row
  *   (confirmation, e-mail, sent, provider «altegio», dated «Создал →
@@ -72,7 +78,10 @@
  *   person's two numbers: the address is each card's own, as Altegio has
  *   it. Every other visit gets the SMS only, and is counted. The admin
  *   shows the row as «Подтверждение отправил Altegio», and the messages
- *   report leaves it out.
+ *   report leaves it out. Such a letter greets the client by the card's
+ *   name when this run made the card too (src/lib/outbox.ts greetingName:
+ *   card and visit written in one transaction have one created_at); a
+ *   card from an earlier run is greeted by name once a visit took place.
  * - A second run adds nothing: a visit's key is «import:» and the sha-256
  *   of its barber, start and phone. A real run refuses while a visit to
  *   come from an earlier run is not in the file any more (moved, cancelled
@@ -342,7 +351,10 @@ function wallClock(at, tz) {
   return `${p.year}-${two(p.month)}-${two(p.day)} ${two(p.hour)}:${two(p.minute)}`;
 }
 
-/** The salon's SMS lead, as src/lib/settings.ts reads it (15 minutes to 48 hours, else 2 hours). */
+/**
+ * The salon's reminder lead, as src/lib/settings.ts reads it (15 minutes to 48 hours, else 2 hours): the one a visit
+ * gets when its client picks no other. The SMS and the e-mail reminder of the visit both go then (src/lib/outbox.ts).
+ */
 export function reminderMin(settings) {
   let s = settings;
   if (typeof s === "string") {

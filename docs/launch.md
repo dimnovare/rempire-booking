@@ -245,8 +245,11 @@ without it the report is counts, barbers, starts and row numbers of the file.
   (`clients.marketing_opt_out` on every imported card: a mass message skips
   him), since Altegio's consent column says «Нет» for all; reminders of
   their own visits stay on.
-- **Visits:** the barber by his name, the services by their Russian names,
-  the price from the export, the length from the barber's own times here.
+- **Visits:** the barber by his name as «Сотрудники» has it (name and
+  surname since migration 049, as the export writes them; else the one
+  barber with that first name), the services by their Russian names, the
+  price from the export, the length from the barber's own times here. The
+  report names each barber as the database does.
   An unknown barber or service stops the run with the whole list (a dry run
   lists them and goes on): rename here or in the file, or add the service.
   A visit that would run into the barber's next one ends where that one
@@ -262,22 +265,29 @@ without it the report is counts, barbers, starts and row numbers of the file.
   row names somebody other than the card (`--details` shows both names):
   look at those.
 - **Messages:** the import itself sends nothing: no confirmation of ours,
-  no push. An imported visit's SMS reminder goes like any visit's, with its
-  own change-or-cancel link, once messages are live (`ALLOW_INDEXING=yes`,
+  no push. An imported visit has the salon's reminder lead («Уведомления»,
+  2 hours unless changed), the one a client who picks no other gets, and
+  its SMS reminder goes then like any visit's, with its own
+  change-or-cancel link, once messages are live (`ALLOW_INDEXING=yes`,
   step 11).
+- **The SMS code for new numbers (051):** an imported client's number, and
+  his second one, is a number the salon knows: he books online without a
+  code from the first time. No imported visit is marked «номер не
+  подтверждён». After `undo` the numbers are new again.
 - **E-mail, as Altegio gives it today:** Altegio confirmed each visit by
   e-mail to the address in its row («Клиент → Email»). The import writes
   that confirmation down as one outbox row, already sent, provider
   `altegio`, dated «Создал → Дата»: the row our letters look for, so the
-  visit gets the e-mail reminder (12 hours before, as «Уведомления» has
-  it) and the «moved», «cancelled», no-show and review-request letters at
-  that address; once the client has come to such a visit, a visit the desk
-  books for him later is confirmed there too. Since the visit is on the
-  card that owns the phone, the address counts only when it is that card's
-  own: the same as the card's e-mail (capitals aside), or, for a card the
-  import made with no e-mail, the first address of its visits' rows, which
-  the card then takes. Never a placeholder: an address that 5 or more
-  clients have in the two files (a client's own two phones are one client)
+  visit gets the e-mail reminder (at the visit's own lead, the same moment
+  as its SMS) and the «moved», «cancelled», no-show and review-request
+  letters at that address; once the client has come to such a visit, a
+  visit the desk books for him later is confirmed there too. Since the
+  visit is on the card that owns the phone, the address counts only when
+  it is that card's own: the same as the card's e-mail (capitals aside),
+  or, for a card the import made with no e-mail, the first address of its
+  visits' rows, which the card then takes. Never a placeholder: an address
+  that 5 or more clients have in the two files (a client's own two phones
+  are one client)
   is nobody's own, and the report counts those visits as «e-mail of 5 or
   more clients (a placeholder)». Fewer clients with one address are a
   family or one person's two numbers: it is each card's own, and each gets
@@ -288,13 +298,19 @@ without it the report is counts, barbers, starts and row numbers of the file.
   The visit's window and the client's card show it as «Подтверждение
   отправил Altegio»; the «Сообщения» report and the booking form's
   five-letters-a-day limit leave it out; `undo` removes it with its visit.
+  The reminder letter greets the client by the card's name («Здравствуйте,
+  …!», round 19) when the clients and the visits came in one run, since
+  the card and the visit were then written together; so look at the rows
+  the report counts as «the row's name is not the card's name» before the
+  real run. With the clients in one run and the visits in a later one the
+  letter has no name until a visit took place.
 - **Import and go-live in one evening.** The real import (step 8) and the
   redeploy with `ALLOW_INDEXING=yes` (step 11) go in the same evening, with
   no imported visit starting within the salon's reminder lead in between
-  (12 hours for the e-mail reminder, 2 hours for the SMS): a reminder that
-  comes due before that redeploy goes to the shop inbox (e-mail) or into
-  the server log (SMS), counts as sent, and is not sent to the client
-  again.
+  (2 hours unless «Уведомления» says otherwise; the e-mail reminder and
+  the SMS go at the same moment): a reminder that comes due before that
+  redeploy goes to the shop inbox (e-mail) or into the server log (SMS),
+  counts as sent, and is not sent to the client again.
 - The visit's window shows «Импорт из Altegio» in its history. The same
   files twice add nothing.
 - **`undo`** takes the import out again, and is the dress rehearsal's
