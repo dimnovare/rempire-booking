@@ -1287,7 +1287,7 @@ export const en: typeof ru = {
     anyOff: "A client picks a barber first. «Any available barber» is not offered.",
     phoneCheck: "Phone check",
     smsCode: "SMS code for new numbers",
-    smsCodeOn: "A client whose number the salon does not have yet types a 4-digit code from an SMS before booking. Regular clients never see it. About 3 cents per SMS. If the SMS cannot be sent, the booking still goes through, marked «number not confirmed».",
+    smsCodeOn: "A client whose number the salon does not have yet types a 4-digit code from an SMS before booking. Regular clients never see it. About 3 cents per SMS. If SMS is not working (not set up, or the provider is down), the booking still goes through, marked «number not confirmed». At most 60 codes a day: past that, new numbers are asked to call the salon, and the owner gets an e-mail.",
     smsCodeOff: "Everyone books without a code, as before.",
     mins: (n: number) => (n > 0 && n % 1440 === 0 ? `${n / 1440} ${pl(n / 1440, "day", "days")}` : minsText(n, "h", "min")),
     link: "Online booking link",

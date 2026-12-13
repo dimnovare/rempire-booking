@@ -100,6 +100,7 @@ Both records were added on 17.11.2026, in Dim's Cloudflare account.
 | `DATABASE_SSL_CA` | Config | Claude, 17.11.2026 | the database's own CA certificate, PEM. Public, not a secret |
 | `DB_DRIVER`, `SEED_DEMO` | — | CI, per deploy | `auto`, `yes` |
 | `ALLOW_INDEXING` | — | nobody | stays unset on staging |
+| `E2E_SERVER`, `SMS_CONSOLE_DOWN_TO`, `SMS_CONSOLE_REFUSE_TO` | — | nobody | never set on Vercel: the e2e server's own (`e2e/server.mjs`). `E2E_SERVER=yes` would let a production build print SMS codes to its log; the code ignores it where `VERCEL_ENV` is production or preview all the same (`deployed()` in `src/lib/sms.ts`) |
 
 - Paste the Railway value as it is. Do not add `?sslmode=…`: `pg` lets the
   URL's `sslmode` replace the TLS settings the code chose.

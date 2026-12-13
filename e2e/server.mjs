@@ -59,8 +59,15 @@ const env = {
   MESSAGGIO_LOGIN: "",
   MESSAGGIO_SENDER: "",
   SMS_TEST_TO: "",
-  // never a deployed site: the booking code is printed to the log, where the specs read it (src/lib/sms.ts, deployed)
+  // never a deployed site: the booking code is printed to the log, where the specs read it (src/lib/sms.ts,
+  // deployed). E2E_SERVER says so outright: a production build (E2E_PROD) counts as deployed without it.
+  // Never set it anywhere else.
   VERCEL_ENV: "",
+  E2E_SERVER: "yes",
+  // the console's stand-ins for SMS that fails (src/lib/sms.ts): a provider that is down for the first two
+  // numbers, one that refuses the next two (e2e/booking-code.spec.ts, one of each a phone)
+  SMS_CONSOLE_DOWN_TO: "+37255550531,+37255550533",
+  SMS_CONSOLE_REFUSE_TO: "+37255550532,+37255550534",
   SHOP_API_URL: "",
   SHOP_API_SECRET: "",
   SHOP_API_READ_SECRET: "",

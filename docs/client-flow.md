@@ -260,15 +260,44 @@ code for numbers the salon has not seen; regulars notice nothing. About
   page holds; a new time or barber is a new key), services, barber and
   start. Kept only as an HMAC keyed with the database's own salt (035),
   the number too; never in a log, the outbox or the database in clear.
-  «Отправить ещё раз» replaces the old code; the same «Записаться»
-  again within the minute sends nothing new. The SMS is English, one
+  «Отправить ещё раз» replaces that request's old code (another
+  request's code for the number stays alive, so nobody locks a stranger
+  out by asking for codes to his number); the same «Записаться» again
+  within the minute sends nothing new, two at once included (asked under
+  the salon's lock). The SMS is English, one
   GSM-7 part: «REMPIRE: your booking code is 1234. Valid for 10
   minutes.» (the salon's name in front).
-- **What it may cost.** At most 3 codes a number and 5 an address an hour
-  (the address as the booking limit counts it: none, or this machine, is
-  not counted), 60 a salon in 24 hours. Past a number's or an address's
-  hour, and after five wrong tries, nothing is booked: a line asks to
-  call the salon, with its number.
+- **What it may cost** (security review, 13.12.2026). A number: 3 codes an
+  hour, 5 a day. An address: 5 an hour, 10 a day (the address as the
+  booking limit counts it: none, or this machine, is not counted; its
+  hash starts afresh at the salon's midnight, accepted). The salon: 60 in
+  24 hours. Every window rolls. A code typed for a number that has no
+  live code («expired»: none sent, or ten minutes gone) costs the address
+  one of its codes too: whether a number is a client's (it books) or new
+  (it is asked) is visible by design, but not for free. Past any limit,
+  and after five wrong tries, nothing is sent and nothing is booked: a
+  line asks to call the salon, with its number.
+  - **The salon's 60 used up** refuses every new number («Сейчас мы не
+    можем отправить код на новый номер. Позвоните в салон…»; regulars
+    book as always) and mails the salon's owner logins, once a salon
+    day, in each login's language: there is no alert address of ours in
+    the code yet (`docs/launch.md` B7 has none), so the owner hears of
+    it, and may switch the check off. Before the review the 60th code
+    booked the rest unconfirmed: one address and two numbers could burn
+    the salon's day and keep it burnt.
+- **Only to these countries** (`CODE_COUNTRIES` in
+  `src/lib/booking-code.ts`, by calling code): Estonia and the rest of
+  the EU (27) and the EEA (Iceland, Liechtenstein, Norway), the United
+  Kingdom, Switzerland and Ukraine, 33 in all. Why: REMPIRE's clients
+  come from there, and an SMS elsewhere can cost many times as much.
+  «SMS pumping» lives on that: fake sign-ups that make a site text
+  premium-rate numbers in expensive countries, the site paying. A new
+  number from anywhere else gets «На номер этой страны мы не можем
+  отправить код. Позвоните в салон…» under the phone and the salon's
+  number; it is never booked unconfirmed. A client the salon knows books
+  from any number. France's overseas departments (+262, +590, +594, +596)
+  and the Faroes and Greenland have calling codes of their own and are
+  not in the list.
 - **Deliverability: a code is asked for only when an SMS can reach the
   number** (`smsReaches` in `src/lib/sms.ts`):
   - Messaggio set up, and the number one it may text now (on the live
@@ -280,13 +309,25 @@ code for numbers the salon has not seen; regulars notice nothing. About
     preview) nobody reads the print, so no: and a code is never printed
     there. Locally and in tests the printed SMS stands in for the real
     one (Vitest reads `sentSms`, Playwright the server's log), so yes.
-- **When no code can go** — the salon's 60 for the day used up, SMS not
-  able to reach the number (the rule above), or the provider refusing or
-  failing — the booking goes through all the same, marked
-  `appointments.phone_unconfirmed`. The staff see «номер не подтверждён»
-  under the number on the visit's card (the admin's wide window and phone
-  sheet, the barber app's sheet). The client sees no difference. A dead
-  SMS provider never costs the salon a real client.
+  - «Deployed» fails closed: a production build (`NODE_ENV=production`)
+    counts as deployed even when `VERCEL_ENV` is missing, unless it is the
+    e2e server, which says so itself (`E2E_SERVER=yes`, never set on
+    Vercel; `VERCEL_ENV` production or preview wins over it).
+- **The provider refuses this number** (a junk number such as
+  `+3721234567`, which is a number to us but not to the network): nothing
+  is booked; under the phone «Не удалось отправить SMS на этот номер.
+  Проверьте его или позвоните в салон.» and the salon's number. The try
+  counts toward the number's, the address's and the salon's limits.
+- **When SMS cannot go to any number** — SMS not set up or not able to
+  reach a phone from here (the rule above), the provider refusing our
+  account (401, 403) or failing (429, 5xx, no answer) — the booking goes
+  through all the same, marked `appointments.phone_unconfirmed`; nothing
+  went, so the try is not counted. A request that timed out may still
+  have been delivered: booked, marked, and the try counts. The staff see
+  «номер не подтверждён» under the number on the visit's card (the
+  admin's wide window and phone sheet, the barber app's sheet). The
+  client sees no difference. A dead SMS provider never costs the salon a
+  real client.
 - **One visit per «Записаться».** The Idempotency-Key still guarantees
   it: «Подтвердить» twice with the right code books once (the second
   gets the same visit back), and the code is used up in the visit's own
@@ -294,7 +335,8 @@ code for numbers the salon has not seen; regulars notice nothing. About
 - **API.** `POST /api/bookings` answers 202 `{ code: "sent", to,
   resendIn }` instead of booking; the same request with `code` books (201)
   or answers 422 `code_wrong` (`left`) / `code_expired`, 429 `code_tries`
-  / `code_limit`.
+  / `code_limit` / `code_cap`. A number no code can go to: 422
+  `phone_unreachable` or `phone_country`, both with `field: "phone"`.
 
 ## Moving and cancelling (the visit's own link)
 

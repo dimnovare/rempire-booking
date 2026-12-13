@@ -124,6 +124,7 @@ Note: with `SITE_URL` set, client letters and SMS from staging point at
 
 **At the move:** the same with `book.rempire.ee` and `staff.rempire.ee`
 (B2), in the order of «The move» below.
+`book.` must stay **DNS only** (no Cloudflare proxy): proxied, every client reaches the app from Cloudflare's address, and the per-address limits (bookings, SMS codes) count them all as one.
 
 ## Decisions for Dim
 

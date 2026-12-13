@@ -857,3 +857,57 @@ export function letterSubject(kind: string, locale: Locale, o: { startsAt?: stri
   const [, mm, dd] = s.date.split("-").map(Number);
   return copy.subject(`${pad2(dd)}.${pad2(mm)}`, s.time);
 }
+
+// ---- the salon's SMS codes for the day used up (src/lib/booking-code.ts) --
+
+/**
+ * To the salon's owner logins, once a day at most, when the 60 SMS codes for
+ * new numbers in 24 hours are used up (security review, 13.12.2026): from
+ * then on a new number cannot book online until the codes free up, so the
+ * owner should know, and may switch the check off. Plain text, in the
+ * login's own language; never a client's number.
+ */
+export function codeCapLetter(locale: Locale, salon: string, cap: number, link: string): { subject: string; text: string } {
+  const name = salon.trim() || "REMPIRE";
+  if (locale === "et")
+    return {
+      subject: `${name}: uute numbrite SMS-koodid on tänaseks otsas`,
+      text: [
+        `Viimase 24 tunni jooksul saatis veebibroneering uutele numbritele ${cap} SMS-koodi: see on päevane piir.`,
+        "",
+        "Kuni see vabaneb, ei saa uus number veebis broneerida: leht palub helistada salongi. Andmebaasis olevad kliendid broneerivad nagu tavaliselt.",
+        "",
+        "Kui uusi kliente polnud nii palju, võib keegi koode meelega ära kulutada. Numbri kontrolli saab välja lülitada: «Seaded → Veebibroneering → Numbri kontroll». Siis saavad kõik veebis broneerida, ilma koodita.",
+        link,
+        "",
+        "See kiri tuleb kõige rohkem kord päevas.",
+      ].join("\n"),
+    };
+  if (locale === "en")
+    return {
+      subject: `${name}: the SMS codes for new numbers are used up for today`,
+      text: [
+        `In the last 24 hours online booking sent ${cap} SMS codes to new numbers: the daily limit.`,
+        "",
+        "Until it frees up, a new number cannot book online: the page asks to call the salon. Clients already in the base book as usual.",
+        "",
+        "If there were not that many new clients, someone may be using up the codes on purpose. The number check can be switched off in «Settings → Online booking → Phone check»: then everybody can book online, without a code.",
+        link,
+        "",
+        "This letter comes once a day at most.",
+      ].join("\n"),
+    };
+  return {
+    subject: `${name}: коды по SMS для новых номеров на сегодня закончились`,
+    text: [
+      `За последние 24 часа онлайн-запись отправила ${cap} кодов по SMS на новые номера: это дневной предел.`,
+      "",
+      "Пока он не освободится, новый номер не может записаться онлайн: страница просит позвонить в салон. Клиенты, которые уже есть в базе, записываются как обычно.",
+      "",
+      "Если стольких новых клиентов не было, возможно, кто-то нарочно тратит коды. Проверку номера можно отключить: «Настройки → Онлайн-запись → Проверка номера». Тогда онлайн смогут записаться все, без кода.",
+      link,
+      "",
+      "Это письмо приходит не чаще раза в день.",
+    ].join("\n"),
+  };
+}

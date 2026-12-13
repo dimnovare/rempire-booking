@@ -941,20 +941,27 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
         setTaken(j.alternatives ?? []);
         setAvail(null);
         if (onCode) setScreen("details");
+      } else if (res.status === 422 && (j.error === "phone_unreachable" || j.error === "phone_country")) {
+        // no code can go to this number (the provider refused it, or its country): nothing booked; the
+        // details, the line under the number, and the salon's phone
+        setErrors({ phone: j.error === "phone_country" ? c.codeCountry : c.codeNoSms });
+        if (onCode) changeNumber();
+        requestAnimationFrame(() => document.getElementById("f-phone")?.focus());
       } else if (onCode) {
         if (j.error === "code_wrong") setCodeError(c.codeWrong(Number(j.left) || 0));
         else if (j.error === "code_expired") {
           setCodeError(c.codeExpired);
           setCodeTo((t) => (t ? { ...t, resendAt: 0 } : t));
-        } else if (j.error === "code_tries" || j.error === "code_limit" || res.status === 429) {
-          setCodeError(j.error === "code_tries" ? c.codeTries : j.error === "code_limit" ? c.codeLimit : c.errTooMany);
+        } else if (j.error === "code_tries" || j.error === "code_limit" || j.error === "code_cap" || res.status === 429) {
+          setCodeError(j.error === "code_tries" ? c.codeTries : j.error === "code_limit" ? c.codeLimit : j.error === "code_cap" ? c.codeCap : c.errTooMany);
           setCodeCall(true);
         } else setCodeError(c.errGeneric);
       } else if (res.status === 422 && j.field && ["name", "phone", "email"].includes(j.field)) {
         setErrors({ [j.field]: j.field === "name" ? c.errName : j.field === "phone" ? c.errPhone : c.errEmail });
       } else if (res.status === 429) {
-        // too many codes for this number or address this hour: no code, no visit; the salon books by phone
-        setFormError(j.error === "code_limit" ? c.codeLimit : c.errTooMany);
+        // too many codes for this number or address, or the salon's codes for the day used up: no code,
+        // no visit; the salon books by phone
+        setFormError(j.error === "code_limit" ? c.codeLimit : j.error === "code_cap" ? c.codeCap : c.errTooMany);
       } else {
         setFormError(c.errGeneric);
       }
@@ -1584,6 +1591,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
               `${c.phone} *`,
               <input className="input" id="f-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={onField("phone")} maxLength={30} required />,
             )}
+            {/* no code can go to this number (src/lib/booking-code.ts): the salon books it by phone */}
+            {(errors.phone === c.codeNoSms || errors.phone === c.codeCountry) && catalog.location.phone && (
+              <a className="btn btn-soft" href={`tel:${catalog.location.phone.replace(/\s/g, "")}`}>
+                {c.callSalon}
+              </a>
+            )}
             {field(
               "email",
               c.email,
@@ -1635,7 +1648,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
                 {formError}
               </p>
             )}
-            {(formError === c.errTooMany || formError === c.codeLimit) && catalog.location.phone && (
+            {(formError === c.errTooMany || formError === c.codeLimit || formError === c.codeCap) && catalog.location.phone && (
               <a className="btn btn-soft" href={`tel:${catalog.location.phone.replace(/\s/g, "")}`}>
                 {c.callSalon}
               </a>

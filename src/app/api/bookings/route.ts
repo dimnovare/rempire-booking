@@ -19,10 +19,13 @@
  * 409 { error: "slot_taken", alternatives: [[startMs, staffId, extraCents], …] }
  * 422 { error: "invalid", field }
  * 422 { error: "code_wrong", left }   not the code; tries left
- * 422 { error: "code_expired" }       no live code for this «Book»: send a new one
+ * 422 { error: "code_expired" }       no live code for this «Book»: send a new one (counts against the address)
+ * 422 { error: "phone_unreachable", field: "phone" }  the SMS provider refused this number: check it, or call the salon
+ * 422 { error: "phone_country", field: "phone" }      a new number of a country codes do not go to: call the salon
  * 429 { error: "too_many" }  many bookings from this address (src/lib/booking-limit.ts)
  * 429 { error: "code_tries" }  five wrong tries: that code is dead (call the salon)
- * 429 { error: "code_limit" }  too many codes for this number or address this hour (call the salon)
+ * 429 { error: "code_limit" }  too many codes for this number or address in the hour or the day (call the salon)
+ * 429 { error: "code_cap" }    the salon's codes for the day are used up (call the salon; the owner is mailed)
  *
  * With an e-mail, the booking queued its confirmation; it goes out right
  * after this response (the cron retries it if that fails).
@@ -142,5 +145,11 @@ function codeAnswer(a: CodeAnswer): Response {
       return Response.json({ error: "code_tries" }, { status: 429, headers: NO_STORE });
     case "limit":
       return Response.json({ error: "code_limit" }, { status: 429, headers: NO_STORE });
+    case "cap":
+      return Response.json({ error: "code_cap" }, { status: 429, headers: NO_STORE });
+    case "rejected":
+      return Response.json({ error: "phone_unreachable", field: "phone" }, { status: 422, headers: NO_STORE });
+    case "country":
+      return Response.json({ error: "phone_country", field: "phone" }, { status: 422, headers: NO_STORE });
   }
 }

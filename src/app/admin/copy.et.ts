@@ -1286,7 +1286,7 @@ export const et: typeof ru = {
     anyOff: "Klient valib kõigepealt barberi. «Ükskõik milline vaba meister» pole pakutud.",
     phoneCheck: "Numbri kontroll",
     smsCode: "SMS-kood uutele numbritele",
-    smsCodeOn: "Klient, kelle numbrit salongi andmebaasis veel pole, sisestab enne broneerimist SMS-iga saadetud 4-kohalise koodi. Püsikliendid koodi ei näe. Umbes 3 senti SMS-i kohta. Kui SMS-i ei saa saata, läheb broneering ikkagi läbi märkega «number pole kinnitatud».",
+    smsCodeOn: "Klient, kelle numbrit salongi andmebaasis veel pole, sisestab enne broneerimist SMS-iga saadetud 4-kohalise koodi. Püsikliendid koodi ei näe. Umbes 3 senti SMS-i kohta. Kui SMS ei tööta (seadistamata või teenusepakkuja rike), läheb broneering ikkagi läbi märkega «number pole kinnitatud». Kuni 60 koodi ööpäevas: edasi palutakse uutel numbritel salongi helistada ja omanikule tuleb kiri.",
     smsCodeOff: "Kõik broneerivad ilma koodita, nagu varem.",
     mins: (n: number) => (n > 0 && n % 1440 === 0 ? `${n / 1440} ${pl(n / 1440, "päev", "päeva")}` : minsText(n, "t", "min")),
     link: "Veebibroneeringu link",

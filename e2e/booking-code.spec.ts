@@ -26,12 +26,16 @@ import {
  * books as before; a new one types the code from the SMS (here: from the
  * e2e server's log, where its console transport prints every SMS). Wrong
  * code, «Изменить номер» with the form kept, «Отправить ещё раз» after its
- * countdown. And when no code can go (here: the salon's 60 codes a day used
- * up), the visit is booked all the same and the staff see «номер не
- * подтверждён».
+ * countdown. When the SMS does not go (the e2e server's console stands in
+ * for the provider, e2e/server.mjs): a number it refuses, and one of a far
+ * country, are not booked and get a line and the salon's phone; a provider
+ * that is down books the visit all the same, and the staff see «номер не
+ * подтверждён». The salon's 60 codes a day are tested in
+ * tests/booking-code.test.ts only: used up here, they would refuse every
+ * new number in the specs after this one.
  *
- * Fake clients only (+372 5555 05xx and 5555 1xxx), on Renat's and
- * Jevgeni's days six weeks and more ahead, where no other spec goes.
+ * Fake clients only (+372 5555 05xx, +1 202 555 0123), on Renat's and the
+ * phone's barber's days six weeks and more ahead, where no other spec goes.
  */
 const c = COPY.ru;
 const shot = async (page: Page, name: string) => {
@@ -187,78 +191,88 @@ test.describe("the SMS code for a new number", () => {
   });
 });
 
-test.describe("no code can go: booked all the same, marked for the staff", () => {
-  test.use(asBarber);
-
-  test("the salon's codes for the day used up: the client books with no code step; the admin's card (phone and wide) and the barber's sheet say «номер не подтверждён»", async ({ page, browser, barber }, info) => {
-    // the salon's 60 codes a day are used up here for the rest of this e2e run: the last test of the last phone
-    test.skip(info.project.name !== "iphone", "once, at the end of the run");
-    test.setTimeout(300_000);
-    const day = farDay(barber.slug, info.project.name, 44);
-    const staff = demoId("staff", barber.slug);
-    const service = demoId("service", "clip");
-    const res = await page.request.get(`/api/slots?services=${service}&staff=${staff}&from=${day}&days=1`);
-    const slots = ((await res.json()) as { days: { d: string; s: [number, string, number][] }[] }).days[0].s;
-    expect(slots.length).toBeGreaterThan(4);
-    const slot = slots[slots.length - 1];
-    // a new number each time, the same free time: a code each, nothing booked, until the salon's day is used up
-    const API_CLIENT = "Code Cap Client";
-    let markedPhone = "";
-    for (let i = 0; i < 70 && !markedPhone; i++) {
-      const p = `+372 5555 1${String(i).padStart(3, "0")}`;
-      const r = await page.request.post("/api/bookings", {
-        headers: { "idempotency-key": `e2e-code-cap-${i}-0000` },
-        data: { serviceIds: [service], staffId: staff, startsAt: new Date(slot[0]).toISOString(), extraCents: slot[2], name: API_CLIENT, phone: p, locale: "ru", smsReminder: false },
-      });
-      if (r.status() === 201) markedPhone = p;
-      else expect(r.status(), p).toBe(202);
-    }
-    expect(markedPhone).not.toBe("");
-
-    // the booking page: «Записаться», and booked at once, no code step
-    const UI_CLIENT = "Code Fallback Client";
-    const uiPhone = "+372 5555 0531";
+test.describe("when the SMS does not go", () => {
+  test("a number the provider refuses, or one of a far country: no code, nothing booked, a line under the number and the salon's phone", async ({ page }, info) => {
+    // the e2e server's console refuses this number as a provider refuses a junk one (e2e/server.mjs)
+    const refused = `+372 5555 05${info.project.name === "iphone" ? "34" : "32"}`;
+    const day = farDay("renat", info.project.name, 42);
+    await toDetails(page, "renat", day, 1);
+    await fillForm(page, refused);
     const from = logMark();
-    await toDetails(page, barber.slug, day);
-    await fillForm(page, uiPhone, UI_CLIENT);
     await page.getByRole("button", { name: c.book, exact: true }).click();
-    await expect(booked(page)).toBeVisible();
-    await expect(page.locator("#f-code")).toHaveCount(0);
-    expect(bookingCode(uiPhone, from)).toBeNull();
+    const line = page.locator(".field", { has: page.locator("#f-phone") }).locator(".ferr");
+    await expect(line).toHaveText(c.codeNoSms);
+    await expect(page.locator("#f-phone")).toBeFocused();
+    const call = page.getByRole("link", { name: c.callSalon });
+    await expect(call).toBeVisible();
+    await expect(call).toHaveAttribute("href", /^tel:\+/);
+    await expect(codeStep(page)).toHaveCount(0);
+    await expect(details(page)).toBeVisible();
+    expect(bookingCode(refused, from)).toBeNull();
+    await shot(page, "refused");
 
-    // the admin on a phone: the visit's sheet, under the number
-    const owner = await phoneOf(browser, info, "owner");
-    try {
-      await owner.goto(`/admin?d=${day}&s=${staff}`);
-      await hydrated(owner);
-      await owner.locator(".cal:visible .cal-v", { hasText: UI_CLIENT }).first().click();
-      const s = owner.getByRole("dialog", { name: UI_CLIENT, exact: true });
-      await expect(s.locator(".vs-unconf")).toHaveText(A.vs.phoneUnconfirmed);
-      await shot(owner, "admin-sheet");
-    } finally {
-      await owner.context().close();
-    }
+    // a number of a country codes do not go to: the same, its own words
+    await page.locator("#f-phone").fill("+1 202 555 0123");
+    await expect(line).toHaveCount(0);
+    await page.getByRole("button", { name: c.book, exact: true }).click();
+    await expect(line).toHaveText(c.codeCountry);
+    await expect(call).toBeVisible();
+    await expect(details(page)).toBeVisible();
+    await expectNoSideScroll(page);
+  });
 
-    // the admin's wide window: beside the number
-    const wide = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ru-RU", timezoneId: "Europe/Tallinn", baseURL: info.project.use.baseURL, storageState: path.join(OUT, "auth", "owner.json") });
-    try {
-      const w = await wide.newPage();
-      await w.goto(`/admin?d=${day}&s=${staff}`);
-      await hydrated(w);
-      await w.locator(".cal:visible .cal-v", { hasText: API_CLIENT }).first().click();
-      const win = w.getByRole("dialog", { name: API_CLIENT, exact: true });
-      await expect(win.getByRole("region", { name: A.win.cols.client }).locator(".vw-unconf")).toHaveText(A.vs.phoneUnconfirmed);
-      await shot(w, "admin-wide");
-    } finally {
-      await wide.close();
-    }
+  test.describe("a provider that is down", () => {
+    test.use(asBarber);
 
-    // the barber's own app: his visit's sheet
-    await page.goto(`/b?d=${day}`);
-    await hydrated(page);
-    await page.locator(".bx-cal .cal-v", { hasText: UI_CLIENT }).click();
-    const sheet = page.getByRole("dialog", { name: UI_CLIENT, exact: true });
-    await expect(sheet.locator(".vs-unconf")).toHaveText(B.vs.phoneUnconfirmed);
-    await shot(page, "barber-sheet");
+    test("booked with no code step; the admin's card (phone and wide) and the barber's sheet say «номер не подтверждён»", async ({ page, browser, barber }, info) => {
+      test.setTimeout(180_000);
+      const day = farDay(barber.slug, info.project.name, 44);
+      const staff = demoId("staff", barber.slug);
+      // the e2e server's console fails for this number as a provider that is down fails for every number
+      const CLIENT = "Code Fallback Client";
+      const phone = `+372 5555 05${info.project.name === "iphone" ? "33" : "31"}`;
+      const from = logMark();
+      await toDetails(page, barber.slug, day);
+      await fillForm(page, phone, CLIENT);
+      await page.getByRole("button", { name: c.book, exact: true }).click();
+      await expect(booked(page)).toBeVisible();
+      await expect(page.locator("#f-code")).toHaveCount(0);
+      expect(bookingCode(phone, from)).toBeNull();
+
+      // the admin on a phone: the visit's sheet, under the number
+      const owner = await phoneOf(browser, info, "owner");
+      try {
+        await owner.goto(`/admin?d=${day}&s=${staff}`);
+        await hydrated(owner);
+        await owner.locator(".cal:visible .cal-v", { hasText: CLIENT }).first().click();
+        const s = owner.getByRole("dialog", { name: CLIENT, exact: true });
+        await expect(s.locator(".vs-unconf")).toHaveText(A.vs.phoneUnconfirmed);
+        await shot(owner, "admin-sheet");
+      } finally {
+        await owner.context().close();
+      }
+
+      // the admin's wide window: beside the number
+      const wide = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ru-RU", timezoneId: "Europe/Tallinn", baseURL: info.project.use.baseURL, storageState: path.join(OUT, "auth", "owner.json") });
+      try {
+        const w = await wide.newPage();
+        await w.goto(`/admin?d=${day}&s=${staff}`);
+        await hydrated(w);
+        await w.locator(".cal:visible .cal-v", { hasText: CLIENT }).first().click();
+        const win = w.getByRole("dialog", { name: CLIENT, exact: true });
+        await expect(win.getByRole("region", { name: A.win.cols.client }).locator(".vw-unconf")).toHaveText(A.vs.phoneUnconfirmed);
+        await shot(w, "admin-wide");
+      } finally {
+        await wide.close();
+      }
+
+      // the barber's own app: his visit's sheet
+      await page.goto(`/b?d=${day}`);
+      await hydrated(page);
+      await page.locator(".bx-cal .cal-v", { hasText: CLIENT }).click();
+      const sheet = page.getByRole("dialog", { name: CLIENT, exact: true });
+      await expect(sheet.locator(".vs-unconf")).toHaveText(B.vs.phoneUnconfirmed);
+      await shot(page, "barber-sheet");
+    });
   });
 });

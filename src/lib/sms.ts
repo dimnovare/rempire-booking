@@ -26,14 +26,22 @@
  *   - accepted, with or without a message id: sent (the id is provider_ref);
  *   - 400, 422, or the number refused in a 200: SmsRejected, which the
  *     outbox marks failed at once: the same request would be refused again;
- *   - anything else (403, 429, 5xx, no answer, the timeout): a plain Error,
- *     retried with the outbox's backoff, then failed after its last try.
+ *   - anything else (401, 403, 429, 5xx, no answer): a plain Error, retried
+ *     with the outbox's backoff, then failed after its last try;
+ *   - the timeout: SmsTimeout, a plain Error to the outbox as well.
  * A timed-out request may still have gone out; a retry may send it twice.
+ * The booking code tells them apart (src/lib/booking-code.ts): a refusal is
+ * about this number, the rest would hit every number.
  *
  * The staging test run (src/lib/test-run.ts): until ALLOW_INDEXING=yes, an
  * SMS goes out through Messaggio only to a number in SMS_TEST_TO (the
  * testers' own phones); any other number is printed, as on a local run.
  * Staging's clients are fake, and a fake number may be somebody's.
+ *
+ * The e2e server's stand-ins (the console transport only, never on a
+ * deployed site): a number in SMS_CONSOLE_DOWN_TO fails as a provider that
+ * is down would, one in SMS_CONSOLE_REFUSE_TO is refused as a junk number
+ * would be. They let a browser test see both answers of the booking code.
  */
 import { testRun } from "./test-run";
 
@@ -47,6 +55,9 @@ export class SmsDisabled extends Error {
 export class SmsRejected extends Error {
   readonly permanent = true;
 }
+
+/** The provider did not answer in time: the SMS may have gone out all the same. */
+export class SmsTimeout extends Error {}
 
 export type SmsTransport = "messaggio" | "console" | "disabled";
 
@@ -108,14 +119,22 @@ function testNumbers(env: Env): Set<string> {
 }
 
 /**
- * A deployed site: Vercel's own production or preview deployment
- * (VERCEL_ENV, which Vercel sets at build and at run time). `vercel env
- * pull` writes VERCEL_ENV=development into a local file, and a local run,
- * `next start` included, has none: both are not deployed.
+ * A deployed site, where nobody reads the server's log in place of a phone:
+ * Vercel's own production or preview deployment (VERCEL_ENV), and any
+ * production build (NODE_ENV=production, `next start`) unless it is the e2e
+ * server, which says so itself (E2E_SERVER=yes, e2e/server.mjs). So a
+ * VERCEL_ENV missing at run time never turns a production build into a
+ * local run that prints a code (security review, 13.12.2026). `vercel env
+ * pull` writes VERCEL_ENV=development into a local file; `next dev` and the
+ * tests are not production: none of them is deployed.
  */
 export function deployed(env: Env = process.env): boolean {
-  return env.VERCEL_ENV === "production" || env.VERCEL_ENV === "preview";
+  if (env.VERCEL_ENV === "production" || env.VERCEL_ENV === "preview") return true;
+  return env.NODE_ENV === "production" && env.E2E_SERVER !== "yes";
 }
+
+/** A number in one of the e2e server's stand-in lists (SMS_CONSOLE_DOWN_TO, SMS_CONSOLE_REFUSE_TO), written as SMS_TEST_TO is. */
+const standIn = (list: string | undefined, to: string, env: Env) => !!list && !deployed(env) && testNumbers({ SMS_TEST_TO: list }).has(to);
 
 /** Messaggio is set up and this number is one it may really text now (outside the staging test run, any number). */
 const viaMessaggio = (to: string, env: Env) => smsTransport(env) === "messaggio" && !(testRun(env) && !testNumbers(env).has(to));
@@ -156,6 +175,8 @@ export async function sendSms(to: string, text: string, env: Env = process.env, 
     return { provider: "messaggio", ref: await sendViaMessaggio(to, text, env, opts), segments };
   }
   if (opts.secret && deployed(env)) throw new SmsDisabled();
+  if (standIn(env.SMS_CONSOLE_DOWN_TO, to, env)) throw new Error("the console stands in for a provider that is down");
+  if (standIn(env.SMS_CONSOLE_REFUSE_TO, to, env)) throw new SmsRejected("the console stands in for a provider that refuses this number");
   sentSms.push({ to, text });
   if (sentSms.length > 50) sentSms.shift();
   if (env.VITEST !== "true") console.log(`[sms:console] to=${to} segments=${segments}\n${text}`);
@@ -195,7 +216,8 @@ async function sendViaMessaggio(to: string, text: string, env: Env, opts: SmsOpt
   } catch (e) {
     // AbortSignal.timeout rejects with a DOMException named «TimeoutError»
     const name = typeof e === "object" && e !== null && "name" in e ? String((e as { name: unknown }).name) : "";
-    throw new Error(name === "TimeoutError" || name === "AbortError" ? `Messaggio did not answer in ${MESSAGGIO.timeoutMs / 1000} s` : "Messaggio could not be reached");
+    if (name === "TimeoutError" || name === "AbortError") throw new SmsTimeout(`Messaggio did not answer in ${MESSAGGIO.timeoutMs / 1000} s`);
+    throw new Error("Messaggio could not be reached");
   }
   const out = (await res.json().catch(() => null)) as MessaggioAnswer | null;
   if (!res.ok) {

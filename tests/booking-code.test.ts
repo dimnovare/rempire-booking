@@ -15,10 +15,11 @@ import { getBusiness, loadAvailability } from "@/lib/availability";
 import { barberBook } from "@/lib/barber/book";
 import { loadBarberDays } from "@/lib/barber/day";
 import { book, type BookingInput } from "@/lib/booking";
-import { BOOKING_CODE, checkPhone, codeSms, knownPhone, type CheckOptions, type CodeRequest } from "@/lib/booking-code";
+import { BOOKING_CODE, checkPhone, CODE_COUNTRIES, codeCountry, codeSms, knownPhone, type CheckOptions, type CodeRequest } from "@/lib/booking-code";
 import { moveByClient } from "@/lib/client-move";
 import { closeDb, query } from "@/lib/db";
-import { deployed, sentSms, sendSms, smsReaches, smsSegments, SmsDisabled, SmsRejected } from "@/lib/sms";
+import { sentToConsole } from "@/lib/email";
+import { deployed, sentSms, sendSms, smsReaches, smsSegments, SmsDisabled, SmsRejected, SmsTimeout } from "@/lib/sms";
 import { zonedToUtc } from "@/lib/tz";
 import { freshDemo, type Demo } from "./helpers";
 
@@ -39,6 +40,7 @@ let demo: Demo;
 beforeEach(async () => {
   demo = await freshDemo();
   sentSms.length = 0;
+  sentToConsole.length = 0;
 });
 afterAll(closeDb);
 
@@ -59,7 +61,11 @@ const codeTo = (to: string) => {
   return code;
 };
 const wrongOf = (code: string) => String((Number(code) + 1) % 10_000).padStart(4, "0");
-const codes = () => query<{ id: string; attempts: number; dead_at: Date | null; used_at: Date | null; appointment_id: string | null }>("select id, attempts, dead_at, used_at, appointment_id from booking_codes order by created_at");
+const codes = () =>
+  query<{ id: string; attempts: number; dead_at: Date | null; used_at: Date | null; appointment_id: string | null }>(
+    "select id, attempts, dead_at, used_at, appointment_id from booking_codes where kind = 'code' order by created_at",
+  );
+const probes = () => query<{ id: string; ip_hash: string | null; code_hash: string | null }>("select id, ip_hash, code_hash from booking_codes where kind = 'probe' order by created_at");
 const visits = () => query<{ id: string; phone_unconfirmed: boolean }>("select id, phone_unconfirmed from appointments order by created_at");
 
 /** An online booking, as the booking page sends it, with the route's phone check in front of the write. */
@@ -223,6 +229,26 @@ describe("the code", () => {
     if (first !== second) expect(await check(r, { code: first, now: NOW + 70_000 })).toEqual({ go: false, answer: { kind: "wrong", left: 4 } });
     expect(await check(r, { code: second, now: NOW + 80_000 })).toMatchObject({ go: true, unconfirmed: false });
   });
+
+  it("a double «Book» at once sends one SMS: the minute's check is made under the salon's lock", async () => {
+    const r = req({ phone: "+37255550461" });
+    const both = await Promise.all([check(r), check(r), check(r)]);
+    for (const a of both) expect(a).toMatchObject({ go: false, answer: { kind: "sent", to: r.phone } });
+    expect(sentSms).toHaveLength(1);
+    expect(await codes()).toHaveLength(1);
+  });
+
+  it("another request for the number does not kill this one's code: nobody locks a stranger out", async () => {
+    const mine = req({ phone: "+37255550471", key: "booking-code-mine-0001" });
+    await check(mine);
+    const code = codeTo(mine.phone);
+    // somebody else asks for codes to the same number, from another «Book», again and again
+    await check({ ...mine, key: "booking-code-theirs-0001" }, { now: NOW + 61_000, ip: "198.51.100.9" });
+    await check({ ...mine, key: "booking-code-theirs-0002" }, { now: NOW + 122_000, ip: "198.51.100.9" });
+    expect(sentSms).toHaveLength(3);
+    expect((await codes()).map((c) => c.dead_at)).toEqual([null, null, null]);
+    expect(await check(mine, { code, now: NOW + 3 * MIN })).toMatchObject({ go: true, unconfirmed: false });
+  });
 });
 
 describe("what it may cost", () => {
@@ -250,42 +276,117 @@ describe("what it may cost", () => {
     }
   });
 
-  it("60 a salon a day: then booked without a code, marked «phone_unconfirmed»", async () => {
+  it("5 codes a number a day, the hours apart: the 6th is refused; a day after the first, it goes again", async () => {
+    const hours = [0, 0, 0, 2, 2];
+    for (const [i, h] of hours.entries()) {
+      expect(await check(req({ phone: "+37255550506", key: `booking-code-day-${i}-xx` }), { now: NOW + h * 60 * MIN + i * MIN })).toMatchObject({ answer: { kind: "sent" } });
+    }
+    expect(await check(req({ phone: "+37255550506", key: "booking-code-day-6-xx" }), { now: NOW + 5 * 60 * MIN })).toEqual({ go: false, answer: { kind: "limit" } });
+    expect(sentSms).toHaveLength(5);
+    expect(await check(req({ phone: "+37255550506", key: "booking-code-day-7-xx" }), { now: NOW + 24 * 60 * MIN + 2 * MIN })).toMatchObject({ answer: { kind: "sent" } });
+  });
+
+  it("10 an address a day, the hours apart: the 11th is refused, whatever the number", async () => {
+    for (let i = 0; i < BOOKING_CODE.perAddressDay; i++) {
+      const h = i < 5 ? 0 : 2;
+      expect(await check(req({ phone: `+372555505${40 + i}` }), { now: NOW + h * 60 * MIN + i * 1000 }), String(i)).toMatchObject({ answer: { kind: "sent" } });
+    }
+    expect(await check(req({ phone: "+37255550599" }), { now: NOW + 4 * 60 * MIN })).toEqual({ go: false, answer: { kind: "limit" } });
+    expect(sentSms).toHaveLength(10);
+  });
+
+  it("60 a salon a day: then a new number is refused (call the salon), nothing booked, and the owner is mailed once a day", async () => {
+    await query("insert into users (business_id, email, role, locale) values ($1, 'owner-one@example.test', 'owner', 'et'), ($1, 'owner-two@example.test', 'owner', 'ru')", [demo.business.id]);
+    // an admin, an owner switched off and a deleted one hear nothing
+    await query("insert into users (business_id, email, role) values ($1, 'desk@example.test', 'admin')", [demo.business.id]);
+    await query("insert into users (business_id, email, role, active) values ($1, 'owner-off@example.test', 'owner', false)", [demo.business.id]);
+    await query(
+      "insert into users (business_id, email, role, active, deleted_at, deleted_was) values ($1, 'deleted-x@deleted.invalid', 'owner', false, now(), '{}'::jsonb)",
+      [demo.business.id],
+    );
     await query(
       `insert into booking_codes (business_id, phone_hash, request_key, code_hash, created_at, expires_at)
        select $1, md5(i::text) || md5(i::text), 'booking-code-cap-' || i, md5('c' || i) || md5('c' || i), $2, $3 from generate_series(1, 60) i`,
       [demo.business.id, new Date(NOW - 23 * 60 * MIN), new Date(NOW - 23 * 60 * MIN + 10 * MIN)],
     );
     const r = await bookChecked(input({ phone: "+372 5555 0531" }));
-    expect(r.ok).toBe(true);
-    expect((await visits()).map((v) => v.phone_unconfirmed)).toEqual([true]);
+    expect(r).toEqual({ ok: false, code: "phone_code", answer: { kind: "cap" } });
+    expect(await visits()).toHaveLength(0);
     expect(sentSms).toHaveLength(0);
-    // a day after the first of them, the salon's codes go again
-    expect(await check(req({ phone: "+37255550532" }), { now: NOW + 61 * MIN })).toMatchObject({ answer: { kind: "sent" } });
+    // the owner logins, each in his own language, the salon's name in front; never the number
+    expect(sentToConsole.map((m) => m.to).sort()).toEqual(["owner-one@example.test", "owner-two@example.test"]);
+    const et = sentToConsole.find((m) => m.to === "owner-one@example.test")!;
+    const ru = sentToConsole.find((m) => m.to === "owner-two@example.test")!;
+    expect(et.subject).toBe(`${demo.business.name}: uute numbrite SMS-koodid on tänaseks otsas`);
+    expect(ru.subject).toBe(`${demo.business.name}: коды по SMS для новых номеров на сегодня закончились`);
+    expect(ru.text).toContain("60 кодов");
+    expect(ru.text).toContain("/admin/settings/online");
+    for (const m of sentToConsole) expect(m.text).not.toContain("55550531");
+    // more refusals the same day: no second letter
+    expect(await check(req({ phone: "+37255550532" }), { now: NOW + 5 * MIN })).toEqual({ go: false, answer: { kind: "cap" } });
+    expect(sentToConsole).toHaveLength(2);
+    // a day after the first of the 60, the salon's codes go again
+    expect(await check(req({ phone: "+37255550533" }), { now: NOW + 61 * MIN })).toMatchObject({ answer: { kind: "sent" } });
+  });
+
+  it("a code for a number with no live code answers «expired», and costs the address: 10 a day, then «limit»", async () => {
+    for (let i = 0; i < BOOKING_CODE.perAddressDay; i++) {
+      const h = i < 5 ? 0 : 2;
+      expect(await check(req({ phone: `+372555506${50 + i}` }), { code: "1234", now: NOW + h * 60 * MIN + i * 1000 })).toEqual({ go: false, answer: { kind: "expired" } });
+    }
+    expect(await check(req({ phone: "+37255550670" }), { code: "1234", now: NOW + 3 * 60 * MIN })).toEqual({ go: false, answer: { kind: "limit" } });
+    const kept = await probes();
+    expect(kept).toHaveLength(10);
+    expect(kept.every((p) => p.code_hash === null && /^[0-9a-f]{64}$/.test(p.ip_hash ?? ""))).toBe(true);
+    // the probes are the address's codes too: no code goes from it now
+    expect(await check(req({ phone: "+37255550671" }), { now: NOW + 3 * 60 * MIN })).toEqual({ go: false, answer: { kind: "limit" } });
+    expect(sentSms).toHaveLength(0);
+    // nor the number's nor the salon's: another address gets a code for the same number at once
+    expect(await check(req({ phone: "+37255550650" }), { now: NOW + 3 * 60 * MIN, ip: "198.51.100.5" })).toMatchObject({ answer: { kind: "sent" } });
+    // no address, or this machine: nothing to count, and nothing kept
+    for (const ip of ["", "127.0.0.1"]) expect(await check(req({ phone: "+37255550672" }), { code: "1234", ip }), ip).toEqual({ go: false, answer: { kind: "expired" } });
+    expect(await probes()).toHaveLength(10);
   });
 });
 
-describe("when no code can be sent, the visit is booked all the same, marked", () => {
+describe("only to the countries of CODE_COUNTRIES (SMS pumping)", () => {
+  it("Estonia, the EU, the EEA, the UK, Switzerland and Ukraine; nowhere else", () => {
+    expect(Object.keys(CODE_COUNTRIES)).toHaveLength(33);
+    for (const yes of ["+37255550101", "+37120000000", "+37060000000", "+358401234567", "+46701234567", "+4520123456", "+4791234567", "+3546111234", "+353851234567", "+447700900123", "+491511234567", "+48501234567", "+420601123456", "+421901123456", "+436641234567", "+41781234567", "+4237811234", "+36201234567", "+38640123456", "+385911234567", "+40721234567", "+359881234567", "+306912345678", "+35799123456", "+35679123456", "+393123456789", "+34612345678", "+351912345678", "+33612345678", "+32470123456", "+31612345678", "+352621123456", "+380501234567"]) {
+      expect(codeCountry(yes), yes).toBe(true);
+    }
+    for (const no of ["+12025550123", "+79161234567", "+77011234567", "+375291234567", "+905321234567", "+381641234567", "+2348012345678", "+8823123456", "+992901234567", "+298211234", "+262692123456"]) {
+      expect(codeCountry(no), no).toBe(false);
+    }
+  });
+
+  it("a new number from elsewhere is refused before anything else (call the salon), never booked unconfirmed; a client of the salon from there books", async () => {
+    const r = await bookChecked(input({ phone: "+1 202 555 0123" }), { env: { NODE_ENV: "production" } });
+    expect(r).toEqual({ ok: false, code: "phone_code", answer: { kind: "country" } });
+    expect(await check(req({ phone: "+12025550123" }))).toEqual({ go: false, answer: { kind: "country" } });
+    expect(await visits()).toHaveLength(0);
+    expect(sentSms).toHaveLength(0);
+    expect(await query("select id from booking_codes")).toHaveLength(0);
+    await client({ phone: "+1 202 555 0124" });
+    expect(await check(req({ phone: "+12025550124" }))).toEqual({ go: true, unconfirmed: false, codeId: null });
+  });
+});
+
+describe("when SMS cannot go to any number, the visit is booked all the same, marked", () => {
+  const fails = (err: Error): Partial<CheckOptions> => ({
+    send: async () => {
+      throw err;
+    },
+  });
   const cases: [string, Partial<CheckOptions>][] = [
     ["SMS not set up (production, no Messaggio)", { env: { NODE_ENV: "production" } }],
     ["a deployed site that would only print it", { env: { NODE_ENV: "production", SMS_TRANSPORT: "console", VERCEL_ENV: "production" } }],
+    ["a production build with no VERCEL_ENV that would only print it", { env: { NODE_ENV: "production", SMS_TRANSPORT: "console" } }],
     ["staging's test run, a number outside SMS_TEST_TO", { env: { NODE_ENV: "production", VERCEL_ENV: "preview", MESSAGGIO_LOGIN: "test-login", MESSAGGIO_SENDER: "TEST", SMS_TEST_TO: "+372 5555 0999" } }],
-    [
-      "the provider refuses the number",
-      {
-        send: async () => {
-          throw new SmsRejected("Messaggio refused the number");
-        },
-      },
-    ],
-    [
-      "the provider fails",
-      {
-        send: async () => {
-          throw new Error("Messaggio could not be reached");
-        },
-      },
-    ],
+    ["the provider says SMS is not set up", fails(new SmsDisabled())],
+    ["the provider cannot be reached", fails(new Error("Messaggio could not be reached"))],
+    ["the provider refuses our account (401, 403)", fails(new Error("Messaggio answered 403: Forbidden"))],
+    ["the provider fails (5xx)", fails(new Error("Messaggio answered 502"))],
   ];
   for (const [i, [what, o]] of cases.entries()) {
     it(what, async () => {
@@ -304,6 +405,45 @@ describe("when no code can be sent, the visit is booked all the same, marked", (
       }
     });
   }
+
+  it("the provider timed out: it may have gone, so the row is kept and counts; booked, marked", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const r = await bookChecked(input({ phone: "+372 5555 0621" }), fails(new SmsTimeout("Messaggio did not answer in 10 s")));
+      if (!r.ok) throw new Error(`not booked: ${JSON.stringify(r)}`);
+      expect(await visits()).toEqual([{ id: r.visit.id, phone_unconfirmed: true }]);
+      const [c, ...more] = await codes();
+      expect(more).toHaveLength(0);
+      expect(c.dead_at).not.toBeNull();
+      for (const call of errors.mock.calls) expect(call.join(" ")).not.toContain("55550621");
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("the provider refuses this number: refused (check it or call the salon), nothing booked, and every try counts", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const refuses = fails(new SmsRejected("Messaggio refused the number"));
+    try {
+      // the review's junk number: «+3721234567» is a number to us, not to the network
+      for (let i = 0; i < BOOKING_CODE.perPhoneHour; i++) {
+        expect(await bookChecked(input({ phone: "+3721234567" }), { ...refuses, now: NOW + i * MIN })).toEqual({ ok: false, code: "phone_code", answer: { kind: "rejected" } });
+      }
+      expect(await visits()).toHaveLength(0);
+      const rows = await codes();
+      expect(rows).toHaveLength(3);
+      expect(rows.every((c) => c.dead_at !== null)).toBe(true);
+      // the number's hour is used up by them: no fourth try reaches the provider
+      const send = vi.fn(async () => {
+        throw new SmsRejected("Messaggio refused the number");
+      });
+      expect(await bookChecked(input({ phone: "+3721234567" }), { send, now: NOW + 4 * MIN })).toEqual({ ok: false, code: "phone_code", answer: { kind: "limit" } });
+      expect(send).not.toHaveBeenCalled();
+      for (const call of errors.mock.calls) expect(call.join(" ")).not.toContain("1234567");
+    } finally {
+      errors.mockRestore();
+    }
+  });
 
   it("the admin's visit card and the barber's day carry the mark; a visit booked with a code or by the staff does not", async () => {
     const marked = await bookChecked(input({ phone: "+372 5555 0611" }), { env: { NODE_ENV: "production" } });
@@ -344,11 +484,39 @@ describe("deliverability: a code is asked for only when an SMS can reach the num
     expect([deployed({ VERCEL_ENV: "production" }), deployed({ VERCEL_ENV: "preview" }), deployed({ VERCEL_ENV: "development" }), deployed({})]).toEqual([true, true, false, false]);
   });
 
+  it("«deployed» fails closed: any production build is, unless it is the e2e server, which says so itself", () => {
+    expect(deployed({ NODE_ENV: "production" })).toBe(true);
+    expect(deployed({ NODE_ENV: "production", VERCEL_ENV: "" })).toBe(true);
+    expect(deployed({ NODE_ENV: "production", E2E_SERVER: "yes" })).toBe(false);
+    // the flag never undoes Vercel's own word
+    expect(deployed({ NODE_ENV: "production", VERCEL_ENV: "preview", E2E_SERVER: "yes" })).toBe(true);
+    expect(deployed({ NODE_ENV: "production", E2E_SERVER: "1" })).toBe(true);
+    expect([deployed({ NODE_ENV: "development" }), deployed({ NODE_ENV: "test" })]).toEqual([false, false]);
+    // so a production build without VERCEL_ENV asks no code it could only print, and prints none
+    const build = { NODE_ENV: "production", SMS_TRANSPORT: "console", VITEST: "true" };
+    expect(smsReaches("+37255550701", build)).toBe(false);
+    expect(smsReaches("+37255550701", { ...build, E2E_SERVER: "yes" })).toBe(true);
+  });
+
   it("a code is never printed on a deployed site: sendSms refuses it there", async () => {
     await expect(sendSms("+37255550711", "REMPIRE: your booking code is 1234. Valid for 10 minutes.", { SMS_TRANSPORT: "console", VERCEL_ENV: "preview", VITEST: "true" }, { secret: true })).rejects.toBeInstanceOf(SmsDisabled);
     expect(sentSms).toHaveLength(0);
+    // nor on a production build that lost its VERCEL_ENV
+    await expect(sendSms("+37255550711", "REMPIRE: your booking code is 1234. Valid for 10 minutes.", { SMS_TRANSPORT: "console", NODE_ENV: "production", VITEST: "true" }, { secret: true })).rejects.toBeInstanceOf(SmsDisabled);
+    expect(sentSms).toHaveLength(0);
     // other texts print there as before
     await sendSms("+37255550711", "Hello", { SMS_TRANSPORT: "console", VERCEL_ENV: "preview", VITEST: "true" });
+    expect(sentSms).toHaveLength(1);
+  });
+
+  it("the e2e server's stand-ins: a number «down» fails as a provider that is down, one «refused» as a junk number; never on a deployed site", async () => {
+    const env = { SMS_TRANSPORT: "console", VITEST: "true", SMS_CONSOLE_DOWN_TO: "+372 5555 0721", SMS_CONSOLE_REFUSE_TO: "+372 5555 0722" };
+    const down = await sendSms("+37255550721", "Hello", env).catch((e: unknown) => e);
+    expect(down).toBeInstanceOf(Error);
+    expect(down).not.toBeInstanceOf(SmsRejected);
+    await expect(sendSms("+37255550722", "Hello", env)).rejects.toBeInstanceOf(SmsRejected);
+    expect(sentSms).toHaveLength(0);
+    await sendSms("+37255550721", "Hello", { ...env, VERCEL_ENV: "preview" });
     expect(sentSms).toHaveLength(1);
   });
 });
@@ -492,5 +660,46 @@ describe("POST /api/bookings", () => {
     expect(await late.json()).toMatchObject({ error: "slot_taken" });
     // the code's tries are untouched
     expect((await codes())[0].attempts).toBe(0);
+  });
+
+  it("answers the review's refusals: a refused number and a far country 422 field phone, the salon's day used up 429 code_cap; a code with none alive costs the address", async () => {
+    const [s1] = await day();
+    vi.stubEnv("SMS_CONSOLE_REFUSE_TO", "+37255550911");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const refused = await post(body(s1, { phone: "+372 5555 0911" }), `booking-code-refused-${Math.random()}`);
+      expect(refused.status).toBe(422);
+      expect(await refused.json()).toEqual({ error: "phone_unreachable", field: "phone" });
+      const far = await post(body(s1, { phone: "+1 202 555 0123" }), `booking-code-far-${Math.random()}`);
+      expect(far.status).toBe(422);
+      expect(await far.json()).toEqual({ error: "phone_country", field: "phone" });
+
+      // from an address: five codes typed for numbers that never got one, then the sixth is refused (its hour)
+      const from = (b: Record<string, unknown>, key: string) =>
+        bookRoute(new Request("http://x/api/bookings", { method: "POST", headers: { "idempotency-key": key, "x-real-ip": "203.0.113.50" }, body: JSON.stringify(b) }));
+      for (let i = 0; i < BOOKING_CODE.perAddressHour; i++) {
+        const r = await from(body(s1, { phone: `+372 5555 09${20 + i}`, code: "1234" }), `booking-code-probe-${i}-${Math.random()}`);
+        expect(r.status, String(i)).toBe(422);
+        expect(await r.json()).toEqual({ error: "code_expired" });
+      }
+      const probe = await from(body(s1, { phone: "+372 5555 0940", code: "1234" }), `booking-code-probe-x-${Math.random()}`);
+      expect(probe.status).toBe(429);
+      expect(await probe.json()).toEqual({ error: "code_limit" });
+
+      await query(
+        `insert into booking_codes (business_id, phone_hash, request_key, code_hash, created_at, expires_at)
+         select $1, md5(i::text) || md5(i::text), 'booking-code-cap-' || i, md5('c' || i) || md5('c' || i), $2, $2 from generate_series(1, 60) i`,
+        [demo.business.id, new Date(Date.now() - 60 * MIN)],
+      );
+      const cap = await post(body(s1, { phone: "+372 5555 0912" }), `booking-code-cap-${Math.random()}`);
+      expect(cap.status).toBe(429);
+      expect(await cap.json()).toEqual({ error: "code_cap" });
+      expect(await visits()).toHaveLength(0);
+      expect(sentSms).toHaveLength(0);
+      expect(await query("select id from booking_limit")).toHaveLength(0);
+    } finally {
+      errors.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 });
