@@ -357,8 +357,10 @@ without it the report is counts, barbers, starts and row numbers of the file.
    to the shop inbox, not to the client. A visit an e-mail reminder went
    about is one `undo` keeps («a message about it went out»), and it then
    has to be cancelled by hand. So rehearse while the first imported visit
-   is more than 12 hours away (the e-mail reminder's lead), and run `undo`
-   before leaving: once an imported visit has started, `undo` refuses.
+   is further away than the salon's reminder lead (2 hours unless
+   «Уведомления» says otherwise; the SMS and the letter both go then), and
+   run `undo` before leaving: once an imported visit has started, `undo`
+   refuses.
 
 **The evening before day one** (after the salon closes)
 7. Renat stops changes in Altegio (no new bookings by staff).
