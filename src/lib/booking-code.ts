@@ -61,7 +61,7 @@ import { isLocale } from "./i18n";
 import { codeCapLetter } from "./letters";
 import { staffUrl } from "./site";
 import { oneSmsPart, sendSms, SmsDisabled, SmsRejected, SmsTimeout, smsReaches } from "./sms";
-import { todayIn } from "./tz";
+import { addDays, todayIn } from "./tz";
 
 type Env = Record<string, string | undefined>;
 
@@ -245,7 +245,10 @@ export async function checkPhone(
   if (!codeCountry(r.phone)) return say({ kind: "country" });
   const now = o.now ?? Date.now();
   const key = await keyOf(q);
-  const ip = counted(o.ip) ? await addressHash(q, o.ip, todayIn(business.timezone, now)) : null;
+  // an address is kept hashed with the day (address-hash.ts), so its rolling 24 hours span two hashes: today's, which
+  // a new row carries, and yesterday's, which the counts take too; else its day's limit would start again at midnight
+  const day = todayIn(business.timezone, now);
+  const ip: Addr = counted(o.ip) ? { hash: await addressHash(q, o.ip, day), prev: await addressHash(q, o.ip, addDays(day, -1)) } : null;
   const typed = String(o.code ?? "").replace(/\s/g, "");
   if (typed) return verify(q, business.id, key, r, typed, ip, now);
   // no SMS can reach any number from here: booked, marked
@@ -253,25 +256,28 @@ export async function checkPhone(
   return sendCode(q, business, key, r, ip, o, now);
 }
 
+/** The client's address as hashed today (what a new row keeps) and yesterday (what the counts also take); null: not counted. */
+type Addr = { hash: string; prev: string } | null;
+
 /** One code of this salon at a time, until the transaction ends: requests sent at once are counted one by one. */
 const lockSalon = (tx: Querier, businessId: string) => tx("select pg_advisory_xact_lock(hashtext('booking-code:' || $1))", [businessId]);
 
 /** The spend so far, in the rolling windows of BOOKING_CODE: a number's codes, an address's codes and probes, the salon's codes. */
-async function spent(tx: Querier, businessId: string, ph: string, ip: string | null, now: number) {
+async function spent(tx: Querier, businessId: string, ph: string, ip: Addr, now: number) {
   const [n] = await tx<{ phone_hour: number; phone_day: number; address_hour: number; address_day: number; salon: number }>(
     `select count(*) filter (where kind = 'code' and phone_hash = $2 and created_at > $4)::int as phone_hour,
             count(*) filter (where kind = 'code' and phone_hash = $2)::int as phone_day,
-            count(*) filter (where $3::text is not null and ip_hash = $3::text and created_at > $4)::int as address_hour,
-            count(*) filter (where $3::text is not null and ip_hash = $3::text)::int as address_day,
+            count(*) filter (where $3::text is not null and ip_hash in ($3::text, $6::text) and created_at > $4)::int as address_hour,
+            count(*) filter (where $3::text is not null and ip_hash in ($3::text, $6::text))::int as address_day,
             count(*) filter (where kind = 'code')::int as salon
        from booking_codes where business_id = $1 and created_at > $5`,
-    [businessId, ph, ip, new Date(now - HOUR), new Date(now - DAY)],
+    [businessId, ph, ip?.hash ?? null, new Date(now - HOUR), new Date(now - DAY), ip?.prev ?? null],
   );
   return n;
 }
 const addressOver = (n: { address_hour: number; address_day: number }) => n.address_hour >= BOOKING_CODE.perAddressHour || n.address_day >= BOOKING_CODE.perAddressDay;
 
-async function verify(q: Querier, businessId: string, key: string, r: CodeRequest, typed: string, ip: string | null, now: number): Promise<PhoneCheck> {
+async function verify(q: Querier, businessId: string, key: string, r: CodeRequest, typed: string, ip: Addr, now: number): Promise<PhoneCheck> {
   const ph = phoneHash(key, r.phone);
   // Claim one try in one statement: parallel requests each take their own
   // try, so a code never gets more than `tries` comparisons.
@@ -300,7 +306,7 @@ async function verify(q: Querier, businessId: string, key: string, r: CodeReques
         await tx(
           `insert into booking_codes (business_id, kind, phone_hash, ip_hash, request_key, code_hash, created_at, expires_at, dead_at)
            values ($1, 'probe', $2, $3, $4, null, $5, $5, $5)`,
-          [businessId, ph, ip, r.key, new Date(now)],
+          [businessId, ph, ip.hash, r.key, new Date(now)],
         );
         return false;
       });
@@ -321,7 +327,7 @@ async function sendCode(
   business: Pick<Business, "id" | "name" | "timezone">,
   key: string,
   r: CodeRequest,
-  ip: string | null,
+  ip: Addr,
   o: CheckOptions,
   now: number,
 ): Promise<PhoneCheck> {
@@ -351,7 +357,7 @@ async function sendCode(
     const [row] = await tx<{ id: string }>(
       `insert into booking_codes (business_id, phone_hash, ip_hash, request_key, code_hash, created_at, expires_at)
        values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-      [business.id, ph, ip, r.key, codeHash(key, r, code), new Date(now), new Date(now + BOOKING_CODE.ttlMin * MIN)],
+      [business.id, ph, ip?.hash ?? null, r.key, codeHash(key, r, code), new Date(now), new Date(now + BOOKING_CODE.ttlMin * MIN)],
     );
     return { id: row.id };
   });

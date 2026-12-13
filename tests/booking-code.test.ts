@@ -295,6 +295,18 @@ describe("what it may cost", () => {
     expect(sentSms).toHaveLength(10);
   });
 
+  it("the address's day does not start again at midnight: 10 in the evening, the 11th after midnight is refused", async () => {
+    // its hash changes with the salon's day; the rolling 24 hours count yesterday's hash too
+    for (let i = 0; i < BOOKING_CODE.perAddressDay; i++) {
+      const t = i < 5 ? at("2026-11-16", "21:00") : at("2026-11-16", "23:00");
+      expect(await check(req({ phone: `+372555505${40 + i}` }), { now: t + i * 1000 }), String(i)).toMatchObject({ answer: { kind: "sent" } });
+    }
+    expect(await check(req({ phone: "+37255550599" }), { now: at("2026-11-17", "00:30") })).toEqual({ go: false, answer: { kind: "limit" } });
+    expect(sentSms).toHaveLength(10);
+    // a day after the first five, the address may again
+    expect(await check(req({ phone: "+37255550598" }), { now: at("2026-11-17", "21:01") })).toMatchObject({ answer: { kind: "sent" } });
+  });
+
   it("60 a salon a day: then a new number is refused (call the salon), nothing booked, and the owner is mailed once a day", async () => {
     await query("insert into users (business_id, email, role, locale) values ($1, 'owner-one@example.test', 'owner', 'et'), ($1, 'owner-two@example.test', 'owner', 'ru')", [demo.business.id]);
     // an admin, an owner switched off and a deleted one hear nothing
