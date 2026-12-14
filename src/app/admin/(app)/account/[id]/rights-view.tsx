@@ -5,7 +5,7 @@
  * list is docs/altegio-rights.md, as data in
  * src/lib/auth/rights-catalogue.ts).
  *
- *   - the role: one of eight presets; picking one fills in its defaults,
+ *   - the role: one of nine presets (the list's eight and «Ресепшн»); picking one fills in its defaults,
  *     after a question, because it replaces the set as it is;
  *   - «Скопировать права»: another login's set, after the same question;
  *   - a search over the rights;

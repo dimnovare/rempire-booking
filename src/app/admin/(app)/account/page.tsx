@@ -16,8 +16,8 @@ import { logout } from "./actions";
 import { MyLang, PasswordForm } from "./forms";
 import { lastShort } from "./last-login";
 
-/** «Новый вход» offers the rights page's eight roles, in the order of their reach. */
-const ROLE_ORDER: RoleCode[] = ["OW", "MG", "AD", "SP", "CC", "AC", "SM", "VW"];
+/** «Новый вход» offers the rights page's nine roles, in the order of their reach; «Ресепшн» (round 20) is «Администратор» narrowed. */
+const ROLE_ORDER: RoleCode[] = ["OW", "MG", "AD", "RC", "SP", "CC", "AC", "SM", "VW"];
 
 export default function AccountPage({ searchParams }: PageProps<"/admin/account">) {
   return (

@@ -1981,6 +1981,7 @@ export const en: typeof ru = {
       OW: "Everything, access and invoices too.",
       MG: "Nearly everything: journal, clients, barbers, services, reports.",
       AD: "Journal, visits, clients, settings, reports. No barbers or services.",
+      RC: "Like Receptionist, without money or settings.",
       SP: "Only their own day in the barber app.",
       CC: "Journal, visits, clients. No reports.",
       AC: "Finance and products. No journal or clients.",

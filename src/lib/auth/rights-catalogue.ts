@@ -18,8 +18,15 @@
  * plain. Nothing here knows about logins or the database.
  */
 
-/** The eight role presets, in the list's own order. */
-export const ROLE_CODES = ["SM", "VW", "SP", "AD", "CC", "AC", "MG", "OW"] as const;
+/** The list's eight role presets, in its own order. */
+export const LIST_CODES = ["SM", "VW", "SP", "AD", "CC", "AC", "MG", "OW"] as const;
+export type ListCode = (typeof LIST_CODES)[number];
+
+/**
+ * Every preset a login can have: the list's eight and ours, «Ресепшн»
+ * (round 20), right after «Администратор» it is made from (presetRights).
+ */
+export const ROLE_CODES = ["SM", "VW", "SP", "AD", "RC", "CC", "AC", "MG", "OW"] as const;
 export type RoleCode = (typeof ROLE_CODES)[number];
 export const isRoleCode = (v: unknown): v is RoleCode => typeof v === "string" && (ROLE_CODES as readonly string[]).includes(v);
 
@@ -27,14 +34,16 @@ export type Words = { ru: string; et: string; en: string };
 
 /**
  * A preset's name, and the side of the app it opens (users.role, the coarse
- * gate): «Владелец» the owner's, «Специалист» the barber app, the other six
- * the salon's side.
+ * gate): «Владелец» the owner's, «Специалист» the barber app, the other
+ * seven the salon's side.
  */
 export const PRESETS: Record<RoleCode, Words & { role: "owner" | "admin" | "staff" }> = {
   SM: { ru: "Менеджер системы", et: "Süsteemihaldur", en: "System manager", role: "admin" },
   VW: { ru: "Только просмотр", et: "Ainult vaatamine", en: "Viewer", role: "admin" },
   SP: { ru: "Специалист", et: "Spetsialist", en: "Professional", role: "staff" },
   AD: { ru: "Администратор", et: "Administraator", en: "Receptionist", role: "admin" },
+  // ours (round 20): the shared desk computer every barber uses; «Администратор» without money and setup
+  RC: { ru: "Ресепшн", et: "Vastuvõtt", en: "Reception", role: "admin" },
   CC: { ru: "Колл-центр", et: "Kõnekeskus", en: "Call center", role: "admin" },
   AC: { ru: "Бухгалтер", et: "Raamatupidaja", en: "Accountant", role: "admin" },
   MG: { ru: "Менеджер", et: "Juhataja", en: "Manager", role: "admin" },
@@ -72,8 +81,8 @@ export const GROUPS: Record<GroupKey, Words & { size: number; on: string; built:
   single: { ru: "Отдельные права", et: "Üksikõigused", en: "Single rights", size: 4, on: ALL, built: true },
 };
 
-/** How many of a group's rights each preset has on, as the list gives it (docs/altegio-rights.md, «Group totals»). */
-export const GROUP_TOTALS: Record<GroupKey, Record<RoleCode, number>> = {
+/** How many of a group's rights each of the list's presets has on, as the list gives it (docs/altegio-rights.md, «Group totals»). */
+export const GROUP_TOTALS: Record<GroupKey, Record<ListCode, number>> = {
   journal: { SM: 5, VW: 5, SP: 3, AD: 8, CC: 7, AC: 0, MG: 8, OW: 8 },
   visit: { SM: 5, VW: 5, SP: 0, AD: 28, CC: 24, AC: 0, MG: 28, OW: 31 },
   finance: { SM: 20, VW: 9, SP: 2, AD: 6, CC: 5, AC: 28, MG: 36, OW: 36 },
@@ -427,11 +436,32 @@ export type RightValues = Record<string, RightValue>;
 export type PresetSet = { on: string[]; values: RightValues };
 
 /**
+ * «Ресепшн» (round 20, Renat at the meeting with Dim, 14.12.2026): one
+ * login for the shared desk computer that every barber uses. It sees the
+ * whole salon as «Администратор» does, with no money and no setup: none of
+ * these groups (their switch and every right inside), no report of sums,
+ * and not the client export. SMS setup goes with «Уведомления» and
+ * «Онлайн-запись», so it is gone with them.
+ */
+const RECEPTION_OFF_GROUPS: readonly GroupKey[] = ["finance", "staff", "services", "notify", "settings", "online", "licence"];
+/** The reports that show sums («Основные показатели», the analytics), and the client export. */
+const RECEPTION_OFF: readonly string[] = ["reports.dashboard", "reports.receptionists", "reports.sales_staff", "reports.sales_staff_time", "reports.sales_services", "reports.sales_clients", "clients.export"];
+
+/** Does «Ресепшн» leave this out of «Администратор»'s set? A group switch by its group, a right by its group or itself. */
+const receptionDrops = (key: string): boolean =>
+  key.startsWith("group:") ? RECEPTION_OFF_GROUPS.includes(key.slice(6) as GroupKey) : RECEPTION_OFF.includes(key) || RECEPTION_OFF_GROUPS.includes(BY_KEY.get(key)?.group as GroupKey);
+
+/**
  * A preset's defaults. A scope starts as «all», a period as «all», the
  * history as «no limit», but for «Специалист», who starts with no past
- * days.
+ * days. «Ресепшн» is «Администратор»'s, less what it drops: made here, not
+ * row by row, so it follows the catalogue.
  */
 export function presetRights(role: RoleCode): PresetSet {
+  if (role === "RC") {
+    const ad = presetRights("AD");
+    return { on: ad.on.filter((k) => !receptionDrops(k)), values: ad.values };
+  }
   const on: string[] = [];
   for (const g of SWITCH_GROUPS) if (roles(GROUPS[g].on).includes(role)) on.push(groupKey(g));
   for (const r of RIGHTS) if (r.on.includes(role)) on.push(r.key);
