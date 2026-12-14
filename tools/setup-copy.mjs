@@ -59,6 +59,8 @@ export const SETUP = [
   { table: "staff_hours", where: OF_STAFF },
   { table: "staff_day_overrides", where: `${OF_STAFF} and day >= ${TODAY}` },
   { table: "staff_online_hours", where: `${OF_STAFF} and day >= ${TODAY}` },
+  // «Настройки → Праздники» (053): the days Renat switched off or added; the login that added one is not copied
+  { table: "holidays", where: OF_BUSINESS, empty: ["created_by"] },
   { table: "invoice_issuers", where: OF_BUSINESS, invoices: true },
   { table: "invoice_receivers", where: OF_BUSINESS, invoices: true },
   { table: "chair_rents", where: OF_BUSINESS, invoices: true, empty: ["created_by"] },
@@ -74,7 +76,7 @@ export const DATA = [
   // logins and their traces (production gets its own: D4)
   "users", "sessions", "login_codes", "auth_attempts", "push_subscriptions",
   // messages, the bell, logs, the test run, rate limits and the booking codes (051), Renat's questions page (D7)
-  "notifications", "bell", "audit", "problem_reports", "heartbeats", "booking_limit", "booking_codes", "booking_code_alerts", "geocoder_gate",
+  "notifications", "bell", "holiday_notices", "audit", "problem_reports", "heartbeats", "booking_limit", "booking_codes", "booking_code_alerts", "geocoder_gate",
   "qa_forms", "qa_answers", "qa_answer_log",
   // a secret: production makes its own
   "review_salt",
