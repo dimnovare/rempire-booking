@@ -1,0 +1,21 @@
+/* «Процент с продаж» (round 20, design board 5): the staff app's look on admin.css's
+   tokens; the main action in the salon's yellow (--lime). */
+.cm-salon { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.cm-pct { font: 700 20px/28px var(--body); font-variant-numeric: tabular-nums; color: var(--iv-text); white-space: nowrap; }
+.cm-table .cm-since { color: var(--iv-mute); }
+.cm-table .cm-since small { display: block; font-size: 12px; line-height: 16px; }
+.cm-h3 { display: block; margin: 0 0 8px; font: 600 13px/18px var(--body); color: var(--iv-text); }
+.cm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cm-chip { height: 40px; min-width: 56px; padding: 0 12px; border: 1px solid #dfe3ea; border-radius: 8px; background: #fff; color: var(--iv-text); font: 500 14px/20px var(--body); font-variant-numeric: tabular-nums; cursor: pointer; }
+.cm-chip[aria-pressed="true"] { background: #2b3134; border-color: #2b3134; color: #fff; font-weight: 600; }
+.cm-other { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px; border: 1px solid #dfe3ea; border-radius: 8px; color: var(--iv-mute); font-size: 14px; }
+.cm-other.is-on { border-color: #2b3134; color: var(--iv-text); }
+.cm-other input { width: 48px; height: 30px; min-height: 0; padding: 0 4px; border: 0; border-bottom: 1px solid #dfe3ea; border-radius: 0; background: none; font: inherit; color: var(--iv-text); font-variant-numeric: tabular-nums; }
+.cm-day { display: flex; flex-direction: column; }
+.cm-day input { height: 44px; padding: 0 12px; border: 1px solid #dfe3ea; border-radius: 8px; font: 400 15px/20px var(--body); color: var(--iv-text); background: #fff; }
+.cm-until { margin-top: -10px !important; font-size: 13px; line-height: 18px; }
+.cm-hist .cm-h { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--iv-line); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--iv-text); }
+/* the staff app's yellow, as board 5 draws it: inside «Счета» --lime is the section's indigo (admin.css), so the values are written out */
+.iv-btn.cm-save { min-width: 120px; height: 46px; border: 0; background: #ffcb00; color: #2b3134; font-weight: 600; }
+.iv-btn.cm-save:hover { background: #ffcb00; filter: brightness(.96); }
+.iv-foot a[aria-current="page"] { background: #252442; }

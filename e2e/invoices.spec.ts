@@ -815,4 +815,43 @@ test.describe("invoices", () => {
       await expectNoSideScroll(page);
     });
   });
+
+  // round 20, board 5. Renat, whom no other run sells for or bills; the same % from the same day again is one row, so a run on each phone agrees
+  test("«Процент с продаж»: the owner gives a barber 20 % from today; the row shows 20 % с <today>", async ({ page }) => {
+    const C = A.comm;
+    const NAME = "Renat Gayanov";
+    const dmy = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
+    const today = tallinnDate(0);
+    await page.goto("/admin/invoices/commission");
+    await hydrated(page);
+    await expect(page.getByRole("heading", { level: 1, name: C.title })).toBeVisible();
+    // the salon's % for new barbers, on top
+    await expect(page.locator(".cm-salon:visible")).toContainText(`${C.forNew}: 17 %`);
+    await expect(page.locator(".cm-table:visible thead th")).toHaveText([C.barber, C.now, C.since, ""]);
+    const row = page.locator(".cm-table:visible tbody tr", { hasText: NAME });
+    await row.getByRole("button", { name: C.change }).click();
+    const sheet = page.getByRole("dialog", { name: C.sheet(NAME) });
+    await expect(sheet).toBeVisible();
+    const chips = sheet.getByRole("group", { name: C.newPct });
+    await expect(chips.getByRole("button")).toHaveText(["15 %", "17 %", "20 %", "25 %"]);
+    await expect(chips.getByRole("textbox", { name: C.otherLabel })).toBeVisible();
+    await expect(sheet.getByLabel(C.day)).toHaveValue(today);
+    await chips.getByRole("button", { name: "20 %", exact: true }).click();
+    await expect(chips.getByRole("button", { name: "20 %", exact: true })).toHaveAttribute("aria-pressed", "true");
+    // until when the old % stays: the day before
+    await expect(sheet.locator(".cm-until")).toContainText(C.until("17 %", dmy(tallinnDate(-1))));
+    const save = sheet.getByRole("button", { name: C.save, exact: true });
+    await expect(save).toHaveCSS("background-color", "rgb(255, 203, 0)");
+    await save.click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ visible: true })).toContainText(C.saved(0));
+    await expect(row.locator("td")).toHaveText([NAME, "20 %", C.from(dmy(today)), C.change]);
+    // the history, from the sheet again
+    await row.getByRole("button", { name: C.change }).click();
+    await expect(sheet.locator(".cm-h").first()).toContainText("20 %");
+    await expect(sheet.locator(".cm-h").first()).toContainText(C.period(dmy(today), null));
+    await sheet.getByRole("button", { name: A.cancel }).click();
+    await expect(sheet).toHaveCount(0);
+    await expectNoSideScroll(page);
+  });
 });

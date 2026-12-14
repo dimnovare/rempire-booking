@@ -8,9 +8,12 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { getBusiness, type Business } from "@/lib/availability";
-import { listCommission, rateOn } from "@/lib/billing/commission";
+import { listCommission, rateOn, setCommission } from "@/lib/billing/commission";
+import { buildDraft, invoiceById, invoiceLines, issueInvoice, updateDraftLine } from "@/lib/billing/invoices";
+import { receiverForStaff } from "@/lib/billing/parties";
+import { monthStatement } from "@/lib/billing/statement";
 import { closeDb, query } from "@/lib/db";
-import { newRef, recordSale } from "@/lib/sales";
+import { newRef, recordSale, reverseSale } from "@/lib/sales";
 import { FAKE_PRODUCTS } from "@/lib/shop";
 import { zonedToUtc } from "@/lib/tz";
 import { freshDemo, type Demo } from "./helpers";
@@ -112,5 +115,167 @@ describe("the rate of a sale (C1)", () => {
     // a % set for later is not today's: the salon's until then
     expect(list.find((r) => r.staffId === demo.staff.slava)).toMatchObject({ bp: 1700, validFrom: null, next: { bp: 2500, from: "2027-04-01" }, history: [{ bp: 2500, from: "2027-04-01", to: null }] });
     expect(list.find((r) => r.staffId === demo.staff.milena)).toMatchObject({ bp: 1700, validFrom: null, next: null, history: [] });
+  });
+});
+
+describe("setting a % and the recount (C2)", () => {
+  // the middle of March 2027: the 1st of this month is the earliest start day
+  const NOW = at("2027-03-15", "12:00");
+  const sales = async () =>
+    query<{ id: string; staff_id: string; mode: string; qty: number; commission_bp: number; commission_cents: number; reverses_id: string | null }>(
+      "select id, staff_id, mode, qty, commission_bp, commission_cents, reverses_id from product_sales order by created_at, qty desc",
+    );
+  const audits = () => query<{ entity: string; entity_id: string; action: string; before: unknown; after: unknown }>("select entity, entity_id, action, before, after from audit where action = 'commission' order by id");
+  const draftOf = async (staff: string, month: string) => {
+    const recv = (await receiverForStaff(query, demo.staff[staff]))!;
+    const d = await buildDraft(biz, recv.id, month, owner);
+    if (!d.ok || !d.id) throw new Error("no draft");
+    return d.id;
+  };
+
+  it("refuses a start day before the 1st of this month, and what is not a %, a day or a barber of ours", async () => {
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-02-28", owner, NOW)).toEqual({ ok: false, code: "too_early" });
+    expect(await setCommission(biz, demo.staff.valentin, 5001, "2027-03-01", owner, NOW)).toEqual({ ok: false, code: "invalid" });
+    expect(await setCommission(biz, demo.staff.valentin, -1, "2027-03-01", owner, NOW)).toEqual({ ok: false, code: "invalid" });
+    expect(await setCommission(biz, demo.staff.valentin, 17.5, "2027-03-01", owner, NOW)).toEqual({ ok: false, code: "invalid" });
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-02-30", owner, NOW)).toEqual({ ok: false, code: "invalid" });
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "01.03.2027", owner, NOW)).toEqual({ ok: false, code: "invalid" });
+    // more than a year ahead is a typo
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2028-04-01", owner, NOW)).toEqual({ ok: false, code: "invalid" });
+    expect(await setCommission(biz, "not-an-id", 2000, "2027-03-01", owner, NOW)).toEqual({ ok: false, code: "invalid" });
+    expect(await setCommission(biz, "00000000-0000-4000-8000-000000000000", 2000, "2027-03-01", owner, NOW)).toEqual({ ok: false, code: "invalid" });
+    expect(await query("select 1 from staff_commission")).toEqual([]);
+    expect(await audits()).toEqual([]);
+    // the edges: the 1st of this month and 0 % are fine
+    expect(await setCommission(biz, demo.staff.valentin, 0, "2027-03-01", owner, NOW)).toEqual({ ok: true, recounted: 0 });
+    expect(await setCommission(biz, demo.staff.slava, 5000, "2028-03-15", owner, NOW)).toEqual({ ok: true, recounted: 0 });
+  });
+
+  it("refuses to reach into a month already on an issued invoice of that barber, and changes nothing (Review Focus 3)", async () => {
+    await sell("valentin", at("2027-03-02", "12:00"), "client", 2);
+    // Renat invoiced March early («Собрать черновики» for this month, then «Выставить»)
+    const inv = await draftOf("valentin", "2027-03");
+    expect(await issueInvoice(biz, inv, owner, at("2027-03-10", "10:00"))).toMatchObject({ ok: true });
+    const before = { sales: await sales(), lines: await invoiceLines(query, inv), invoice: await invoiceById(query, biz.id, inv) };
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-03-01", owner, NOW)).toEqual({ ok: false, code: "invoiced" });
+    // inside the invoice's period even after its last sale
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-03-14", owner, NOW)).toEqual({ ok: false, code: "invoiced" });
+    expect({ sales: await sales(), lines: await invoiceLines(query, inv), invoice: await invoiceById(query, biz.id, inv) }).toEqual(before);
+    expect(await query("select 1 from staff_commission")).toEqual([]);
+    expect(await audits()).toEqual([]);
+    // after the invoice's period it is fine, and so is another barber this month
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-04-01", owner, NOW)).toEqual({ ok: true, recounted: 0 });
+    expect(await setCommission(biz, demo.staff.slava, 2000, "2027-03-01", owner, NOW)).toEqual({ ok: true, recounted: 0 });
+  });
+
+  it("is not stopped by last month's issued invoice", async () => {
+    await sell("valentin", at("2027-02-20", "12:00"));
+    const feb = await draftOf("valentin", "2027-02");
+    expect(await issueInvoice(biz, feb, owner, at("2027-03-01", "10:00"))).toMatchObject({ ok: true });
+    await sell("valentin", at("2027-03-02", "12:00"));
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-03-01", owner, NOW)).toEqual({ ok: true, recounted: 1 });
+    const [febSale, marSale] = await sales();
+    expect(febSale).toMatchObject({ commission_bp: 1700, commission_cents: 423 });
+    expect(marSale).toMatchObject({ commission_bp: 2000, commission_cents: 498 });
+  });
+
+  it("from the 1st of this month: recounts that barber's client sales since then, a minus row with its sale, and an open draft's lines follow", async () => {
+    const febSale = await sell("valentin", at("2027-02-27", "12:00"));
+    const two = await sell("valentin", at("2027-03-02", "12:00"), "client", 2);
+    const self = await sell("valentin", at("2027-03-03", "12:00"), "self");
+    const wrong = await sell("valentin", at("2027-03-04", "12:00"));
+    const his = await sell("slava", at("2027-03-02", "12:00"), "client", 2);
+    if (!febSale.ok || !two.ok || !self.ok || !wrong.ok || !his.ok) throw new Error("not sold");
+    const minus = await reverseSale(biz, wrong.sale.id, owner);
+    if (!minus.ok) throw new Error("not reversed");
+    // reverseSale dates its minus row by the wall clock: the day after its sale, as it would be
+    await query("update product_sales set created_at = $2 where id = $1", [minus.id, new Date(at("2027-03-05", "10:00"))]);
+    // March's draft, made early: it bills February's sale too (not billed yet)
+    const inv = await draftOf("valentin", "2027-03");
+    const slavaInv = await draftOf("slava", "2027-03");
+    const slavaBefore = { lines: await invoiceLines(query, slavaInv), invoice: await invoiceById(query, biz.id, slavaInv) };
+
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-03-01", owner, NOW)).toEqual({ ok: true, recounted: 2 });
+
+    const byId = new Map((await sales()).map((r) => [r.id, r]));
+    // before the start day: untouched
+    expect(byId.get(febSale.sale.id)).toMatchObject({ commission_bp: 1700, commission_cents: 423 });
+    // 20 % of 2 × 24,90 € and of 24,90 €; the minus row mirrors its sale
+    expect(byId.get(two.sale.id)).toMatchObject({ commission_bp: 2000, commission_cents: 996 });
+    expect(byId.get(wrong.sale.id)).toMatchObject({ commission_bp: 2000, commission_cents: 498 });
+    expect(byId.get(minus.id)).toMatchObject({ qty: -1, commission_bp: 2000, commission_cents: -498 });
+    // for himself: nothing, whatever his %
+    expect(byId.get(self.sale.id)).toMatchObject({ commission_bp: 0, commission_cents: 0 });
+    // another barber's sale and draft stay as they were
+    expect(byId.get(his.sale.id)).toMatchObject({ commission_bp: 1700, commission_cents: 847 });
+    expect({ lines: await invoiceLines(query, slavaInv), invoice: await invoiceById(query, biz.id, slavaInv) }).toEqual(slavaBefore);
+
+    // the draft's lines follow their sales, and its totals are the lines'
+    const lines = await invoiceLines(query, inv);
+    const line = (saleId: string) => lines.find((l) => l.saleId === saleId)!;
+    expect(line(febSale.sale.id)).toMatchObject({ qty: 1, unitCents: 2490, discountCents: 423, grossCents: 2067 });
+    expect(line(two.sale.id)).toMatchObject({ qty: 2, unitCents: 2490, discountCents: 996, grossCents: 3984 });
+    expect(line(wrong.sale.id)).toMatchObject({ qty: 1, discountCents: 498, grossCents: 1992 });
+    expect(line(minus.id)).toMatchObject({ qty: -1, discountCents: -498, grossCents: -1992 });
+    for (const l of lines) expect(l.netCents + l.vatCents).toBe(l.grossCents);
+    const total = (await invoiceById(query, biz.id, inv))!;
+    expect(total.grossCents).toBe(lines.reduce((n, l) => n + l.grossCents, 0));
+    expect(total.netCents).toBe(lines.reduce((n, l) => n + l.netCents, 0));
+    expect(total.vatCents).toBe(lines.reduce((n, l) => n + l.vatCents, 0));
+    // the month's statement reads the sales as they are now
+    expect(await monthStatement(query, biz, demo.staff.valentin, "2027-03")).toMatchObject({ commissionCents: 996 });
+
+    // one audit row for the barber, old and new, and one for the draft that followed
+    expect(await audits()).toEqual([
+      { entity: "invoice", entity_id: inv, action: "commission", before: null, after: { lines: 3, staffId: demo.staff.valentin, validFrom: "2027-03-01" } },
+      { entity: "staff", entity_id: demo.staff.valentin, action: "commission", before: { bp: 1700, percent: "17 %" }, after: { bp: 2000, percent: "20 %", validFrom: "2027-03-01", recounted: 2 } },
+    ]);
+  });
+
+  it("keeps a discount Renat typed into a draft line himself", async () => {
+    const r = await sell("valentin", at("2027-03-02", "12:00"));
+    if (!r.ok) throw new Error("not sold");
+    const inv = await draftOf("valentin", "2027-03");
+    const typed = (await invoiceLines(query, inv)).find((l) => l.saleId === r.sale.id)!;
+    expect(await updateDraftLine(biz, typed.id, { text: typed.text, qty: 1, unitCents: 2490, discountCents: 500 }, owner)).toEqual({ ok: true });
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-03-01", owner, NOW)).toEqual({ ok: true, recounted: 1 });
+    expect((await sales())[0]).toMatchObject({ commission_bp: 2000, commission_cents: 498 });
+    expect((await invoiceLines(query, inv)).find((l) => l.saleId === r.sale.id)).toMatchObject({ discountCents: 500, grossCents: 1990 });
+  });
+
+  it("keeps the history from–to; the same day again replaces that day's %", async () => {
+    expect(await setCommission(biz, demo.staff.valentin, 1700, "2027-01-04", owner, at("2027-01-04", "09:00"))).toEqual({ ok: true, recounted: 0 });
+    // set ahead in February, for March
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-03-01", owner, at("2027-02-20", "09:00"))).toEqual({ ok: true, recounted: 0 });
+    const row = async () => (await listCommission(query, biz, NOW)).find((r) => r.staffId === demo.staff.valentin);
+    expect(await row()).toMatchObject({
+      bp: 2000,
+      validFrom: "2027-03-01",
+      history: [
+        { bp: 2000, from: "2027-03-01", to: null },
+        { bp: 1700, from: "2027-01-04", to: "2027-02-28" },
+      ],
+    });
+    // a typo on the same day: one row, the new %
+    await sell("valentin", at("2027-03-02", "12:00"));
+    expect(await setCommission(biz, demo.staff.valentin, 2100, "2027-03-01", owner, NOW)).toEqual({ ok: true, recounted: 1 });
+    expect((await row())?.history).toEqual([
+      { bp: 2100, from: "2027-03-01", to: null },
+      { bp: 1700, from: "2027-01-04", to: "2027-02-28" },
+    ]);
+    expect((await sales())[0]).toMatchObject({ commission_bp: 2100, commission_cents: 523 });
+    expect((await audits()).at(-1)).toMatchObject({ before: { bp: 2000, percent: "20 %" }, after: { bp: 2100, percent: "21 %", validFrom: "2027-03-01", recounted: 1 } });
+  });
+
+  it("recounts only up to a % already set for a later day", async () => {
+    expect(await setCommission(biz, demo.staff.valentin, 2500, "2027-03-10", owner, at("2027-03-01", "09:00"))).toEqual({ ok: true, recounted: 0 });
+    await sell("valentin", at("2027-03-05", "12:00"));
+    await sell("valentin", at("2027-03-12", "12:00"));
+    expect((await sales()).map((r) => r.commission_bp)).toEqual([1700, 2500]);
+    expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-03-01", owner, NOW)).toEqual({ ok: true, recounted: 1 });
+    expect((await sales()).map((r) => [r.commission_bp, r.commission_cents])).toEqual([
+      [2000, 498],
+      [2500, 623],
+    ]);
   });
 });
