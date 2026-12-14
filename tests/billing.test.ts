@@ -624,4 +624,15 @@ describe("invoice companies (round 20)", () => {
     // the demo company's series did not move
     expect((await demoIssuer()).lastNumber).toBe(0);
   });
+
+  it("a draft whose company was switched off since refuses to be issued until «От кого» moves it", async () => {
+    const id = await vatDraft();
+    const second = await addSecond();
+    expect(await changeDraftIssuer(biz, id, second, owner)).toEqual({ ok: true });
+    expect(await setIssuerActive(biz, second, false, owner)).toEqual({ ok: true });
+    expect(await issueInvoice(biz, id, owner, at("2026-11-01", "10:00"))).toEqual({ ok: false, code: "issuer_off" });
+    expect((await invoiceById(query, biz.id, id))!.status).toBe("draft");
+    expect(await changeDraftIssuer(biz, id, (await demoIssuer()).id, owner)).toEqual({ ok: true });
+    expect(await issueInvoice(biz, id, owner, at("2026-11-01", "10:00"))).toMatchObject({ ok: true });
+  });
 });

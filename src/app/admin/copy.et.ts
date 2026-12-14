@@ -2330,6 +2330,7 @@ export const et: typeof ru = {
       empty: "Arvel pole ridu.",
       no_email: "Saajal pole e-posti.",
       no_issuer: "Täida esmalt «Seaded» → «Minu ettevõte».",
+      issuer_off: "See ettevõte on välja lülitatud. Vali «Kellelt» alt teine.",
       no_receiver: "Seda saajat ei saa valida: ta on välja lülitatud.",
       not_free: "See on kuuarve: selle saajat ei saa vahetada.",
       not_issued: "Seda arvet ei saa krediteerida.",

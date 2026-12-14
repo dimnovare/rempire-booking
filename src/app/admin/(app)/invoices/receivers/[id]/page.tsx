@@ -56,8 +56,8 @@ async function Loaded({ params, searchParams }: Pick<PageProps<"/admin/invoices/
         events={eventLines(A, events, business.timezone)}
         rents={receiver.staffId ? rents.filter((r) => r.staffId === receiver.staffId) : []}
         staff={staff.map((s) => ({ id: s.id, name: s.name, active: s.active }))}
-        issuers={issuers.map((i) => ({ id: i.id, name: i.legalName }))}
-        canInvoice={issuers.length > 0 && receiver.active}
+        issuers={issuers.filter((i) => i.active || i.id === receiver.issuerId).map((i) => ({ id: i.id, name: i.legalName }))}
+        canInvoice={issuers.some((i) => i.active) && receiver.active}
       />
     </>
   );

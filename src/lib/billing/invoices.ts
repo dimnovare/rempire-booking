@@ -795,7 +795,7 @@ export function issueBlock(issuer: Pick<Issuer, "iban" | "address">): "no_bank" 
   return null;
 }
 
-export type IssueResult = { ok: true; number: string } | Fail<"not_draft" | "empty" | "no_email" | "no_issuer" | "no_bank" | "no_address">;
+export type IssueResult = { ok: true; number: string } | Fail<"not_draft" | "empty" | "no_email" | "no_issuer" | "issuer_off" | "no_bank" | "no_address">;
 
 /** «Выставить»: number, frozen parties, due date, the letter queued. Refused, before a number is taken, without the issuer's IBAN and address (issueBlock). */
 export async function issueInvoice(business: Business, invoiceId: string, actor: string, now = Date.now()): Promise<IssueResult> {
@@ -808,6 +808,8 @@ export async function issueInvoice(business: Business, invoiceId: string, actor:
     const issuer = await issuerById(tx, business.id, inv.issuer_id);
     const receiver = await receiverById(tx, business.id, inv.receiver_id);
     if (!issuer || !receiver) return { ok: false as const, code: "no_issuer" as const };
+    // a company switched off since the draft was made: «От кого» moves it to one that is on first
+    if (!issuer.active) return { ok: false as const, code: "issuer_off" as const };
     const blocked = issueBlock(issuer);
     if (blocked) return { ok: false as const, code: blocked };
     if (!receiver.email) return { ok: false as const, code: "no_email" as const };

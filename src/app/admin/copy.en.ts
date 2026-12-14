@@ -2331,6 +2331,7 @@ export const en: typeof ru = {
       empty: "The invoice has no lines.",
       no_email: "The receiver has no e-mail.",
       no_issuer: "Fill in «Settings» → «My company» first.",
+      issuer_off: "This company is switched off. Choose another one under «From».",
       no_receiver: "This receiver cannot be picked: it is switched off.",
       not_free: "This is a monthly invoice: its receiver cannot be changed.",
       not_issued: "This invoice cannot be credited.",

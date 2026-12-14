@@ -23,7 +23,7 @@ import { authFile, E2E_URL, OUT } from "./env";
 test.skip(process.env.E2E_CRAWL !== "yes", "the crawl runs only with E2E_CRAWL=yes");
 
 /** Buttons never pressed: they change or send something for real, or leave the page's login. */
-const SKIP = /выйти|удал|отключ|обезлич|отправ|выстав|кредит|отменить (визит|выбранн|запис)|аннулир|списа|сбросить|google|скан|камер|фото|войти|получить код|сменить пароль|записаться|сообщить о проблеме/i;
+const SKIP = /выйти|удал|отключ|включ|сделать основн|обезлич|отправ|выстав|кредит|отменить (визит|выбранн|запис)|аннулир|списа|сбросить|google|скан|камер|фото|войти|получить код|сменить пароль|записаться|сообщить о проблеме/i;
 /** Links never followed: they leave the app, end the session or download a file (those are fetched instead). */
 const NO_FOLLOW = /logout|signout|\/api\/|\.(csv|xlsx|pdf|ics|vcf)(\?|$)|mailto:|tel:|^https?:\/\/(?!localhost)/i;
 const MAX_PAGES = 90;
