@@ -325,6 +325,7 @@ export const en: Copy = {
       visit_cancelled: "My visit was cancelled",
       day_plan: "Tomorrow's plan, at 20:00",
       request_answer: "The answer to my request",
+      holiday_ahead: "A holiday a month ahead",
       own_online: "An online booking with any barber",
       own_client: "A client cancelled",
       own_barber: "A barber cancelled or moved a visit",

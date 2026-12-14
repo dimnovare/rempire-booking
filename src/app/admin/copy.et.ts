@@ -873,6 +873,7 @@ export const et: typeof ru = {
       visit_cancelled: "Meistrile: broneering tühistatud",
       day_plan: "Meistrile: homne päev",
       request_answer: "Meistrile: vastus taotlusele",
+      holiday_ahead: "Meistrile: püha kuu aja pärast",
       own_online: "Salongile: veebibroneering",
       own_client: "Salongile: klient muutis või tühistas",
       own_barber: "Salongile: meister muutis või tühistas",

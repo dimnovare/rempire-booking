@@ -325,6 +325,7 @@ export const et: Copy = {
       visit_cancelled: "Minu broneering tühistati",
       day_plan: "Homne päev, kell 20:00",
       request_answer: "Vastus minu taotlusele",
+      holiday_ahead: "Püha kuu aja pärast",
       own_online: "Veebibroneering ükskõik millisele barberile",
       own_client: "Klient tühistas broneeringu",
       own_barber: "Barber tühistas või muutis broneeringut",

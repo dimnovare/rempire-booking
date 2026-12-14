@@ -354,6 +354,8 @@ export const ru = {
       visit_cancelled: "Мою запись отменили",
       day_plan: "План на завтра, в 20:00",
       request_answer: "Ответ на мой запрос",
+      // round 20: a holiday a month ahead
+      holiday_ahead: "Праздник через месяц",
       own_online: "Онлайн-запись к любому барберу",
       own_client: "Клиент отменил запись",
       own_barber: "Барбер отменил или перенёс запись",

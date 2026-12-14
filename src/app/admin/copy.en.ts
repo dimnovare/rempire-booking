@@ -874,6 +874,7 @@ export const en: typeof ru = {
       visit_cancelled: "To the barber: visit cancelled",
       day_plan: "To the barber: tomorrow's plan",
       request_answer: "To the barber: answer to a request",
+      holiday_ahead: "To the barber: a holiday a month ahead",
       own_online: "To the salon: online booking",
       own_client: "To the salon: a client moved or cancelled",
       own_barber: "To the salon: a barber moved or cancelled",

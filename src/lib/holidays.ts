@@ -16,7 +16,8 @@
 import { can, canGroup, type Holder } from "./auth/rights";
 import type { L10n } from "./catalog";
 import type { Querier } from "./db";
-import { addDays, isLocalDate, isoWeekday } from "./tz";
+import { DEFAULT_ON, type HolidayPayload } from "./push-kinds";
+import { addDays, isLocalDate, isoWeekday, localParts } from "./tz";
 
 export type HolidayKind = "public" | "occasion";
 export type Holiday = {
@@ -39,8 +40,12 @@ export type SeedDay = { code: string; day: string; name: Required<L10n> };
  */
 export const holidaysMay = (user: Holder): boolean => canGroup(user, "settings") && can(user, "settings.system");
 
-/** The reminder: this many days ahead, from this hour on the salon's clock (the first cron run at or after it). */
-export const HOLIDAY_NOTICE = { leadDays: 30, at: "09:00" } as const;
+/**
+ * The reminder: this many days ahead, in the morning on the salon's clock:
+ * the first cron run at or after `at`, and none from `until` on (a cron
+ * down all morning misses the day; the next day is about another day).
+ */
+export const HOLIDAY_NOTICE = { leadDays: 30, at: "09:00", until: "12:00" } as const;
 /** A name Renat types, at most this long. */
 export const HOLIDAY_NAME_MAX = 60;
 
@@ -220,3 +225,52 @@ export async function removeHoliday(q: Querier, businessId: string, actor: strin
   return { ok: true };
 }
 
+
+/**
+ * The reminder a month ahead (Review Focus 4): in the morning on the
+ * salon's clock (HOLIDAY_NOTICE), for each active day exactly HOLIDAY_NOTICE.leadDays ahead, each
+ * active barber with an active login who is still on the schedule that day
+ * gets one bell entry per login, and one push per login that has a phone
+ * and wants `holiday_ahead`. Once per holiday and barber (holiday_notices),
+ * however often the cron runs; a day the cron missed is not caught up the
+ * day after (the day ahead has moved on). One statement per holiday, so a
+ * barber is marked told only together with what tells him. `push`: queue
+ * the pushes (the deployment can send them). The pushes queued.
+ */
+export async function holidayNotices(q: Querier, business: { id: string; timezone: string }, now = Date.now(), o: { push?: boolean } = {}): Promise<number> {
+  const local = localParts(now, business.timezone);
+  if (local.time < HOLIDAY_NOTICE.at || local.time >= HOLIDAY_NOTICE.until) return 0;
+  const day = addDays(local.date, HOLIDAY_NOTICE.leadDays);
+  let pushed = 0;
+  for (const h of await holidaysBetween(q, business.id, day, day)) {
+    const payload: HolidayPayload = { holidayId: h.id, day: h.day, name: h.name };
+    const [r] = await q<{ pushed: number }>(
+      `with told as (
+         insert into holiday_notices (holiday_id, staff_id)
+         select $2, s.id from staff s
+          where s.business_id = $1 and s.active and (s.schedule_until is null or s.schedule_until >= $3::date)
+            and exists (select 1 from users u where u.staff_id = s.id and u.business_id = $1 and u.active)
+         on conflict do nothing
+         returning staff_id
+       ), logins as (
+         select u.id, u.locale, coalesce((u.notify ->> 'holiday_ahead')::boolean, $6::boolean) as wants,
+                exists (select 1 from push_subscriptions p where p.user_id = u.id and p.retired_at is null) as phone
+           from users u join told t on t.staff_id = u.staff_id
+          where u.business_id = $1 and u.active
+       ), bell_rows as (
+         insert into bell (business_id, user_id, kind, payload, created_at)
+         select $1, l.id, 'holiday_ahead', $4::jsonb, $5 from logins l
+         returning 1
+       ), push_rows as (
+         insert into notifications (business_id, channel, kind, recipient, user_id, locale, payload, send_at)
+         select $1, 'push', 'holiday_ahead', l.id::text, l.id, l.locale, $4::jsonb, $5 from logins l
+          where $7::boolean and l.wants and l.phone
+         returning 1
+       )
+       select (select count(*) from push_rows)::int as pushed, (select count(*) from bell_rows)::int as rang`,
+      [business.id, h.id, h.day, JSON.stringify(payload), new Date(now), DEFAULT_ON.holiday_ahead, o.push ?? true],
+    );
+    pushed += r?.pushed ?? 0;
+  }
+  return pushed;
+}

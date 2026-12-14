@@ -5,6 +5,8 @@ import { closeDb, query } from "@/lib/db";
 import { enqueue, OUTBOX, planReminders, runOutbox, type Senders } from "@/lib/outbox";
 import { sendSms, sentSms, SmsDisabled, smsSegments, smsTransport } from "@/lib/sms";
 import { sendEmail } from "@/lib/email";
+import { saveSubscription } from "@/lib/push";
+import type { PushText } from "@/lib/push-kinds";
 import { zonedToUtc } from "@/lib/tz";
 import { freshDemo, type Demo } from "./helpers";
 
@@ -208,6 +210,33 @@ describe("outbox: sending", () => {
     await query(`update notifications set status = 'sending', locked_until = $2, attempts = 1 where appointment_id = $1`, [id, new Date(t + OUTBOX.lockMin * 60_000)]);
     expect((await runOutbox(query, t + 60_000, DEV)).sent).toBe(0);
     expect((await runOutbox(query, t + (OUTBOX.lockMin + 1) * 60_000, DEV)).sent).toBe(1);
+  });
+});
+
+describe("outbox: a holiday a month ahead (round 20)", () => {
+  const KEYS = { VAPID_PUBLIC_KEY: "test-public-key", VAPID_PRIVATE_KEY: "test-private-key" };
+  it("the morning run 30 days before 14.02 rings each barber and sends his push, once", async () => {
+    const [u] = await query<{ id: string }>("insert into users (business_id, email, role, staff_id, locale) values ($1, 'valentin@example.test', 'staff', $2, 'ru') returning id", [
+      demo.business.id,
+      demo.staff.valentin,
+    ]);
+    await saveSubscription(query, u.id, { endpoint: "https://push.example.test/valentin", p256dh: "p256", auth: "auth", label: "test" });
+    const sent: { userId: string; msg: PushText }[] = [];
+    const senders: Senders = {
+      sms: sendSms,
+      email: sendEmail,
+      push: async (_q, userId, msg) => {
+        sent.push({ userId, msg });
+        return { devices: 1, sent: 1, failed: 0, gone: 0 };
+      },
+    };
+    const morning = at("2027-01-15", "09:02");
+    await runOutbox(query, morning, { ...DEV, ...KEYS }, senders);
+    await runOutbox(query, morning + 5 * 60_000, { ...DEV, ...KEYS }, senders);
+    expect(sent.filter((s) => s.msg.tag === "holiday-2027-02-14")).toEqual([
+      { userId: u.id, msg: { title: "Через месяц: 14.02 — День святого Валентина", body: "Сделать день особым?", url: "/b/time?special=2027-02-14", tag: "holiday-2027-02-14" } },
+    ]);
+    expect(await query("select kind from bell where user_id = $1 and kind = 'holiday_ahead'", [u.id])).toHaveLength(1);
   });
 });
 
