@@ -15,6 +15,7 @@ import { legacyHolder } from "@/lib/auth/rights-store";
 import {
   answerRequest,
   barberAddSpecial,
+  barberEditSpecial,
   barberRemoveSpecial,
   barberRemoveTimeOff,
   barberSetHours,
@@ -377,6 +378,99 @@ describe("special time", () => {
     );
     expect(await answerRequest(b, owner, z.id, "approved", "", NOW)).toEqual({ ok: true });
     expect(await query("select id from special_time where staff_id = $1 and extra_cents = 0 and extra_pct = 0", [val.staffId])).toHaveLength(1);
+  });
+});
+
+describe("special time on several days, whole day, and edited (round 20)", () => {
+  // a Friday a month before; Saturday 13.02 and Sunday 14.02 (Valentine's Day) are the days in question
+  const NOW2 = at("2027-01-15", "12:00");
+  const SAT = "2027-02-13";
+  const SUN = "2027-02-14";
+  const rows = () =>
+    query<{ id: string; starts_at: Date; ends_at: Date; extra_cents: number; extra_pct: number }>(
+      "select id, starts_at, ends_at, extra_cents, extra_pct from special_time where staff_id = $1 order by starts_at",
+      [val.staffId],
+    );
+  const plain = async () => (await rows()).map((x) => [localParts(+x.starts_at, TZ).date, hm(+x.starts_at), hm(+x.ends_at), x.extra_cents, x.extra_pct]);
+
+  beforeEach(async () => {
+    // his hours those two days, whatever his weekly template says
+    await query(
+      "insert into staff_day_overrides (staff_id, day, intervals) values ($1, $2::date, $3::jsonb), ($1, $4::date, $5::jsonb), ($1, '2027-02-15'::date, '[]'::jsonb)",
+      [val.staffId, SAT, JSON.stringify([["10:00", "20:00"]]), SUN, JSON.stringify([["11:00", "18:00"]])],
+    );
+  });
+
+  it("two days, the whole day, +20 %: one row a day, each day's own working hours", async () => {
+    const r = await barberAddSpecial(demo.business, val, { dates: [SUN, SAT], wholeDay: true, extraPct: 20 }, NOW2);
+    expect(r).toMatchObject({ ok: true, status: "applied" });
+    expect(await plain()).toEqual([
+      [SAT, "10:00", "20:00", 0, 20],
+      [SUN, "11:00", "18:00", 0, 20],
+    ]);
+    // a day he does not work has no «whole day»; the same day twice is one day
+    expect(await barberAddSpecial(demo.business, val, { dates: ["2027-02-15"], wholeDay: true, extraPct: 20 }, NOW2)).toEqual({ ok: false, code: "day_off" });
+    expect(await barberAddSpecial(demo.business, val, { dates: [], wholeDay: true, extraPct: 20 }, NOW2)).toEqual({ ok: false, code: "invalid" });
+    // set hours on several days: the same hours each day
+    const h = await barberAddSpecial(demo.business, jev, { dates: [SAT, SUN, SAT], start: "09:00", end: "10:00", extraCents: 500 }, NOW2);
+    expect(h).toMatchObject({ ok: true, status: "applied" });
+    const j = await query<{ starts_at: Date }>("select starts_at from special_time where staff_id = $1 order by starts_at", [jev.staffId]);
+    expect(j.map((x) => [localParts(+x.starts_at, TZ).date, hm(+x.starts_at)])).toEqual([
+      [SAT, "09:00"],
+      [SUN, "09:00"],
+    ]);
+  });
+
+  it("an edit changes the extra; a visit already booked inside keeps its price", async () => {
+    expect(await barberAddSpecial(demo.business, val, { dates: [SAT], wholeDay: true, extraPct: 20 }, NOW2)).toMatchObject({ ok: true });
+    const v = await adminCreateVisit(
+      demo.business,
+      { staffId: val.staffId, start: at(SAT, "12:00"), serviceIds: [demo.services.clip], name: "Test Client", phone: "+372 5555 0731", idempotencyKey: `r20-edit-${Math.random()}` },
+      "test-admin",
+    );
+    if (!v.ok) throw new Error(JSON.stringify(v));
+    const [before] = await query<{ extra_cents: number; total_cents: number }>("select extra_cents, total_cents from appointments where id = $1", [v.id]);
+    expect(before.extra_cents).toBeGreaterThan(0);
+
+    const [x] = await rows();
+    const e = await barberEditSpecial(demo.business, val, x.id, { dates: [SAT], wholeDay: true, extraPct: 30 }, NOW2);
+    expect(e).toMatchObject({ ok: true, status: "applied" });
+    expect(await plain()).toEqual([[SAT, "10:00", "20:00", 0, 30]]);
+    const [after] = await query<{ extra_cents: number; total_cents: number }>("select extra_cents, total_cents from appointments where id = $1", [v.id]);
+    expect(after).toEqual(before);
+    // the change is in the log, with what it was
+    const [log] = await query<{ action: string; before: { extra_pct: number }; after: { extra_pct: number } }>(
+      "select action, before, after from audit where entity = 'special_time' and entity_id = $1 and action = 'update'",
+      [x.id],
+    );
+    expect(log).toMatchObject({ before: { extra_pct: 20 }, after: { extra_pct: 30 } });
+    // the same again changes nothing; another barber's or a gone one is not his
+    const [y] = await rows();
+    expect(await barberEditSpecial(demo.business, val, y.id, { dates: [SAT], wholeDay: true, extraPct: 30 }, NOW2)).toEqual({ ok: false, code: "same" });
+    expect(await barberEditSpecial(demo.business, jev, y.id, { dates: [SAT], wholeDay: true, extraPct: 40 }, NOW2)).toEqual({ ok: false, code: "not_found" });
+    expect(await barberEditSpecial(demo.business, val, x.id, { dates: [SAT], wholeDay: true, extraPct: 40 }, NOW2)).toEqual({ ok: false, code: "not_found" });
+    // hours instead of the whole day
+    expect(await barberEditSpecial(demo.business, val, y.id, { dates: [SAT], start: "16:00", end: "20:00", extraPct: 30 }, NOW2)).toMatchObject({ ok: true });
+    expect(await plain()).toEqual([[SAT, "16:00", "20:00", 0, 30]]);
+  });
+
+  it("with time «ask» an edit is a request; the old window stays until Renat's yes", async () => {
+    expect(await barberAddSpecial(demo.business, val, { dates: [SAT], wholeDay: true, extraPct: 20 }, NOW2)).toMatchObject({ ok: true, status: "applied" });
+    const [x] = await rows();
+    const b = await switchTo("ask", "ask");
+    const e = await barberEditSpecial(b, val, x.id, { dates: [SAT], wholeDay: true, extraPct: 30 }, NOW2);
+    if (!e.ok) throw new Error(e.code);
+    expect(e.status).toBe("requested");
+    expect(await plain()).toEqual([[SAT, "10:00", "20:00", 0, 20]]);
+    const ask = (await pushes()).filter((p) => p.kind === "own_request").at(-1)!;
+    expect(pushText("own_request", ask.payload, "ru")).toMatchObject({ title: "Запрос: Valentin", body: "Особое время +30 % · сб 13.02, 10:00–20:00" });
+    // asking again for the same window takes the first request back
+    const e2 = await barberEditSpecial(b, val, x.id, { dates: [SAT], wholeDay: true, extraPct: 40 }, NOW2);
+    if (!e2.ok) throw new Error(e2.code);
+    expect((await reqRow(e.id)).status).toBe("withdrawn");
+    expect(await answerRequest(b, owner, e2.id, "approved", "", NOW2)).toEqual({ ok: true });
+    expect(await plain()).toEqual([[SAT, "10:00", "20:00", 0, 40]]);
+    expect(await query("select 1 from audit where entity = 'special_time' and entity_id = $1 and action = 'delete'", [x.id])).toHaveLength(1);
   });
 });
 

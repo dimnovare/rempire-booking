@@ -32,7 +32,7 @@ import { isUuid } from "../admin/visits";
 import { withTx, type Querier } from "../db";
 import { queuePush } from "../push";
 import type { AnswerPayload, RequestPayload } from "../push-kinds";
-import { cleanExtra, type Extra } from "../slots";
+import { cleanExtra, workWindows, type Extra, type HoursRow } from "../slots";
 import { addDays, isLocalDate, localParts, startOfDay, timeToMinutes, todayIn, zonedToUtc } from "../tz";
 import { isRequestWhat, MAX_OFF_DAYS, MAX_SPANS, MAX_WEEKS, type OffKind, type RequestWhat, type WeekHours } from "./request-words";
 
@@ -60,7 +60,8 @@ export function whoOf(user: Holder & { id: string }, staff: { id: string; name: 
   return { userId: user.id, staffId: staff.id, staffName: staff.name, viewing, time: mode("journal.schedule"), price: mode("services.staff") };
 }
 
-export type ChangeCode = "invalid" | "past" | "too_long" | "not_found" | "not_yours" | "same" | "forbidden";
+/** day_off: «Весь день» on a day he has no working hours (round 20). */
+export type ChangeCode = "invalid" | "past" | "too_long" | "not_found" | "not_yours" | "same" | "forbidden" | "day_off";
 export type ChangeResult = { ok: true; id: string; status: "requested" | "applied"; visitsInside?: number } | { ok: false; code: ChangeCode };
 
 const DAY = 86_400_000;
@@ -213,8 +214,27 @@ export async function barberRemoveTimeOff(business: Business, who: Who, timeOffI
 
 // ------------------------------------------------------------ special time
 
-/** The extra is an amount (extraCents) or a percent of the visit's price (extraPct, 1–300): exactly one of the two. */
-export type SpecialInput = { date: string; start: string; end: string; extraCents?: number; extraPct?: number; weeks?: number; note?: string };
+/**
+ * The extra is an amount (extraCents) or a percent of the visit's price
+ * (extraPct, 1–300): exactly one of the two. The days (round 20): `dates`,
+ * one or several (`date` alone is one day, as before); each day either
+ * from `start` to `end` or, with `wholeDay`, his working hours that day
+ * («Весь день»: one window per stretch he works). `weeks` repeats each day
+ * that many weeks in a row.
+ */
+export type SpecialInput = {
+  dates?: string[];
+  date?: string;
+  wholeDay?: boolean;
+  start?: string;
+  end?: string;
+  extraCents?: number;
+  extraPct?: number;
+  weeks?: number;
+  note?: string;
+};
+/** At most this many days in one go. */
+export const MAX_SPECIAL_DAYS = 14;
 
 /** The same hours on the same weekday, `weeks` weeks in a row, on the salon's clock. */
 export function specialSpans(date: string, start: string, end: string, weeks: number, tz: string): { from: number; to: number }[] {
@@ -246,32 +266,161 @@ async function insertSpecial(tx: Querier, business: Business, staffId: string, s
   return ids;
 }
 
+type CleanSpecial = { dates: string[]; weeks: number; extra: Extra; hours: { start: string; end: string } | null };
+
+/** The form's checks that need no database: the days, the hours, the extra, the weeks. */
+function cleanSpecial(input: SpecialInput, tz: string, now: number): CleanSpecial | { code: ChangeCode } {
+  const raw = Array.isArray(input?.dates) ? input.dates : input?.date !== undefined ? [input.date] : [];
+  const dates = [...new Set(raw.map(String))].sort();
+  if (!dates.length || dates.length > MAX_SPECIAL_DAYS || !dates.every(isLocalDate)) return { code: "invalid" };
+  const weeks = input.weeks ?? 1;
+  let hours: CleanSpecial["hours"] = null;
+  if (input.wholeDay !== true) {
+    const start = String(input.start ?? "");
+    const end = String(input.end ?? "");
+    if (!TIME_RE.test(start) || !isEnd(end) || endMin(end) <= timeToMinutes(start)) return { code: "invalid" };
+    hours = { start, end };
+  }
+  const extra = cleanExtra(input.extraCents, input.extraPct);
+  if (!extra) return { code: "invalid" };
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > MAX_WEEKS) return { code: "invalid" };
+  const today = todayIn(tz, now);
+  if (dates[0] < today || dates[dates.length - 1] > addDays(today, 366)) return { code: "past" };
+  return { dates, weeks, extra, hours };
+}
+
+/** One request's worth: its first window, how many weeks it repeats, and every window it makes. */
+type SpecialUnit = { from: number; to: number; weeks: number; spans: { from: number; to: number }[] };
+
+/** His working hours on a day, as the journal has them: that day's own hours, else his weekly template; none past his «График до». */
+async function workingSpans(q: Querier, staffId: string, date: string, tz: string): Promise<{ from: number; to: number }[]> {
+  const [st] = await q<{ until: string | null }>("select schedule_until::text as until from staff where id = $1", [staffId]);
+  if (st?.until && date > st.until) return [];
+  const [ov] = await q<{ intervals: [string, string][] }>("select intervals from staff_day_overrides where staff_id = $1 and day = $2::date", [staffId, date]);
+  const hours = ov
+    ? []
+    : await q<HoursRow>(
+        `select weekday, to_char(starts, 'HH24:MI') as starts, to_char(ends, 'HH24:MI') as ends, valid_from::text as valid_from, valid_to::text as valid_to
+           from staff_hours where staff_id = $1`,
+        [staffId],
+      );
+  return workWindows(date, tz, hours, ov ? ov.intervals : null).map(([from, to]) => ({ from, to }));
+}
+
+/** The windows the form makes: per day the hours given, or per day (and week) his working hours. Windows already over are left out. */
+async function specialUnits(q: Querier, staffId: string, c: CleanSpecial, tz: string, now: number): Promise<SpecialUnit[] | { code: ChangeCode }> {
+  const units: SpecialUnit[] = [];
+  for (const date of c.dates) {
+    if (c.hours) {
+      const spans = specialSpans(date, c.hours.start, c.hours.end, c.weeks, tz);
+      if (spans[0].to <= now) return { code: "past" };
+      units.push({ ...spans[0], weeks: c.weeks, spans });
+      continue;
+    }
+    for (let i = 0; i < c.weeks; i++) {
+      const windows = await workingSpans(q, staffId, addDays(date, 7 * i), tz);
+      // the day he chose must be a working day; a later week he is off is just left out
+      if (i === 0 && !windows.length) return { code: "day_off" };
+      const ahead = windows.filter((w) => w.to > now);
+      if (i === 0 && !ahead.length) return { code: "past" };
+      for (const w of ahead) units.push({ ...w, weeks: 1, spans: [w] });
+    }
+  }
+  return units;
+}
+
 /** A special-time request's extra, as its window has it: the percent is written only when there is one. */
 const extraOf = (e: Extra): Extra => ((e.extraPct ?? 0) > 0 ? { extraCents: e.extraCents, extraPct: e.extraPct } : { extraCents: e.extraCents });
 
-/** Special time with its own extra (an amount or a percent), once or for a few weeks. */
+/** Special time with its own extra (an amount or a percent): one day or several, set hours or the whole day, once or for a few weeks. */
 export async function barberAddSpecial(business: Business, who: Who, input: SpecialInput, now = Date.now()): Promise<ChangeResult> {
-  const tz = business.timezone;
-  const today = todayIn(tz, now);
-  const { date, start, end } = input ?? ({} as SpecialInput);
-  const weeks = input?.weeks ?? 1;
-  if (!isLocalDate(date) || !TIME_RE.test(String(start)) || !isEnd(String(end)) || endMin(end) <= timeToMinutes(start)) return { ok: false, code: "invalid" };
-  const extra = cleanExtra(input.extraCents, input.extraPct);
-  if (!extra) return { ok: false, code: "invalid" };
-  if (!Number.isInteger(weeks) || weeks < 1 || weeks > MAX_WEEKS) return { ok: false, code: "invalid" };
-  if (date < today || date > addDays(today, 366)) return { ok: false, code: "past" };
-  const spans = specialSpans(date, start, end, weeks, tz);
-  if (spans[0].to <= now) return { ok: false, code: "past" };
-  const what: RequestWhat = { kind: "special", action: "add", from: spans[0].from, to: spans[0].to, ...extraOf(extra), ...(weeks > 1 ? { weeks } : {}) };
-  const m = who.time;
-  if (m === "no") return { ok: false, code: "forbidden" };
+  const c = cleanSpecial(input, business.timezone, now);
+  if ("code" in c) return { ok: false, code: c.code };
+  if (who.time === "no") return { ok: false, code: "forbidden" };
   return withTx(async (tx) => {
     if (!(await lockStaff(tx, business, who.staffId))) return { ok: false as const, code: "not_found" as const };
-    const status = m === "ask" ? "requested" : "applied";
-    if (status === "applied") await insertSpecial(tx, business, who.staffId, spans, extra, note(input.note), who.userId, now);
-    const id = await insertRequest(tx, business, who, { what, status, note: input.note });
+    const units = await specialUnits(tx, who.staffId, c, business.timezone, now);
+    if ("code" in units) return { ok: false as const, code: units.code };
+    const status = who.time === "ask" ? "requested" : "applied";
+    const ids = await writeSpecial(tx, business, who, units, c.extra, status, input.note, now);
+    return { ok: true as const, id: ids[0], status };
+  });
+}
+
+/**
+ * One request per window (or per day and its weeks), applied or kept for
+ * Renat; each tells him. `replaces`: the window an edit takes the place of,
+ * removed when Renat says yes (answerRequest).
+ */
+async function writeSpecial(
+  tx: Querier,
+  business: Business,
+  who: Who,
+  units: SpecialUnit[],
+  extra: Extra,
+  status: "requested" | "applied",
+  text: string | undefined,
+  now: number,
+  replaces?: string,
+): Promise<string[]> {
+  const ids: string[] = [];
+  for (const u of units) {
+    if (status === "applied") await insertSpecial(tx, business, who.staffId, u.spans, extra, note(text), who.userId, now);
+    const what = { kind: "special", action: "add", from: u.from, to: u.to, ...extraOf(extra), ...(u.weeks > 1 ? { weeks: u.weeks } : {}), ...(replaces ? { replaces } : {}) } as RequestWhat;
+    const id = await insertRequest(tx, business, who, { what, status, note: text });
     await tellOwners(tx, business, who, id, status, what);
-    return { ok: true as const, id, status };
+    ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * «Изменить» on a window of his special time (round 20): its days, hours
+ * and extra as the form now has them. With time «now» the window is
+ * replaced at once; with «ask» it stays as it is until Renat says yes to
+ * the request (an earlier request to change the same window is taken
+ * back). Visits already booked in it keep their price: a visit's extra is
+ * written when it is booked. Only his own, still ahead.
+ */
+export async function barberEditSpecial(business: Business, who: Who, specialId: string, input: SpecialInput, now = Date.now()): Promise<ChangeResult> {
+  const c = cleanSpecial(input, business.timezone, now);
+  if ("code" in c) return { ok: false, code: c.code };
+  if (who.time === "no") return { ok: false, code: "forbidden" };
+  if (!isUuid(specialId)) return { ok: false, code: "not_found" };
+  return withTx(async (tx) => {
+    if (!(await lockStaff(tx, business, who.staffId))) return { ok: false as const, code: "not_found" as const };
+    const [s] = await tx<{ id: string; starts_at: Date; ends_at: Date; extra_cents: number; extra_pct: number; mine: boolean }>(
+      `select x.id, x.starts_at, x.ends_at, x.extra_cents, x.extra_pct, ${byHisLogin("x.created_by", "$2")} as mine
+         from special_time x where x.id = $1 and x.staff_id = $2 and x.business_id = $3 and x.ends_at > $4 for update of x`,
+      [specialId, who.staffId, business.id, new Date(now)],
+    );
+    if (!s) return { ok: false as const, code: "not_found" as const };
+    if (!s.mine && !who.viewing) return { ok: false as const, code: "not_yours" as const };
+    const units = await specialUnits(tx, who.staffId, c, business.timezone, now);
+    if ("code" in units) return { ok: false as const, code: units.code };
+    const spans = units.flatMap((u) => u.spans);
+    const same =
+      spans.length === 1 && spans[0].from === ms(s.starts_at) && spans[0].to === ms(s.ends_at) && c.extra.extraCents === s.extra_cents && (c.extra.extraPct ?? 0) === s.extra_pct;
+    if (same) return { ok: false as const, code: "same" as const };
+    if (who.time === "ask") {
+      const earlier = await tx<{ id: string }>(
+        `update staff_requests set status = 'withdrawn', decided_at = now()
+          where staff_id = $1 and business_id = $2 and status = 'requested' and kind = 'special' and payload ->> 'replaces' = $3 returning id`,
+        [who.staffId, business.id, s.id],
+      );
+      for (const r of earlier) await tx(`insert into audit (actor, entity, entity_id, action) values ($1, 'staff_request', $2, 'withdraw')`, [who.userId, r.id]);
+      const ids = await writeSpecial(tx, business, who, units, c.extra, "requested", input.note, now, s.id);
+      return { ok: true as const, id: ids[0], status: "requested" as const };
+    }
+    await tx("delete from special_time where id = $1", [s.id]);
+    const ids = await writeSpecial(tx, business, who, units, c.extra, "applied", input.note, now, s.id);
+    await tx(`insert into audit (actor, entity, entity_id, action, before, after) values ($1, 'special_time', $2, 'update', $3::jsonb, $4::jsonb)`, [
+      who.userId,
+      s.id,
+      JSON.stringify({ staff_id: who.staffId, from: ms(s.starts_at), to: ms(s.ends_at), extra_cents: s.extra_cents, extra_pct: s.extra_pct }),
+      JSON.stringify({ staff_id: who.staffId, spans, extra_cents: c.extra.extraCents, extra_pct: c.extra.extraPct ?? 0, by: who.viewing ? "admin" : "barber" }),
+    ]);
+    return { ok: true as const, id: ids[0], status: "applied" as const };
   });
 }
 
@@ -462,7 +611,23 @@ export async function answerRequest(business: Business, actor: string, requestId
       }
     } else if (answer === "approved") {
       // a request from before the percent has no extraPct: an amount, as it was asked
-      if (what.kind === "special") await insertSpecial(tx, business, r.staff_id, spansOf(what, business.timezone), { extraCents: what.extraCents, extraPct: what.extraPct ?? 0 }, "", r.created_by ?? "staff", now);
+      if (what.kind === "special") {
+        // an edit (round 20): the window it takes the place of goes, if it is still there
+        const replaces = (what as { replaces?: unknown }).replaces;
+        if (typeof replaces === "string" && isUuid(replaces)) {
+          const [gone] = await tx<{ id: string; starts_at: Date; ends_at: Date; extra_cents: number; extra_pct: number }>(
+            "delete from special_time where id = $1 and staff_id = $2 and business_id = $3 returning id, starts_at, ends_at, extra_cents, extra_pct",
+            [replaces, r.staff_id, business.id],
+          );
+          if (gone)
+            await tx(`insert into audit (actor, entity, entity_id, action, before) values ($1, 'special_time', $2, 'delete', $3::jsonb)`, [
+              actor,
+              gone.id,
+              JSON.stringify({ staff_id: r.staff_id, from: ms(gone.starts_at), to: ms(gone.ends_at), extra_cents: gone.extra_cents, extra_pct: gone.extra_pct, by: "answer", request_id: r.id }),
+            ]);
+        }
+        await insertSpecial(tx, business, r.staff_id, spansOf(what, business.timezone), { extraCents: what.extraCents, extraPct: what.extraPct ?? 0 }, "", r.created_by ?? "staff", now);
+      }
       else if (what.kind === "hours") {
         const week = cleanWeek(what.days);
         if (!week) return { ok: false as const, code: "invalid" as const };

@@ -1,0 +1,4 @@
+/* holiday-tag.tsx: a holiday's name beside a day's header, in the holiday red of «Моё время» (board 6). */
+.hol-tag { display: inline-flex; align-items: center; max-width: 100%; min-height: 22px; padding: 0 8px; border-radius: 11px; box-shadow: inset 0 0 0 1.5px #d92d20; color: #b42318; font: 500 12px/22px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.bx-cal-h1 + .hol-tag { align-self: flex-start; margin: 0 16px 8px; }
+.jr-title + .hol-tag { flex: 0 1 auto; margin-left: 8px; }

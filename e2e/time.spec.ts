@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test";
-import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, nextWorkday, phoneOf, setSwitch, sheet, smallTargets, test, toast } from "./helpers";
+import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, nextWorkday, phoneOf, setSwitch, sheet, smallTargets, tallinnDate, test, toast } from "./helpers";
 
 /** B4: «Моё время» on his phone, and Renat's «Запросы» in the admin. */
 
 const T = B.time;
+/** round 20: several days, the whole day, «Изменить», the month on top */
+const S = B.special;
 
 /** Open /b/time with everything ahead shown. */
 async function openTime(page: Page) {
@@ -212,35 +214,38 @@ test.describe("his time", () => {
     await expect(s.getByRole("alert")).toHaveText(T.same);
   });
 
-  test("special time in percent: «%» next to the number, «+50 %» ahead and on his day, money for a visit", async ({ page, browser, barber }, info) => {
+  test("special time in percent: the chips, «+20 %» ahead and on his day, money for a visit", async ({ page, browser, barber }, info) => {
     const owner = await phoneOf(browser, info, "owner");
     await setSwitch(owner, "time", "now");
     await owner.context().close();
     // early morning well ahead: no demo visit and no other test is there
     const day = nextWorkday(barber.slug, 9);
-    await openTime(page);
-    await page.getByRole("button", { name: T.add.special, exact: true }).click();
+    // the sheet opens on a day from the address, as the holiday reminder's tap does
+    await page.goto(`/b/time?special=${day}`);
+    await hydrated(page);
     const s = sheet(page);
-    await s.getByLabel(T.day, { exact: true }).fill(day);
+    await expect(s.getByRole("heading", { name: S.title })).toBeVisible();
+    await expect(s.getByRole("group", { name: S.days })).toContainText(`${day.slice(8, 10)}.${day.slice(5, 7)}`);
+    // a new window is the whole day at +20 % until he says otherwise
+    const time = s.getByRole("group", { name: S.time });
+    await expect(time.getByRole("button", { name: S.wholeDay })).toHaveAttribute("aria-pressed", "true");
+    await time.getByRole("button", { name: S.setHours }).click();
     await s.getByLabel(T.start, { exact: true }).fill("06:00");
     await s.getByLabel(T.end, { exact: true }).fill("08:00");
-    // euros first, as it was; «%» has its own number and its own hint
-    const unit = s.getByRole("group", { name: T.extraUnit });
-    const field = s.getByLabel(T.extra, { exact: true });
-    await expect(unit.getByRole("button", { name: "€" })).toHaveAttribute("aria-pressed", "true");
-    await expect(s.getByText(T.extraHint)).toBeVisible();
-    await unit.getByRole("button", { name: "%" }).click();
-    await expect(unit.getByRole("button", { name: "%" })).toHaveAttribute("aria-pressed", "true");
-    await expect(s.getByText(T.extraHintPct)).toBeVisible();
-    await expect(field).toHaveValue("50");
-    // a whole percent from 1 to 300, nothing else
+    const extra = s.getByRole("group", { name: S.extra });
+    await expect(extra.getByRole("button", { name: "+20 %" })).toHaveAttribute("aria-pressed", "true");
+    // «+ €»: an amount of his own, a number or nothing
     const save = s.getByRole("button", { name: T.save, exact: true });
-    for (const bad of ["0", "301", "12.5", ""]) {
-      await field.fill(bad);
+    await extra.getByRole("button", { name: S.plusEur }).click();
+    for (const bad of ["", "abc", "-5"]) {
+      await s.getByLabel(S.amount).fill(bad);
       await expect(save).toBeDisabled();
     }
-    await field.fill("50");
+    await s.getByLabel(S.amount).fill("5");
     await expect(save).toBeEnabled();
+    await extra.getByRole("button", { name: "+20 %" }).click();
+    await expect(s.getByText(/^Клиент увидит: /)).toBeVisible();
+    await expect(s.getByText(S.keepPrice)).toBeVisible();
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
     await save.click();
@@ -249,16 +254,16 @@ test.describe("his time", () => {
     // «Впереди»: the window as he set it; his requests say the same in words
     await openTime(page);
     const ahead = page.locator("section.bx-sec", { has: page.getByRole("heading", { name: T.ahead }) }).locator(".bx-rows li", { hasText: "06:00–08:00" });
-    await expect(ahead).toContainText(`${T.add.special} ${T.extraTag("+50 %")}`);
+    await expect(ahead).toContainText(`${T.add.special} ${T.extraTag("+20 %")}`);
     const h = await openHistory(page);
-    await expect(h.locator(".bx-rows li", { hasText: "06:00–08:00" }).first()).toContainText(`${T.add.special} +50 % ·`);
+    await expect(h.locator(".bx-rows li", { hasText: "06:00–08:00" }).first()).toContainText(`${T.add.special} +20 % ·`);
     await h.getByRole("button", { name: B.close }).click();
 
     // his day: the window says the percent, and that it is still free; no money yet
     await page.goto(`/b?d=${day}`);
     await hydrated(page);
     const sp = page.locator(".bx-cal .cal-sp", { hasText: "06:00–08:00" });
-    await expect(sp).toContainText(B.day.spTitle("+50 %"));
+    await expect(sp).toContainText(B.day.spTitle("+20 %"));
     await expect(sp).toContainText(`06:00–08:00 · ${B.day.spFree}`);
 
     // a visit there: the percent of this service's price, in euros
@@ -266,15 +271,86 @@ test.describe("his time", () => {
     const first = sheet(page).getByRole("group", { name: B.book.services }).getByRole("button").first();
     const price = Number(/· ([\d.]+) €/.exec(await first.innerText())![1]);
     await first.click();
-    const half = price / 2;
+    const fifth = Math.round(price * 20) / 100;
     const at6 = sheet(page).getByRole("group", { name: B.book.time }).getByRole("button", { name: /^06:00/ });
     await expect(at6).toHaveClass(/is-sp/);
-    await expect(at6.locator("small")).toHaveText(`+${Number.isInteger(half) ? half : half.toFixed(2)} €`);
+    await expect(at6.locator("small")).toHaveText(`+${Number.isInteger(fifth) ? fifth : fifth.toFixed(2)} €`);
     await sheet(page).getByRole("button", { name: B.close }).click();
 
     await openTime(page);
     await removeAhead(page, T.add.special, /.*06:00/);
     await expect(ahead).toHaveCount(0);
+  });
+
+  test("barber marks 13.02 and 14.02 special +20 % and edits it to +30 %", async ({ page, browser }, info) => {
+    const owner = await phoneOf(browser, info, "owner");
+    await setSwitch(owner, "time", "now");
+    await owner.context().close();
+    // the next 13 and 14 February ahead of today, whatever day the tests run
+    const today = tallinnDate(0);
+    const year = Number(today.slice(0, 4)) + (today > `${today.slice(0, 4)}-02-13` ? 1 : 0);
+    const sat = `${year}-02-13`;
+    const sun = `${year}-02-14`;
+    const months = (year - Number(today.slice(0, 4))) * 12 + 2 - Number(today.slice(5, 7));
+    const ahead = () => page.locator("section.bx-sec", { has: page.getByRole("heading", { name: T.ahead }) }).locator(".bx-rows li", { hasText: "06:00–07:00" });
+
+    // the reminder's tap: the sheet on 13.02; «+ день» adds 14.02
+    await page.goto(`/b/time?special=${sat}`);
+    await hydrated(page);
+    const s = sheet(page);
+    const days = s.getByRole("group", { name: S.days });
+    await days.getByRole("button", { name: S.addDay }).click();
+    await days.getByLabel(S.newDay).fill(sun);
+    await expect(days).toContainText("13.02");
+    await expect(days).toContainText("14.02");
+    await expect(days.getByRole("button", { name: new RegExp(`^${S.removeDay("")}`) })).toHaveCount(2);
+    // set hours early in the morning: whatever his days off, nobody is booked there
+    await s.getByRole("group", { name: S.time }).getByRole("button", { name: S.setHours }).click();
+    await s.getByLabel(T.start, { exact: true }).fill("06:00");
+    await s.getByLabel(T.end, { exact: true }).fill("07:00");
+    await expect(s.getByRole("group", { name: S.extra }).getByRole("button", { name: "+20 %" })).toHaveAttribute("aria-pressed", "true");
+    await s.getByRole("button", { name: T.save, exact: true }).click();
+    await expect(toast(page)).toHaveText(T.saved);
+
+    await openTime(page);
+    await expect(ahead()).toHaveCount(2);
+    for (const row of await ahead().all()) await expect(row).toContainText(T.extraTag("+20 %"));
+
+    // the month: both days filled, Valentine's Day ringed as a holiday
+    const cal = page.getByRole("region", { name: S.month });
+    for (let i = 0; i < months; i++) await cal.getByRole("button", { name: S.nextMonth }).click();
+    await expect(cal.locator(".bx-month-day.is-special")).toHaveText(["13", "14"]);
+    await expect(cal.locator(".bx-month-day.is-holiday", { hasText: /^14$/ })).toHaveCount(1);
+    await expectNoSideScroll(page);
+    expect(await smallTargets(page)).toEqual([]);
+
+    // «Изменить» on 13.02: +30 %
+    await page.getByRole("button", { name: new RegExp(`^${S.edit}: ${T.add.special}, .*13 .*06:00`) }).click();
+    await expect(s.getByRole("heading", { name: S.editTitle })).toBeVisible();
+    await s.getByRole("group", { name: S.extra }).getByRole("button", { name: "+30 %" }).click();
+    await s.getByRole("button", { name: T.save, exact: true }).click();
+    await expect(toast(page)).toHaveText(T.saved);
+    // 14.02 from the month: a tap on his special day opens that window to change
+    await openTime(page);
+    for (let i = 0; i < months; i++) await cal.getByRole("button", { name: S.nextMonth }).click();
+    await cal.locator(".bx-month-day.is-special", { hasText: /^14$/ }).click();
+    await expect(s.getByRole("heading", { name: S.editTitle })).toBeVisible();
+    await s.getByRole("group", { name: S.extra }).getByRole("button", { name: "+30 %" }).click();
+    await s.getByRole("button", { name: T.save, exact: true }).click();
+    await expect(toast(page)).toHaveText(T.saved);
+
+    await openTime(page);
+    await expect(ahead()).toHaveCount(2);
+    for (const row of await ahead().all()) await expect(row).toContainText(T.extraTag("+30 %"));
+    // the same again: nothing changed
+    await page.getByRole("button", { name: new RegExp(`^${S.edit}: ${T.add.special}, .*13 .*06:00`) }).click();
+    await s.getByRole("button", { name: T.save, exact: true }).click();
+    await expect(s.getByRole("alert")).toHaveText(T.same);
+    await s.getByRole("button", { name: B.close }).click();
+
+    await removeAhead(page, T.add.special, /.*13 .*06:00/);
+    await removeAhead(page, T.add.special, /.*14 .*06:00/);
+    await expect(ahead()).toHaveCount(0);
   });
 });
 

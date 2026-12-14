@@ -24,6 +24,7 @@ import { VISIT_STATES, type DayNumbers, type VisitState } from "@/lib/admin/jour
 import { amountText } from "@/lib/money";
 import { addDays } from "@/lib/tz";
 import { Ava, CaretIcon, FunnelIcon, NextIcon, PanelIcon, PrevIcon, TickIcon, ZoomIcon } from "../icons";
+import { HolidayTag } from "../../b/(app)/holiday-tag";
 import { useA } from "../lang";
 import { useFrame } from "./frame";
 import { AddStaffButton } from "./journal-hours";
@@ -112,6 +113,7 @@ export function JournalBar({ view, date, today, title, dayText, staff, staffId, 
           />
         </label>
       </h1>
+      {view === "day" && <HolidayTag date={date} lang={A.lang} />}
       <div className="jr-space" />
 
       {mine && (

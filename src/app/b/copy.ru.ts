@@ -189,6 +189,39 @@ export const ru = {
     answer: (s: string) => `Ответ: «${s}»`,
   },
 
+  /**
+   * Special time on several days, the month view and the holidays (round 20,
+   * board 6). Its own block, read by time/time-view.tsx and holiday-tag.tsx.
+   */
+  special: {
+    month: "Месяц",
+    prevMonth: "Предыдущий месяц",
+    nextMonth: "Следующий месяц",
+    legendSpecial: "особое время",
+    legendHoliday: "праздник",
+    dayLabel: (day: string, what: string[]) => (what.length ? `${day}: ${what.join(", ")}` : day),
+    title: "Особое время",
+    editTitle: "Изменить особое время",
+    days: "Дни",
+    addDay: "+ день",
+    newDay: "Ещё один день",
+    removeDay: (d: string) => `Убрать день: ${d}`,
+    time: "Время",
+    wholeDay: "Весь день",
+    setHours: "Часы",
+    wholeDayHint: "Ваши рабочие часы в каждый из этих дней.",
+    extra: "Доплата",
+    plusEur: "+ €",
+    amount: "Доплата, €",
+    preview: (service: string, from: string, to: string) => `Клиент увидит: ${service} ${from} → ${to}`,
+    keepPrice: "Уже записанные клиенты платят прежнюю цену.",
+    edit: "Изменить",
+    holiday: "праздник",
+    notMarked: "не отмечен",
+    mark: "Отметить",
+    dayOff: "В этот день у вас нет рабочих часов: выберите «Часы».",
+  },
+
   week: {
     title: "Неделя",
     total: "Итого за неделю",
