@@ -35,6 +35,25 @@ export const ru = {
    */
   own: { title: "Мой день", view: "День или неделя", day: "День", week: "Неделя", add: "Запись" },
 
+  /**
+   * «Мой день | Весь салон» on top of a barber's day (round 20, item 7;
+   * salon-view.tsx): the salon's columns, his first; a colleague's visit
+   * opens only to look at it.
+   */
+  salon: {
+    view: "Мой день или весь салон",
+    mine: "Мой день",
+    all: "Весь салон",
+    me: "я",
+    loading: "Загружаем салон…",
+    at: (name: string) => `Запись у ${name}`,
+    readOnly: "только просмотр",
+    client: "Клиент",
+    phone: "Телефон",
+    hidden: "скрыт",
+    status: "Статус",
+  },
+
   /** An owner or the front desk looking at a barber's own app, opened from «Барберы». */
   pick: {
     title: "Чей день смотреть",

@@ -20,6 +20,10 @@
  *
  * `own`: the same day as «Мой день» of an owner or the front desk who cuts
  * too (docs/apps.md, «One app for Renat»), a tab of the one app.
+ *
+ * `salon`: «Мой день | Весь салон» under the bar of a barber whose login
+ * sees a colleague (round 20; salon-view.tsx): the whole salon's columns
+ * on the day chosen, his own first.
  */
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -27,6 +31,7 @@ import { daySpan, minutesInDay, momentAt, snap } from "@/lib/admin/grid";
 import type { Offer } from "@/lib/barber/book";
 import type { BDay, BMay, BVisit } from "@/lib/barber/day";
 import { COUNTED, coversDay, freeGaps, hoursText } from "@/lib/barber/gaps";
+import type { SalonDay } from "@/lib/barber/salon";
 import { extraText } from "@/lib/slots";
 import { addDays, localParts } from "@/lib/tz";
 import { JournalGrid, minuteAt, PhoneBar, WeekStrip, type GridCol } from "../../admin/(app)/journal-grid";
@@ -38,6 +43,7 @@ import { ClientSheet } from "./client-sheet";
 import { MayProvider } from "./may";
 import { OwnSeg } from "./own-head";
 import "./day-grid.css";
+import { rememberSalon, SalonGrid, SalonSwitch } from "./salon-view";
 import { VisitSheet } from "./visit-sheet";
 
 const MIN = 60_000;
@@ -56,6 +62,8 @@ type Props = {
   own?: boolean;
   /** whose column it is: the row above the grid */
   me: { id: string; name: string; photoUrl: string | null };
+  /** «Мой день | Весь салон»: shown or not, and the week's salon (null until it is shown) */
+  salon?: { on: boolean; days: SalonDay[] | null } | null;
 };
 /** «Мой день» is 76px an hour (board MyDay-Grid; day-grid.css, --ppm): a visit under 45 minutes is one line. */
 const SHORT_MIN = 45;
@@ -72,12 +80,13 @@ export function DayView(props: Props) {
   );
 }
 
-function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = false, me }: Props) {
+function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = false, me, salon = null }: Props) {
   const B = useB();
   useTitle(own ? B.own.title : B.nav.day);
   const router = useRouter();
   const [sel, setSel] = useState(days.some((d) => d.date === date) ? date : days[0].date);
   const [sheet, setSheet] = useState<Open | null>(null);
+  const [inSalon, setInSalon] = useState(!!salon?.on);
   const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null);
   const now = useNow(serverNow);
   // offline, or the copy the service worker kept (a weak connection says it is online)
@@ -86,8 +95,16 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
   const online = onLine && !cached;
   const [refreshing, startRefresh] = useTransition();
   const reload = useCallback(() => startRefresh(() => router.refresh()), [router]);
-  const pulled = usePullRefresh(reload, sheet === null);
+  // «Весь салон» scrolls in its own box (sideways too): no pull there, the refresh comes by itself
+  const pulled = usePullRefresh(reload, sheet === null && !inSalon);
   useAutoRefresh(reload);
+  /** «Мой день | Весь салон»: the device remembers it; the salon comes from the server the first time it is shown. */
+  const toSalon = (on: boolean) => {
+    setInSalon(on);
+    setSheet(null);
+    rememberSalon(on);
+    if (on && !salon?.days) reload();
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -168,12 +185,13 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
     const first = day.windows.length ? minutesInDay(day.windows[0][0], sel, tz) - 30 : lo;
     const target = sel === today ? minutesInDay(Date.now(), sel, tz) - 60 : first;
     const r = colEl.getBoundingClientRect();
-    const bar = document.querySelector(".bx-cal .cal-bar")?.getBoundingClientRect().bottom ?? 0;
+    // under the bar, and under «Мой день | Весь салон» when it is there
+    const bar = Math.max(0, ...[".bx-cal .cal-bar", ".bx-cal .bx-salon"].map((s) => document.querySelector(s)?.getBoundingClientRect().bottom ?? 0));
     const y = window.scrollY + r.top + ((Math.max(lo, target) - lo) / (hi - lo)) * r.height - bar - 72;
     window.scrollTo({ top: Math.max(0, y) });
-    // a day chosen in the strip opens the same way; not on every refresh
+    // a day chosen in the strip opens the same way, and so does his day back from «Весь салон»; not on every refresh
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel]);
+  }, [sel, inSalon]);
 
   /** A tap on free time: the time under the finger on the step grid, inside the piece; the keyboard: its start. */
   const tapFree = (from: number, to: number, e: React.MouseEvent<HTMLButtonElement>) => {
@@ -205,7 +223,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
   };
 
   return (
-    <main className={`bx-cal${own ? " is-own" : ""}`}>
+    <main className={`bx-cal${own ? " is-own" : ""}${inSalon ? " is-salon" : ""}`}>
       <PhoneBar
         title={cap(dateWords(sel, B.lang))}
         titleShort={cap(dateWords(sel, B.lang, { weekday: "short", day: "numeric", month: "short" }))}
@@ -217,6 +235,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
       >
         <OwnSeg view="day" date={sel} today={today} words={B.own} />
       </PhoneBar>
+      {salon && <SalonSwitch on={inSalon} onChange={toSalon} />}
       <h1 className="bx-cal-h1">{own ? B.own.title : (rel ?? words)}</h1>
       <div className="bx-pull" style={{ height: pulled }} aria-hidden={pulled === 0}>
         {pulled > 0 && <span>{pulled >= PULL ? B.day.release : B.day.pull}</span>}
@@ -246,84 +265,88 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
         </div>
       </section>
 
-      <div ref={gridRef}>
-        <JournalGrid
-          cols={[col]}
-          lo={lo}
-          hi={hi}
-          tz={tz}
-          today={today}
-          now={now}
-          work={() => day.windows}
-          visits={visits}
-          blocks={blocks}
-          special={special}
-          shortMin={SHORT_MIN}
-          step={step}
-          visitLabel={(v) => `${hm(v.start, tz)}–${hm(v.end, tz)}, ${v.clientName}, ${services(v, B.lang)}${v.status !== "booked" ? `, ${B.visit.status[v.status] ?? v.status}` : ""}`}
-          visitBody={(v) => (
-            <>
-              <span className="t">
-                <span>
-                  {hm(v.start, tz)}–{hm(v.end, tz)}
+      {inSalon ? (
+        <SalonGrid day={salon?.days?.find((d) => d.date === sel) ?? null} date={sel} tz={tz} today={today} now={now} step={step} onOwn={openVisit} />
+      ) : (
+        <div ref={gridRef}>
+          <JournalGrid
+            cols={[col]}
+            lo={lo}
+            hi={hi}
+            tz={tz}
+            today={today}
+            now={now}
+            work={() => day.windows}
+            visits={visits}
+            blocks={blocks}
+            special={special}
+            shortMin={SHORT_MIN}
+            step={step}
+            visitLabel={(v) => `${hm(v.start, tz)}–${hm(v.end, tz)}, ${v.clientName}, ${services(v, B.lang)}${v.status !== "booked" ? `, ${B.visit.status[v.status] ?? v.status}` : ""}`}
+            visitBody={(v) => (
+              <>
+                <span className="t">
+                  <span>
+                    {hm(v.start, tz)}–{hm(v.end, tz)}
+                  </span>
+                  <StatusMark status={v.status} size={12} />
                 </span>
-                <StatusMark status={v.status} size={12} />
-              </span>
-              <span className="bx-cv">
-                <span className="bx-cv-txt">
-                  <b>{v.clientName}</b>
-                  <span className="s">{services(v, B.lang)}</span>
+                <span className="bx-cv">
+                  <span className="bx-cv-txt">
+                    <b>{v.clientName}</b>
+                    <span className="s">{services(v, B.lang)}</span>
+                  </span>
+                  <span className="bx-cv-sum">{eur(v.totalCents)}</span>
                 </span>
-                <span className="bx-cv-sum">{eur(v.totalCents)}</span>
-              </span>
-            </>
-          )}
-          blockBody={(b) => (
-            <>
-              <b>{B.day.kinds[b.kind] ?? b.kind}</b>
-              <small>
-                {b.note ? `${b.note} · ` : ""}
-                {coversDay(b, sel, tz) ? B.day.allDay : `${hm(b.from, tz)}–${hm(b.to, tz)}`}
-              </small>
-              {b.status === "requested" && <small className="adm-tag">{B.day.requested}</small>}
-            </>
-          )}
-          specialBody={sp}
-          onVisit={(v) => openVisit(v.id)}
-          colExtra={() =>
-            gaps.map((g) => {
-              const top = minutesInDay(g.from, sel, tz) - lo;
-              const len = (g.to - g.from) / MIN;
-              const free = B.day.gap(minsText(Math.round(len), B.h, B.min));
-              return (
-                <button
-                  key={`g${g.from}`}
-                  type="button"
-                  className="cal-free"
-                  style={{ "--t": top, "--m": len } as React.CSSProperties}
-                  aria-label={`${B.book.addAt(hm(g.from, tz))}. ${free}`}
-                  onClick={(e) => tapFree(g.from, g.to, e)}
-                />
-              );
-            })
-          }
-          mark={
-            marked
-              ? {
-                  col: col.key,
-                  min: minutesInDay(marked, sel, tz),
-                  body: (
-                    <>
-                      <PlusIcon size={14} />
-                      <b>{hm(marked, tz)}</b>
-                      <span>{B.day.newSlot}</span>
-                    </>
-                  ),
-                }
-              : null
-          }
-        />
-      </div>
+              </>
+            )}
+            blockBody={(b) => (
+              <>
+                <b>{B.day.kinds[b.kind] ?? b.kind}</b>
+                <small>
+                  {b.note ? `${b.note} · ` : ""}
+                  {coversDay(b, sel, tz) ? B.day.allDay : `${hm(b.from, tz)}–${hm(b.to, tz)}`}
+                </small>
+                {b.status === "requested" && <small className="adm-tag">{B.day.requested}</small>}
+              </>
+            )}
+            specialBody={sp}
+            onVisit={(v) => openVisit(v.id)}
+            colExtra={() =>
+              gaps.map((g) => {
+                const top = minutesInDay(g.from, sel, tz) - lo;
+                const len = (g.to - g.from) / MIN;
+                const free = B.day.gap(minsText(Math.round(len), B.h, B.min));
+                return (
+                  <button
+                    key={`g${g.from}`}
+                    type="button"
+                    className="cal-free"
+                    style={{ "--t": top, "--m": len } as React.CSSProperties}
+                    aria-label={`${B.book.addAt(hm(g.from, tz))}. ${free}`}
+                    onClick={(e) => tapFree(g.from, g.to, e)}
+                  />
+                );
+              })
+            }
+            mark={
+              marked
+                ? {
+                    col: col.key,
+                    min: minutesInDay(marked, sel, tz),
+                    body: (
+                      <>
+                        <PlusIcon size={14} />
+                        <b>{hm(marked, tz)}</b>
+                        <span>{B.day.newSlot}</span>
+                      </>
+                    ),
+                  }
+                : null
+            }
+          />
+        </div>
+      )}
 
       <WeekStrip
         days={days.map((d) => d.date)}

@@ -30,6 +30,16 @@ export const SIDE_COOKIE = "rb_side";
  */
 export const MINE_COOKIE = "rb_mine";
 
+/**
+ * A barber's own app has «Мой день | Весь салон» on top of his day (round
+ * 20, item 7): what this device chose last ("1" the whole salon, "0" his
+ * day), so the app opens the same way and the server loads the salon only
+ * when it is shown. Written by the switch in the browser
+ * (src/app/b/(app)/salon-view.tsx); not a secret and not a permission: the
+ * page asks the login's rights (src/lib/barber/salon.ts) whatever it says.
+ */
+export const SALON_COOKIE = "rb_salon";
+
 export const sideOf = (pathname: string): Side => (pathname === "/admin" || pathname.startsWith("/admin/") ? "admin" : "b");
 
 /** How the app is put together for a login: a barber's own app, the salon with «Мой день» as a tab, or the salon alone. */

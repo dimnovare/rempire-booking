@@ -26,6 +26,20 @@ export const et: Copy = {
 
   own: { title: "Minu päev", view: "Päev või nädal", day: "Päev", week: "Nädal", add: "Broneering" },
 
+  salon: {
+    view: "Minu päev või kogu salong",
+    mine: "Minu päev",
+    all: "Kogu salong",
+    me: "mina",
+    loading: "Laadin salongi…",
+    at: (name: string) => `Broneering: ${name}`,
+    readOnly: "ainult vaatamiseks",
+    client: "Klient",
+    phone: "Telefon",
+    hidden: "peidetud",
+    status: "Olek",
+  },
+
   pick: {
     title: "Kelle päeva vaadata",
     lead: "Näed rakendust nii, nagu see barber seda näeb.",

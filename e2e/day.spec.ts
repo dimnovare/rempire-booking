@@ -1,5 +1,8 @@
+import path from "node:path";
+import type { Page } from "@playwright/test";
 import { cap, dateWords } from "../src/app/b/copy.shared";
-import { asBarber, B, expect, expectNoSideScroll, hydrated, nextWorkday, sheet, smallTargets, tallinnDate, test } from "./helpers";
+import { OUT } from "./env";
+import { A, asBarber, B, expect, expectNoSideScroll, hydrated, nextWorkday, openRights, phoneOf, rightsGroup, saveRights, sheet, smallTargets, tallinnDate, test } from "./helpers";
 
 /**
  * B2: his day and his week. His day is one column of the salon's journal
@@ -174,5 +177,115 @@ test.describe("his day", () => {
       await page.waitForURL((u) => u.pathname === path);
       await expectNoSideScroll(page);
     }
+  });
+});
+
+/**
+ * Round 20, item 7 (board 7): «Мой день | Весь салон» on top of his day. A
+ * barber's login starts with his own column only, so Renat opens the others
+ * first («Доступ» → his login → «Просматривать расписание и записи
+ * сотрудников»: all) and closes them again at the end.
+ */
+test.describe("the whole salon", () => {
+  test.use(asBarber);
+
+  const shot = async (page: Page, name: string) => {
+    const body = await page.screenshot({ path: path.join(OUT, "screens", `${test.info().project.name}-salon-${name}.png`) });
+    await test.info().attach(`salon-${name}`, { body, contentType: "image/png" });
+  };
+
+  /** Whose columns this phone's barber sees: everyone's, or his own only (as a barber's login starts). */
+  async function columnsOf(owner: Page, barber: { email: string; name: string }, to: "all" | "own") {
+    await openRights(owner, barber.email);
+    const row = (await rightsGroup(owner, "journal")).locator('[data-right="journal.staff"]');
+    const select = row.getByRole("combobox");
+    if (to === "all") await select.selectOption("all");
+    else {
+      await select.selectOption("chosen");
+      await row.getByRole("group", { name: A.rights.staffChosen }).getByRole("button", { name: barber.name, exact: true }).click();
+    }
+    await saveRights(owner);
+  }
+
+  test("barber switches to «Весь салон», sees colleagues' columns, opens one read-only", async ({ page, barber, browser }, info) => {
+    const owner = await phoneOf(browser, info, "owner");
+    try {
+      await columnsOf(owner, barber, "all");
+      await page.goto("/b");
+      await hydrated(page);
+      const seg = page.getByRole("group", { name: B.salon.view });
+      await expect(seg.getByRole("button", { name: B.salon.mine, exact: true })).toHaveAttribute("aria-pressed", "true");
+      // «Мой день» is as it was: his one column and his row
+      await expect(page.locator(".bx-cal .cal-col")).toHaveCount(1);
+      await expect(page.locator(".bx-cal-sum")).toBeVisible();
+
+      await seg.getByRole("button", { name: B.salon.all, exact: true }).click();
+      await expect(seg.getByRole("button", { name: B.salon.all, exact: true })).toHaveAttribute("aria-pressed", "true");
+      const salon = page.locator(".bx-cal.is-salon");
+      // every barber has demo visits today: his column first, tinted, then his colleagues'
+      const heads = salon.locator(".cal-head");
+      await expect.poll(() => heads.count()).toBeGreaterThan(1);
+      await expect(heads.first()).toHaveText(`${barber.name.split(" ")[0]} · ${B.salon.me}`);
+      await expect(heads.first()).toHaveClass(/is-mine/);
+      await expect(salon.locator(".cal-col").first()).toHaveAttribute("data-mine", "");
+      await expect(salon.locator(".cal-col[data-mine]")).toHaveCount(1);
+      await expect(page.locator(".bx-cal-sum")).toBeHidden();
+      // the time stays on the left, the columns scroll sideways inside their box: the page itself does not
+      await expectNoSideScroll(page);
+      expect(await smallTargets(page)).toEqual([]);
+      await shot(page, "grid");
+
+      // a colleague's visit: only to look at; his name and the client's, the time and the service, no phone
+      const other = salon.locator(".cal-v.is-other").first();
+      await other.click();
+      const s = sheet(page);
+      await expect(s).toHaveAttribute("aria-label", new RegExp(`^${B.salon.at(".+")} · ${B.salon.readOnly}$`));
+      await expect(s.locator(".bx-ro-time")).toHaveText(/^\d\d:\d\d–\d\d:\d\d · \S/);
+      const rows = s.locator(".bx-ro");
+      await expect(rows).toContainText(B.salon.client);
+      await expect(rows).toContainText(/Demo client \d+/);
+      await expect(rows).toContainText(`${B.salon.phone}${B.salon.hidden}`);
+      await expect(rows).toContainText(B.salon.status);
+      await expect(s).not.toContainText(/\d{3}[\s\d]{4,}/);
+      await expect(s.locator('a[href^="tel:"]')).toHaveCount(0);
+      // nothing to change there: the X and «Закрыть», no status chips, no «Перенести»
+      await expect(s.getByRole("button")).toHaveCount(2);
+      await expect(s.getByRole("group", { name: B.vs.status })).toHaveCount(0);
+      await shot(page, "sheet");
+      await s.locator(".adm-bar").getByRole("button", { name: B.close, exact: true }).click();
+      await expect(s).toHaveCount(0);
+
+      // his own visit opens his own sheet, as on «Мой день»
+      await salon.locator(".cal-v.is-mine").first().click();
+      await expect(s.getByRole("group", { name: B.vs.status })).toBeVisible();
+      await s.getByRole("button", { name: B.close }).click();
+      await expect(s).toHaveCount(0);
+
+      // the device remembers it; the strip changes the day there too
+      await page.reload();
+      await hydrated(page);
+      await expect(page.locator(".bx-cal.is-salon .cal-head").first()).toHaveClass(/is-mine/);
+      const strip = page.getByRole("navigation", { name: B.day.days });
+      await strip.getByRole("button", { pressed: false }).first().click();
+      await expect(page).toHaveURL(/[?&]d=\d{4}-\d\d-\d\d/);
+      await expect(page.locator(".bx-cal.is-salon .cal-head").first()).toHaveText(`${barber.name.split(" ")[0]} · ${B.salon.me}`);
+
+      // and back to his day
+      await page.getByRole("group", { name: B.salon.view }).getByRole("button", { name: B.salon.mine, exact: true }).click();
+      await expect(page.locator(".bx-cal.is-salon")).toHaveCount(0);
+      await expect(page.locator(".bx-cal .cal-col")).toHaveCount(1);
+      await expect(page.locator(".bx-cal-sum")).toBeVisible();
+    } finally {
+      // his own column only again, as a barber's login starts: the other specs count on it
+      await columnsOf(owner, barber, "own").catch((e) => console.warn(`could not put ${barber.email}'s columns back: ${e}`));
+      await owner.context().close();
+    }
+  });
+
+  test("a barber who sees only his own column has no switch", async ({ page }) => {
+    await page.goto("/b");
+    await hydrated(page);
+    await expect(page.locator(".bx-cal .cal-col")).toHaveCount(1);
+    await expect(page.getByRole("group", { name: B.salon.view })).toHaveCount(0);
   });
 });

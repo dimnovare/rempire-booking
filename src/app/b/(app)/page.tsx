@@ -7,12 +7,21 @@
  * The week is cut to what the login may see before it leaves the server
  * (barberDaysFor): its column, its history limit, phones and notes by its
  * rights.
+ *
+ * «Мой день | Весь салон» (round 20): a barber whose login sees a colleague
+ * has the switch; the salon's week is loaded only while this device has
+ * «Весь салон» chosen (SALON_COOKIE), and cut the same way first
+ * (src/lib/barber/salon.ts): only the columns it sees, no phones.
  */
+import { cookies } from "next/headers";
 import { Suspense } from "react";
+import { loadCalendar } from "@/lib/admin/calendar";
 import { weekStart } from "@/lib/admin/grid";
 import { requireStaff } from "@/lib/auth/current";
+import { SALON_COOKIE } from "@/lib/auth/side";
 import { barberOffers } from "@/lib/barber/book";
 import { barberDaysFor, barberMay, loadBarberDays } from "@/lib/barber/day";
+import { salonDayFor, salonOffered } from "@/lib/barber/salon";
 import { dbConfigured, query } from "@/lib/db";
 import { isLocalDate, todayIn } from "@/lib/tz";
 import { Wait } from "../lang";
@@ -42,8 +51,15 @@ async function Day({ searchParams }: { searchParams: PageProps<"/b">["searchPara
   // a day before the login's history limit opens as the earliest day it may see
   const date = may.from && asked < may.from ? may.from : asked;
   const from = weekStart(date);
-  const [all, offers] = await Promise.all([loadBarberDays(query, business, staff.id, from, 7), barberOffers(query, business.id, staff.id)]);
+  const salonOk = salonOffered(user, staff.id);
+  const salonOn = salonOk && (await cookies()).get(SALON_COOKIE)?.value === "1";
+  const [all, offers, cal] = await Promise.all([
+    loadBarberDays(query, business, staff.id, from, 7),
+    barberOffers(query, business.id, staff.id),
+    salonOn ? loadCalendar(query, business, from, 7) : null,
+  ]);
   const days = barberDaysFor(user, staff.id, all, today);
+  const salon = salonOk ? { on: salonOn, days: cal ? cal.dates.map((d) => salonDayFor(user, staff.id, cal, d, today)) : null } : null;
   return (
     <DayView
       // a new week (or barber) starts fresh: scroll, the open sheet
@@ -59,6 +75,7 @@ async function Day({ searchParams }: { searchParams: PageProps<"/b">["searchPara
       // an owner or the front desk on his own column: «Мой день», a tab of the one app (docs/apps.md)
       own={user.role !== "staff" && staff.id === user.staffId}
       me={{ id: staff.id, name: staff.name, photoUrl: staff.photoUrl }}
+      salon={salon}
     />
   );
 }

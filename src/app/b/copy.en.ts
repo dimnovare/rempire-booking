@@ -26,6 +26,20 @@ export const en: Copy = {
 
   own: { title: "My day", view: "Day or week", day: "Day", week: "Week", add: "Visit" },
 
+  salon: {
+    view: "My day or the whole salon",
+    mine: "My day",
+    all: "Whole salon",
+    me: "me",
+    loading: "Loading the salon…",
+    at: (name: string) => `Visit with ${name}`,
+    readOnly: "view only",
+    client: "Client",
+    phone: "Phone",
+    hidden: "hidden",
+    status: "Status",
+  },
+
   pick: {
     title: "Whose day to see",
     lead: "You see the app the way that barber sees it.",
