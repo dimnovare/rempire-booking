@@ -107,6 +107,7 @@ function iconOf(kind: string, payload: Record<string, unknown>): BellIcon {
       return payload.action === "moved" ? "moved" : "cancelled";
     case "day_plan":
     case "own_plan":
+    case "holiday_ahead":
       return "plan";
     case "own_request":
       return "request";

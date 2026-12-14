@@ -162,7 +162,7 @@ describe("push: who gets what", () => {
     expect((await book(query, demo.business, input, { source: "online" })).ok).toBe(true);
     // once, as the barber, though «Новая запись онлайн» is on too
     expect(who(await pushRows())).toEqual(["owner:visit_new"]);
-    expect(kindsFor("owner", true)).toEqual(["visit_new", "visit_moved", "visit_cancelled", "day_plan", ...OWNER_KINDS]);
+    expect(kindsFor("owner", true)).toEqual(["visit_new", "visit_moved", "visit_cancelled", "day_plan", "holiday_ahead", ...OWNER_KINDS]);
     expect(kindsFor("owner")).toEqual(OWNER_KINDS);
 
     await query("delete from notifications");
@@ -279,8 +279,9 @@ describe("push: the outbox", () => {
   beforeEach(async () => {
     sent.length = 0;
     // these run on the real clock; after 20:00 in Tallinn the outbox would
-    // also plan tomorrow's push. The last test turns it back on.
-    await query(`update users set notify = notify || '{"day_plan": false}'::jsonb`);
+    // also plan tomorrow's push, and on a morning 30 days before a holiday
+    // the holiday's (round 20). The last test turns the plan back on.
+    await query(`update users set notify = notify || '{"day_plan": false, "holiday_ahead": false}'::jsonb`);
   });
 
   it("sends a due push in the reader's language and marks it sent", async () => {

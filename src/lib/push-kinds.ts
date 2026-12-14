@@ -18,7 +18,7 @@ import { INTL, type Locale } from "./i18n";
 import { localParts } from "./tz";
 
 /** What a barber gets about his own column. */
-export const STAFF_KINDS = ["visit_new", "visit_moved", "visit_cancelled", "day_plan", "request_answer"] as const;
+export const STAFF_KINDS = ["visit_new", "visit_moved", "visit_cancelled", "day_plan", "request_answer", "holiday_ahead"] as const;
 /** What Renat and the front desk get about the salon. */
 export const OWNER_KINDS = ["own_online", "own_client", "own_barber", "own_request", "own_review", "own_plan"] as const;
 export type PushKind = (typeof STAFF_KINDS)[number] | (typeof OWNER_KINDS)[number];
@@ -35,6 +35,8 @@ export const DEFAULT_ON: Record<PushKind, boolean> = {
   visit_cancelled: true,
   day_plan: true,
   request_answer: true,
+  // a holiday a month ahead: «make the day special?» (round 20, board 6)
+  holiday_ahead: true,
   own_online: true,
   own_client: true,
   own_barber: false,
@@ -103,6 +105,12 @@ export type PlanPayload = {
 export type RequestPayload = { requestId: string; staff: string; status: "requested" | "applied"; tz: string; what: RequestWhat; visitsInside?: number };
 /** own_review: a client's new review from the salon's page, waiting in «Отзывы». No words of the review on a lock screen. */
 export type ReviewPayload = { reviewId: string; rating: number; staff?: string | null };
+/**
+ * holiday_ahead: a day on the salon's holiday list a month ahead (round 20,
+ * src/lib/holidays.ts holidayNotices). The name in all three languages, as
+ * it was when the reminder was written.
+ */
+export type HolidayPayload = { holidayId: string; day: string; name: Text3 };
 /** request_answer: Renat's yes or no to the barber. */
 export type AnswerPayload = { requestId: string; answer: "approved" | "declined"; tz: string; what: RequestWhat; note?: string };
 
@@ -129,6 +137,8 @@ const W = {
     review: "Новый отзыв",
     aboutSalon: "о салоне",
     toCheck: "ждёт проверки",
+    holidayIn: (dm: string, name: string) => `Через месяц: ${dm} — ${name}`,
+    holidayAsk: "Сделать день особым?",
   },
   et: {
     new: "Uus broneering",
@@ -152,6 +162,8 @@ const W = {
     review: "Uus arvustus",
     aboutSalon: "salongi kohta",
     toCheck: "ootab kinnitust",
+    holidayIn: (dm: string, name: string) => `Kuu pärast: ${dm} — ${name}`,
+    holidayAsk: "Kas teha päev eriliseks?",
   },
   en: {
     new: "New visit",
@@ -175,6 +187,8 @@ const W = {
     review: "New review",
     aboutSalon: "about the salon",
     toCheck: "waiting for your OK",
+    holidayIn: (dm: string, name: string) => `In a month: ${dm} — ${name}`,
+    holidayAsk: "Make the day special?",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -248,6 +262,13 @@ export function pushText(kind: string, payload: Record<string, unknown>, locale:
     if (!p.reviewId || !(n >= 1 && n <= 5)) return null;
     const about = p.staff ? String(p.staff).slice(0, 40) : w.aboutSalon;
     return { title: w.review, body: `${"★".repeat(n)}${"☆".repeat(5 - n)} · ${about} · ${w.toCheck}`, url: "/admin/reviews", tag: `review-${p.reviewId}` };
+  }
+  if (kind === "holiday_ahead") {
+    // «Через месяц: 14.02 — День святого Валентина. Сделать день особым?»; a tap opens the special-time sheet on that day
+    const p = payload as HolidayPayload;
+    const name = pick3(p.name ?? {}, locale);
+    if (typeof p.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(p.day) || !name) return null;
+    return { title: w.holidayIn(`${p.day.slice(8, 10)}.${p.day.slice(5, 7)}`, name.slice(0, 80)), body: w.holidayAsk, url: `/b/time?special=${p.day}`, tag: `holiday-${p.day}` };
   }
   if (kind === "request_answer") {
     const p = payload as AnswerPayload;

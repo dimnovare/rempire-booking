@@ -123,6 +123,7 @@ import { clientTakes, refusesSql, takesSql } from "./client-notify";
 import { sendPushToClient } from "./client-push";
 import { query, type Querier } from "./db";
 import { emailTransport, sendEmail, type LetterBody } from "./email";
+import { holidayNotices } from "./holidays";
 import { birthdayLetter, confirmationLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter } from "./letters";
 import { pushConfigured, sendPushToUser, type PushSendResult } from "./push";
 import { DEFAULT_ON, clientPushText, pushText, type PushText } from "./push-kinds";
@@ -906,6 +907,11 @@ export async function runOutbox(q: Querier, now = Date.now(), env: Env = process
   // the bell's own: tomorrow's plan, push or no push, and nothing older than the bell lists (046_bell.sql)
   await planEveningBell(q, now).catch((e) => console.error("[bell] the evening plan failed:", e instanceof Error ? e.message : e));
   await pruneBell(q, now).catch((e) => console.error("[bell] pruning failed:", e instanceof Error ? e.message : e));
+  // a holiday a month ahead, once a morning: the bell always, the push where it can go (round 20, src/lib/holidays.ts)
+  res.planned += await planHolidayNotices(q, now, pushConfigured(env)).catch((e) => {
+    console.error("[holidays] the reminder failed:", e instanceof Error ? e.message : e);
+    return 0;
+  });
   await deliver(q, await claimDue(q, enabledChannels(env), now), now, env, senders, res);
   const [w] = await q<{ n: number }>(`select count(*)::int as n from notifications where status = 'queued' and send_at <= $1`, [new Date(now)]);
   res.waiting = w.n;
@@ -1105,6 +1111,13 @@ export async function planEveningPush(q: Querier, now = Date.now()): Promise<num
     added += rows.length;
   }
   return added;
+}
+
+/** holidayNotices for each business: the pushes queued. */
+export async function planHolidayNotices(q: Querier, now = Date.now(), push = true): Promise<number> {
+  let n = 0;
+  for (const b of await businessesWithNotify(q)) n += await holidayNotices(q, b, now, { push });
+  return n;
 }
 
 /**

@@ -9,6 +9,7 @@
  */
 import { can, canGroup, type Holder } from "../auth/rights";
 import { appKind } from "../auth/side";
+import { holidaysMay } from "../holidays";
 
 /**
  * The sections and tiles a login has no right to, by the keys the menus
@@ -30,6 +31,8 @@ export function offFor(user: Holder): string[] {
     ...(can(user, "settings.location") ? [] : ["brand", "contacts", "gallery"]),
     // «Настройки → Онлайн-запись» with the switch of the group «Онлайн-запись» (src/lib/admin/online-settings.ts)
     ...(canGroup(user, "online") ? [] : ["online"]),
+    // «Настройки → Праздники»: the group «Настройки» with «Доступ к системным настройкам» (round 20)
+    ...(holidaysMay(user) ? [] : ["holidays"]),
     // «Уведомления» with «Доступ к разделу Типы уведомлений»
     ...(can(user, "notify.types") ? [] : ["notifications"]),
     ...(can(user, "visit.sell") && can(user, "visit.sell.create") ? [] : ["sale"]),
@@ -83,7 +86,7 @@ export function litTab(path: string, bar: readonly BarKey[]): BarKey | null {
 
 export type MineRow = "time" | "sell" | "money";
 export type SalonRow = "staff" | "schedule" | "services" | "catalogue" | "analytics" | "records" | "reviews" | "visits" | "messages" | "changes" | "requests" | "invoices" | "notifications" | "sale";
-export type SettingsRow = "brand" | "contacts" | "gallery" | "online";
+export type SettingsRow = "brand" | "contacts" | "gallery" | "online" | "holidays";
 export type AccountRow = "account" | "notify" | "language" | "logout";
 export type MoreRows = { mine: MineRow[]; salon: SalonRow[]; settings: SettingsRow[]; account: AccountRow[] };
 
@@ -113,6 +116,6 @@ export function moreOf(user: Holder): MoreRows {
   const mine: MineRow[] = appKind(user) === "own" ? ["time", ...(can(user, "visit.sell") ? (["sell"] as const) : []), "money"] : [];
   const tabs = bar.map((k) => TAB_ROW[k]);
   const salon = SALON.filter((k) => !off.includes(k) && !tabs.includes(k));
-  const settings = (["brand", "contacts", "gallery", "online"] as const).filter((k) => !off.includes(k));
+  const settings = (["brand", "contacts", "gallery", "online", "holidays"] as const).filter((k) => !off.includes(k));
   return { mine, salon, settings, account: ["account", "notify", "language", "logout"] };
 }

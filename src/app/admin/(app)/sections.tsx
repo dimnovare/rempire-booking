@@ -44,6 +44,8 @@ export const SECTIONS = [
   { href: "/admin/settings/gallery", key: "gallery", icon: "cog", bar: false },
   // «Настройки → Онлайн-запись» (settings/online/): how clients book, the tool's online-booking settings
   { href: "/admin/settings/online", key: "online", icon: "cog", bar: false },
+  // «Настройки → Праздники» (settings/holidays/, round 20): public holidays and the salon's own days
+  { href: "/admin/settings/holidays", key: "holidays", icon: "cog", bar: false },
   // «Уведомления»: a section of its own, not under «Настройки», as in the admin we follow (Dim, round 13)
   {
     href: "/admin/notifications",
@@ -93,7 +95,8 @@ export type MenuPage = {
     | "brand"
     | "contacts"
     | "gallery"
-    | "online";
+    | "online"
+    | "holidays";
 };
 export type MenuRow = {
   key:
@@ -161,6 +164,7 @@ export const MENU: readonly MenuRow[] = [
       { href: "/admin/settings/contacts", key: "contacts" },
       { href: "/admin/settings/gallery", key: "gallery" },
       { href: "/admin/settings/online", key: "online" },
+      { href: "/admin/settings/holidays", key: "holidays" },
     ],
   },
   { key: "account", icon: "key", href: "/admin/account" },

@@ -11,6 +11,7 @@ import { refresh } from "next/cache";
 import { requireStaff } from "@/lib/auth/current";
 import {
   barberAddSpecial,
+  barberEditSpecial,
   barberRemoveSpecial,
   barberRemoveTimeOff,
   barberSetHours,
@@ -20,6 +21,7 @@ import {
   whoOf,
   type ChangeCode,
   type ChangeResult,
+  type SpecialInput,
   type TimeOffInput,
 } from "@/lib/barber/requests";
 import { sendPushSoon } from "@/lib/outbox";
@@ -58,23 +60,40 @@ export async function removeOff(id: string): Promise<{ ok: true } | { ok: false;
   return after(await barberRemoveTimeOff(business, who, s(id)));
 }
 
-/** Special time at an amount (extraCents) or at a percent of the visit's price (extraPct): the sheet sends the one it was set to. */
-export async function addSpecial(input: { date: string; start: string; end: string; extraCents?: number; extraPct?: number; weeks: number; note?: string }): Promise<ChangeResult> {
-  const { business, who } = await ctx();
-  // the one not sent is 0; the rule «exactly one above zero» is barberAddSpecial's,
-  // and so is «a whole percent» (a percent is never rounded here)
+/** What the special-time sheet sends: the days, set hours or the whole day, and the extra. */
+export type SpecialForm = { dates: string[]; wholeDay?: boolean; start?: string; end?: string; extraCents?: number; extraPct?: number; weeks?: number; note?: string };
+
+/**
+ * The sheet's form as barberAddSpecial / barberEditSpecial take it. Special
+ * time at an amount (extraCents) or at a percent of the visit's price
+ * (extraPct): the sheet sends the one it was set to; the one not sent is 0.
+ * The rule «exactly one above zero» is the library's, and so is «a whole
+ * percent» (a percent is never rounded here).
+ */
+function specialInput(input: SpecialForm): SpecialInput {
   const pct = input?.extraPct;
-  return after(
-    await barberAddSpecial(business, who, {
-      date: s(input?.date),
-      start: s(input?.start),
-      end: s(input?.end),
-      extraCents: input?.extraCents == null ? 0 : int(input.extraCents),
-      extraPct: pct == null ? 0 : typeof pct === "number" ? pct : NaN,
-      weeks: int(input?.weeks),
-      note: s(input?.note, 300),
-    }),
-  );
+  const whole = input?.wholeDay === true;
+  return {
+    dates: Array.isArray(input?.dates) ? input.dates.slice(0, 31).map((d) => s(d, 10)) : [],
+    wholeDay: whole,
+    ...(whole ? {} : { start: s(input?.start), end: s(input?.end) }),
+    extraCents: input?.extraCents == null ? 0 : int(input.extraCents),
+    extraPct: pct == null ? 0 : typeof pct === "number" ? pct : NaN,
+    weeks: input?.weeks == null ? 1 : int(input.weeks),
+    note: s(input?.note, 300),
+  };
+}
+
+/** Special time on one day or several, at set hours or for the whole working day. */
+export async function addSpecial(input: SpecialForm): Promise<ChangeResult> {
+  const { business, who } = await ctx();
+  return after(await barberAddSpecial(business, who, specialInput(input)));
+}
+
+/** «Изменить» on a window of special time: at once, or a request, by the login's rights. */
+export async function editSpecial(id: string, input: SpecialForm): Promise<ChangeResult> {
+  const { business, who } = await ctx();
+  return after(await barberEditSpecial(business, who, s(id), specialInput(input)));
 }
 
 export async function removeSpecial(id: string): Promise<{ ok: true } | { ok: false; code: ChangeCode }> {

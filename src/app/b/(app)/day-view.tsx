@@ -40,6 +40,7 @@ import { cap, dateWords, eur, hm, minsText, pick3 } from "../copy.shared";
 import { useB, useTitle } from "../lang";
 import { CancelSheet, MoveSheet, NewVisitSheet, type NewPrefill } from "./book-sheets";
 import { ClientSheet } from "./client-sheet";
+import { HolidayTag } from "./holiday-tag";
 import { MayProvider } from "./may";
 import { OwnSeg } from "./own-head";
 import "./day-grid.css";
@@ -237,6 +238,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
       </PhoneBar>
       {salon && <SalonSwitch on={inSalon} onChange={toSalon} />}
       <h1 className="bx-cal-h1">{own ? B.own.title : (rel ?? words)}</h1>
+      <HolidayTag date={sel} lang={B.lang} />
       <div className="bx-pull" style={{ height: pulled }} aria-hidden={pulled === 0}>
         {pulled > 0 && <span>{pulled >= PULL ? B.day.release : B.day.pull}</span>}
       </div>

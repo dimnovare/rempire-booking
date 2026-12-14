@@ -7,22 +7,29 @@
  * special time; what is ahead, his own entries removable and his waiting
  * requests withdrawable, each after a question; his weekly hours; his
  * prices; and one button for his requests of the last 30 days.
+ * Round 20 (board 6): a month calendar on top (his special days filled
+ * yellow, the salon's holidays ringed red; a tap opens the sheet), special
+ * time on several days or the whole working day, «Изменить» on each window,
+ * and the holidays ahead he has not marked yet.
  */
 import { useEffect, useId, useState } from "react";
-import type { ChangeCode, ChangeResult, MyPrice, MyTime } from "@/lib/barber/requests";
+import type { ChangeCode, ChangeResult, MyPrice, MySpecial, MyTime } from "@/lib/barber/requests";
+import type { L10n } from "@/lib/catalog";
 import { MAX_OFF_DAYS, MAX_SPANS, MAX_WEEKS, requestWords, weekGroups, type OffKind, type WeekHours } from "@/lib/barber/request-words";
-import { cleanExtra, extraText, hasExtra } from "@/lib/slots";
-import { addDays, localParts } from "@/lib/tz";
-import { PlusIcon, XIcon } from "../../../admin/icons";
+import { cleanExtra, extraFor, extraText, hasExtra } from "@/lib/slots";
+import { addDays, isoWeekday, localParts, zonedToUtc } from "@/lib/tz";
+import { NextIcon, PlusIcon, PrevIcon, XIcon } from "../../../admin/icons";
 import { cap, dateWords, ddmm, eur, minsText, pick3 } from "../../copy.shared";
 import { useB } from "../../lang";
 import { Ic, type IconName } from "../sell/icons";
 import { BSheet } from "../sheet";
-import { addOff, addSpecial, removeOff, removeSpecial, setHours, setPrice, withdraw } from "./actions";
+import { addOff, addSpecial, editSpecial, removeOff, removeSpecial, setHours, setPrice, withdraw, type SpecialForm } from "./actions";
+import "./time.css";
 
 type B = ReturnType<typeof useB>;
-type T = B["time"];
-type Open = { kind: OffKind } | { kind: "special" } | { kind: "hours" } | { kind: "price"; p: MyPrice } | { kind: "history" } | null;
+type Open = { kind: OffKind } | { kind: "special"; dates?: string[]; edit?: MySpecial } | { kind: "hours" } | { kind: "price"; p: MyPrice } | { kind: "history" } | null;
+/** A holiday on the salon's list that is on: its day and name. */
+export type HolidayDay = { day: string; name: L10n };
 type Toast = { text: string; bad?: boolean };
 type Job = () => Promise<{ ok: true } | { ok: false; code: ChangeCode } | boolean>;
 
@@ -30,6 +37,12 @@ const DAY = 86_400_000;
 // a Monday: weekday names come from the dates after it
 const MONDAY = "2026-11-30";
 const REPEATS = [1, 2, 4, 8, MAX_WEEKS];
+/** The extra's quick choices (board 6); another percent a window already has is shown beside them. */
+const PCTS = [10, 20, 30];
+/** At most this many days in one sheet (requests.ts MAX_SPECIAL_DAYS). */
+const MAX_DAYS = 14;
+/** Holidays this many days ahead that he has not marked are listed in «Впереди». */
+const HOLIDAY_AHEAD = 45;
 /** «Впереди» shows this many, then «show all». */
 const FOLD = 6;
 const ADD: { k: OffKind | "special"; icon: IconName }[] = [
@@ -43,7 +56,9 @@ const toMin = (t: string) => (t === "24:00" ? 1440 : Number(t.slice(0, 2)) * 60 
 const fromMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const euros = (s: string) => Math.round(Number(s.replace(",", ".").trim()) * 100);
 
-function codeText(T: T, code: ChangeCode): string {
+function codeText(B: B, code: ChangeCode): string {
+  const T = B.time;
+  if (code === "day_off") return B.special.dayOff;
   if (code === "past") return T.past;
   if (code === "too_long") return T.tooLong;
   if (code === "same") return T.same;
@@ -91,12 +106,32 @@ type Item = {
   mine: boolean;
   remove?: Job;
   withdraw?: Job;
+  /** «Изменить»: his own window of special time, set */
+  edit?: () => void;
+  /** a holiday he has not marked: «Отметить» opens the sheet on it */
+  mark?: () => void;
 };
 
-export function TimeView({ data, tz, today, viewing }: { data: MyTime; tz: string; today: string; viewing: boolean }) {
+export function TimeView({
+  data,
+  tz,
+  today,
+  viewing,
+  holidays = [],
+  special = null,
+}: {
+  data: MyTime;
+  tz: string;
+  today: string;
+  viewing: boolean;
+  holidays?: HolidayDay[];
+  /** ?special=: the sheet open on that day (the holiday reminder's tap) */
+  special?: string | null;
+}) {
   const B = useB();
   const T = B.time;
-  const [open, setOpen] = useState<Open>(null);
+  const S = B.special;
+  const [open, setOpen] = useState<Open>(() => (special ? { kind: "special", dates: [special] } : null));
   const [toast, setToast] = useState<Toast | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -124,7 +159,7 @@ export function TimeView({ data, tz, today, viewing }: { data: MyTime; tz: strin
       const r = await job();
       setConfirm(null);
       if (r === true || (typeof r === "object" && r.ok)) setToast({ text: ok });
-      else setToast({ text: typeof r === "object" && !r.ok ? codeText(T, r.code) : T.gone, bad: true });
+      else setToast({ text: typeof r === "object" && !r.ok ? codeText(B, r.code) : T.gone, bad: true });
     } catch {
       setToast({ text: B.error, bad: true });
     } finally {
@@ -133,7 +168,13 @@ export function TimeView({ data, tz, today, viewing }: { data: MyTime; tz: strin
   };
 
   const waitingReqs = data.requests.filter((r) => r.status === "requested");
-  const ahead: Item[] = [
+  // the days with special time set, on the salon's clock (a window past midnight marks its first day)
+  const specialOn = new Map<string, MySpecial[]>();
+  for (const x of data.special) {
+    const d = localParts(x.from, tz).date;
+    specialOn.set(d, [...(specialOn.get(d) ?? []), x]);
+  }
+  const ahead: (Item & { holiday?: boolean })[] = [
     ...data.off.map((o) => {
       const waiting = o.status === "requested";
       // a waiting day off goes with its request: removing it withdraws the request (barberRemoveTimeOff)
@@ -163,7 +204,24 @@ export function TimeView({ data, tz, today, viewing }: { data: MyTime; tz: strin
       waiting: false,
       mine: x.mine || viewing,
       remove: () => removeSpecial(x.id),
+      ...(x.mine || viewing ? { edit: () => setOpen({ kind: "special", edit: x }) } : {}),
     })),
+    // the salon's holidays a few weeks ahead with no special time of his yet (board 6: «не отмечен — Отметить»)
+    ...holidays
+      .filter((h) => h.day >= today && h.day <= addDays(today, HOLIDAY_AHEAD) && !specialOn.has(h.day))
+      .map((h) => ({
+        key: `hol:${h.day}:${h.name.en}`,
+        from: zonedToUtc(h.day, "00:00", tz),
+        title: pick3(h.name, B.lang),
+        when: cap(dateWords(h.day, B.lang)),
+        note: "",
+        extra: "",
+        weeks: 1,
+        waiting: false,
+        mine: true,
+        holiday: true,
+        mark: () => setOpen({ kind: "special", dates: [h.day] }),
+      })),
     // special time he asked for is not in the calendar until the salon says yes: shown here as waiting
     ...waitingReqs.flatMap((r) =>
       r.what.kind === "special" && r.what.action === "add"
@@ -189,6 +247,16 @@ export function TimeView({ data, tz, today, viewing }: { data: MyTime; tz: strin
   return (
     <main className="adm-page bx-time">
       <h1 className="adm-h1">{T.title}</h1>
+
+      <MonthCal
+        today={today}
+        holidays={holidays}
+        specialOn={specialOn}
+        onDay={(d) => {
+          const own = (specialOn.get(d) ?? []).find((x) => x.mine || viewing);
+          setOpen(own ? { kind: "special", edit: own } : { kind: "special", dates: [d] });
+        }}
+      />
 
       <div className="adm-card bx-rules">
         <Rule mode={timeMode} text={`${T.applies.time}: ${T.when[timeMode]}`} />
@@ -229,6 +297,8 @@ export function TimeView({ data, tz, today, viewing }: { data: MyTime; tz: strin
                       {a.extra && <span className="bx-tag y">{T.extraTag(a.extra)}</span>}
                       {a.waiting && <span className="bx-tag amb">{T.waiting}</span>}
                       {!a.mine && <span className="bx-tag">{T.bySalon}</span>}
+                      {a.holiday && <span className="bx-tag hol">{S.holiday}</span>}
+                      {a.holiday && <span className="bx-tag">{S.notMarked}</span>}
                     </span>
                     <span className="plain">{a.when}</span>
                     {a.weeks > 1 && (
@@ -248,6 +318,11 @@ export function TimeView({ data, tz, today, viewing }: { data: MyTime; tz: strin
                       </small>
                     )}
                   </span>
+                  {(a.edit || a.mark) && confirm !== a.key && (
+                    <button type="button" className="bx-lnk sm" aria-label={`${a.edit ? S.edit : S.mark}: ${a.title}, ${a.when}`} onClick={a.edit ?? a.mark}>
+                      {a.edit ? S.edit : S.mark}
+                    </button>
+                  )}
                   {a.remove && a.mine && confirm !== a.key && (
                     <button type="button" className="adm-ibtn bx-x" aria-label={`${T.remove}: ${a.title}, ${a.when}`} onClick={() => setConfirm(a.key)}>
                       <XIcon />
@@ -344,7 +419,19 @@ export function TimeView({ data, tz, today, viewing }: { data: MyTime; tz: strin
       {open && (open.kind === "block" || open.kind === "vacation" || open.kind === "sick") && (
         <OffSheet kind={open.kind} tz={tz} today={today} ask={timeMode === "ask"} onClose={() => setOpen(null)} onDone={done} />
       )}
-      {open?.kind === "special" && <SpecialSheet today={today} ask={timeMode === "ask"} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.kind === "special" && (
+        <SpecialSheet
+          key={open.edit?.id ?? open.dates?.join() ?? "new"}
+          today={today}
+          tz={tz}
+          first={data.prices[0] ?? null}
+          dates={open.dates}
+          edit={open.edit}
+          ask={timeMode === "ask"}
+          onClose={() => setOpen(null)}
+          onDone={done}
+        />
+      )}
       {open?.kind === "hours" && <HoursSheet hours={data.hours} ask={timeMode === "ask"} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "price" && <PriceSheet p={open.p} ask={priceMode === "ask"} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "history" && (
@@ -427,7 +514,7 @@ function useSend(job: () => Promise<ChangeResult>, onDone: SheetProps["onDone"])
     try {
       const r = await job();
       if (r.ok) onDone(r);
-      else setProblem(codeText(B.time, r.code));
+      else setProblem(codeText(B, r.code));
     } catch {
       setProblem(B.error);
     } finally {
@@ -527,67 +614,233 @@ function OffSheet({ kind, tz, today, ask, onClose, onDone }: SheetProps & { kind
   );
 }
 
-function SpecialSheet({ today, ask, onClose, onDone }: SheetProps & { today: string }) {
+/**
+ * The month on top of «Моё время» (board 6): his special days filled yellow,
+ * the salon's holidays ringed red, today underlined; a tap on a day ahead
+ * opens the sheet (his own window that day to change, else a new one).
+ */
+function MonthCal({ today, holidays, specialOn, onDay }: { today: string; holidays: HolidayDay[]; specialOn: Map<string, MySpecial[]>; onDay: (d: string) => void }) {
+  const B = useB();
+  const S = B.special;
+  const first = today.slice(0, 7);
+  const last = addDays(today, 366).slice(0, 7);
+  const [month, setMonth] = useState(first);
+  const start = `${month}-01`;
+  const days: string[] = [];
+  for (let d = start; d.slice(0, 7) === month; d = addDays(d, 1)) days.push(d);
+  const names = new Map<string, string[]>();
+  for (const h of holidays) names.set(h.day, [...(names.get(h.day) ?? []), pick3(h.name, B.lang)]);
+  const shift = (n: number) => {
+    const [y, m] = month.split("-").map(Number);
+    setMonth(new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7));
+  };
+  const title = cap(dateWords(start, B.lang, { month: "long", year: "numeric" }));
+  return (
+    <section className="adm-card bx-month" aria-label={S.month}>
+      <div className="bx-month-head">
+        <button type="button" className="adm-ibtn" aria-label={S.prevMonth} disabled={month <= first} onClick={() => shift(-1)}>
+          <PrevIcon />
+        </button>
+        <h2 className="bx-ch" aria-live="polite">
+          {title}
+        </h2>
+        <button type="button" className="adm-ibtn" aria-label={S.nextMonth} disabled={month >= last} onClick={() => shift(1)}>
+          <NextIcon />
+        </button>
+      </div>
+      <div className="bx-month-grid" role="group" aria-label={title}>
+        {[1, 2, 3, 4, 5, 6, 7].map((wd) => (
+          <span key={`wd${wd}`} className="bx-month-wd" aria-hidden="true">
+            {cap(dateWords(addDays(MONDAY, wd - 1), B.lang, { weekday: "short" }))}
+          </span>
+        ))}
+        {Array.from({ length: isoWeekday(start) - 1 }, (_, i) => (
+          <span key={`lead${i}`} aria-hidden="true" />
+        ))}
+        {days.map((d) => {
+          const hol = names.get(d) ?? [];
+          const sp = specialOn.has(d);
+          return (
+            <button
+              key={d}
+              type="button"
+              className={`bx-month-day${sp ? " is-special" : ""}${hol.length ? " is-holiday" : ""}${d === today ? " is-today" : ""}`}
+              disabled={d < today}
+              aria-label={S.dayLabel(cap(dateWords(d, B.lang)), [...(sp ? [S.legendSpecial] : []), ...hol])}
+              title={hol.join(", ") || undefined}
+              onClick={() => onDay(d)}
+            >
+              {Number(d.slice(8))}
+            </button>
+          );
+        })}
+      </div>
+      <p className="bx-month-legend">
+        <span>
+          <i className="sw sp" aria-hidden="true" />
+          {S.legendSpecial}
+        </span>
+        <span>
+          <i className="sw hol" aria-hidden="true" />
+          {S.legendHoliday}
+        </span>
+      </p>
+    </section>
+  );
+}
+
+/**
+ * «Особое время» (board 6): the days as chips with «+ день» (one day when
+ * a window is changed), «Весь день» (his working hours each day) or set
+ * hours, the extra (+10/+20/+30 % or an amount in euros), and what a client
+ * will see for his first service. Visits already booked keep their price.
+ */
+function SpecialSheet({
+  today,
+  tz,
+  first,
+  dates: initial,
+  edit,
+  ask,
+  onClose,
+  onDone,
+}: SheetProps & { today: string; tz: string; first: MyPrice | null; dates?: string[]; edit?: MySpecial }) {
   const B = useB();
   const T = B.time;
-  const [date, setDate] = useState(today);
-  const [start, setStart] = useState("08:00");
-  const [end, setEnd] = useState("10:00");
-  // the extra is an amount or a percent of the visit's price; each way keeps
-  // its own number, so «10 €» never turns into «10 %» by a tap
-  const [unit, setUnit] = useState<"eur" | "pct">("eur");
-  const [extra, setExtra] = useState({ eur: "10", pct: "50" });
+  const S = B.special;
+  const ids = useId();
+  const last = addDays(today, 366);
+  const was = edit ? { from: localParts(edit.from, tz), to: localParts(edit.to, tz) } : null;
+  const [dates, setDates] = useState<string[]>(() => (was ? [was.from.date] : initial?.length ? [...initial].sort() : [today]));
+  const [adding, setAdding] = useState(false);
+  // a new window starts as the whole day (board 6); a window being changed keeps its hours
+  const [whole, setWhole] = useState(!edit);
+  const [start, setStart] = useState(was?.from.time ?? "10:00");
+  // a time input has no 24:00: it shows as 23:59 and goes back as 24:00
+  const [end, setEnd] = useState(() => (was ? (was.to.date !== was.from.date && was.to.time === "00:00" ? "23:59" : was.to.time) : "20:00"));
+  const editPct = edit && edit.extraPct > 0 ? edit.extraPct : null;
+  const [unit, setUnit] = useState<"pct" | "eur">(edit && !editPct ? "eur" : "pct");
+  const [pct, setPct] = useState(editPct ?? 20);
+  const [eurText, setEur] = useState(edit && !editPct ? String(edit.extraCents / 100) : "10");
   const [weeks, setWeeks] = useState(1);
   const [note, setNote] = useState("");
-  const sent: { extraCents?: number; extraPct?: number } = unit === "pct" ? { extraPct: Number(extra.pct.replace(",", ".").trim()) } : { extraCents: euros(extra.eur) };
-  // the server's own rule: one of the two, a whole number above zero and in range
-  const ok = isTime(start) && isTime(end) && toMin(end) > toMin(start) && cleanExtra(sent.extraCents, sent.extraPct) !== null;
-  const { busy, problem, send } = useSend(() => addSpecial({ date, start, end, ...sent, weeks, note }), onDone);
-  const wd = cap(dateWords(date, B.lang, { weekday: "long" }));
+  const pcts = editPct && !PCTS.includes(editPct) ? [...PCTS, editPct].sort((x, y) => x - y) : PCTS;
+  const sent: { extraCents?: number; extraPct?: number } = unit === "pct" ? { extraPct: pct } : { extraCents: euros(eurText) };
+  const plus = cleanExtra(sent.extraCents, sent.extraPct);
+  const ok = dates.length > 0 && (whole || (isTime(start) && isTime(end) && toMin(end) > toMin(start))) && plus !== null;
+  const form: SpecialForm = { dates, wholeDay: whole, ...(whole ? {} : { start, end: end === "23:59" ? "24:00" : end }), ...sent, ...(edit ? {} : { weeks }), note };
+  const { busy, problem, send } = useSend(() => (edit ? editSpecial(edit.id, form) : addSpecial(form)), onDone);
+  const chip = (d: string) => `${cap(dateWords(d, B.lang, { weekday: "short" }))} ${ddmm(d)}`;
+  const add = (d: string) => {
+    if (!d) return;
+    if (d >= today && d <= last && !dates.includes(d)) setDates([...dates, d].sort());
+    setAdding(false);
+  };
+  const base = first?.cents ?? 0;
   return (
-    <BSheet title={T.add.special} onClose={onClose} bar={<Bar ask={ask} ok={ok} busy={busy} problem={problem} onSend={() => void send()} />}>
-      <label className="adm-field">
-        <span>{T.day}</span>
-        <input type="date" value={date} min={today} onChange={(e) => e.target.value && setDate(e.target.value < today ? today : e.target.value)} />
-      </label>
-      <div className="adm-grid2">
+    <BSheet title={edit ? S.editTitle : S.title} onClose={onClose} bar={<Bar ask={ask} ok={ok} busy={busy} problem={problem} onSend={() => void send()} />}>
+      {edit ? (
         <label className="adm-field">
-          <span>{T.start}</span>
-          <input type="time" step={300} value={start} onChange={(e) => setStart(e.target.value)} />
+          <span>{T.day}</span>
+          <input type="date" value={dates[0]} min={today} max={last} onChange={(e) => e.target.value && setDates([e.target.value < today ? today : e.target.value])} />
         </label>
-        <label className="adm-field">
-          <span>{T.end}</span>
-          <input type="time" step={300} value={end} onChange={(e) => setEnd(e.target.value)} />
-        </label>
-      </div>
-      <div className="adm-field">
-        <span>{T.extra}</span>
-        <div className="adm-row">
-          <input inputMode={unit === "pct" ? "numeric" : "decimal"} aria-label={T.extra} value={extra[unit]} onChange={(e) => setExtra({ ...extra, [unit]: e.target.value })} />
-          <div className="adm-seg adm-seg-wide" role="group" aria-label={T.extraUnit} style={{ flex: "0 0 112px" }}>
-            <button type="button" aria-pressed={unit === "eur"} onClick={() => setUnit("eur")}>
-              €
-            </button>
-            <button type="button" aria-pressed={unit === "pct"} onClick={() => setUnit("pct")}>
-              %
-            </button>
+      ) : (
+        <div className="adm-field">
+          <span id={`${ids}-days`}>{S.days}</span>
+          <div className="bx-days" role="group" aria-labelledby={`${ids}-days`}>
+            {dates.map((d) => (
+              <span key={d} className="bx-day-chip">
+                {chip(d)}
+                {dates.length > 1 && (
+                  <button type="button" aria-label={S.removeDay(chip(d))} onClick={() => setDates(dates.filter((x) => x !== d))}>
+                    <XIcon size={14} />
+                  </button>
+                )}
+              </span>
+            ))}
+            {adding ? (
+              <input type="date" className="bx-day-new" aria-label={S.newDay} min={today} max={last} autoFocus onChange={(e) => add(e.target.value)} />
+            ) : (
+              dates.length < MAX_DAYS && (
+                <button type="button" className="bx-day-add" onClick={() => setAdding(true)}>
+                  {S.addDay}
+                </button>
+              )
+            )}
           </div>
         </div>
-        <small className="adm-meta">{unit === "pct" ? T.extraHintPct : T.extraHint}</small>
-      </div>
+      )}
       <div className="adm-field">
-        <span>
-          {T.repeat} · {wd}
-        </span>
-        <div className="bx-reasons bx-repeat" role="group" aria-label={T.repeat}>
-          {REPEATS.map((n) => (
-            <button key={n} type="button" aria-pressed={weeks === n} onClick={() => setWeeks(n)}>
-              {T.weeks(n)}
+        <span>{S.time}</span>
+        <div className="adm-seg adm-seg-wide" role="group" aria-label={S.time}>
+          <button type="button" aria-pressed={whole} onClick={() => setWhole(true)}>
+            {S.wholeDay}
+          </button>
+          <button type="button" aria-pressed={!whole} onClick={() => setWhole(false)}>
+            {S.setHours}
+          </button>
+        </div>
+        {whole && <small className="adm-meta">{S.wholeDayHint}</small>}
+      </div>
+      {!whole && (
+        <div className="adm-grid2">
+          <label className="adm-field">
+            <span>{T.start}</span>
+            <input type="time" step={300} value={start} onChange={(e) => setStart(e.target.value)} />
+          </label>
+          <label className="adm-field">
+            <span>{T.end}</span>
+            <input type="time" step={300} value={end} onChange={(e) => setEnd(e.target.value)} />
+          </label>
+        </div>
+      )}
+      <div className="adm-field">
+        <span>{S.extra}</span>
+        <div className="bx-reasons" role="group" aria-label={S.extra}>
+          {pcts.map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={unit === "pct" && pct === n}
+              onClick={() => {
+                setUnit("pct");
+                setPct(n);
+              }}
+            >
+              {extraText({ extraCents: 0, extraPct: n })}
             </button>
           ))}
+          <button type="button" aria-pressed={unit === "eur"} onClick={() => setUnit("eur")}>
+            {S.plusEur}
+          </button>
         </div>
       </div>
+      {unit === "eur" && (
+        <label className="adm-field">
+          <span>{S.amount}</span>
+          <input inputMode="decimal" value={eurText} onChange={(e) => setEur(e.target.value)} />
+        </label>
+      )}
+      {first && plus && (
+        <p className="bx-preview" aria-live="polite">
+          {S.preview(pick3(first.name, B.lang), eur(base), eur(base + extraFor(plus, base)))}
+        </p>
+      )}
+      {!edit && (
+        <div className="adm-field">
+          <span>{T.repeat}</span>
+          <div className="bx-reasons bx-repeat" role="group" aria-label={T.repeat}>
+            {REPEATS.map((n) => (
+              <button key={n} type="button" aria-pressed={weeks === n} onClick={() => setWeeks(n)}>
+                {T.weeks(n)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <NoteField value={note} onChange={setNote} />
+      <p className="adm-meta">{S.keepPrice}</p>
+      {ask && <p className="adm-meta">{T.askNote.time}</p>}
     </BSheet>
   );
 }
