@@ -34,6 +34,7 @@ import {
   type LineInput,
 } from "@/lib/billing/invoices";
 import { saveIssuer, saveReceiver, setDefaultIssuer, setIssuerActive, setLastNumber, setRent, type ActiveResult, type DefaultResult, type IssuerInput, type ReceiverInput } from "@/lib/billing/parties";
+import { setCommission, type SetCommissionResult } from "@/lib/billing/commission";
 import { findLineItems, pickedVat, type FoundItems, type LinePick } from "@/lib/billing/picker";
 import { saveMoneySettings } from "@/lib/billing/settings";
 import { retrySale, reverseSale } from "@/lib/sales";
@@ -326,4 +327,15 @@ export async function retrySaleAction(saleId: string): Promise<boolean> {
   const ok = await retrySale(business, str(saleId, 64), user.id);
   if (ok) refresh();
   return ok;
+}
+
+/* ---------- round 20: each barber's own % («Процент с продаж») ---------- */
+
+/** A barber's % (bp) from a salon day on; the owner's, as the salon's % is (saveMoneyAction). */
+export async function setCommissionAction(staffId: string, bp: number, validFrom: string): Promise<SetCommissionResult> {
+  const { user, business } = await requireOwner();
+  // the number as sent: setCommission refuses anything not a whole bp (int() would make null 0 % and 17.5 17)
+  const r = await setCommission(business, str(staffId, 64), typeof bp === "number" ? bp : NaN, str(validFrom, 10), user.id);
+  if (r.ok) refresh();
+  return r;
 }

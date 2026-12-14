@@ -6,6 +6,7 @@
 import { Suspense } from "react";
 import { requireStaff } from "@/lib/auth/current";
 import { can } from "@/lib/auth/rights";
+import { rateOn } from "@/lib/billing/commission";
 import { dbConfigured, query } from "@/lib/db";
 import { bpText } from "@/lib/money";
 import { listSales, SALES } from "@/lib/sales";
@@ -43,7 +44,7 @@ async function Sell() {
         staffId={staff.id}
         now={now}
         tz={tz}
-        pct={bpText(business.settings.commission_bp)}
+        pct={bpText(await rateOn(query, business, staff.id, today))}
         undoMin={SALES.undoMin}
         maxQty={SALES.maxQty}
         demo={shopMode() === "fake"}

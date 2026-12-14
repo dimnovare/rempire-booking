@@ -20,8 +20,8 @@
  *   rows that are not copied (a login that made a row) become empty.
  * - Shifts and online hours are copied from today on; past days are history.
  * - The invoice setup (the salon's company, the barbers' companies, chair
- *   rents) comes along only with --with-invoices, and the export refuses it
- *   while any of it is still the demo's «Näidis» rows.
+ *   rents, the barbers' own %) comes along only with --with-invoices, and
+ *   the export refuses it while any of it is still the demo's «Näidis» rows.
  * - The file must be written outside this repository: it is public, and the
  *   file holds the barbers' business details.
  * - Import only into a migrated, empty database at the same migration as
@@ -62,6 +62,8 @@ export const SETUP = [
   { table: "invoice_issuers", where: OF_BUSINESS, invoices: true },
   { table: "invoice_receivers", where: OF_BUSINESS, invoices: true },
   { table: "chair_rents", where: OF_BUSINESS, invoices: true, empty: ["created_by"] },
+  // each barber's own % from a day (052): his money setup, as the chair rent is
+  { table: "staff_commission", where: OF_BUSINESS, invoices: true, empty: ["created_by"] },
 ];
 
 /** Never copied: clients and what they did, staging's test rows, logins, logs, secrets. */

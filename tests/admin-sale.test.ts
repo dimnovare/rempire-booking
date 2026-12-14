@@ -178,6 +178,23 @@ describe("what the front desk adds", () => {
     expect(await adminSell(biz, owner, input({ at: NOW - SALE_BACK_DAYS * DAY - MIN }), NOW, LIVE)).toEqual({ ok: false, code: "invalid", field: "at" });
     expect(await adminSell(biz, owner, input({ at: Number.NaN }), NOW, LIVE)).toEqual({ ok: false, code: "invalid", field: "at" });
   });
+
+  it("the barber's own %: of the day the sale is dated, his and not the salon's (round 20)", async () => {
+    await query("insert into staff_commission (business_id, staff_id, bp, valid_from, created_by) values ($1, $2, 2000, '2026-10-10', $3)", [biz.id, demo.staff.valentin, owner]);
+    const today = await adminSell(biz, owner, input(), NOW, LIVE);
+    // written down late, dated the day before his 20 % started: the salon's 17 % of that day
+    const late = await adminSell(biz, owner, input({ at: at("2026-10-09", "16:30") }), NOW, LIVE);
+    const other = await adminSell(biz, owner, input({ staffId: demo.staff.slava }), NOW, LIVE);
+    expect(today).toMatchObject({ ok: true, sale: { commissionCents: 498 } });
+    expect(late).toMatchObject({ ok: true, sale: { commissionCents: 423 } });
+    expect(other).toMatchObject({ ok: true, sale: { commissionCents: 423 } });
+    const bps = await query<{ staff_id: string; commission_bp: number }>("select staff_id, commission_bp from product_sales order by created_at, commission_bp");
+    expect(bps).toEqual([
+      { staff_id: demo.staff.valentin, commission_bp: 1700 },
+      { staff_id: demo.staff.slava, commission_bp: 1700 },
+      { staff_id: demo.staff.valentin, commission_bp: 2000 },
+    ]);
+  });
 });
 
 describe("finding the product", () => {

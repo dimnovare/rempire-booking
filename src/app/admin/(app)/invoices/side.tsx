@@ -14,11 +14,15 @@
 import Link from "next/link";
 import { TowerMark } from "@/components/brand";
 import { useA } from "../../lang";
-import { INV_PAGES, InvIcon, invPageOf } from "./common";
+import { INV_PAGES, INV_ROOT, InvIcon, invPageOf } from "./common";
+
+/** «Процент с продаж» (round 20, board 5): the owner's page, at the foot beside «В салон» */
+const COMMISSION = `${INV_ROOT}/commission`;
 
 export function InvoiceSide({ path, demo }: { path: string; demo: boolean }) {
   const A = useA();
   const here = invPageOf(path);
+  const comm = path === COMMISSION || path.startsWith(`${COMMISSION}/`);
   return (
     <aside className="sb iv-side" aria-label={A.frame.sidebar}>
       <div className="iv-brand">
@@ -34,13 +38,19 @@ export function InvoiceSide({ path, demo }: { path: string; demo: boolean }) {
       </div>
       <nav className="iv-nav" aria-label={A.inv.title}>
         {INV_PAGES.map((p) => (
-          <Link key={p.key} href={p.href} prefetch={false} aria-current={here === p.key ? "page" : undefined}>
+          <Link key={p.key} href={p.href} prefetch={false} aria-current={here === p.key && !comm ? "page" : undefined}>
             <InvIcon name={p.key} />
             <span>{A.inv.menu[p.key]}</span>
           </Link>
         ))}
       </nav>
       <div className="iv-foot">
+        <Link href={COMMISSION} prefetch={false} aria-current={comm ? "page" : undefined}>
+          <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M19 5L5 19M7.5 9.5a2 2 0 100-4 2 2 0 000 4zM16.5 18.5a2 2 0 100-4 2 2 0 000 4z" />
+          </svg>
+          <span>{A.comm.title}</span>
+        </Link>
         <Link href="/admin" prefetch={false}>
           <InvIcon name="back" />
           <span>{A.inv.toSalon}</span>

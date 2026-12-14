@@ -9,7 +9,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireStaff } from "@/lib/auth/current";
-import { monthMoments, type Invoice } from "@/lib/billing/invoices";
+import { ratesUsed } from "@/lib/billing/commission";
+import { monthMoments, monthRange, type Invoice } from "@/lib/billing/invoices";
 import { referenceNumber } from "@/lib/billing/reference";
 import { monthStatement } from "@/lib/billing/statement";
 import { dbConfigured, query } from "@/lib/db";
@@ -67,7 +68,8 @@ async function Money({ searchParams }: { searchParams: PageProps<"/b/money">["se
   const { from, to } = monthMoments(m, tz);
   const [st, sales] = await Promise.all([monthStatement(query, business, staff.id, m), listSales(query, staff.id, from, to)]);
   const M = B.money;
-  const pct = bpText(business.settings.commission_bp);
+  // his own % (round 20): the ones the month's sales were made with, else the one in force then
+  const pct = (await ratesUsed(query, business, staff.id, from, to, m === thisMonth ? today : m < thisMonth ? monthRange(m)!.to : `${m}-01`)).map(bpText).join(" / ");
   const prev = shift(m, -1);
   const next = shift(m, 1);
   // the month's own sales for himself, counted as the statement counts the client's (done, by quantity)

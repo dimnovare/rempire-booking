@@ -317,6 +317,45 @@ async function retotal(tx: Querier, invoiceId: string) {
   );
 }
 
+/** A sale whose barber's share was counted again: its old and new commission_cents (signed like its qty). */
+export type ShareChange = { saleId: string; before: number; after: number };
+
+/**
+ * Round 20: a barber's % changed from a day on and his sales since were
+ * counted again (setCommission, src/lib/billing/commission.ts). A draft
+ * that bills one of them follows it: the line's discount becomes the sale's
+ * new share, the line's amounts are split again at its own rate, and the
+ * draft's totals are the sum of its lines again (retotal), with one audit
+ * row per draft. Only a line whose discount is still the sale's old share:
+ * one Renat typed himself stays as he wrote it. A dropped line is not
+ * counted anyway, and an issued invoice is never touched (the caller has
+ * refused before anything on one could change). Returns the lines changed.
+ */
+export async function followSaleShares(tx: Querier, changes: readonly ShareChange[], actor: string, after: Record<string, unknown> = {}): Promise<number> {
+  const drafts = new Map<string, number>();
+  for (const c of changes) {
+    if (c.before === c.after) continue;
+    const lines = await tx<{ id: string; invoice_id: string; qty: number; unit_cents: number; vat_bp: number }>(
+      `select l.id, l.invoice_id, l.qty, l.unit_cents, l.vat_bp from invoice_lines l join invoices i on i.id = l.invoice_id
+        where l.sale_id = $1 and not l.dropped and i.status = 'draft' and l.discount_cents = $2
+        for update`,
+      [c.saleId, c.before],
+    );
+    for (const l of lines) {
+      const a = lineAmounts({ qty: l.qty, unitCents: l.unit_cents, discountCents: c.after, vatBp: l.vat_bp });
+      await tx("update invoice_lines set discount_cents = $2, gross_cents = $3, net_cents = $4, vat_cents = $5 where id = $1", [l.id, c.after, a.gross, a.net, a.vat]);
+      drafts.set(l.invoice_id, (drafts.get(l.invoice_id) ?? 0) + 1);
+    }
+  }
+  let n = 0;
+  for (const [invoiceId, lines] of drafts) {
+    await retotal(tx, invoiceId);
+    await tx(`insert into audit (actor, entity, entity_id, action, after) values ($1, 'invoice', $2, 'commission', $3::jsonb)`, [actor, invoiceId, JSON.stringify({ lines, ...after })]);
+    n += lines;
+  }
+  return n;
+}
+
 async function defaultIssuer(q: Querier, businessId: string): Promise<Issuer | null> {
   const [r] = await q<{ id: string }>("select id from invoice_issuers where business_id = $1 and is_default and active", [businessId]);
   return r ? issuerById(q, businessId, r.id) : null;
