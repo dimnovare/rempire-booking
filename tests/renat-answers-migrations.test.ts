@@ -19,7 +19,9 @@ async function before(upTo: string, fill: (pg: Pg) => Promise<void>, check: (pg:
     for (const m of migrationFiles()) if (m.name < upTo) writeFileSync(path.join(dir, m.name), m.sql);
     await migrate(pg, { dir });
     await fill(pg);
-    await check(pg, await migrate(pg));
+    // only the one under test: a later backfill (054, «Счета и компании») would change the same logins
+    for (const m of migrationFiles()) if (m.name.startsWith(upTo)) writeFileSync(path.join(dir, m.name), m.sql);
+    await check(pg, await migrate(pg, { dir }));
   } finally {
     await pg.close();
     rmSync(dir, { recursive: true, force: true });

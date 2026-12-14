@@ -2,7 +2,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { GROUPS, PRESETS, rightDef } from "../src/lib/auth/rights-catalogue";
 import { OUT } from "./env";
-import { A, asOwner, B, expect, expectNoSideScroll, hydrated, nextWorkday, openRights, phoneOf, rightsGroup, saveRights, sheet, smallTargets, test } from "./helpers";
+import { A, asOwner, B, expect, expectNoSideScroll, hydrated, loginByCode, nextWorkday, openRights, phoneOf, rightsGroup, saveRights, sheet, smallTargets, test } from "./helpers";
 
 /**
  * A login's access rights («Доступ» → the login; the owner, 19.11.2026:
@@ -390,6 +390,67 @@ test.describe("who may open a login's rights", () => {
       await expect(his.getByRole("heading", { level: 1, name: B.rights.none })).toHaveCount(0);
       await owner.context().close();
       await his.context().close();
+    }
+  });
+});
+
+test.describe("«Ресепшн»: the shared desk computer (round 20)", () => {
+  test.use(asOwner);
+
+  test("a Ресепшн login sees no Счета in the menu and gets the no-rights page at /admin/invoices", async ({ page, browser }, info) => {
+    const email = `desk-pc-${info.project.name}@example.test`;
+    // «Новый вход»: «Ресепшн» right after «Администратор», with its one line
+    await page.goto("/admin/account");
+    await hydrated(page);
+    if (!(await page.getByRole("link", { name: `${R.open}: ${email}` }).count())) {
+      await page.getByRole("button", { name: A.account.addUser }).click();
+      const dw = page.getByRole("dialog", { name: A.account.newLogin });
+      // the roles, not the ways in («По коду из письма», «С паролем») below them
+      const roles = dw.locator('.ac-opt:has(input[name="preset"])');
+      await expect(roles.locator("b")).toHaveText((["OW", "MG", "AD", "RC", "SP", "CC", "AC", "SM", "VW"] as const).map((c) => PRESETS[c].ru));
+      await expect(roles.filter({ hasText: PRESETS.RC.ru }).locator("small")).toHaveText(A.account.presetHint.RC);
+      await dw.locator('input[type="email"]').fill(email);
+      await dw.getByRole("radio", { name: new RegExp(`^${PRESETS.RC.ru}`) }).check();
+      await dw.getByRole("button", { name: A.account.addUser }).click();
+      await expect(dw).toHaveCount(0);
+    }
+    await expect(page.locator(".ac-row", { hasText: email })).toContainText(PRESETS.RC.ru);
+    // its rights: the role, and nothing in «Финансы»
+    await openRights(page, email);
+    await expect(page.locator(".rt:visible").getByLabel(R.role, { exact: true })).toHaveValue("RC");
+    await expect(counter(page, "finance")).toHaveText(R.count(0, 39));
+    await expect(counter(page, "staff")).toHaveText(R.count(0, 8));
+
+    // the desk computer itself
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId } = info.project.use;
+    const ctx = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL: info.project.use.baseURL });
+    const desk = await ctx.newPage();
+    try {
+      await loginByCode(desk, email);
+      await desk.goto("/admin");
+      await hydrated(desk);
+      // the bottom bar: the journal, the clients and «Ещё»; no «Счета», no «Отчёты»
+      await expect(desk.getByRole("navigation", { name: A.sections }).getByRole("link")).toHaveText([A.nav.calendar, A.nav.clients, A.nav.more]);
+      await desk.goto("/admin/more");
+      await hydrated(desk);
+      const salon = desk.locator(".adm-more:visible").getByRole("region", { name: A.more.salonGroup });
+      await expect(salon.locator(".mo-row b").first()).toBeVisible();
+      await expect(salon.locator(".mo-row b", { hasText: A.nav.invoices })).toHaveCount(0);
+      await expect(salon.locator(".mo-row b", { hasText: A.nav.team })).toHaveCount(0);
+
+      // an address of «Счета» typed in: «Нет доступа», for the list and for a page inside
+      for (const where of ["/admin/invoices", "/admin/invoices/settings"]) {
+        await desk.goto(where);
+        await desk.waitForURL((u) => u.pathname === "/admin/no-access");
+        await expect(desk.locator("[data-no-rights]:visible")).toBeVisible();
+        await expect(desk.getByRole("heading", { level: 1, name: A.rights.none })).toBeVisible();
+      }
+      // a file of «Счета» too: sent away, nothing in it
+      const csv = await desk.request.get("/admin/invoices/csv?m=2026-11", { maxRedirects: 0 });
+      expect(csv.status()).toBe(307);
+      expect(new URL(csv.headers()["location"] ?? "", "http://x").pathname).toBe("/admin/no-access");
+    } finally {
+      await ctx.close();
     }
   });
 });
