@@ -107,7 +107,8 @@ export function legacyRights(role: Role, switches: LegacySwitches | null | undef
   return normalizeRights({
     preset: "SP",
     on: [...lockedPart("SP"), groupKey("clients"), ...BARBER, ...(timeNow ? ["journal.schedule"] : []), ...(priceNow ? [groupKey("services"), "services.staff"] : [])],
-    values: { ...presetRights("SP").values, "journal.staff": mine, "journal.history": null, "clients.show": mine },
+    // every column to look at (round 20, «Весь салон»; read only, cut on the server); his own clients only
+    values: { ...presetRights("SP").values, "journal.staff": staffId ? "all" : [], "journal.history": null, "clients.show": mine },
   });
 }
 

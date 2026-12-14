@@ -149,8 +149,9 @@ describe("a login that is not an owner hands out only what it holds", () => {
 
   it("a value no wider than its own", async () => {
     const m = await manager();
-    // the manager sees one barber's column only
+    // the manager sees one barber's column only; Jevgeni, his own (a barber starts with every column since round 20)
     await save(owner, m, { values: { "journal.staff": [demo.staff.valentin], "journal.history": 7 } });
+    await save(owner, jev, { values: { "journal.staff": [demo.staff.jevgeni] } });
     expect(await save(m, jev, { values: { "journal.staff": "all" } })).toEqual({ ok: false, code: "beyond", keys: ["journal.staff"] });
     expect(await save(m, jev, { values: { "journal.staff": [demo.staff.valentin, demo.staff.jevgeni] } })).toEqual({ ok: false, code: "beyond", keys: ["journal.staff"] });
     expect(await save(m, jev, { values: { "journal.staff": [demo.staff.valentin] } })).toMatchObject({ ok: true });
@@ -191,7 +192,9 @@ describe("a login that is not an owner hands out only what it holds", () => {
     const m = await holder(await manager());
     const sp = (await startingSet(query, demo.business.id, o, "SP", demo.staff.valentin))!;
     expect(sp.preset).toBe("SP");
-    expect(sp.values["journal.staff"]).toEqual([demo.staff.valentin]);
+    // a barber starts with every column to look at (round 20), his own clients
+    expect(sp.values["journal.staff"]).toBe("all");
+    expect(sp.values["clients.show"]).toEqual([demo.staff.valentin]);
     const vw = (await startingSet(query, demo.business.id, o, "VW", null))!;
     expect(vw).toEqual(normalizeRights({ preset: "VW", ...presetRights("VW") }));
     // nobody but an owner starts an owner; a manager hands out a viewer
@@ -206,7 +209,7 @@ describe("a login that is not an owner hands out only what it holds", () => {
 
 describe("«Скопировать права»", () => {
   it("copies the whole set; «his own column» becomes the other barber's own", async () => {
-    await save(owner, val, { off: ["journal.phones"], values: { "journal.history": 14 } });
+    await save(owner, val, { off: ["journal.phones"], values: { "journal.history": 14, "journal.staff": [demo.staff.valentin] } });
     const got = (await rightsToCopy(query, demo.business.id, val, jev))!;
     const src = await setOf(val);
     expect([...got.on].sort()).toEqual([...src.on].sort());

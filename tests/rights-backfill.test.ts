@@ -46,7 +46,8 @@ const priceNow = (s: Sw) => s.price !== "ask";
 const WAS: { right: RightKey; scope?: Scope; what: string; was: (role: Role, sw: Sw) => boolean }[] = [
   // ---- the calendar and the barber app's day
   { right: "journal.staff", scope: { staffId: MINE }, what: "his own column (requireStaff), any column (the admin's calendar)", was: anyone },
-  { right: "journal.staff", scope: { staffId: OTHER }, what: "another barber's column: the admin's calendar and /b/pick only", was: desk },
+  // round 20 (055, Dim 14.12): a barber looks at his colleagues' columns too, read only («Весь салон»)
+  { right: "journal.staff", scope: { staffId: OTHER }, what: "another barber's column: the admin's calendar, /b/pick, and since round 20 a barber's «Весь салон»", was: anyone },
   { right: "journal.history", scope: { date: "2020-01-01", today: "2026-11-19" }, what: "any past day: /admin?d= and /b?d= took any date", was: anyone },
   { right: "journal.schedule", what: "block time in the calendar (requireAdmin); a barber's own time at once by barber_self_time", was: (r, s) => desk(r) || timeNow(s) },
   { right: "journal.phones", what: "the phone in the calendar and in the barber's day (Dim: shown, tap to call)", was: anyone },
@@ -160,13 +161,13 @@ describe("a login's starting set is its role as it was", () => {
     }
   });
 
-  it("whose columns and clients: everyone's for the admin's side, his own for a barber", () => {
+  it("whose columns and clients: everyone's for the admin's side; a barber sees every column (round 20) and his own clients", () => {
     for (const role of ["owner", "admin"] as const) {
       expect(seenStaff(legacyHolder(role, "x"))).toBe("all");
       expect(seenClients(legacyHolder(role, "x"))).toBe("all");
     }
     const barber = legacyHolder("staff", "x", MINE);
-    expect(seenStaff(barber)).toEqual([MINE]);
+    expect(seenStaff(barber)).toBe("all");
     expect(seenClients(barber)).toEqual([MINE]);
     // a barber's login with no barber saw nothing, and still sees nothing
     expect(seenStaff(legacyHolder("staff", "x", null))).toEqual([]);

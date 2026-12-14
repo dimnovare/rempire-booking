@@ -119,8 +119,10 @@ describe("«Весь салон»: whose columns, in which order", () => {
   it("the switch: a barber who sees a colleague has it; one who sees only his own column, and an owner's own day, do not", () => {
     expect(salonOffered(valentin("all"), demo.staff.valentin)).toBe(true);
     expect(salonOffered(valentin([demo.staff.valentin, demo.staff.jevgeni]), demo.staff.valentin)).toBe(true);
-    // a barber's login as it starts (legacyRights): his own column only
-    expect(salonOffered(legacyHolder("staff", "login-valentin", demo.staff.valentin), demo.staff.valentin)).toBe(false);
+    // a barber's login as it starts (legacyRights, round 20 / 055): every column, so the switch is there
+    expect(salonOffered(legacyHolder("staff", "login-valentin", demo.staff.valentin), demo.staff.valentin)).toBe(true);
+    // narrowed to his own column on «Доступ»: no switch
+    expect(salonOffered(valentin([demo.staff.valentin]), demo.staff.valentin)).toBe(false);
     // not even his own column: «Мой день» itself is closed
     expect(salonOffered(valentin([demo.staff.jevgeni]), demo.staff.valentin)).toBe(false);
     // an owner who cuts has the salon's journal for the whole salon

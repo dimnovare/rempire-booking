@@ -60,9 +60,9 @@ export type SalonDay = { date: string; columns: SalonColumn[] };
 /**
  * Does the barber's day offer «Весь салон»? To a barber's own app (an
  * owner or the front desk has the salon's journal) whose login sees his own
- * column and at least one colleague's. A barber's login starts with his
- * own column only (src/lib/auth/rights-store.ts, legacyRights): Renat opens
- * the others in «Доступ».
+ * column and at least one colleague's. A barber's login starts with every
+ * column (src/lib/auth/rights-store.ts, legacyRights; 055 for the logins
+ * made before): Renat narrows it in «Доступ».
  */
 export function salonOffered(who: Holder, staffId: string): boolean {
   if (who.role !== "staff" || !can(who, "journal.staff", { staffId })) return false;
