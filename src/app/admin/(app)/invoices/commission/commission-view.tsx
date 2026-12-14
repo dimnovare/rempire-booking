@@ -197,7 +197,7 @@ function RateSheet({ row, today, salonBp, onClose, onSaved }: { row: CommissionR
           <button type="button" className="iv-btn" disabled={busy} onClick={onClose}>
             {A.cancel}
           </button>
-          <button type="button" className="iv-btn cm-save" disabled={busy} onClick={() => void save()}>
+          <button type="button" className="iv-btn is-main cm-save" disabled={busy} onClick={() => void save()}>
             {C.save}
           </button>
         </>
@@ -288,7 +288,7 @@ function SalonSheet({ money, onClose, onSaved }: { money: Money; onClose: () => 
           <button type="button" className="iv-btn" disabled={busy} onClick={onClose}>
             {A.cancel}
           </button>
-          <button type="button" className="iv-btn cm-save" disabled={busy} onClick={() => void save()}>
+          <button type="button" className="iv-btn is-main cm-save" disabled={busy} onClick={() => void save()}>
             {C.save}
           </button>
         </>

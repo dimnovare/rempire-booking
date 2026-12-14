@@ -10,7 +10,7 @@ import type { StaffUser } from "@/lib/auth/sessions";
 import { query } from "@/lib/db";
 import type { Copy } from "../copy";
 
-export type Who = { name: string; email: string; role: string; photoUrl: string | null };
+export type Who = { name: string; email: string; role: string; photoUrl: string | null; owner: boolean };
 
 /** «Владелец», «Администратор»: the login's preset by its name, as «Доступ» has it; «… и барбер» when it is linked to a barber. */
 export function roleWords(A: Copy, user: Pick<StaffUser, "role" | "staffId" | "rights">): string {
@@ -23,5 +23,5 @@ export async function whoAmI(A: Copy, user: StaffUser): Promise<Who> {
   const [s] = user.staffId
     ? await query<{ photo_url: string | null }>("select photo_url from staff where id = $1 and business_id = $2", [user.staffId, user.businessId]).catch(() => [])
     : [];
-  return { name: user.name || user.email, email: user.email, role: roleWords(A, user), photoUrl: s?.photo_url ?? null };
+  return { name: user.name || user.email, email: user.email, role: roleWords(A, user), photoUrl: s?.photo_url ?? null, owner: user.role === "owner" };
 }

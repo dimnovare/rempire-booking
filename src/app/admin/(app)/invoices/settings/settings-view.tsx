@@ -358,6 +358,14 @@ function MoneyCard({ money, owner }: { money: Money; owner: boolean }) {
         </div>
         <p className="iv-mute">{A.inv.basisHint}</p>
       </fieldset>
+      {/* each barber's own % (round 20): the way in on a phone, where «Счета» has no sidebar */}
+      {owner && (
+        <p>
+          <Link className="iv-link" href={`${INV_ROOT}/commission`} prefetch={false}>
+            {A.comm.title}
+          </Link>
+        </p>
+      )}
     </section>
   );
 }

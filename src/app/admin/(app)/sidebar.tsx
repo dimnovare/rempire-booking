@@ -76,7 +76,7 @@ export type SidebarProps = {
 export function Sidebar(props: SidebarProps) {
   const path = usePathname();
   // «Счета» wears its own frame: its sidebar in place of the salon's
-  if (inInvoices(path)) return <InvoiceSide path={path} demo={props.demo} />;
+  if (inInvoices(path)) return <InvoiceSide path={path} demo={props.demo} owner={props.user.owner} />;
   return <SalonSidebar {...props} />;
 }
 
