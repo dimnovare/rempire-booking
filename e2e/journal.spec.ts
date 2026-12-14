@@ -1117,7 +1117,8 @@ test.describe("the journal", () => {
       expect(await paint(cards.nth(0))).toEqual(LOOK.online);
       expect(await paint(cards.nth(1))).toEqual(LOOK.staff);
       const [from, to] = await shown(page);
-      expect(Math.round((await col.boundingBox())!.height)).toBe(Math.round((to - from) * 1.2));
+      // 60px an hour, as Altegio's journal (board 11, 14.12.2026)
+      expect(Math.round((await col.boundingBox())!.height)).toBe(Math.round(to - from));
       // no phone number and no status mark on a phone's card
       await expect(cards.nth(0).locator(".p")).toBeHidden();
       await expect(cards.nth(0).locator("svg.mk")).toBeHidden();

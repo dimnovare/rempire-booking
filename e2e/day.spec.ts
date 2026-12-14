@@ -226,7 +226,9 @@ test.describe("the whole salon", () => {
       // every barber has demo visits today: his column first, tinted, then his colleagues'
       const heads = salon.locator(".cal-head");
       await expect.poll(() => heads.count()).toBeGreaterThan(1);
-      await expect(heads.first()).toHaveText(`${barber.name.split(" ")[0]} · ${B.salon.me}`);
+      // a head (board 11): the photo, «Valentin · я», his visits under it
+      await expect(heads.first().locator("b")).toHaveText(`${barber.name.split(" ")[0]} · ${B.salon.me}`);
+      await expect(heads.first().locator("small")).toHaveText(/^\d+ запис/);
       await expect(heads.first()).toHaveClass(/is-mine/);
       await expect(salon.locator(".cal-col").first()).toHaveAttribute("data-mine", "");
       await expect(salon.locator(".cal-col[data-mine]")).toHaveCount(1);
@@ -269,7 +271,7 @@ test.describe("the whole salon", () => {
       const strip = page.getByRole("navigation", { name: B.day.days });
       await strip.getByRole("button", { pressed: false }).first().click();
       await expect(page).toHaveURL(/[?&]d=\d{4}-\d\d-\d\d/);
-      await expect(page.locator(".bx-cal.is-salon .cal-head").first()).toHaveText(`${barber.name.split(" ")[0]} · ${B.salon.me}`);
+      await expect(page.locator(".bx-cal.is-salon .cal-head b").first()).toHaveText(`${barber.name.split(" ")[0]} · ${B.salon.me}`);
 
       // and back to his day
       await page.getByRole("group", { name: B.salon.view }).getByRole("button", { name: B.salon.mine, exact: true }).click();

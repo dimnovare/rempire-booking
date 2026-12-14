@@ -75,9 +75,9 @@ import { NewVisitDrawer } from "./new-visit";
 import { BarNote, cap, fmt, MayProvider, ServicePicker, StaffPicker, sumOf, timeOf, useMay } from "./visit-parts";
 import { VisitPanel } from "./visit-window";
 
-// a phone's pixels a minute (admin.css, --ppm): an hour is 72px in a day, 48px in a week. Here only to
-// know which visits are too short there for two lines; from 900px it is 1px a minute times the scale.
-const PHONE_PX = { day: 1.2, week: 0.8 };
+// a phone's pixels a minute (admin.css, --ppm): an hour is 60px in a day (board 11), 48px in a week. Here only
+// to know which visits are too short there for two lines; from 900px it is 1px a minute times the scale.
+const PHONE_PX = { day: 1, week: 0.8 };
 const noon = (date: string) => Date.parse(`${date}T12:00:00Z`);
 const MIN = 60_000;
 

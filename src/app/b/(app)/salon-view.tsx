@@ -4,12 +4,13 @@
  * «Мой день | Весь салон» in a barber's own app (round 20, item 7; the
  * design board 7, «Whole salon in the barber app»):
  *
- *   - the switch: a dark row under the bar, on top of his day, the open
- *     half yellow. The device remembers it (SALON_COOKIE), so the app
- *     opens the same way and the server loads the salon only when it is
- *     shown (page.tsx);
+ *   - the switch: two tabs in a dark row under the bar, the open one with
+ *     a yellow line (board 11). The device remembers it (SALON_COOKIE), so
+ *     the app opens the same way and the server loads the salon only when
+ *     it is shown (page.tsx);
  *   - «Весь салон»: the journal's grid with a column for every barber his
- *     login sees (src/lib/barber/salon.ts), his own first and tinted. On a
+ *     login sees (src/lib/barber/salon.ts), his own first and tinted; a
+ *     head is the barber's photo, name and visits, as the journal's. On a
  *     phone the time stays on the left and the columns (96px) scroll
  *     sideways; the app's 640px column holds five or six at once;
  *   - his own visits open his own sheet (day-view.tsx, `onOwn`); a
@@ -26,7 +27,7 @@ import { SALON_COOKIE } from "@/lib/auth/side";
 import { coversDay } from "@/lib/barber/gaps";
 import type { SalonBlock, SalonDay, SalonVisit } from "@/lib/barber/salon";
 import { JournalGrid, type GridCol } from "../../admin/(app)/journal-grid";
-import { StatusMark } from "../../admin/icons";
+import { Ava, StatusMark } from "../../admin/icons";
 import { hm, pick3 } from "../copy.shared";
 import { useB } from "../lang";
 import { BSheet } from "./sheet";
@@ -136,7 +137,11 @@ export function SalonGrid({ day, date, tz, today, now, step, onOwn }: { day: Sal
           const col = columns.find((x) => x.staffId === c.staffId)!;
           return (
             <div key={c.key} className={`cal-head${col.mine ? " is-mine" : ""}`} data-staff={c.staffId} title={col.name}>
-              <b>{col.mine ? `${first(col.name)} · ${B.salon.me}` : first(col.name)}</b>
+              <Ava src={col.photoUrl} name={col.name} className="cal-ava" />
+              <span className="cal-who2">
+                <b>{col.mine ? `${first(col.name)} · ${B.salon.me}` : first(col.name)}</b>
+                <small>{B.day.visits(col.visits.filter((v) => v.status !== "cancelled").length)}</small>
+              </span>
             </div>
           );
         }}

@@ -102,19 +102,20 @@ test.describe("an owner who cuts too, on a phone", () => {
     expect(await look(page.locator(".adm-top:visible"))).toMatchObject({ h: 56, bg: "rgb(34, 34, 46)" });
     expect(await look(page.locator(".one-mark:visible"))).toMatchObject({ w: 24, h: 24, bg: "rgb(255, 255, 255)", radius: "7px" });
     expect(await look(page.locator(".one-name:visible"))).toMatchObject({ color: "rgb(223, 228, 237)", font: "500 16px/24px" });
-    expect(await look(bar(page))).toMatchObject({ h: 64, bg: "rgb(34, 34, 46)" });
+    expect(await look(bar(page))).toMatchObject({ h: 56, bg: "rgb(34, 34, 46)" });
     expect(await look(bar(page).locator('a[aria-current="page"]'))).toMatchObject({ color: "rgb(255, 203, 0)", font: "500 11px/14px" });
     expect(await look(bar(page).locator("a:not([aria-current])"))).toMatchObject({ color: "rgb(198, 203, 211)", font: "500 11px/14px" });
     expect(await look(bar(page).locator("svg"))).toMatchObject({ w: 22, h: 22 });
     expect(await look(page.locator(".bx-cal .cal-bar"))).toMatchObject({ bg: "rgb(34, 34, 46)" });
-    expect(await look(line)).toMatchObject({ color: "rgb(95, 100, 117)", font: "400 12px/16px" });
-    expect(await look(seg.locator('a[aria-current="page"]'))).toMatchObject({ h: 40, bg: "rgb(255, 203, 0)", color: "rgb(43, 49, 52)", font: "600 14px/14px" });
-    expect(await look(page.locator(".bx-cal .cal-v:visible"))).toMatchObject({ radius: "8px" });
+    expect(await look(line)).toMatchObject({ color: "rgb(95, 100, 117)", font: "400 11px/14px" });
+    // board 11 (Altegio's sizes, 14.12.2026): «День | Неделя» a quiet grey pair, a card's 4px corners and 15px strip, a 48px «+»
+    expect(await look(seg.locator('a[aria-current="page"]'))).toMatchObject({ h: 28, bg: "rgb(58, 58, 78)", color: "rgb(255, 255, 255)", font: "500 12px/12px" });
+    expect(await look(page.locator(".bx-cal .cal-v:visible"))).toMatchObject({ radius: "4px" });
     // the time line of a card tall enough for it: late at night the first card is the short demo visit «in 20 minutes» (24.11, 00:25)
     const cards = page.locator(".bx-cal .cal-v:visible");
     const tallest = await cards.evaluateAll((els) => els.reduce((best, el, i) => (el.getBoundingClientRect().height > els[best].getBoundingClientRect().height ? i : best), 0));
-    expect(await look(cards.nth(tallest).locator(".t"))).toMatchObject({ h: 18 });
-    expect(await look(page.getByRole("button", { name: B.book.new }))).toMatchObject({ w: 58, h: 58, bg: "rgb(255, 203, 0)", radius: "16px" });
+    expect(await look(cards.nth(tallest).locator(".t"))).toMatchObject({ h: 15 });
+    expect(await look(page.getByRole("button", { name: B.book.new }))).toMatchObject({ w: 48, h: 48, bg: "rgb(255, 203, 0)", radius: "14px" });
     await shot(page, "myday");
 
     // «Журнал»: the salon's calendar, in the same frame
@@ -130,7 +131,7 @@ test.describe("an owner who cuts too, on a phone", () => {
     // the calendar still fills the screen exactly: the page itself does not scroll
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(1);
     expect(await look(page.locator(".adm-top:visible"))).toMatchObject({ h: 56, bg: "rgb(34, 34, 46)" });
-    expect(await look(bar(page))).toMatchObject({ h: 64, bg: "rgb(34, 34, 46)" });
+    expect(await look(bar(page))).toMatchObject({ h: 56, bg: "rgb(34, 34, 46)" });
     await shot(page, "journal");
 
     // a client's page

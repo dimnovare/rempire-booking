@@ -41,7 +41,8 @@
   --chrome-mute: #b1b4c3;
   --display: var(--font-body), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --body: var(--font-body), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --nav-h: 64px;
+  /* the tabs at the bottom of a phone: 56px (board 11, «Staff day in Altegio's sizes», 14.12.2026) */
+  --nav-h: 56px;
   --top-h: 52px;
   /* the admin's sidebar on a wide screen: 0 where there is none */
   --side-w: 0px;
@@ -436,8 +437,9 @@ html, body { background: var(--ink); }
 /* ---------- calendar ----------
    One markup for a phone and for the journal from 900px (calendar.tsx). Every place on the grid is given in
    minutes: --t from its top, --m long, --span the whole day, --off to the first whole hour. --ppm is the
-   pixels a minute: on a phone 1.2 in a day (an hour is 72px) and 0.8 in a week; from 900px 1, times the scale
-   the tab chose (--zoom). This block is the phone; «the journal from 900px» is the block under it. */
+   pixels a minute: on a phone 1 in a day (an hour is 60px, as Altegio's journal: board 11, 14.12.2026) and
+   0.8 in a week; from 900px 1, times the scale the tab chose (--zoom). This block is the phone; «the journal
+   from 900px» is the block under it. */
 .cal { display: flex; flex-direction: column; height: calc(100dvh - var(--head-h) - var(--nav-h) - env(safe-area-inset-bottom, 0px)); }
 .cal.is-pending .cal-scroll { opacity: .55; transition: opacity .2s .15s; }
 /* A phone's bar, as Altegio's own phone app (option D, Dim 20.11.2026): it lies over the frame's dark
@@ -445,37 +447,42 @@ html, body { background: var(--ink); }
    starts right under it. The week floats at the bottom, above the tabs. */
 .cal-bar { position: fixed; z-index: 31; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 6px; height: calc(var(--top-h) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); background: var(--chrome); color: var(--chrome-fg); }
 .adm:has(.test-banner) .cal-bar { top: var(--test-h); height: var(--top-h); padding-top: 0; }
-.cal-title { position: relative; flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; border-radius: 10px; font: 700 18px/1 var(--display); white-space: nowrap; cursor: pointer; }
+.cal-title { position: relative; flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; border-radius: 10px; font: 600 16px/1 var(--display); white-space: nowrap; cursor: pointer; }
 .cal-title span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cal-title .is-short { display: none; }
 @media (max-width: 379.98px) { .cal-title .is-long { display: none; } .cal-title .is-short { display: inline; } }
-.cal-title svg { color: var(--lime); flex: none; }
+.cal-title svg { color: var(--chrome-mute); flex: none; }
 .cal-title input { position: absolute; inset: 0; opacity: 0; cursor: pointer; padding: 0; min-height: 0; border: 0; }
-.cal-today { flex: none; min-height: 36px; padding: 0 10px; border: 1px solid var(--chrome-line) !important; border-radius: 8px; background: transparent; color: var(--chrome-fg); font: 600 13px/1 var(--display); white-space: nowrap; }
-.cal-bar .adm-seg { flex: none; margin-left: auto; background: transparent; border-color: var(--chrome-line); }
-.cal-bar .adm-seg button { min-height: 38px; color: var(--chrome-fg); }
-.cal-bar .adm-seg button[aria-pressed="true"] { color: var(--on-lime); }
-.cal-strip { position: fixed; z-index: 24; left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); bottom: calc(var(--nav-h) + 8px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; height: 52px; padding: 4px; border-radius: 14px; background: var(--chrome); box-shadow: 0 6px 18px rgba(34, 34, 46, .28); touch-action: pan-y; user-select: none; }
-.cal-strip button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 10px; font-size: 11px; line-height: 13px; color: var(--chrome-mute); text-align: center; }
-.cal-strip button b { font: 600 16px/20px var(--display); color: var(--chrome-fg); }
+.cal-today { position: relative; flex: none; min-height: 28px; padding: 0 10px; border: 1px solid var(--chrome-line) !important; border-radius: 8px; background: transparent; color: var(--chrome-mute); font: 500 12px/1 var(--display); white-space: nowrap; }
+/* «День | Неделя» in the bar (board 11): a quiet 28px pair, grey, the open one a lighter grey with white words; no yellow */
+.cal-bar .adm-seg { flex: none; margin-left: auto; overflow: visible; background: transparent; border-color: var(--chrome-line); }
+.cal-bar .adm-seg button { position: relative; min-height: 26px; padding: 0 10px; color: var(--chrome-mute); font: 500 12px/1 var(--display); }
+.cal-bar .adm-seg button:first-child { border-radius: 7px 0 0 7px; }
+.cal-bar .adm-seg button:last-child { border-radius: 0 7px 7px 0; }
+.cal-bar .adm-seg button[aria-pressed="true"] { background: var(--chrome-line); color: var(--chrome-fg); }
+/* the 28px controls of the bar answer a finger 44px tall */
+.cal-today::after, .cal-bar .adm-seg button::after { content: ""; position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; }
+.cal-strip { position: fixed; z-index: 24; left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); bottom: calc(var(--nav-h) + 8px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; height: 44px; padding: 4px; border-radius: 14px; background: var(--chrome); box-shadow: 0 6px 18px rgba(34, 34, 46, .28); touch-action: pan-y; user-select: none; }
+.cal-strip button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 10px; font-size: 10px; line-height: 12px; color: var(--chrome-mute); text-align: center; }
+.cal-strip button b { font: 600 14px/16px var(--display); color: var(--chrome-fg); }
 .cal-strip button.is-end, .cal-strip button.is-end b { color: #ff9f5a; }
 .cal-strip button.is-today b { color: var(--lime); }
 .cal-strip button[aria-pressed="true"] { background: var(--lime); color: var(--on-lime); }
 .cal-strip button[aria-pressed="true"] b { color: var(--on-lime); }
 /* a week: the strip is the week before and after */
 .cal-strip.is-weeks { grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
-.cal-strip.is-weeks button { height: 44px; color: var(--chrome-fg); }
+.cal-strip.is-weeks button { height: 36px; color: var(--chrome-fg); }
 .cal-strip.is-weeks b { justify-self: center; font: 600 15px/1 var(--display); color: var(--chrome-fg); white-space: nowrap; }
 /* the last hours scroll up out from under the strip */
-@media (max-width: 899.98px) { .cal-scroll::after { content: ""; display: block; height: 68px; } }
+@media (max-width: 899.98px) { .cal-scroll::after { content: ""; display: block; height: 60px; } }
 .cal-who { padding: 8px max(8px, env(safe-area-inset-right, 0px)) 8px max(8px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--line); }
-.cal-add { position: fixed; z-index: 25; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--nav-h) + 76px + env(safe-area-inset-bottom, 0px)); width: 58px; height: 58px; display: grid; place-items: center; background: var(--lime); color: var(--on-lime); border-radius: 16px; box-shadow: 0 6px 18px rgba(34, 34, 46, .28); }
+.cal-add { position: fixed; z-index: 25; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(var(--nav-h) + 66px + env(safe-area-inset-bottom, 0px)); width: 48px; height: 48px; display: grid; place-items: center; background: var(--lime); color: var(--on-lime); border-radius: 14px; box-shadow: 0 6px 18px rgba(34, 34, 46, .28); }
 .cal-add span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cal-moving { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px max(8px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); background: var(--lime); color: var(--on-lime); font-size: 14px; }
 .cal-moving button { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--on-lime) !important; font: 600 12px/1 var(--display); }
 .cal-body { flex: 1; min-height: 0; display: flex; }
 .cal-scroll { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; position: relative; }
-.cal-grid { display: grid; min-width: min-content; --ppm: 1.2; grid-template-columns: 44px repeat(var(--cols), minmax(96px, 1fr)); }
+.cal-grid { display: grid; min-width: min-content; --ppm: 1; grid-template-columns: 40px repeat(var(--cols), minmax(96px, 1fr)); }
 .cal.is-week .cal-grid { --ppm: .8; grid-template-columns: 40px repeat(7, minmax(44px, 1fr)); }
 .cal-corner, .cal-head { position: sticky; top: 0; z-index: 6; background: var(--raise); border-bottom: 1px solid var(--line-2); }
 .cal-corner { left: 0; z-index: 7; }
@@ -484,6 +491,15 @@ html, body { background: var(--ink); }
 .cal-head b { font: 600 13px/1.2 var(--display); color: var(--fg); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-head small { font-size: 11px; color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .cal-load { width: 100%; max-width: 80px; height: 3px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+/* a day's heads on a phone (board 11, 14.12.2026): one 40px row, a 24px square photo, the name, its visits and sum under it */
+@media (max-width: 899.98px) {
+  .cal:not(.is-week) .cal-head { flex-direction: row; justify-content: flex-start; gap: 6px; min-height: 40px; padding: 4px 6px; text-align: left; }
+  .cal:not(.is-week) .cal-head .cal-ava { flex: none; width: 24px; height: 24px; border-radius: 4px; font: 700 10px/1 var(--body); }
+  .cal:not(.is-week) .cal-head .cal-who2 { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+  .cal:not(.is-week) .cal-head b { color: #2b3134; font: 500 12px/15px var(--body); }
+  .cal:not(.is-week) .cal-head small { color: #71757f; font: 400 11px/13px var(--body); }
+  .cal:not(.is-week) .cal-head .cal-load { max-width: 56px; height: 2px; margin-top: 2px; }
+}
 .cal-load i { display: block; height: 3px; background: #907b9f; }
 button.cal-head { cursor: pointer; }
 button.cal-head:hover b { color: var(--accent); }
@@ -492,11 +508,13 @@ button.cal-head:hover b { color: var(--accent); }
 .cal-who2 { display: contents; }
 .cal-gutter { position: sticky; left: 0; z-index: 5; height: calc(var(--ppm) * var(--span) * 1px); background: var(--raise); border-right: 1px solid var(--line); }
 .cal-tick, .cal-nowtag { position: absolute; top: calc(var(--ppm) * var(--t) * 1px); transform: translateY(-50%); font-size: 11px; font-variant-numeric: tabular-nums; }
-.cal-tick { right: 5px; color: var(--mute); }
+.cal-tick { right: 5px; display: flex; align-items: flex-start; gap: 1px; color: #2b3134; }
+.cal-tick b { font: 500 13px/14px var(--body); }
+.cal-tick i { color: #71757f; font: normal 400 9px/10px var(--body); }
 /* the label at the very top stays inside the grid */
 .cal-tick.is-first { transform: none; margin-top: 2px; }
 /* «now»: a dark tag with the time in yellow, and a line across */
-.cal-nowtag { right: 2px; left: 2px; z-index: 2; padding: 2px 0; border-radius: 4px; background: #2b3134; color: #ffcb00; text-align: center; }
+.cal-nowtag { right: 2px; left: 2px; z-index: 2; height: 16px; padding: 0; border-radius: 4px; background: #2b3134; color: #ffcb00; font: 700 10px/16px var(--body); text-align: center; }
 /* the journal's own time marks, from 900px */
 .jr-tick { display: none; }
 .cal-col { position: relative; height: calc(var(--ppm) * var(--span) * 1px); border-left: 1px solid var(--line); cursor: pointer; min-width: 0;
@@ -521,9 +539,13 @@ button.cal-head:hover b { color: var(--accent); }
    card from src/lib/admin/journal.ts; the ones here are the first of them, an online visit that waits. */
 .cal-v { --h: #907b9f; --b: rgba(195, 165, 214, .8); --n: #765c88; left: 3px; right: 3px; z-index: 2; height: max(18px, calc(var(--ppm) * var(--m) * 1px)); display: flex; flex-direction: column; gap: 1px; padding: 0 0 2px; overflow: hidden; border-radius: 4px; text-align: left; background: var(--b); font-size: 12px; line-height: 1.2; }
 .cal-v > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cal-v .t { flex: none; padding: 2px 6px; background: var(--h); color: #fff; font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 4px; }
-.cal-v b { padding: 1px 6px 0; color: var(--n); font-size: 12px; font-weight: 700; }
-.cal-v .s { padding: 0 6px; color: #273a49; font-size: 11px; font-weight: 600; }
+.cal-v .t { flex: none; height: 15px; padding: 0 5px; background: var(--h); color: #fff; font-size: 10px; line-height: 15px; font-weight: 500; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 4px; }
+.cal-v b { padding: 2px 5px 0; color: var(--n); font-size: 11px; line-height: 14px; font-weight: 700; }
+.cal-v .s { padding: 0 5px; color: #273a49; font-size: 10px; line-height: 12px; font-weight: 500; }
+/* the services wrap and stop at the last whole line the card has room for (the strip, 2px and the name: 32px with the card's 1px) */
+@media (max-width: 899.98px) {
+  .cal:not(.is-week) .cal-v:not(.is-short) .s { white-space: normal; max-height: round(down, calc(var(--ppm) * var(--m) * 1px - 32px), 12px); }
+}
 .cal-v .dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; display: inline-block; flex: none; }
 /* the status mark and the phone are the journal's, from 900px */
 .cal-v .mk, .cal-v .p { display: none; }

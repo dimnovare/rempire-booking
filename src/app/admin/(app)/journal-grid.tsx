@@ -244,8 +244,10 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
           {halves
             .filter((m) => m % 60 === 0)
             .map((m) => (
+              // a phone's time mark, as the journal's from 900px (board 11): the hour «10» with a small «00»
               <span key={m} className={`cal-tick${m === lo ? " is-first" : ""}`} style={at(m - lo)}>
-                {hhmm(m)}
+                <b>{Number(hhmm(m).slice(0, 2))}</b>
+                <i>00</i>
               </span>
             ))}
           {marks}

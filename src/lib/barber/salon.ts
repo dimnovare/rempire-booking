@@ -48,6 +48,8 @@ export type SalonBlock = { id: string; from: number; to: number; kind: string; r
 export type SalonColumn = {
   staffId: string;
   name: string;
+  /** the barber's photo for the column's head (the booking page shows it to everyone too) */
+  photoUrl: string | null;
   mine: boolean;
   /** the working hours that day */
   windows: Interval[];
@@ -88,11 +90,12 @@ export function salonDayFor(who: Holder, staffId: string, data: CalendarData, da
     const st = data.staff.find((s) => s.id === id);
     if (!st) return [];
     const mine = id === staffId;
-    if (early) return [{ staffId: id, name: st.name, mine, windows: [], blocks: [], visits: [] }];
+    if (early) return [{ staffId: id, name: st.name, photoUrl: st.photoUrl ?? null, mine, windows: [], blocks: [], visits: [] }];
     return [
       {
         staffId: id,
         name: st.name,
+        photoUrl: st.photoUrl ?? null,
         mine,
         windows: data.work[id]?.[day] ?? [],
         blocks: data.blocks

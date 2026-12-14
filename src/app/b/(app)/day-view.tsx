@@ -66,7 +66,7 @@ type Props = {
   /** «Мой день | Весь салон»: shown or not, and the week's salon (null until it is shown) */
   salon?: { on: boolean; days: SalonDay[] | null } | null;
 };
-/** «Мой день» is 76px an hour (board MyDay-Grid; day-grid.css, --ppm): a visit under 45 minutes is one line. */
+/** «Мой день» is 60px an hour (board 11; day-grid.css, --ppm): a visit under 45 minutes is one line. */
 const SHORT_MIN = 45;
 
 /** What is open over the day: a visit, a new visit, or a visit being moved or cancelled. */
