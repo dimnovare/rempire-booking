@@ -12,16 +12,20 @@
  * fills the name and the price, and the server sets the VAT rate by the
  * invoice's own rule. «Посмотреть и отправить счёт» shows the draft's PDF
  * (no number, the draft stamp); only «Выставить и отправить» there issues.
+ *
+ * With two companies or more (round 20), «От кого» on top of the sheet
+ * moves the draft to another in one tap: the number then comes from that
+ * company's series, and the lines' VAT is counted for it (changeDraftIssuer).
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { LineItem, LinePick } from "@/lib/billing/picker";
 import { amountText, bpText, euroText, parseCents } from "@/lib/money";
-import { PlusIcon, XIcon } from "../../../icons";
+import { PlusIcon, TickIcon, XIcon } from "../../../icons";
 import { useA } from "../../../lang";
 import { useAutoSave } from "../../autosave";
 import { useFrame } from "../../frame";
-import { addLineAction, changeReceiverAction, copyAction, discardAction, dropLineAction, findLineItemsAction, issueAction, setNoteAction, updateLineAction } from "../actions";
+import { addLineAction, changeDraftIssuerAction, changeReceiverAction, copyAction, discardAction, dropLineAction, findLineItemsAction, issueAction, setNoteAction, updateLineAction } from "../actions";
 import { INV_ROOT, StatusTag, ToolIcon } from "../common";
 import { MetaTable, ReceiverCard, ReceiverPicker, SenderBlock, Totals, unitOf, type PickReceiver } from "../sheet-parts";
 import { Blocked, Confirm, Dialog, Field, IvTop, MenuButton } from "../ui";
@@ -31,7 +35,7 @@ import type { ViewInvoice, ViewLine } from "./types";
 /** invoices.note's limit, INVOICE_NOTE_MAX in src/lib/billing/invoices.ts (045), as Isolta's. */
 const NOTE_MAX = 4000;
 
-export function DraftView({ inv, lines, receivers }: { inv: ViewInvoice; lines: ViewLine[]; receivers: PickReceiver[] }) {
+export function DraftView({ inv, lines, receivers, companies }: { inv: ViewInvoice; lines: ViewLine[]; receivers: PickReceiver[]; companies: PickCompany[] }) {
   const A = useA();
   const router = useRouter();
   const frame = useFrame();
@@ -136,6 +140,7 @@ export function DraftView({ inv, lines, receivers }: { inv: ViewInvoice; lines: 
         <DocBar prev={inv.prev} next={inv.next} />
         {inv.blocked && <Blocked code={inv.blocked} />}
         <section className="inv-sheet">
+          {companies.length > 1 && <FromPicker invoiceId={inv.id} companies={companies} />}
           <div className="inv-parties">
             <div className="inv-who">
               <SenderBlock name={inv.from} address={inv.fromAddress} />
@@ -207,6 +212,58 @@ export function DraftView({ inv, lines, receivers }: { inv: ViewInvoice; lines: 
         />
       )}
     </>
+  );
+}
+
+/* ---------- «От кого»: the company the draft is from ---------- */
+
+/** A company «От кого» offers: `on` is the draft's own; `off`, switched off since (offered only while it is the draft's). */
+export type PickCompany = { id: string; name: string; on: boolean; off: boolean };
+
+/** One button a company, the draft's own filled with a tick (the design board «Invoice companies», right). */
+function FromPicker({ invoiceId, companies }: { invoiceId: string; companies: PickCompany[] }) {
+  const A = useA();
+  const C = A.inv.co;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const own = companies.find((c) => c.on);
+
+  const pick = async (id: string) => {
+    if (busy || id === own?.id) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await changeDraftIssuerAction(invoiceId, id);
+      if (!r.ok) setErr(r.code === "no_issuer" ? C.fromOff : (A.inv.fail[r.code] ?? A.error));
+    } catch {
+      setErr(A.error);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <div className="inv-from-pick">
+      <div role="group" aria-label={A.inv.from} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        <b aria-hidden="true" style={{ marginRight: 4 }}>
+          {A.inv.from}
+        </b>
+        {companies.map((c) => (
+          <button key={c.id} type="button" className={c.on ? "iv-btn is-main" : "iv-btn"} aria-pressed={c.on} disabled={busy || c.off} onClick={() => void pick(c.id)}>
+            {c.on && <TickIcon />}
+            {c.name}
+            {c.off && <small>· {C.offTag}</small>}
+          </button>
+        ))}
+      </div>
+      <p className="iv-mute" style={{ margin: "8px 0 0" }}>
+        {own?.off ? C.fromOff : C.fromHint}
+      </p>
+      {err && (
+        <p className="iv-err" role="alert">
+          {err}
+        </p>
+      )}
+    </div>
   );
 }
 

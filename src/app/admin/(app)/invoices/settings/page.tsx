@@ -6,7 +6,8 @@
  * foot of an invoice, and the money switches (the barber's share, what it
  * is counted on, the day the drafts are made). Laid out as the invoicing
  * tool's settings cards; nothing is here that we did not store already.
- * The owner changes them; the front desk only reads.
+ * The owner changes them; the front desk only reads. Round 20: «Компании»
+ * on top, every company invoiced from, switched-off ones too.
  */
 import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth/current";
@@ -33,12 +34,11 @@ async function Loaded() {
   const { user, business } = await requireAdmin();
   const year = Number(todayIn(business.timezone).slice(0, 4));
   const issuers = await listIssuers(query, business.id, year);
-  const issuer = issuers.find((i) => i.isDefault) ?? issuers[0] ?? null;
   const s = business.settings;
   return (
     <>
       <Title text={A.inv.menu.settings} />
-      <SettingsView key={issuer?.id ?? "new"} issuer={issuer} year={year} owner={user.role === "owner"} money={{ commission_bp: s.commission_bp, commission_basis: s.commission_basis, billing_day: s.billing_day }} />
+      <SettingsView issuers={issuers} year={year} owner={user.role === "owner"} money={{ commission_bp: s.commission_bp, commission_basis: s.commission_basis, billing_day: s.billing_day }} />
     </>
   );
 }

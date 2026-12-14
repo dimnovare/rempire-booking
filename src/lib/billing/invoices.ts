@@ -7,7 +7,9 @@
  *              receiver and month: the chair rent, every sale not billed yet
  *              (a client sale with the 17 % as its discount, a product taken
  *              for himself at the purchase price, Renat's minus rows).
- *              Renat changes, adds or takes off lines.
+ *              Renat changes, adds or takes off lines. It starts on the
+ *              receiver's company, else the default one; «От кого» moves
+ *              it to another (changeDraftIssuer, round 20).
  *   issued     «Выставить»: the next number of the issuer's series, from
  *              invoice_counters in the same transaction (no gaps, no twins),
  *              both parties frozen as printed, the PDF letter queued in the
@@ -632,6 +634,54 @@ export async function setDraftReceiver(business: Business, invoiceId: string, re
     }
     await retotal(tx, invoiceId);
     await tx(`insert into audit (actor, entity, entity_id, action, after) values ($1, 'invoice', $2, 'receiver', $3::jsonb)`, [actor, invoiceId, JSON.stringify({ receiver: receiver.id })]);
+    return { ok: true as const };
+  });
+}
+
+export type IssuerChange = { ok: true } | Fail<"not_draft" | "no_issuer" | "not_found">;
+
+/**
+ * «От кого» (round 20): a draft moves to another of REMPIRE's companies,
+ * one that is on. Every line's VAT is counted again for it (vatFor): a
+ * sold product's line at the rate it was sold at, the rent at the
+ * company's rate, a typed line at its own rate if it had one other than
+ * the old company's (a product picked from the shop), else the company's;
+ * none at all from a company with no KMKR. The totals follow; what the
+ * barber pays stays, only its split changes. An issued invoice keeps its
+ * company: its number came from that company's series. The audit row is an
+ * «edit» of the seller's legal name (words the change log has).
+ */
+export async function changeDraftIssuer(business: Business, invoiceId: string, issuerId: string, actor: string): Promise<IssuerChange> {
+  if (!/^[0-9a-f-]{36}$/i.test(invoiceId)) return { ok: false, code: "not_found" };
+  return withTx(async (tx) => {
+    const [inv] = await tx<{ status: InvoiceStatus; issuer_id: string; receiver_id: string }>("select status, issuer_id, receiver_id from invoices where id = $1 and business_id = $2 for update", [invoiceId, business.id]);
+    if (!inv || inv.status === "discarded") return { ok: false as const, code: "not_found" as const };
+    if (inv.status !== "draft") return { ok: false as const, code: "not_draft" as const };
+    const issuer = await issuerById(tx, business.id, issuerId);
+    if (!issuer || !issuer.active) return { ok: false as const, code: "no_issuer" as const };
+    if (issuer.id === inv.issuer_id) return { ok: true as const };
+    const was = await issuerById(tx, business.id, inv.issuer_id);
+    const receiver = await receiverById(tx, business.id, inv.receiver_id);
+    if (!receiver) return { ok: false as const, code: "not_found" as const };
+    const lines = await invoiceLines(tx, invoiceId);
+    const sold = new Map(
+      (await tx<{ id: string; vat_bp: number }>("select id, vat_bp from product_sales where id = any($1::uuid[])", [lines.flatMap((l) => (l.saleId ? [l.saleId] : []))])).map((s) => [s.id, s.vat_bp]),
+    );
+    await tx("update invoices set issuer_id = $2, updated_at = now() where id = $1", [invoiceId, issuer.id]);
+    for (const l of lines) {
+      const own = l.saleId ? sold.get(l.saleId) : l.kind !== "rent" && l.vatBp && l.vatBp !== was?.vatBp ? l.vatBp : undefined;
+      const vatBp = vatFor(issuer, receiver, own);
+      if (vatBp === l.vatBp) continue;
+      const a = lineAmounts({ ...l, vatBp });
+      await tx("update invoice_lines set vat_bp = $2, gross_cents = $3, net_cents = $4, vat_cents = $5 where id = $1", [l.id, vatBp, a.gross, a.net, a.vat]);
+    }
+    await retotal(tx, invoiceId);
+    await tx(`insert into audit (actor, entity, entity_id, action, before, after) values ($1, 'invoice', $2, 'edit', $3::jsonb, $4::jsonb)`, [
+      actor,
+      invoiceId,
+      JSON.stringify({ legalName: was?.legalName ?? "" }),
+      JSON.stringify({ legalName: issuer.legalName }),
+    ]);
     return { ok: true as const };
   });
 }

@@ -9,6 +9,7 @@ import { PDFDocument } from "pdf-lib";
 import {
   addDraftLine,
   buildDraft,
+  changeDraftIssuer,
   creditInvoice,
   discardDraft,
   dropDraftLine,
@@ -18,12 +19,13 @@ import {
   listInvoices,
   makeDrafts,
   monthRange,
+  openDraft,
   planInvoiceDrafts,
   setPaid,
   shiftMonth,
   updateDraftLine,
 } from "@/lib/billing/invoices";
-import { formatNumber, listIssuers, listReceivers, receiverForStaff, rentOn, saveIssuer, saveReceiver, setLastNumber, setRent, type IssuerInput } from "@/lib/billing/parties";
+import { formatNumber, listIssuers, listReceivers, receiverForStaff, rentOn, saveIssuer, saveReceiver, setDefaultIssuer, setIssuerActive, setLastNumber, setRent, type IssuerInput } from "@/lib/billing/parties";
 import { invoicePdf, invoiceMessage } from "@/lib/billing/send";
 import { csvCell, monthCsv, monthOverview, monthStatement } from "@/lib/billing/statement";
 import { getBusiness, type Business } from "@/lib/availability";
@@ -451,5 +453,175 @@ describe("statement and overview (C4, C6)", () => {
     expect(csvCell(-3)).toBe("-3");
     expect(csvCell("Rent; October")).toBe('"Rent; October"');
     expect(csvCell("OÜ Demo")).toBe("OÜ Demo");
+  });
+});
+
+/** Round 20 (docs/superpowers/specs/2026-12-14-round20-design.md § 2): Renat invoices from more than one company. */
+describe("invoice companies (round 20)", () => {
+  // a second company of Renat's, not VAT-registered, with its own series
+  const SECOND: IssuerInput = {
+    legalName: "Teine Salong OÜ",
+    regCode: "00000019",
+    vatNumber: "",
+    vatBp: 2400,
+    address: "Teine 2, Tallinn",
+    email: "teine@example.test",
+    phone: "",
+    iban: "EE000000000000000019",
+    bankName: "",
+    prefix: "TS-",
+    digits: 3,
+    yearly: false,
+    note: "",
+    isDefault: false,
+    active: true,
+  };
+  const addSecond = async () => {
+    const r = await saveIssuer(biz, null, SECOND, owner);
+    if (!r.ok) throw new Error(`second company not saved: ${r.field}`);
+    return r.id;
+  };
+  const demoIssuer = async () => (await listIssuers(query, biz.id)).find((i) => i.legalName === "Näidis Salong OÜ")!;
+
+  it("two companies: making the second default unsets the first", async () => {
+    const second = await addSecond();
+    // a new company is not the default by itself while there is one
+    expect((await listIssuers(query, biz.id)).filter((i) => i.isDefault).map((i) => i.legalName)).toEqual(["Näidis Salong OÜ"]);
+    expect(await setDefaultIssuer(biz, second, owner)).toEqual({ ok: true });
+    const all = await listIssuers(query, biz.id);
+    expect(all.filter((i) => i.isDefault).map((i) => i.legalName)).toEqual(["Teine Salong OÜ"]);
+    const [{ n }] = await query<{ n: number }>("select count(*)::int as n from invoice_issuers where business_id = $1 and is_default", [biz.id]);
+    expect(n).toBe(1);
+    // the change log says who made it the default
+    const [row] = await query<{ actor: string; action: string; after: Record<string, unknown> }>("select actor, action, after from audit where entity = 'invoice_issuer' and entity_id = $1 order by at desc limit 1", [second]);
+    expect(row).toEqual({ actor: owner, action: "edit", after: { isDefault: true } });
+    // a company that is not ours, or no company at all, is refused
+    expect(await setDefaultIssuer(biz, "00000000-0000-4000-8000-000000000000", owner)).toEqual({ ok: false, code: "not_found" });
+    expect(await setDefaultIssuer(biz, "nope", owner)).toEqual({ ok: false, code: "not_found" });
+  });
+
+  it("editing a company's details keeps which one is the default and whether it is on", async () => {
+    const second = await addSecond();
+    await setDefaultIssuer(biz, second, owner);
+    const demo = await demoIssuer();
+    // the card sends only its fields: the default stays where the list put it
+    const { isDefault: _d, active: _a, ...fields } = { ...SECOND, legalName: demo.legalName, vatNumber: demo.vatNumber, prefix: demo.prefix, digits: demo.digits, yearly: demo.yearly, note: "Uus jalus" };
+    expect(await saveIssuer(biz, demo.id, fields, owner)).toEqual({ ok: true, id: demo.id });
+    const all = await listIssuers(query, biz.id);
+    expect(all.find((i) => i.id === demo.id)).toMatchObject({ isDefault: false, active: true, note: "Uus jalus" });
+    expect(all.find((i) => i.id === second)).toMatchObject({ isDefault: true, active: true });
+  });
+
+  it("the default company cannot be switched off", async () => {
+    const demo = await demoIssuer();
+    expect(await setIssuerActive(biz, demo.id, false, owner)).toEqual({ ok: false, code: "default_active" });
+    expect((await demoIssuer()).active).toBe(true);
+    // nor by its card
+    expect(await saveIssuer(biz, demo.id, { ...SECOND, legalName: demo.legalName, isDefault: undefined, active: false }, owner)).toEqual({ ok: false, field: "active" });
+    expect((await demoIssuer()).active).toBe(true);
+  });
+
+  it("a switched-off company keeps its invoices and is not offered for new drafts", async () => {
+    const second = await addSecond();
+    const recv = (await receiverForStaff(query, demo.staff.valentin))!;
+    // Valentin's card names the second company: his month's draft starts on it
+    await saveReceiver(biz, recv.id, { ...recv, staffId: recv.staffId, issuerId: second }, owner);
+    const d = await buildDraft(biz, recv.id, OCT, owner);
+    if (!d.ok || !d.id) throw new Error("no draft");
+    expect(await issueInvoice(biz, d.id, owner, at("2026-11-01", "10:00"))).toEqual({ ok: true, number: "TS-001" });
+
+    expect(await setIssuerActive(biz, second, false, owner)).toEqual({ ok: true });
+    // switched off, never deleted: listed, its invoice still from it
+    expect((await listIssuers(query, biz.id)).find((i) => i.id === second)).toMatchObject({ legalName: "Teine Salong OÜ", active: false, isDefault: false });
+    expect(await invoiceById(query, biz.id, d.id)).toMatchObject({ issuerId: second, number: "TS-001", seller: { name: "Teine Salong OÜ" } });
+    const [row] = await query<{ action: string; after: Record<string, unknown> }>("select action, after from audit where entity = 'invoice_issuer' and entity_id = $1 order by at desc limit 1", [second]);
+    expect(row).toEqual({ action: "off", after: { active: false } });
+    // not offered for a new draft, nor as the default
+    expect(await openDraft(biz, recv.id, owner, at("2026-11-05", "10:00"))).toEqual({ ok: false, code: "no_issuer" });
+    expect(await setDefaultIssuer(biz, second, owner)).toEqual({ ok: false, code: "inactive" });
+
+    // on again: Valentin's new invoice comes from it (the month is invoiced: a free one)
+    expect(await setIssuerActive(biz, second, true, owner)).toEqual({ ok: true });
+    expect(await openDraft(biz, recv.id, owner, at("2026-11-05", "10:00"))).toMatchObject({ ok: true, made: "free" });
+  });
+
+  /** Valentin's October draft: the rent, a product sold to a client at 24 %, and a typed line; the demo company charges 22 %. */
+  const vatDraft = async () => {
+    await query("update invoice_issuers set vat_bp = 2200 where business_id = $1 and legal_name = 'Näidis Salong OÜ'", [biz.id]);
+    await sell("valentin", paste, "client", 1, at("2026-10-10", "12:00"));
+    const recv = (await receiverForStaff(query, demo.staff.valentin))!;
+    const d = await buildDraft(biz, recv.id, OCT, owner);
+    if (!d.ok || !d.id) throw new Error("no draft");
+    expect(await addDraftLine(biz, d.id, { text: "Kapp / Locker", qty: 1, unitCents: 1500, discountCents: 0 }, owner)).toEqual({ ok: true });
+    return d.id;
+  };
+  const rates = async (id: string) => (await invoiceLines(query, id)).map((l) => [l.kind, l.vatBp]);
+  const VAT_RATES = [
+    ["rent", 2200],
+    ["product", 2400],
+    ["other", 2200],
+  ];
+
+  it("moving a draft from a VAT company to a no-VAT company zeroes every line's VAT and the totals follow; moving back restores the sale's own rate", async () => {
+    const id = await vatDraft();
+    const demoCo = (await demoIssuer()).id;
+    const before = (await invoiceById(query, biz.id, id))!;
+    expect(await rates(id)).toEqual(VAT_RATES);
+    expect(before.vatCents).toBeGreaterThan(0);
+    const second = await addSecond();
+
+    expect(await changeDraftIssuer(biz, id, second, owner)).toEqual({ ok: true });
+    expect(await rates(id)).toEqual([
+      ["rent", 0],
+      ["product", 0],
+      ["other", 0],
+    ]);
+    expect((await invoiceLines(query, id)).every((l) => l.vatCents === 0 && l.netCents === l.grossCents)).toBe(true);
+    // what the barber pays is the same; all of it is net now
+    expect(await invoiceById(query, biz.id, id)).toMatchObject({ issuerId: second, vatCents: 0, netCents: before.grossCents, grossCents: before.grossCents });
+
+    // back: the rent and the typed line at the company's rate, the sale at its own again
+    expect(await changeDraftIssuer(biz, id, demoCo, owner)).toEqual({ ok: true });
+    expect(await rates(id)).toEqual(VAT_RATES);
+    expect(await invoiceById(query, biz.id, id)).toMatchObject({ issuerId: demoCo, netCents: before.netCents, vatCents: before.vatCents, grossCents: before.grossCents });
+    // the same company again changes nothing
+    expect(await changeDraftIssuer(biz, id, demoCo, owner)).toEqual({ ok: true });
+    // each move is in the change log, by the companies' names
+    const log = await query<{ actor: string; before: Record<string, unknown>; after: Record<string, unknown> }>("select actor, before, after from audit where entity = 'invoice' and entity_id = $1 and action = 'edit' order by at, id", [id]);
+    expect(log).toEqual([
+      { actor: owner, before: { legalName: "Näidis Salong OÜ" }, after: { legalName: "Teine Salong OÜ" } },
+      { actor: owner, before: { legalName: "Teine Salong OÜ" }, after: { legalName: "Näidis Salong OÜ" } },
+    ]);
+  });
+
+  it("an issued invoice refuses: not_draft", async () => {
+    const id = await vatDraft();
+    const second = await addSecond();
+    await issueInvoice(biz, id, owner, at("2026-11-01", "10:00"));
+    expect(await changeDraftIssuer(biz, id, second, owner)).toEqual({ ok: false, code: "not_draft" });
+    expect((await invoiceById(query, biz.id, id))!.issuerId).toBe((await demoIssuer()).id);
+    // not an invoice of this salon's
+    expect(await changeDraftIssuer(biz, "00000000-0000-4000-8000-000000000000", second, owner)).toEqual({ ok: false, code: "not_found" });
+    expect(await changeDraftIssuer(biz, "nope", second, owner)).toEqual({ ok: false, code: "not_found" });
+  });
+
+  it("a switched-off company refuses: no_issuer", async () => {
+    const id = await vatDraft();
+    const second = await addSecond();
+    await setIssuerActive(biz, second, false, owner);
+    expect(await changeDraftIssuer(biz, id, second, owner)).toEqual({ ok: false, code: "no_issuer" });
+    expect(await changeDraftIssuer(biz, id, "nope", owner)).toEqual({ ok: false, code: "no_issuer" });
+    expect(await changeDraftIssuer(biz, id, "00000000-0000-4000-8000-000000000000", owner)).toEqual({ ok: false, code: "no_issuer" });
+    expect(await rates(id)).toEqual(VAT_RATES);
+  });
+
+  it("issuing after a move takes the next number of the new company's series", async () => {
+    const id = await vatDraft();
+    const second = await addSecond();
+    expect(await changeDraftIssuer(biz, id, second, owner)).toEqual({ ok: true });
+    expect(await issueInvoice(biz, id, owner, at("2026-11-01", "10:00"))).toEqual({ ok: true, number: "TS-001" });
+    expect(await invoiceById(query, biz.id, id)).toMatchObject({ issuerId: second, seller: { name: "Teine Salong OÜ", vatNumber: "" } });
+    // the demo company's series did not move
+    expect((await demoIssuer()).lastNumber).toBe(0);
   });
 });

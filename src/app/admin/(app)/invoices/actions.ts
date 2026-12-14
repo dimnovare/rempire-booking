@@ -14,6 +14,7 @@ import { query } from "@/lib/db";
 import { runOutbox } from "@/lib/outbox";
 import {
   addDraftLine,
+  changeDraftIssuer,
   copyInvoice,
   creditInvoice,
   discardDraft,
@@ -29,9 +30,10 @@ import {
   setDraftReceiver,
   setPaid,
   updateDraftLine,
+  type IssuerChange,
   type LineInput,
 } from "@/lib/billing/invoices";
-import { saveIssuer, saveReceiver, setLastNumber, setRent, type IssuerInput, type ReceiverInput } from "@/lib/billing/parties";
+import { saveIssuer, saveReceiver, setDefaultIssuer, setIssuerActive, setLastNumber, setRent, type ActiveResult, type DefaultResult, type IssuerInput, type ReceiverInput } from "@/lib/billing/parties";
 import { findLineItems, pickedVat, type FoundItems, type LinePick } from "@/lib/billing/picker";
 import { saveMoneySettings } from "@/lib/billing/settings";
 import { retrySale, reverseSale } from "@/lib/sales";
@@ -77,8 +79,9 @@ export async function saveIssuerAction(id: string | null, f: IssuerInput): Promi
       digits: int(f?.digits),
       yearly: f?.yearly === true,
       note: str(f?.note, 600),
-      isDefault: f?.isDefault !== false,
-      active: f?.active !== false,
+      // left out: as the company is (the list's own buttons change them)
+      isDefault: typeof f?.isDefault === "boolean" ? f.isDefault : undefined,
+      active: typeof f?.active === "boolean" ? f.active : undefined,
     },
     user.id,
   );
@@ -89,6 +92,24 @@ export async function saveIssuerAction(id: string | null, f: IssuerInput): Promi
 export async function setLastNumberAction(issuerId: string, last: number): Promise<{ ok: true } | { ok: false; field: string }> {
   const { user, business } = await requireOwner();
   const r = await setLastNumber(business, str(issuerId, 64), int(last), user.id);
+  if (r.ok) refresh();
+  return r;
+}
+
+/* ---------- round 20: «Компании», the owner's ---------- */
+
+/** «Сделать основной»: one default at a time. */
+export async function setDefaultIssuerAction(issuerId: string): Promise<DefaultResult> {
+  const { user, business } = await requireOwner();
+  const r = await setDefaultIssuer(business, str(issuerId, 64), user.id);
+  if (r.ok) refresh();
+  return r;
+}
+
+/** «Выключить» / «Включить»: never deleted; the default one stays on. */
+export async function setIssuerActiveAction(issuerId: string, active: boolean): Promise<ActiveResult> {
+  const { user, business } = await requireOwner();
+  const r = await setIssuerActive(business, str(issuerId, 64), active === true, user.id);
   if (r.ok) refresh();
   return r;
 }
@@ -204,6 +225,14 @@ export async function changeReceiverAction(invoiceId: string, receiverId: string
   if (!other.ok) return other;
   refresh();
   return { ok: true, open: other.id };
+}
+
+/** «От кого» (round 20): the draft moves to another company that is on; its lines' VAT is counted for it. Gated as a draft's other changes. */
+export async function changeDraftIssuerAction(invoiceId: string, issuerId: string): Promise<IssuerChange> {
+  const { user, business } = await requireAdmin();
+  const r = await changeDraftIssuer(business, str(invoiceId, 64), str(issuerId, 64), user.id);
+  if (r.ok) refresh();
+  return r;
 }
 
 /** «Сделать копию счёта»: a new free draft with the same lines. */
