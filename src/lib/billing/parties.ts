@@ -4,6 +4,8 @@
  *   - Issuers: REMPIRE's company (or companies), the seller on the invoice.
  *     One is the default. Its number series: prefix, optional year, digits;
  *     the last number Isolta used is set once, and never goes back.
+ *     «Компании» (round 20): any of them is made the default, or switched
+ *     off and on again; the default one stays on.
  *   - Receivers: a barber's FIE or OÜ, or a person, with its own VAT setup
  *     (decision 13). A barber has at most one active receiver; his sales and
  *     rent go to it.
@@ -151,8 +153,14 @@ export type IssuerInput = {
   digits: number;
   yearly: boolean;
   note: string;
-  isDefault: boolean;
-  active: boolean;
+  /**
+   * Left out, a company that exists keeps what it is: «Компании» changes
+   * both with their own buttons (setDefaultIssuer, setIssuerActive), so a
+   * card that was open meanwhile does not put them back. A new one is not
+   * the default (unless it is the first) and is on.
+   */
+  isDefault?: boolean;
+  active?: boolean;
 };
 
 export function cleanIssuer(input: IssuerInput): { ok: true; v: IssuerInput } | Fail {
@@ -170,8 +178,8 @@ export function cleanIssuer(input: IssuerInput): { ok: true; v: IssuerInput } | 
     digits: Number(input.digits),
     yearly: input.yearly === true,
     note: s(input.note, 300),
-    isDefault: input.isDefault === true,
-    active: input.active !== false,
+    isDefault: input.isDefault === undefined ? undefined : input.isDefault === true,
+    active: input.active === undefined ? undefined : input.active !== false,
   };
   if (!v.legalName) return { ok: false, field: "legalName" };
   if (v.vatNumber && !VAT_NO.test(v.vatNumber)) return { ok: false, field: "vatNumber" };
@@ -180,7 +188,7 @@ export function cleanIssuer(input: IssuerInput): { ok: true; v: IssuerInput } | 
   if (v.iban && !IBAN.test(v.iban)) return { ok: false, field: "iban" };
   if (!/^[A-Za-z0-9/-]{0,12}$/.test(v.prefix)) return { ok: false, field: "prefix" };
   if (!Number.isInteger(v.digits) || v.digits < 0 || v.digits > 8) return { ok: false, field: "digits" };
-  if (v.isDefault && !v.active) return { ok: false, field: "active" };
+  if (v.isDefault && v.active === false) return { ok: false, field: "active" };
   return { ok: true, v };
 }
 
@@ -190,13 +198,22 @@ export async function saveIssuer(business: Business, id: string | null, input: I
   const v = c.v;
   return withTx(async (tx) => {
     const [{ n }] = await tx<{ n: number }>("select count(*)::int as n from invoice_issuers where business_id = $1", [business.id]);
-    // the first company is the default, whatever was ticked
-    const isDefault = v.isDefault || n === 0 || (!!id && n === 1);
-    if (isDefault) await tx("update invoice_issuers set is_default = false where business_id = $1 and is_default and id is distinct from $2::uuid", [business.id, id]);
-    const params = [business.id, v.legalName, v.regCode, v.vatNumber, v.vatBp, v.address, v.email, v.phone, v.iban, v.bankName, v.prefix, v.digits, v.yearly, v.note, isDefault, v.active];
-    let rowId: string;
+    // a company that exists keeps what the input leaves out (IssuerInput)
+    let was: { is_default: boolean; active: boolean } | undefined;
     if (id) {
       if (!isUuid(id)) return { ok: false as const, field: "id" };
+      [was] = await tx<{ is_default: boolean; active: boolean }>("select is_default, active from invoice_issuers where id = $1 and business_id = $2 for update", [id, business.id]);
+      if (!was) return { ok: false as const, field: "id" };
+    }
+    const active = v.active ?? was?.active ?? true;
+    // the first company is the default, whatever was ticked; the default stays one until another is made it (setDefaultIssuer)
+    const isDefault = v.isDefault === true || n === 0 || (!!id && n === 1) || was?.is_default === true;
+    // the default stays a live company
+    if (isDefault && !active) return { ok: false as const, field: "active" };
+    if (isDefault) await tx("update invoice_issuers set is_default = false where business_id = $1 and is_default and id is distinct from $2::uuid", [business.id, id]);
+    const params = [business.id, v.legalName, v.regCode, v.vatNumber, v.vatBp, v.address, v.email, v.phone, v.iban, v.bankName, v.prefix, v.digits, v.yearly, v.note, isDefault, active];
+    let rowId: string;
+    if (id) {
       const [row] = await tx<{ id: string }>(
         `update invoice_issuers set legal_name = $2, reg_code = $3, vat_number = $4, vat_bp = $5, address = $6, email = $7, phone = $8,
                 iban = $9, bank_name = $10, prefix = $11, digits = $12, yearly = $13, note = $14, is_default = $15, active = $16, updated_at = now()
@@ -204,8 +221,8 @@ export async function saveIssuer(business: Business, id: string | null, input: I
         [...params, id],
       );
       if (!row) return { ok: false as const, field: "id" };
-      // the default stays a live company
-      if (!isDefault) {
+      // a business with no default at all takes this one, if it is on
+      if (!isDefault && active) {
         const [d] = await tx<{ n: number }>("select count(*)::int as n from invoice_issuers where business_id = $1 and is_default", [business.id]);
         if (!d.n) await tx("update invoice_issuers set is_default = true where id = $1", [id]);
       }
@@ -241,6 +258,51 @@ export async function setLastNumber(business: Business, issuerId: string, last: 
     );
     if (!row) return { ok: false as const, field: "lastNumber" };
     await tx(`insert into audit (actor, entity, entity_id, action, after) values ($1, 'invoice_issuer', $2, 'last_number', $3::jsonb)`, [actor, issuerId, JSON.stringify({ year: y, last })]);
+    return { ok: true as const };
+  });
+}
+
+export type DefaultResult = { ok: true } | { ok: false; code: "not_found" | "inactive" };
+
+/**
+ * «Сделать основной»: new drafts of a receiver that names no company start
+ * on this one. One default at a time: the business's companies are locked,
+ * so two taps at once still leave one. A switched-off company is refused
+ * («inactive»): it is switched on first. The audit row is an «edit» of its
+ * «isDefault» (words the change log has), on the company that became it.
+ */
+export async function setDefaultIssuer(business: Business, issuerId: string, actor: string): Promise<DefaultResult> {
+  if (!isUuid(issuerId)) return { ok: false, code: "not_found" };
+  return withTx(async (tx) => {
+    const all = await tx<{ id: string; is_default: boolean; active: boolean }>("select id, is_default, active from invoice_issuers where business_id = $1 order by id for update", [business.id]);
+    const it = all.find((i) => i.id === issuerId);
+    if (!it) return { ok: false as const, code: "not_found" as const };
+    if (!it.active) return { ok: false as const, code: "inactive" as const };
+    if (it.is_default) return { ok: true as const };
+    await tx("update invoice_issuers set is_default = false, updated_at = now() where business_id = $1 and is_default", [business.id]);
+    await tx("update invoice_issuers set is_default = true, updated_at = now() where id = $1", [issuerId]);
+    await tx(`insert into audit (actor, entity, entity_id, action, before, after) values ($1, 'invoice_issuer', $2, 'edit', $3::jsonb, $4::jsonb)`, [actor, issuerId, JSON.stringify({ isDefault: false }), JSON.stringify({ isDefault: true })]);
+    return { ok: true as const };
+  });
+}
+
+export type ActiveResult = { ok: true } | { ok: false; code: "not_found" | "default_active" };
+
+/**
+ * «Выключить» / «Включить». A switched-off company is never deleted: its
+ * invoices keep it, and it is not offered for a new draft (openDraft says
+ * «no_issuer» for a receiver that names it). The default one stays on:
+ * another is made the default first. The audit row is «off» or «on».
+ */
+export async function setIssuerActive(business: Business, issuerId: string, active: boolean, actor: string): Promise<ActiveResult> {
+  if (!isUuid(issuerId)) return { ok: false, code: "not_found" };
+  return withTx(async (tx) => {
+    const [it] = await tx<{ is_default: boolean; active: boolean }>("select is_default, active from invoice_issuers where id = $1 and business_id = $2 for update", [issuerId, business.id]);
+    if (!it) return { ok: false as const, code: "not_found" as const };
+    if (it.active === active) return { ok: true as const };
+    if (!active && it.is_default) return { ok: false as const, code: "default_active" as const };
+    await tx("update invoice_issuers set active = $2, updated_at = now() where id = $1", [issuerId, active]);
+    await tx(`insert into audit (actor, entity, entity_id, action, after) values ($1, 'invoice_issuer', $2, $3, $4::jsonb)`, [actor, issuerId, active ? "on" : "off", JSON.stringify({ active })]);
     return { ok: true as const };
   });
 }
