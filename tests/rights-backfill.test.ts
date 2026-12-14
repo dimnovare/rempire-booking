@@ -68,6 +68,8 @@ const WAS: { right: RightKey; scope?: Scope; what: string; was: (role: Role, sw:
   { right: "visit.sell", what: "«Продажа товара»; the barber's «Продать»", was: anyone },
   { right: "visit.sell.create", what: "sellAction on both sides", was: anyone },
   { right: "visit.sell.edit", what: "reverseSale and retrySale in «Счета»; the barber's own undo", was: anyone },
+  // ---- «Счета» (round 20: a right of its own, «Счета и компании»)
+  { right: "finance.invoices", what: "every page, file and action of «Счета»: requireAdmin", was: desk },
   // ---- barbers and services
   { right: "staff.create", what: "saveProfile(null): requireAdmin", was: desk },
   { right: "staff.edit", what: "saveProfile(id), the portrait: requireAdmin", was: desk },
@@ -257,7 +259,9 @@ describe("migration 038: «Категория услуги» and «Типы ув
       const noGroup = await add("nogroup-038@example.test", "admin", ["services.edit"]);
       const barber = await add("barber-038@example.test", "staff", ["group:journal"]);
       const unset = await add("unset-038@example.test", "admin", null);
-      expect(await migrate(pg)).toContain("038_category_and_notify_types_rights.sql");
+      // only 038 itself: a later backfill (054, «Счета и компании») would change these same logins
+      for (const m of migrationFiles()) if (m.name.startsWith("038")) writeFileSync(path.join(dir, m.name), m.sql);
+      expect(await migrate(pg, { dir })).toContain("038_category_and_notify_types_rights.sql");
 
       const rights = async (id: string) => (await pg.query<{ rights: string[] | null }>("select rights from users where id = $1", [id])).rows[0].rights;
       expect(await rights(desk)).toEqual(["group:notify", "group:services", "notify.email", "notify.types", "services.edit", "services.edit.category", "services.edit.name"]);

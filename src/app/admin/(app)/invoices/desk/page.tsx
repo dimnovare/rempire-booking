@@ -17,7 +17,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { TowerMark } from "@/components/brand";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { latestEvents } from "@/lib/billing/events";
 import { sectionRows } from "@/lib/billing/export";
 import { monthInvoices } from "@/lib/billing/invoices";
@@ -45,7 +45,7 @@ export default function DeskPage() {
 async function Loaded() {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   // the month being invoiced: the one before today
   const m = pickMonth(undefined, todayIn(business.timezone));
   const [{ rows, today }, issuers, events, plan] = await Promise.all([sectionRows(query, business), listIssuers(query, business.id), latestEvents(query, business.id, 12), monthInvoices(query, business.id, m)]);

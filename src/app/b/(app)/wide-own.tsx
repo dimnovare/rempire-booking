@@ -18,7 +18,8 @@ import { MINE_KEY, rememberMine } from "../../admin/(app)/tab-state";
 
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
-export function WideOwn({ time, money }: { time: string; money: string }) {
+/** `money`: his month under «Счета»; null without «Счета и компании» (round 20), and his sums stay the barber app's page. */
+export function WideOwn({ time, money }: { time: string; money: string | null }) {
   const path = usePathname() ?? "";
   const mine = path === "/b" || under(path, "/b/week");
   const to = mine || under(path, "/b/sell") ? "/admin" : under(path, "/b/time") ? time : under(path, "/b/money") ? money : null;

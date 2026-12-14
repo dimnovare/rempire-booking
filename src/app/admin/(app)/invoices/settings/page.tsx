@@ -10,7 +10,7 @@
  * on top, every company invoiced from, switched-off ones too.
  */
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { listIssuers } from "@/lib/billing/parties";
 import { dbConfigured, query } from "@/lib/db";
 import { todayIn } from "@/lib/tz";
@@ -31,7 +31,7 @@ export default function SettingsPage() {
 async function Loaded() {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const year = Number(todayIn(business.timezone).slice(0, 4));
   const issuers = await listIssuers(query, business.id, year);
   const s = business.settings;

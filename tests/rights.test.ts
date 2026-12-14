@@ -61,7 +61,10 @@ describe("can()", () => {
     expect(can(owner, "finance.flow")).toBe(false);
     expect(can(owner, "visit.pay")).toBe(false);
     expect(can(owner, "visit.edit.price")).toBe(false);
-    expect(canGroup(owner, "finance")).toBe(false);
+    expect(canGroup(owner, "goods")).toBe(false);
+    // «Финансы» has one that works since round 20, «Счета и компании»
+    expect(canGroup(owner, "finance")).toBe(true);
+    expect(can(owner, "finance.invoices")).toBe(true);
     // while what we have is yes
     expect(can(owner, "visit.edit.staff_time")).toBe(true);
   });

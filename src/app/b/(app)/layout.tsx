@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Logo, TowerMark } from "@/components/brand";
 import { TestBanner } from "@/components/test-banner";
 import { barOf } from "@/lib/admin/app-nav";
-import { canGroup } from "@/lib/auth/rights";
+import { can, canGroup } from "@/lib/auth/rights";
 import { countWaitingRequests } from "@/lib/barber/requests";
 import { dbKind, query } from "@/lib/db";
 import { COPY as ADMIN_COPY } from "../../admin/copy";
@@ -113,7 +113,7 @@ async function Bottom() {
     <>
       <OwnBar label={A.sections} bar={barOf(f.user)} words={A.nav} waiting={waiting > 0 ? A.app.waiting(waiting) : null} />
       {f.kind === "own" && f.staff && (
-        <WideOwn time={canGroup(f.user, "staff") ? `/admin/staff/${f.staff.id}` : "/admin"} money={`/admin/invoices/barber/${f.staff.id}`} />
+        <WideOwn time={canGroup(f.user, "staff") ? `/admin/staff/${f.staff.id}` : "/admin"} money={can(f.user, "finance.invoices") ? `/admin/invoices/barber/${f.staff.id}` : null} />
       )}
     </>
   );

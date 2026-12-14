@@ -6,7 +6,7 @@
  * An invoice that is not a draft has its own PDF at …/pdf.
  */
 import { connection } from "next/server";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { draftPdf } from "@/lib/billing/send";
 import { dbConfigured, query } from "@/lib/db";
 
@@ -16,7 +16,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/admin/invoices/
   // a login and the draft as it is now: never prerendered
   await connection();
   if (!dbConfigured()) return new Response("Not found", { status: 404, headers: NO_STORE });
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   const { id } = await ctx.params;
   const pdf = /^[0-9a-f-]{36}$/i.test(id) ? await draftPdf(query, business, id) : null;
   if (!pdf) return new Response("Not found", { status: 404, headers: NO_STORE });

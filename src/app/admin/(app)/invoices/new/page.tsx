@@ -7,7 +7,7 @@
  * before he is picked.
  */
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { listIssuers, listReceivers } from "@/lib/billing/parties";
 import { dbConfigured, query } from "@/lib/db";
 import { Title, Wait } from "../../../lang";
@@ -27,7 +27,7 @@ export default function NewInvoicePage() {
 async function Loaded() {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   const [receivers, issuers] = await Promise.all([listReceivers(query, business.id), listIssuers(query, business.id)]);
   const issuer = issuers.find((i) => i.isDefault && i.active) ?? null;
   return (

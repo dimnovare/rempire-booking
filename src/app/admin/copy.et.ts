@@ -2042,6 +2042,7 @@ export const et: typeof ru = {
       OW: "Kõik, ka ligipääs ja arved.",
       MG: "Peaaegu kõik: päevik, kliendid, barberid, teenused, aruanded.",
       AD: "Päevik, broneeringud, kliendid, seaded, aruanded. Ilma barberite ja teenusteta.",
+      RC: "Nagu Administraator, ilma raha ja seadeteta.",
       SP: "Ainult oma päev barberi rakenduses.",
       CC: "Päevik, broneeringud, kliendid. Ilma aruanneteta.",
       AC: "Rahandus ja tooted. Ilma päeviku ja klientideta.",

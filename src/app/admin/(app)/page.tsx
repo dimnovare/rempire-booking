@@ -89,7 +89,7 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin">["sea
   const links: MineLinks | null = mineId
     ? {
         time: canGroup(user, "staff") ? `/admin/staff/${mineId}` : null,
-        money: `/admin/invoices/barber/${mineId}?m=${today.slice(0, 7)}`,
+        money: can(user, "finance.invoices") ? `/admin/invoices/barber/${mineId}?m=${today.slice(0, 7)}` : null,
         clients: canGroup(user, "clients") ? `/admin/clients?barber=${mineId}` : null,
       }
     : null;

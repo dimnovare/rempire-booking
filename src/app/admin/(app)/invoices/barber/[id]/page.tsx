@@ -12,7 +12,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { ratesUsed } from "@/lib/billing/commission";
 import { monthMoments, monthRange } from "@/lib/billing/invoices";
 import { listStatus } from "@/lib/billing/list";
@@ -54,7 +54,7 @@ const LIVE = new Set(["draft", "issued", "paid"]);
 async function Loaded({ params, searchParams }: { params: P["params"]; searchParams: P["searchParams"] }) {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [staff] = await query<{ id: string; name: string }>("select id, display_name as name from staff where id = $1 and business_id = $2", [id, business.id]);

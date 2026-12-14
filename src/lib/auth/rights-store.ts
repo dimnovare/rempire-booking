@@ -19,7 +19,7 @@
  *   - nobody takes away his own right to manage rights;
  *   - the last owner stays an owner.
  * users.role follows the preset: «Владелец» → owner, «Специалист» → staff
- * (it needs a barber to be), the other six → admin.
+ * (it needs a barber to be), the other seven → admin.
  *
  * Every save writes one audit row (entity «user», action «rights») with
  * the keys that went on and off: that is the rights' history.
@@ -216,10 +216,10 @@ export async function mayAddLogin(q: Querier, businessId: string, actor: Holder,
 
 /**
  * What a new login of a role starts with («Доступ» → «Новый вход», which
- * offers the rights page's eight roles; Dim, 25.11.2026). «Владелец»,
+ * offers the rights page's roles; Dim, 25.11.2026). «Владелец»,
  * «Администратор» and «Специалист» start as those roles did before the
- * rights (`legacyRights`, what `backfillRights` writes); the other five
- * with their preset. Null: the adder may not hand it out, by
+ * rights (`legacyRights`, what `backfillRights` writes); the other six
+ * («Ресепшн» among them, round 20) with their preset. Null: the adder may not hand it out, by
  * `mayAddLogin`'s rule (no owner unless he is one, and nothing he does not
  * hold himself).
  */

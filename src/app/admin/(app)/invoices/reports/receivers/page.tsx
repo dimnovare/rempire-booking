@@ -6,7 +6,7 @@
  * it. Counted from the invoices' own totals (src/lib/billing/list.ts).
  */
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { sectionRows } from "@/lib/billing/export";
 import { dbConfigured, query } from "@/lib/db";
 import { Title, Wait } from "../../../../lang";
@@ -26,7 +26,7 @@ export default function ReceiversReportPage() {
 async function Loaded() {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   const { rows, today } = await sectionRows(query, business);
   return (
     <>

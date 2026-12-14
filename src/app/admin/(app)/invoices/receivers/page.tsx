@@ -7,7 +7,7 @@
  */
 import { Suspense } from "react";
 import { listStaff } from "@/lib/admin/staff";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { invoiceCounts } from "@/lib/billing/events";
 import { splitAddress } from "@/lib/billing/list";
 import { listIssuers, listReceivers } from "@/lib/billing/parties";
@@ -29,7 +29,7 @@ export default function ReceiversPage({ searchParams }: PageProps<"/admin/invoic
 async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoices/receivers">["searchParams"] }) {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   const sp = await searchParams;
   const [receivers, counts, staff, issuers] = await Promise.all([listReceivers(query, business.id), invoiceCounts(query, business.id), listStaff(query, business.id), listIssuers(query, business.id)]);
   // barbers with no receiver yet: the first one is offered for a new one

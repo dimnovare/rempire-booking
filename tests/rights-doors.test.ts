@@ -12,6 +12,8 @@
  * login's rights as its role had them and the one right on, once with that
  * one right off. Fake people only.
  */
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 const jar = vi.hoisted(() => ({ cookies: {} as Record<string, string> }));
@@ -46,6 +48,8 @@ import { GET as fileRoute } from "@/app/admin/(app)/clients/[id]/files/[fileId]/
 import { POST as uploadRoute } from "@/app/admin/(app)/clients/[id]/files/route";
 import * as frame from "@/app/admin/(app)/frame-actions";
 import * as invoices from "@/app/admin/(app)/invoices/actions";
+import { GET as csvRoute } from "@/app/admin/(app)/invoices/csv/route";
+import { GET as pdfRoute } from "@/app/admin/(app)/invoices/[id]/pdf/route";
 import * as messagesActs from "@/app/admin/(app)/messages/actions";
 import * as records from "@/app/admin/(app)/records/actions";
 import { POST as recordsExportRoute } from "@/app/admin/(app)/records/export/route";
@@ -65,6 +69,7 @@ import { addComment, addFile, listComments, listFiles } from "@/lib/admin/client
 import { clientDetail, saveClient } from "@/lib/admin/clients";
 import { adminCreateVisit, adminSetStatus } from "@/lib/admin/visits";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
+import { NO_ACCESS, requireInvoices } from "@/lib/auth/current";
 import type { RightKey } from "@/lib/auth/rights";
 import { rightDef, RIGHTS, groupKey, type RightValue } from "@/lib/auth/rights-catalogue";
 import { backfillRights, loadHolder } from "@/lib/auth/rights-store";
@@ -1115,6 +1120,57 @@ describe("Сотрудники: «График работы»", () => {
     expect(await schedule.saveCellsAction({ cells: [{ staffId: c.val, date: c.tomorrow }], kind: "off" })).toEqual({ ok: false, code: "forbidden" });
     await setValue(c.me, "journal.staff", "all");
     expect(await schedule.saveCellsAction({ cells: [{ staffId: c.val, date: c.tomorrow }], kind: "off" })).toEqual({ ok: false, code: "visits", refused: [{ staffId: c.val, date: c.tomorrow, visits: 1 }] });
+  });
+});
+
+/* ------------------------------------------------------------------ 3. Финансы: «Счета и компании» (round 20) */
+
+describe("«Счета»: «Счета и компании»", () => {
+  const NOBODY = "99999999-9999-4999-8999-999999999999";
+  /** The door's refusal: the redirect to «Нет доступа». Anything else is the section answering. */
+  const refused = (r: unknown) => r instanceof Error && r.message === `REDIRECT ${NO_ACCESS}`;
+  const settle = <T,>(p: Promise<T>): Promise<T | unknown> => p.catch((e: unknown) => e);
+  const INVOICES = path.join(__dirname, "..", "src", "app", "admin", "(app)", "invoices");
+
+  // Review Focus 2: an admin login without the right that calls an action or opens an address of «Счета»
+  // is refused at the door, not only kept out of the menu
+  both("finance.invoices", "desk", () => settle(requireInvoices()), (r) => !refused(r));
+  both("finance.invoices", "desk", () => settle(invoices.newInvoiceAction(NOBODY)), (r) => !refused(r));
+  both("finance.invoices", "desk", (c) => settle(invoices.setRentAction(c.val, 25000, "2026-12-01")), (r) => !refused(r) && (r as { ok: boolean }).ok);
+  both("finance.invoices", "desk", () => settle(csvRoute(new Request("http://localhost/admin/invoices/csv?m=2026-11"))), (r) => r instanceof Response && r.status === 200);
+  both("finance.invoices", "desk", () => settle(pdfRoute(new Request(`http://localhost/admin/invoices/${NOBODY}/pdf`), { params: Promise.resolve({ id: NOBODY }) })), (r) => r instanceof Response && r.status === 404);
+
+  it("refused, nothing is written; the group's switch off refuses as the right off does", async () => {
+    const c = await fresh("desk");
+    await grant(c.me, groupKey("finance"), false);
+    const rents = () => query("select staff_id, amount_cents, valid_from from chair_rents order by staff_id, valid_from");
+    const before = await rents();
+    expect(refused(await settle(invoices.setRentAction(c.val, 25000, "2026-12-01")))).toBe(true);
+    expect(refused(await settle(invoices.makeDraftsAction("2026-11")))).toBe(true);
+    expect(refused(await settle(invoices.findLineItemsAction("pa")))).toBe(true);
+    expect(await rents()).toEqual(before);
+  });
+
+  it("the owner's own actions stay the owner's: the front desk with the right is still sent away", async () => {
+    await fresh("desk");
+    await expect(invoices.saveMoneyAction({ commission_bp: 1700, commission_basis: "gross", billing_day: 1 })).rejects.toThrow(/^REDIRECT \/admin$/);
+  });
+
+  it("every page, file and action of «Счета» asks the right: none is let in by requireAdmin alone", () => {
+    const files = (readdirSync(INVOICES, { recursive: true }) as string[]).filter((f) => /(^|[\\/])(page\.tsx|route\.ts|actions\.ts)$/.test(f));
+    expect(files.length).toBeGreaterThan(10);
+    for (const f of files) {
+      const src = readFileSync(path.join(INVOICES, f), "utf8");
+      expect(src, f).not.toMatch(/requireAdmin\(/);
+      if (!f.endsWith("actions.ts")) {
+        expect(src, f).toMatch(/await requireInvoices\(\)/);
+        continue;
+      }
+      // each action, one by one: «Счета и компании», or the owner's own
+      const actions = src.split(/\nexport async function /).slice(1);
+      expect(actions.length, f).toBeGreaterThan(10);
+      for (const a of actions) expect(a, `${f}: ${a.slice(0, a.indexOf("("))}`).toMatch(/await require(Invoices|Owner)\(\)/);
+    }
   });
 });
 

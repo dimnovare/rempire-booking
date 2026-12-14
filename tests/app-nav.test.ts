@@ -167,6 +167,39 @@ describe("«Ещё» by the login's rights", () => {
   });
 });
 
+describe("«Счета» behind «Счета и компании» (round 20)", () => {
+  /** The front desk as it starts (legacyRights), less «Счета и компании». */
+  const deskWithout = (staffId: string | null): Holder => {
+    const d = legacyHolder("admin", "u", staffId);
+    return { ...d, rights: toRights(normalizeRights({ preset: "AD", on: [...d.rights.on].filter((k) => k !== "finance.invoices"), values: d.rights.values })) };
+  };
+  const reception: Holder = { role: "admin", staffId: null, rights: toRights(normalizeRights({ preset: "RC", ...presetRights("RC") })) };
+
+  it("the owner and the front desk keep «Счета», as every login of the salon's side had it", () => {
+    for (const role of ["owner", "admin"] as const) {
+      expect(offFor(legacyHolder(role, "u", null))).not.toContain("invoices");
+      expect(barOf(legacyHolder(role, "u", null))).toContain("invoices");
+      expect(moreOf(legacyHolder(role, "u", RENAT)).salon).toContain("invoices");
+    }
+  });
+
+  it("a login without it: no tab, no row of «Ещё», linked to a barber or not", () => {
+    expect(offFor(deskWithout(null))).toContain("invoices");
+    expect(barOf(deskWithout(null))).toEqual(["calendar", "clients", "reports", "more"]);
+    expect(moreOf(deskWithout(null)).salon).not.toContain("invoices");
+    expect(moreOf(deskWithout(RENAT)).salon).not.toContain("invoices");
+    // the owner's own switch counts as anyone's
+    expect(offFor(ownerWithout(["finance.invoices"]))).toContain("invoices");
+    expect(offFor(ownerWithout([groupKey("finance")]))).toContain("invoices");
+  });
+
+  it("«Ресепшн»: the journal, the clients and «Ещё»; no «Счета», no money, no setup", () => {
+    expect(offFor(reception)).toEqual(expect.arrayContaining(["invoices", "analytics", "staff", "schedule", "services", "brand", "contacts", "gallery", "online", "notifications", "changes"]));
+    expect(barOf(reception)).toEqual(["calendar", "clients", "more"]);
+    expect(moreOf(reception)).toEqual({ mine: [], salon: ["catalogue", "records", "visits", "requests", "sale"], settings: [], account: ["account", "notify", "language", "logout"] });
+  });
+});
+
 describe("«Моё»: who is in the chair, who is next", () => {
   const MIN = 60_000;
   const T0 = Date.UTC(2026, 10, 19, 11, 0);

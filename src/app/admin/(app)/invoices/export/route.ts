@@ -14,7 +14,7 @@
  * Nothing is kept on the server.
  */
 import { connection } from "next/server";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { exportInvoices } from "@/lib/billing/export";
 import type { ListStatus } from "@/lib/billing/list";
 import { dbConfigured } from "@/lib/db";
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   await connection();
   if (!dbConfigured()) return no("not_found", 404);
   if (!sameSite(request)) return no("forbidden", 403);
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   let asked: unknown = null;
   try {
     asked = await request.json();
