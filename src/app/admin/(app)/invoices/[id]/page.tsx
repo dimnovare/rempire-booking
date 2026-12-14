@@ -10,6 +10,8 @@
  * warning while the company has no IBAN or address (it cannot be issued
  * then). An issued one is read only (sent-view.tsx): the status banner with
  * its events, «Платежи», «Создать кредит-счёт» and «Инструменты».
+ * With more than one company, a draft's «От кого» picks the one it is
+ * from (round 20).
  */
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -18,7 +20,7 @@ import { invoiceEvents } from "@/lib/billing/events";
 import { sectionRows } from "@/lib/billing/export";
 import { invoiceById, invoiceLines, issueBlock, upcomingNumber } from "@/lib/billing/invoices";
 import { DEFAULT_SORT, listStatus, sortRows } from "@/lib/billing/list";
-import { issuerById, listReceivers, receiverById } from "@/lib/billing/parties";
+import { issuerById, listIssuers, listReceivers, receiverById } from "@/lib/billing/parties";
 import { referenceNumber } from "@/lib/billing/reference";
 import { dbConfigured, query } from "@/lib/db";
 import { Title, Wait } from "../../../lang";
@@ -52,7 +54,7 @@ async function Loaded({ params }: { params: PageProps<"/admin/invoices/[id]">["p
   const tz = business.timezone;
   const draft = inv.status === "draft";
   // a draft shows both parties as they are now; an issued one as they were printed
-  const [lines, receiver, issuer, creditNote, list, events, receivers] = await Promise.all([
+  const [lines, receiver, issuer, creditNote, list, events, receivers, issuers] = await Promise.all([
     invoiceLines(query, inv.id),
     receiverById(query, business.id, inv.receiverId),
     inv.seller ? Promise.resolve(null) : issuerById(query, business.id, inv.issuerId),
@@ -60,6 +62,7 @@ async function Loaded({ params }: { params: PageProps<"/admin/invoices/[id]">["p
     sectionRows(query, business),
     draft ? Promise.resolve([]) : invoiceEvents(query, business.id, inv.id),
     draft ? listReceivers(query, business.id) : Promise.resolve([]),
+    draft ? listIssuers(query, business.id) : Promise.resolve([]),
   ]);
   // «Предыдущий» and «Следующий» walk the list as it opens: the newest first
   const order = sortRows(list.rows, DEFAULT_SORT, list.today);
@@ -121,6 +124,8 @@ async function Loaded({ params }: { params: PageProps<"/admin/invoices/[id]">["p
           inv={view}
           lines={viewLines}
           receivers={receivers.filter((r) => r.active && r.id !== inv.receiverId).map((r) => ({ id: r.id, name: r.legalName, sub: [r.staffName, r.address || r.email].filter(Boolean).join(", "), person: r.kind === "person" }))}
+          // «От кого»: the companies that are on, and the draft's own if it was switched off since
+          companies={issuers.filter((i) => i.active || i.id === inv.issuerId).map((i) => ({ id: i.id, name: i.legalName, on: i.id === inv.issuerId, off: !i.active }))}
         />
       ) : (
         <SentView key={inv.id} inv={view} lines={viewLines} events={eventLines(A, events, tz, false)} />

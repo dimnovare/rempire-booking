@@ -9,6 +9,7 @@ import { PDFDocument } from "pdf-lib";
 import {
   addDraftLine,
   buildDraft,
+  changeDraftIssuer,
   creditInvoice,
   discardDraft,
   dropDraftLine,
@@ -542,5 +543,85 @@ describe("invoice companies (round 20)", () => {
     // on again: Valentin's new invoice comes from it (the month is invoiced: a free one)
     expect(await setIssuerActive(biz, second, true, owner)).toEqual({ ok: true });
     expect(await openDraft(biz, recv.id, owner, at("2026-11-05", "10:00"))).toMatchObject({ ok: true, made: "free" });
+  });
+
+  /** Valentin's October draft: the rent, a product sold to a client at 24 %, and a typed line; the demo company charges 22 %. */
+  const vatDraft = async () => {
+    await query("update invoice_issuers set vat_bp = 2200 where business_id = $1 and legal_name = 'Näidis Salong OÜ'", [biz.id]);
+    await sell("valentin", paste, "client", 1, at("2026-10-10", "12:00"));
+    const recv = (await receiverForStaff(query, demo.staff.valentin))!;
+    const d = await buildDraft(biz, recv.id, OCT, owner);
+    if (!d.ok || !d.id) throw new Error("no draft");
+    expect(await addDraftLine(biz, d.id, { text: "Kapp / Locker", qty: 1, unitCents: 1500, discountCents: 0 }, owner)).toEqual({ ok: true });
+    return d.id;
+  };
+  const rates = async (id: string) => (await invoiceLines(query, id)).map((l) => [l.kind, l.vatBp]);
+  const VAT_RATES = [
+    ["rent", 2200],
+    ["product", 2400],
+    ["other", 2200],
+  ];
+
+  it("moving a draft from a VAT company to a no-VAT company zeroes every line's VAT and the totals follow; moving back restores the sale's own rate", async () => {
+    const id = await vatDraft();
+    const demoCo = (await demoIssuer()).id;
+    const before = (await invoiceById(query, biz.id, id))!;
+    expect(await rates(id)).toEqual(VAT_RATES);
+    expect(before.vatCents).toBeGreaterThan(0);
+    const second = await addSecond();
+
+    expect(await changeDraftIssuer(biz, id, second, owner)).toEqual({ ok: true });
+    expect(await rates(id)).toEqual([
+      ["rent", 0],
+      ["product", 0],
+      ["other", 0],
+    ]);
+    expect((await invoiceLines(query, id)).every((l) => l.vatCents === 0 && l.netCents === l.grossCents)).toBe(true);
+    // what the barber pays is the same; all of it is net now
+    expect(await invoiceById(query, biz.id, id)).toMatchObject({ issuerId: second, vatCents: 0, netCents: before.grossCents, grossCents: before.grossCents });
+
+    // back: the rent and the typed line at the company's rate, the sale at its own again
+    expect(await changeDraftIssuer(biz, id, demoCo, owner)).toEqual({ ok: true });
+    expect(await rates(id)).toEqual(VAT_RATES);
+    expect(await invoiceById(query, biz.id, id)).toMatchObject({ issuerId: demoCo, netCents: before.netCents, vatCents: before.vatCents, grossCents: before.grossCents });
+    // the same company again changes nothing
+    expect(await changeDraftIssuer(biz, id, demoCo, owner)).toEqual({ ok: true });
+    // each move is in the change log, by the companies' names
+    const log = await query<{ actor: string; before: Record<string, unknown>; after: Record<string, unknown> }>("select actor, before, after from audit where entity = 'invoice' and entity_id = $1 and action = 'edit' order by at, id", [id]);
+    expect(log).toEqual([
+      { actor: owner, before: { legalName: "Näidis Salong OÜ" }, after: { legalName: "Teine Salong OÜ" } },
+      { actor: owner, before: { legalName: "Teine Salong OÜ" }, after: { legalName: "Näidis Salong OÜ" } },
+    ]);
+  });
+
+  it("an issued invoice refuses: not_draft", async () => {
+    const id = await vatDraft();
+    const second = await addSecond();
+    await issueInvoice(biz, id, owner, at("2026-11-01", "10:00"));
+    expect(await changeDraftIssuer(biz, id, second, owner)).toEqual({ ok: false, code: "not_draft" });
+    expect((await invoiceById(query, biz.id, id))!.issuerId).toBe((await demoIssuer()).id);
+    // not an invoice of this salon's
+    expect(await changeDraftIssuer(biz, "00000000-0000-4000-8000-000000000000", second, owner)).toEqual({ ok: false, code: "not_found" });
+    expect(await changeDraftIssuer(biz, "nope", second, owner)).toEqual({ ok: false, code: "not_found" });
+  });
+
+  it("a switched-off company refuses: no_issuer", async () => {
+    const id = await vatDraft();
+    const second = await addSecond();
+    await setIssuerActive(biz, second, false, owner);
+    expect(await changeDraftIssuer(biz, id, second, owner)).toEqual({ ok: false, code: "no_issuer" });
+    expect(await changeDraftIssuer(biz, id, "nope", owner)).toEqual({ ok: false, code: "no_issuer" });
+    expect(await changeDraftIssuer(biz, id, "00000000-0000-4000-8000-000000000000", owner)).toEqual({ ok: false, code: "no_issuer" });
+    expect(await rates(id)).toEqual(VAT_RATES);
+  });
+
+  it("issuing after a move takes the next number of the new company's series", async () => {
+    const id = await vatDraft();
+    const second = await addSecond();
+    expect(await changeDraftIssuer(biz, id, second, owner)).toEqual({ ok: true });
+    expect(await issueInvoice(biz, id, owner, at("2026-11-01", "10:00"))).toEqual({ ok: true, number: "TS-001" });
+    expect(await invoiceById(query, biz.id, id)).toMatchObject({ issuerId: second, seller: { name: "Teine Salong OÜ", vatNumber: "" } });
+    // the demo company's series did not move
+    expect((await demoIssuer()).lastNumber).toBe(0);
   });
 });

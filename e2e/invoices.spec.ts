@@ -887,4 +887,47 @@ test.describe("invoice companies", () => {
     await expect(company(page, DEMO_CO).locator(".inv-st")).toHaveText(C.isDefault);
     await expect(companies(page).getByRole("listitem")).toHaveCount(2);
   });
+
+  test("owner switches a draft to the second company and issues it", async ({ page }) => {
+    // Milena, whom no other invoice test bills: her month's draft, from the default company
+    await newInvoiceFor(page, "Milena");
+    await draftHead(page);
+    const from = page.getByRole("group", { name: I.from, exact: true });
+    await expect(from.getByRole("button")).toHaveText([DEMO_CO, SECOND]);
+    await expect(from.getByRole("button", { name: DEMO_CO })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText(C.fromHint)).toBeVisible();
+    await expect(page.locator(".inv-from:visible")).toContainText(DEMO_CO);
+    // (her rent at least) at the demo company's VAT
+    const vat = lines(page).locator("label.n small");
+    await expect(vat.first()).toHaveText(/%/);
+    const n = await lines(page).count();
+    const gross = await total(page).innerText();
+
+    // one tap: the second company, its series, no VAT on any line; what she pays stays
+    await from.getByRole("button", { name: SECOND }).click();
+    await expect(from.getByRole("button", { name: SECOND })).toHaveAttribute("aria-pressed", "true");
+    await expect(from.getByRole("button", { name: DEMO_CO })).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".inv-from:visible")).toContainText(SECOND);
+    await expect(vat).toHaveText(Array<string>(n).fill(I.noVat));
+    await expect(total(page)).toHaveText(gross);
+    await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(new RegExp(`^${I.one("")}(TEST-)?TS-1$`));
+    await expectNoSideScroll(page);
+    await shot(page, "draft-from");
+
+    // issued: the number is the second company's; «От кого» is gone, the company stays as printed
+    await page.getByRole("button", { name: I.preview }).click();
+    await page.getByRole("dialog", { name: I.previewTitle }).getByRole("button", { name: I.issueSend }).click();
+    await expect(banner(page).locator(".st-issued")).toHaveText(cap(I.status.issued));
+    await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(/(TEST-)?TS-1$/);
+    await expect(page.getByRole("group", { name: I.from, exact: true })).toHaveCount(0);
+    await expect(page.locator(".inv-from:visible")).toContainText(SECOND);
+
+    // put back: the second company switched off, dimmed in the list; its invoice stays
+    await page.goto("/admin/invoices/settings");
+    await hydrated(page);
+    await company(page, SECOND).getByRole("button", { name: C.off }).click();
+    await expect(company(page, SECOND)).toContainText(C.offLine);
+    await expect(company(page, SECOND).getByRole("button", { name: C.on })).toBeVisible();
+    await expect(company(page, SECOND).getByRole("button", { name: C.makeDefault })).toHaveCount(0);
+  });
 });
