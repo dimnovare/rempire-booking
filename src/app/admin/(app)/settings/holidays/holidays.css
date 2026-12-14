@@ -1,0 +1,18 @@
+/* «Настройки → Праздники» (holidays-view.tsx): the year, the list with its switches, the card to add a day. */
+.hol { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+.hol-lead { margin: 0; }
+.hol-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.hol-bar .adm-seg a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font: 600 13px/1 var(--display); color: var(--mute); text-decoration: none; }
+.hol-bar .adm-seg a.is-on { background: var(--lime); color: var(--on-lime); }
+.hol-bar > .adm-btn { flex: 0 0 auto; min-height: 44px; }
+.hol-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.hol-list { list-style: none; margin: 0; padding: 0; gap: 0; }
+.hol-list > li + li { border-top: 1px solid var(--line-2); }
+.hol-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 14px; }
+.hol-day { flex: 0 0 64px; font-variant-numeric: tabular-nums; color: var(--mute); }
+.hol-name { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.hol-name b { font-weight: 600; overflow-wrap: anywhere; }
+.hol-list > li.is-off .hol-name b,
+.hol-list > li.is-off .hol-day { color: var(--mute); }
+.hol-list > li.is-off .hol-name b { text-decoration: line-through; text-decoration-thickness: 1px; }
+.hol-confirm { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 12px; }

@@ -103,6 +103,8 @@ export const ru = {
     gallery: "Галерея",
     // «Настройки → Онлайн-запись» (settings/online/)
     online: "Онлайн-запись",
+    // «Настройки → Праздники» (settings/holidays/, round 20)
+    holidays: "Праздники",
     notifications: "Уведомления",
   },
   loading: "Загрузка…",
@@ -1370,6 +1372,29 @@ export const ru = {
     plaqueHint: "Для ресепшна: распечатайте и поставьте у стойки. Клиент наводит камеру телефона на код и попадает в запись.",
     plaqueTest: "Это тестовая версия, и код ведёт на неё. Табличку печатаем после переезда на rempire.ee.",
   },
+  /** «Настройки → Праздники» (settings/holidays/; round 20, board 6): Estonia's public holidays and the salon's own days. */
+  holidays: {
+    lead: "Праздники Эстонии и ваши дни. За 30 дней до каждого включённого дня барберы получают напоминание: сделать день особым.",
+    year: "Год",
+    kinds: { public: "государственный", occasion: "повод" } as Record<string, string>,
+    own: "добавлен вами",
+    on: (name: string) => `${name}: включён`,
+    add: "+ Добавить день",
+    addTitle: "Новый день",
+    day: "Дата",
+    name: "Название",
+    nameHint: "Одно название пойдёт на все три языка, если не написать своё.",
+    save: "Добавить",
+    cancel: "Отмена",
+    remove: (name: string) => `Удалить: ${name}`,
+    removeQ: "Удалить этот день?",
+    removeYes: "Да, удалить",
+    keep: "Оставить",
+    added: "День добавлен",
+    removed: "День удалён",
+    none: "В этом году дней нет.",
+    errors: { exists: "Такой день уже есть.", name: "Напишите название.", day: "Проверьте дату.", seeded: "Этот день можно только выключить.", not_found: "Этого дня уже нет. Обновите страницу.", forbidden: "Нет доступа." } as Record<string, string>,
+  },
   /** The QR plaque for the reception (plaque/; Renat, 18.11): the page around the sheet. The sheet's own words are in all three languages at once. */
   plaque: {
     title: "Табличка с QR-кодом",
@@ -1881,7 +1906,7 @@ export const ru = {
     teamHint: "список, график работы",
     notifySalon: "Уведомления клиентам",
     notifySalonHint: "письма и SMS",
-    settingsHint: "бренд, контакты, галерея, онлайн-запись",
+    settingsHint: "бренд, контакты, галерея, онлайн-запись, праздники",
     access: "Доступ",
     accessHint: "входы и права",
     notify: "Пуш на этом телефоне",
