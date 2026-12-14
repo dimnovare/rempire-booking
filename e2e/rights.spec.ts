@@ -218,6 +218,8 @@ test.describe("a login's rights", () => {
     const wait = sw(journal, "journal.waitlist");
     await expect(wait).toBeDisabled();
     const state = await wait.isChecked();
+    // in the middle of the screen first: a forced tap does not scroll, and under the bottom bar it would open «Отчёты» instead
+    await journal.locator('[data-right="journal.waitlist"]').evaluate((el) => el.scrollIntoView({ block: "center" }));
     await wait.click({ force: true });
     await journal.locator('[data-right="journal.waitlist"] .rt-toggle').click({ force: true });
     expect(await wait.isChecked()).toBe(state);
@@ -423,7 +425,9 @@ test.describe("«Ресепшн»: the shared desk computer (round 20)", () => {
 
     // the desk computer itself
     const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId } = info.project.use;
-    const ctx = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL: info.project.use.baseURL });
+    // its own address (TEST-NET, as e2e/shell.spec.ts): the code letter it asks for leaves the run's hourly limit per address to the others
+    const extraHTTPHeaders = { "x-real-ip": info.project.name === "iphone" ? "203.0.113.21" : "203.0.113.20" };
+    const ctx = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, extraHTTPHeaders, baseURL: info.project.use.baseURL });
     const desk = await ctx.newPage();
     try {
       await loginByCode(desk, email);

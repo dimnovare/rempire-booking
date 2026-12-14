@@ -6,7 +6,7 @@ import { et } from "../src/app/b/copy.et";
 test.describe("«Ещё»", () => {
   test.use(asBarber);
 
-  test("his login, push off without the server's keys, his own five kinds", async ({ page, barber }) => {
+  test("his login, push off without the server's keys, his own six kinds", async ({ page, barber }) => {
     await page.goto("/b/more");
     await hydrated(page);
     await expect(page.getByRole("heading", { level: 1, name: B.more.title })).toBeVisible();
@@ -17,7 +17,8 @@ test.describe("«Ещё»", () => {
     await expect(push.getByRole("button", { name: B.push.enable })).toBeDisabled();
     await expect(push.getByRole("button", { name: B.push.enable })).not.toHaveClass(/adm-btn-lime/);
     const kinds = push.getByRole("switch");
-    await expect(kinds).toHaveCount(5);
+    // «Праздник через месяц» since round 20 (holiday_ahead)
+    await expect(kinds).toHaveCount(6);
     // a kind switched off stays off after a reload, and back on
     const plan = push.getByRole("switch", { name: B.push.kinds.day_plan });
     await expect(plan).toBeChecked();

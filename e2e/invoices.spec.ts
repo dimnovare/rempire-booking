@@ -841,7 +841,8 @@ test.describe("invoices", () => {
     // until when the old % stays: the day before
     await expect(sheet.locator(".cm-until")).toContainText(C.until("17 %", dmy(tallinnDate(-1))));
     const save = sheet.getByRole("button", { name: C.save, exact: true });
-    await expect(save).toHaveCSS("background-color", "rgb(255, 203, 0)");
+    // the section's own main button (indigo), as every «Счета» page has it
+    await expect(save).toHaveCSS("background-color", "rgb(49, 46, 107)");
     await save.click();
     await expect(sheet).toHaveCount(0);
     await expect(page.getByRole("status").filter({ visible: true })).toContainText(C.saved(0));

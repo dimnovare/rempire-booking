@@ -194,11 +194,12 @@ test.describe("the whole salon", () => {
     await test.info().attach(`salon-${name}`, { body, contentType: "image/png" });
   };
 
-  /** Whose columns this phone's barber sees: everyone's, or his own only (as a barber's login starts). */
+  /** Whose columns this phone's barber sees: everyone's (as a barber's login starts since round 20), or his own only. Already so: nothing to save. */
   async function columnsOf(owner: Page, barber: { email: string; name: string }, to: "all" | "own") {
     await openRights(owner, barber.email);
     const row = (await rightsGroup(owner, "journal")).locator('[data-right="journal.staff"]');
     const select = row.getByRole("combobox");
+    if ((await select.inputValue()) === (to === "all" ? "all" : "chosen")) return;
     if (to === "all") await select.selectOption("all");
     else {
       await select.selectOption("chosen");
@@ -276,16 +277,24 @@ test.describe("the whole salon", () => {
       await expect(page.locator(".bx-cal .cal-col")).toHaveCount(1);
       await expect(page.locator(".bx-cal-sum")).toBeVisible();
     } finally {
-      // his own column only again, as a barber's login starts: the other specs count on it
-      await columnsOf(owner, barber, "own").catch((e) => console.warn(`could not put ${barber.email}'s columns back: ${e}`));
+      // every column again, as a barber's login starts (round 20)
+      await columnsOf(owner, barber, "all").catch((e) => console.warn(`could not put ${barber.email}'s columns back: ${e}`));
       await owner.context().close();
     }
   });
 
-  test("a barber who sees only his own column has no switch", async ({ page }) => {
-    await page.goto("/b");
-    await hydrated(page);
-    await expect(page.locator(".bx-cal .cal-col")).toHaveCount(1);
-    await expect(page.getByRole("group", { name: B.salon.view })).toHaveCount(0);
+  test("a barber who sees only his own column has no switch", async ({ page, barber, browser }, info) => {
+    const owner = await phoneOf(browser, info, "owner");
+    try {
+      // narrowed on «Доступ» to his own column
+      await columnsOf(owner, barber, "own");
+      await page.goto("/b");
+      await hydrated(page);
+      await expect(page.locator(".bx-cal .cal-col")).toHaveCount(1);
+      await expect(page.getByRole("group", { name: B.salon.view })).toHaveCount(0);
+    } finally {
+      await columnsOf(owner, barber, "all").catch((e) => console.warn(`could not put ${barber.email}'s columns back: ${e}`));
+      await owner.context().close();
+    }
   });
 });
