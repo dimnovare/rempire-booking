@@ -200,6 +200,8 @@ export const en: Copy = {
     wholeDayHint: "Your working hours on each of these days.",
     extra: "Extra",
     plusEur: "+ €",
+    otherPct: "other %",
+    pctAmount: "Extra, %",
     amount: "Extra, €",
     preview: (service: string, from: string, to: string) => `The client sees: ${service} ${from} → ${to}`,
     keepPrice: "Clients already booked pay the price they booked at.",

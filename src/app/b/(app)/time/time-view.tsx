@@ -719,13 +719,15 @@ function SpecialSheet({
   // a time input has no 24:00: it shows as 23:59 and goes back as 24:00
   const [end, setEnd] = useState(() => (was ? (was.to.date !== was.from.date && was.to.time === "00:00" ? "23:59" : was.to.time) : "20:00"));
   const editPct = edit && edit.extraPct > 0 ? edit.extraPct : null;
-  const [unit, setUnit] = useState<"pct" | "eur">(edit && !editPct ? "eur" : "pct");
+  // a percent not on the chips (+15 %, +50 %) is typed under «другой %», as the sheet allowed before round 20
+  const [unit, setUnit] = useState<"pct" | "own" | "eur">(edit && !editPct ? "eur" : "pct");
+  const [ownText, setOwn] = useState(editPct ? String(editPct) : "15");
   const [pct, setPct] = useState(editPct ?? 20);
   const [eurText, setEur] = useState(edit && !editPct ? String(edit.extraCents / 100) : "10");
   const [weeks, setWeeks] = useState(1);
   const [note, setNote] = useState("");
   const pcts = editPct && !PCTS.includes(editPct) ? [...PCTS, editPct].sort((x, y) => x - y) : PCTS;
-  const sent: { extraCents?: number; extraPct?: number } = unit === "pct" ? { extraPct: pct } : { extraCents: euros(eurText) };
+  const sent: { extraCents?: number; extraPct?: number } = unit === "pct" ? { extraPct: pct } : unit === "own" ? { extraPct: Number(ownText.replace(",", ".").trim()) } : { extraCents: euros(eurText) };
   const plus = cleanExtra(sent.extraCents, sent.extraPct);
   const ok = dates.length > 0 && (whole || (isTime(start) && isTime(end) && toMin(end) > toMin(start))) && plus !== null;
   const form: SpecialForm = { dates, wholeDay: whole, ...(whole ? {} : { start, end: end === "23:59" ? "24:00" : end }), ...sent, ...(edit ? {} : { weeks }), note };
@@ -810,11 +812,20 @@ function SpecialSheet({
               {extraText({ extraCents: 0, extraPct: n })}
             </button>
           ))}
+          <button type="button" aria-pressed={unit === "own"} onClick={() => setUnit("own")}>
+            {S.otherPct}
+          </button>
           <button type="button" aria-pressed={unit === "eur"} onClick={() => setUnit("eur")}>
             {S.plusEur}
           </button>
         </div>
       </div>
+      {unit === "own" && (
+        <label className="adm-field">
+          <span>{S.pctAmount}</span>
+          <input inputMode="decimal" value={ownText} onChange={(e) => setOwn(e.target.value)} />
+        </label>
+      )}
       {unit === "eur" && (
         <label className="adm-field">
           <span>{S.amount}</span>

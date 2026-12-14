@@ -200,6 +200,8 @@ export const et: Copy = {
     wholeDayHint: "Teie tööajad igal neist päevadest.",
     extra: "Lisatasu",
     plusEur: "+ €",
+    otherPct: "muu %",
+    pctAmount: "Lisatasu, %",
     amount: "Lisatasu, €",
     preview: (service: string, from: string, to: string) => `Klient näeb: ${service} ${from} → ${to}`,
     keepPrice: "Juba broneerinud kliendid maksavad endist hinda.",

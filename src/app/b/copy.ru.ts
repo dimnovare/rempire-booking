@@ -231,6 +231,8 @@ export const ru = {
     wholeDayHint: "Ваши рабочие часы в каждый из этих дней.",
     extra: "Доплата",
     plusEur: "+ €",
+    otherPct: "другой %",
+    pctAmount: "Доплата, %",
     amount: "Доплата, €",
     preview: (service: string, from: string, to: string) => `Клиент увидит: ${service} ${from} → ${to}`,
     keepPrice: "Уже записанные клиенты платят прежнюю цену.",
