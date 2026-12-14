@@ -394,7 +394,7 @@ Sources: https://alteg.io/ru/support/knowledge-base/19029472943261/ and https://
 |---|---|---|---|
 | 1. Журнал записей | 8 | 6 | 2 |
 | 2. Окно записи | 31 | 15 | 16 |
-| 3. Финансы | 38 | 0 | 38 |
+| 3. Финансы | 38 + 1 ours | 1 | 38 |
 | 4. Товары | 39 | 0 | 39 |
 | 5. Сотрудники | 8 | 4 | 4 |
 | 6. Услуги | 12 | 8 | 4 |
@@ -500,5 +500,6 @@ Paths are under `src/`. «→» names the function.
 - **A period** has two values where it works here: no limit, or «today» (nothing dated before today).
 - **Hand-out limits:** a login that is not an owner hands out only the working rights it holds itself and values no wider than its own; never changes an owner's login or makes an owner. Nobody removes his own right to manage rights. The last owner stays an owner.
 - **Deleting many clients at once** needs «Удалять клиентов» and an owner's login: before the rights the front desk could delete one client from his card but not many, and that is kept.
-- **Not rights at all, still by the side of the app:** «Счета» and its company settings (the owner's), the test-run reports (the owner's), a login's own password, language, starred pages, table columns and notifications, and «Мои расчёты» in the barber app.
+- **Ours, round 20 (14.12.2026):** «Счета и компании» (`finance.invoices`, the last row of «Финансы», not on Altegio's list) opens «Счета» and «Мои деньги» of a barber picked in the barber app (`requireInvoices`, `requireStaffMoney`); on for «Владелец», «Менеджер», «Бухгалтер», «Администратор» (`054_reception_rights.sql` kept it for every stored login of those four). The company settings and «Процент с продаж» stay the owner's. A ninth preset, «Ресепшн» (RC, role admin), for the shared desk computer: «Администратор» less the groups «Финансы», «Сотрудники», «Услуги», «Уведомления», «Настройки», «Онлайн-запись», «Лицензия», the money reports, the client export and the bookings export. A barber's login starts with every column to look at (`journal.staff` «all», `055_barbers_see_salon.sql`; «Весь салон», read only), his own clients only.
+- **Not rights at all, still by the side of the app:** the test-run reports (the owner's), a login's own password, language, starred pages, table columns and notifications, and «Мои расчёты» in the barber app.
 - **Locked although the brief named them:** «Изменять стоимость услуг» and «Изменять длительность» (a visit's price and length are the sum of its services; nothing sets them by hand), «Удаление сотрудников» (a barber is switched off, never deleted), and «Просмотр фамилии и отчества клиента» (a client has one name field).
