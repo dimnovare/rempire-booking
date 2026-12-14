@@ -23,6 +23,8 @@ export type VisitView = {
   staffName: string;
   /** the barber's photo, as the booking screen shows it; null without one */
   staffPhoto?: string | null;
+  /** the barber's role as the booking screen words it (staff.role); {} = «Барбер» */
+  staffRole?: L10n;
   anyStaff: boolean;
   clientName: string;
   locale: string;
@@ -34,7 +36,16 @@ export type VisitView = {
    * website: the salon's site for the letters' last line (locations.website);
    * email: the salon's e-mail for clients, '' for none (locations.email, 050)
    */
-  location: { name: string; address: string; phone: string; website?: string; email?: string };
+  location: {
+    name: string;
+    address: string;
+    phone: string;
+    website?: string;
+    email?: string;
+    /** the salon's own logo, '' for REMPIRE's mark; the map's pin, null for none: the visit page's foot (round 20) */
+    logo?: string;
+    pin?: { lat: number; lng: number } | null;
+  };
 };
 
 // 16 characters (96 bits) is the SMS short link's; letters and the booking screen use 32
@@ -87,10 +98,15 @@ async function loadVisit(q: Querier, where: string, params: unknown[]): Promise<
     phone: string;
     website: string;
     loc_email: string | null;
+    loc_logo: string | null;
+    lat: number | string | null;
+    lng: number | string | null;
+    staff_role: L10n | null;
   }>(
     `select a.id, a.status, a.starts_at, a.ends_at, a.total_cents, a.extra_cents, a.staff_id, s.display_name as staff_name,
             s.photo_url as staff_photo, a.any_staff, c.name as client_name, a.locale, a.reminder_min,
-            l.name as loc_name, l.address, l.phone, l.website, l.email as loc_email
+            l.name as loc_name, l.address, l.phone, l.website, l.email as loc_email,
+            l.logo as loc_logo, l.lat, l.lng, s.role as staff_role
        from appointments a
        join staff s on s.id = a.staff_id
        join clients c on c.id = a.client_id
@@ -113,14 +129,31 @@ async function loadVisit(q: Querier, where: string, params: unknown[]): Promise<
     staffId: row.staff_id,
     staffName: row.staff_name,
     staffPhoto: photoOk(row.staff_photo) ? row.staff_photo : null,
+    staffRole: row.staff_role ?? {},
     anyStaff: row.any_staff,
     clientName: row.client_name,
     locale: row.locale,
     reminder: row.reminder_min != null,
     reminderMin: row.reminder_min,
     services: services.map((s) => ({ serviceId: s.service_id, name: s.name, durationMin: s.duration_min, priceCents: s.price_cents })),
-    location: { name: row.loc_name, address: row.address, phone: row.phone, website: row.website, email: row.loc_email ?? "" },
+    location: {
+      name: row.loc_name,
+      address: row.address,
+      phone: row.phone,
+      website: row.website,
+      email: row.loc_email ?? "",
+      logo: photoOk(row.loc_logo) ? row.loc_logo : "",
+      pin: pinOf(row.lat, row.lng),
+    },
   };
+}
+
+/** The map's pin from the two columns; null when either is missing or not a number. */
+function pinOf(lat: number | string | null, lng: number | string | null): { lat: number; lng: number } | null {
+  if (lat == null || lng == null) return null;
+  const a = Number(lat);
+  const b = Number(lng);
+  return Number.isFinite(a) && Number.isFinite(b) ? { lat: a, lng: b } : null;
 }
 
 export type CancelOutcome = "cancelled" | "already" | "too_late" | "not_found";

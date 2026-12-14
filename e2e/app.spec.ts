@@ -69,6 +69,8 @@ async function bookMilena(page: Page, phone: string, dayIndex = 3, snap: (name: 
   await page.locator("#f-consent").click();
   await expect(page.locator("#f-consent")).toHaveAttribute("aria-checked", "true");
   await snap("4-details");
+  // the «Записаться» panel: rounded on top, as the services bar (round 20)
+  expect(await page.locator(".foot").evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
   if (tooManyFirst) {
     // many bookings from this address lately (src/lib/booking-limit.ts): «call the salon», with the call
     await page.route("**/api/bookings", (r) => r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "too_many" }) }), { times: 1 });
@@ -94,7 +96,8 @@ async function cancelFromTop(page: Page) {
   await hydrated(page);
   await page.getByRole("button", { name: c.cancel }).click();
   await page.getByRole("button", { name: c.cancelYes }).click();
-  await expect(page.getByRole("heading", { level: 1, name: c.cancelled })).toBeVisible();
+  // round 20: «Отменено» on the grey band
+  await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
 }
 
 test.describe("the client app", () => {
@@ -143,9 +146,15 @@ test.describe("the client app", () => {
     // this server has no push keys (unless E2E_VAPID=yes), so the reminder as a notification is not offered
     if (process.env.E2E_VAPID !== "yes") await expect(page.locator(".remind")).toHaveCount(0);
 
-    // now the offer, in this phone's own words
+    // now the offer: one quiet line, the screen's last (round 20); a tap opens it, in this phone's own words
     const offer = page.getByRole("region", { name: c.install.title });
     await expect(offer).toBeVisible();
+    expect(await offer.evaluate((el) => el.nextElementSibling?.className)).toBe("tail");
+    const line = offer.getByRole("button", { name: c.install.title });
+    await expect(line).toHaveAttribute("aria-expanded", "false");
+    await expect(offer.getByText(info.project.name === "iphone" ? c.install.ios[1] : c.install.android)).toHaveCount(0);
+    await line.click();
+    await expect(line).toHaveAttribute("aria-expanded", "true");
     await expect(offer.getByText(info.project.name === "iphone" ? c.install.ios[1] : c.install.android)).toBeVisible();
     await expectNoSideScroll(page);
     await shot(page, "booked");
@@ -174,7 +183,9 @@ test.describe("the client app", () => {
     await shot(page, "visit");
     await page.getByRole("button", { name: c.cancel }).click();
     await page.getByRole("button", { name: c.cancelYes }).click();
-    await expect(page.getByRole("heading", { level: 1, name: c.cancelled })).toBeVisible();
+    await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
+    await expect(page.getByText(c.cancelledLead)).toBeVisible();
+    await expect(page.getByRole("link", { name: c.again })).toBeVisible();
     await page.goto("/ru");
     await hydrated(page);
     await expect(page.locator(".next")).toHaveCount(0);
@@ -191,7 +202,8 @@ test.describe("moving a visit", () => {
     await page.locator(".next").click();
     await page.waitForURL((u) => /^\/ru\/visit\/[^/]+$/.test(u.pathname));
     await hydrated(page);
-    const when = page.locator(".sum-row").nth(1);
+    // the time on the band (round 20)
+    const when = page.locator(".vb-time");
     const before = await when.innerText();
 
     // «Перенести»: the day and time step alone, for this visit
@@ -220,7 +232,7 @@ test.describe("moving a visit", () => {
     // back on the visit's page, at the new time
     await page.waitForURL((u) => /^\/ru\/visit\/[^/]+$/.test(u.pathname) && u.searchParams.get("moved") === "1");
     await hydrated(page);
-    await expect(page.getByRole("heading", { level: 1, name: c.movedTitle })).toBeVisible();
+    await expect(page.locator(".vb-chip")).toHaveText(c.movedChip);
     expect(await when.innerText()).not.toBe(before);
     await expectNoSideScroll(page);
     await shot(page, "moved");
@@ -229,7 +241,20 @@ test.describe("moving a visit", () => {
     await page.getByRole("button", { name: c.cancel }).click();
     await expect(page.getByRole("button", { name: c.cancelYes })).toBeInViewport();
     await page.getByRole("button", { name: c.cancelYes }).click();
-    await expect(page.getByRole("heading", { level: 1, name: c.cancelled })).toBeVisible();
+    await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
+
+    // one «RU» on the band opens the booking's language sheet; «Eesti» opens this page in Estonian (round 20, board 9)
+    await page.getByRole("button", { name: `${c.lang}: RU` }).click();
+    const sheet = page.getByRole("dialog", { name: c.lang });
+    await expect(sheet.getByRole("button", { name: "Русский" })).toHaveAttribute("aria-pressed", "true");
+    // its words in the page's ink, not the band's white (the sheet opens from the band)
+    expect(await sheet.getByRole("button", { name: "Eesti" }).evaluate((el) => getComputedStyle(el).color)).toBe("rgb(38, 38, 38)");
+    // the viewport, not the full page: a fixed sheet does not stitch into a full-page picture
+    await page.screenshot({ path: path.join(OUT, "screens", `${info.project.name}-app-visit-lang.png`) });
+    await sheet.getByRole("button", { name: "Eesti" }).click();
+    await page.waitForURL((u) => /^\/et\/visit\/[^/]+$/.test(u.pathname));
+    await expect(page.locator(".vb-chip")).toHaveText(COPY.et.cancelled);
+    await expect(page.getByRole("button", { name: `${COPY.et.lang}: ET` })).toBeVisible();
   });
 });
 

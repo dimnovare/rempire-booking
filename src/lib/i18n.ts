@@ -228,6 +228,9 @@ const en = {
   moveHere: "Move here",
   movingBusy: "Moving…",
   movedTitle: "Your visit is moved",
+  // the chip on the visit page's band (round 20): just moved, or over
+  movedChip: "Moved",
+  overChip: "Over",
   moveGone: "This visit can no longer be moved.",
   // the salon's own page: «REMPIRE ▾» opens it, as in the widget (docs/client-flow.md)
   salon: {
@@ -460,6 +463,8 @@ const ru: Copy = {
   moveHere: "Перенести сюда",
   movingBusy: "Переносим…",
   movedTitle: "Визит перенесён",
+  movedChip: "Перенесён",
+  overChip: "Прошёл",
   moveGone: "Этот визит уже нельзя перенести.",
   salon: {
     contacts: "Контакты",
@@ -680,6 +685,8 @@ const et: Copy = {
   moveHere: "Tõsta siia",
   movingBusy: "Muudame…",
   movedTitle: "Aeg on muudetud",
+  movedChip: "Muudetud",
+  overChip: "Möödas",
   moveGone: "Seda aega ei saa enam muuta.",
   salon: {
     contacts: "Kontaktid",

@@ -71,7 +71,7 @@ describe("letters", () => {
     expect(l.subject).toContain("042917");
     expect(l.text).toMatch(/^Код для входа в REMPIRE: 042917/);
     expect(l.html).toContain("042917");
-    expect(l.html).toContain(`${ORIGIN}/brand/rempire-logo-white.png`);
+    expect(l.html).toContain(`${ORIGIN}/brand/rempire-logo-mail.png`);
     expect(l.html).toContain('lang="ru"');
   });
 
@@ -140,7 +140,7 @@ describe("the letters' look", () => {
         expect(l.html).not.toMatch(/<svg|display:\s*(flex|grid)|#e9fc53|background-color:#000/i);
         // the thin REMPIRE on its dark disc, every picture with its size and alt text
         expect(l.html).toContain(`bgcolor="#060f07"`);
-        expect(l.html).toContain(`${ORIGIN}/brand/rempire-logo-white.png`);
+        expect(l.html).toContain(`${ORIGIN}/brand/rempire-logo-mail.png`);
         for (const img of l.html.match(/<img [^>]*>/g) ?? []) {
           expect(img).toMatch(/ width="\d+"/);
           expect(img).toMatch(/ height="\d+"/);

@@ -433,7 +433,7 @@ test.describe("the booking form, round 19", () => {
     await hydrated(page);
     await page.getByRole("button", { name: c.cancel }).click();
     await page.getByRole("button", { name: c.cancelYes }).click();
-    await expect(page.getByRole("heading", { level: 1, name: c.cancelled })).toBeVisible();
+    await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
   });
 
   test("review of round 19: «Продолжить» on the barber «any» gave makes him the choice; a reminder whose time has passed is not offered, and the confirmation says what goes", async ({ page }, info) => {
@@ -480,7 +480,7 @@ test.describe("the booking form, round 19", () => {
     await hydrated(page);
     await page.getByRole("button", { name: c.cancel }).click();
     await page.getByRole("button", { name: c.cancelYes }).click();
-    await expect(page.getByRole("heading", { level: 1, name: c.cancelled })).toBeVisible();
+    await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
   });
 });
 

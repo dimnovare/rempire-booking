@@ -93,10 +93,15 @@ export const space = (px: number) => `<table ${WIDE}><tr><td height="${px}" styl
 
 export const divider = () => `<table ${WIDE}><tr><td height="1" bgcolor="${C.line}" style="height:1px;line-height:1px;font-size:0;background-color:${C.line};">&nbsp;</td></tr></table>`;
 
-/** The salon on its dark disc: the thin REMPIRE, the name, the address. */
+/**
+ * The salon on its dark disc: REMPIRE, the name, the address. The disc is
+ * 64px with a 52px logo whose lines are drawn for that size
+ * (public/brand/rempire-logo-mail.png, 4×), so it reads in a mail app
+ * (Dim, round 20, board 10 «B», 14.12.2026).
+ */
 function header(origin: string, name: string, address: string): string {
-  const logo = `${origin}/brand/rempire-logo-white.png`;
-  return `<table ${T}><tr><td width="48" height="48" align="center" valign="middle" bgcolor="${C.primary}" style="width:48px;height:48px;border-radius:24px;background-color:${C.primary};"><img src="${esc(logo)}" width="36" height="9" alt="${esc(name)}" style="display:block;margin:0 auto;width:36px;height:auto;border:0;outline:none;${text(8, 9, C.surface, 700)}"></td><td valign="middle" style="padding-left:12px;"><div style="${text(16, 24, C.ink, 700)}">${esc(name)}</div>${address ? `<div style="${text(14, 20, C.ink2)}">${esc(address)}</div>` : ""}</td></tr></table>`;
+  const logo = `${origin}/brand/rempire-logo-mail.png`;
+  return `<table ${T}><tr><td width="64" height="64" align="center" valign="middle" bgcolor="${C.primary}" style="width:64px;height:64px;border-radius:32px;background-color:${C.primary};"><img src="${esc(logo)}" width="52" height="13" alt="${esc(name)}" style="display:block;margin:0 auto;width:52px;height:auto;border:0;outline:none;${text(10, 13, C.surface, 700)}"></td><td valign="middle" style="padding-left:12px;"><div style="${text(16, 24, C.ink, 700)}">${esc(name)}</div>${address ? `<div style="${text(14, 20, C.ink2)}">${esc(address)}</div>` : ""}</td></tr></table>`;
 }
 
 /** What happened, in one coloured pill. */

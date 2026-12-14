@@ -1,0 +1,53 @@
+/* The visit page in Altegio's layout (page.tsx; round 20, boards 8 and 9):
+   the dark band with the date and time, the barber's photo over its edge,
+   white cards on the grey ground, the salon at the foot. */
+
+/* the band: the salon and «EN», the day, the time; a cancelled visit's is grey */
+.vb { --band: #2b2e33; background: var(--band); color: #fff; padding: calc(8px + var(--safe-t)) 8px 36px var(--gut-l); }
+.vb.off { --band: #5d6168; }
+.vb-top { height: 48px; display: flex; align-items: center; gap: 10px; }
+.vb-top .mark-logo { box-shadow: 0 0 0 1px rgba(255, 255, 255, .18); }
+.vb-co { flex: 1; min-width: 0; font-weight: 600; letter-spacing: .02em; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vb-lang { color: #fff; font-weight: 600; }
+/* the language sheet opens from the band: its words take the page's ink, not the band's white */
+.vb .sheet-wrap { color: var(--ink); }
+.vb-row { margin-top: 12px; padding-right: var(--gut-r); display: flex; align-items: flex-end; flex-wrap: wrap; gap: 4px 12px; }
+.vb-when { margin: 0; display: flex; flex-direction: column; font-weight: 400; }
+.vb-date { font-size: 14px; line-height: 20px; color: #c4c8cf; }
+.vb-time { font: 700 32px/40px var(--body); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.vb-chip { margin-bottom: 8px; padding: 2px 10px; border-radius: 999px; background: rgba(255, 255, 255, .18); font-size: 13px; line-height: 20px; font-weight: 600; }
+/* the stars sit on the band, right of the photo; the row keeps its height without them, so the photo never covers the time */
+.vb-stars { margin-top: 24px; min-height: 20px; padding-left: 108px; }
+.vb-stars .stars { margin: 0; }
+.vb-stars .tiny { color: #c4c8cf; }
+
+/* everything under the band: one sheet over its foot */
+.vp { position: relative; margin-top: -24px; border-radius: 24px 24px 0 0; background: var(--ground); padding: 0 var(--gut-r) 0 var(--gut-l); display: flex; flex-direction: column; gap: 12px; }
+.vp-who { display: flex; align-items: flex-start; gap: 12px; }
+.vp-face { flex: none; margin-top: -56px; width: 96px; height: 96px; border-radius: 16px; overflow: hidden; background: #3a3d42; color: #fff; display: grid; place-items: center; font-size: 22px; font-weight: 600; }
+.vp-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.vp-who .cell-txt { padding-top: 10px; }
+.vp-who b { font: 600 18px/24px var(--body); }
+
+.vp-card { background: var(--surface); border-radius: 16px; padding: 16px; }
+.vp > .vp-card:first-of-type { margin-top: 4px; }
+.vp-line { margin: 0 0 4px; text-align: center; }
+.vp .remind { border-radius: 16px; padding: 16px; }
+.vp-h { margin: 8px 0 0; font: 700 20px/24px var(--body); }
+.vp-svcs { padding-top: 4px; padding-bottom: 4px; }
+.vp-svc { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 12px 0; }
+.vp-svc > span:last-child { flex: none; font-variant-numeric: tabular-nums; }
+.vp-total { border-top: 1px solid var(--line); font-weight: 600; }
+
+/* the salon at the foot */
+.vp-salon { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.vp-salon-hd { margin-bottom: 8px; display: flex; align-items: center; gap: 12px; }
+.vp-salon-hd .mark-logo { border-radius: 10px; }
+.vp-salon-hd .vp-h { margin: 0; }
+.vp-map-card { margin-bottom: 4px; border-radius: 16px; overflow: hidden; background: var(--surface); }
+.vp-map { margin-top: 0; border-radius: 0; }
+.vp-row { min-height: 44px; display: flex; align-items: center; gap: 12px; text-decoration: none; }
+.vp-row svg { flex: none; color: var(--ink-2); }
+.vp-row span { min-width: 0; overflow-wrap: anywhere; }
+.vp-addr { padding: 4px 16px; }
+.vp .install { margin: 8px 0 0; }

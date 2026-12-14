@@ -178,7 +178,7 @@ a { color: inherit; }
 
 /* 4. the details, and the visit as booked: white blocks on the ground */
 .blk { background: var(--surface); border-radius: 24px; padding: 16px var(--gut-r) 16px var(--gut-l); }
-.blk + .blk, .blk + .remind, .blk + .install, .remind + .install, .remind + .blk { margin-top: 8px; }
+.blk + .blk, .blk + .remind, .remind + .blk { margin-top: 8px; }
 .blk.top { border-radius: 0 0 24px 24px; padding-top: 8px; }
 .blk.top > .t1 { margin-bottom: 16px; }
 .blk.last { margin-bottom: 24px; }
@@ -212,7 +212,8 @@ textarea.input { height: auto; min-height: 84px; padding-block: 12px; resize: ve
 .consent > span:last-child { padding-top: 2px; }
 .welcome { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
 .total-blk { display: flex; justify-content: space-between; gap: 16px; font: 600 18px/24px var(--body); font-variant-numeric: tabular-nums; }
-.foot { margin-top: 12px; background: var(--surface); padding: 28px var(--gut-r) calc(24px + var(--safe-b)) var(--gut-l); }
+/* the last step's «Записаться» panel: rounded on top, as the services bar (Dim, round 20) */
+.foot { margin-top: 12px; background: var(--surface); border-radius: 24px 24px 0 0; padding: 28px var(--gut-r) calc(24px + var(--safe-b)) var(--gut-l); }
 .taken { border: 1px solid var(--danger); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .taken h3 { margin: 0; font: 600 16px/24px var(--body); color: var(--danger); }
 .taken p { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
@@ -228,13 +229,19 @@ textarea.input { height: auto; min-height: 84px; padding-block: 12px; resize: ve
 .blk.top > .lead { margin-bottom: 20px; }
 .blk.top > .t1 + .lead { margin-top: 8px; }
 /* «Напомнить уведомлением» (remind-me.tsx) and the install offer (install-offer.tsx) */
-.remind, .install { background: var(--surface); border-radius: 24px; padding: 16px var(--gut-r) 16px var(--gut-l); display: flex; flex-direction: column; gap: 10px; }
+.remind { background: var(--surface); border-radius: 24px; padding: 16px var(--gut-r) 16px var(--gut-l); display: flex; flex-direction: column; gap: 10px; }
 .remind p, .install p, .install ol { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
 .remind .remind-on { color: var(--ink); }
 .remind .remind-err { color: var(--danger); }
-.install .t2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+/* «Keep REMPIRE on your phone» (install-offer.tsx): one quiet line, the screen's last; a tap opens it in place (round 20) */
+.install { margin: 16px var(--gut-r) 0 var(--gut-l); border-top: 1px solid var(--line); }
+.install-line { width: 100%; min-height: 56px; padding: 12px 2px; display: flex; align-items: center; gap: 12px; }
+.install-line > svg { flex: none; color: var(--ink-2); }
+.install-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 15px; line-height: 20px; }
+.install-body { padding: 0 2px 8px 34px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .install ol { padding-left: 22px; display: flex; flex-direction: column; gap: 4px; list-style: decimal; }
-.install-later { align-self: flex-start; min-height: 44px; font-size: 14px; line-height: 20px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.install-add { min-height: 44px; }
+.install-later { min-height: 44px; font-size: 14px; line-height: 20px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
 .tail { height: 24px; }
 
 /* 6. «Скоро увидимся» */

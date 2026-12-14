@@ -1,24 +1,36 @@
 /**
  * The client's own link from the confirmation: see the visit, add it to the
- * calendar, move it to another time, or cancel it. In the look of the booking
- * pages (globals.css). A client moves or cancels at any time before the
- * visit, as in Altegio (Renat, 19.11.2026); a salon that sets a cutoff
- * still gets «call the salon» inside it.
+ * calendar, move it to another time, or cancel it. A client moves or cancels
+ * at any time before the visit, as in Altegio (Renat, 19.11.2026); a salon
+ * that sets a cutoff still gets «call the salon» inside it.
+ *
+ * In Altegio's layout (Dim, 12.12, built in round 20, boards 8 and 9): the
+ * date and time on a dark band, the barber's photo over its edge with his
+ * stars, our buttons, the reminder, the services, then the salon (logo, map,
+ * address, phone, e-mail, site) and, last and quiet, «Keep REMPIRE on your
+ * phone». One «EN» button opens the booking's language sheet. Cancelled:
+ * a grey band; over: «Book again» first; just moved: «Moved» on the band.
  */
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { CheckIcon, CrossIcon, DayIcon, LogoMark } from "@/components/brand";
+import { AtIcon, GlobeIcon, LogoMark, PhoneIcon, PinIcon, StarIcon } from "@/components/brand";
+import { OsmMap } from "@/components/osm-map";
 import { currentBusiness } from "@/lib/business";
 import { clientPushOffered } from "@/lib/client-push";
 import { dbConfigured, dbKind, query } from "@/lib/db";
-import { COPY, duration, eur, INTL, isLocale, LOCALES, pick, type Locale } from "@/lib/i18n";
+import { COPY, eur, INTL, isLocale, pick, type Locale } from "@/lib/i18n";
 import { pushPublicKey } from "@/lib/push";
+import { staffRatings } from "@/lib/reviews";
 import { SALON_FALLBACK } from "@/lib/salon-fallback";
 import { canChange, findVisit } from "@/lib/visits";
 import { cancelVisit } from "./actions";
 import { CancelButton } from "./cancel-button";
+import { VisitLang } from "./visit-lang";
+import { InstallOffer } from "../../install-offer";
 import { RemindMe } from "../../remind-me";
+import "../../salon-page.css";
+import "./visit-page.css";
 
 export const metadata = { title: "REMPIRE · Visit", referrer: "no-referrer" as const };
 
@@ -35,6 +47,7 @@ export default function VisitPage({ params, searchParams }: PageProps<"/[locale]
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const http = (u: string) => /^https?:\/\//i.test(u);
 
 async function Visit({ params, searchParams }: Pick<PageProps<"/[locale]/visit/[token]">, "params" | "searchParams">) {
   await connection();
@@ -44,27 +57,7 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[locale]/visit/[
   const c = COPY[locale];
   const business = dbConfigured() ? await currentBusiness() : null;
   const v = business ? await findVisit(query, business.id, token) : null;
-
-  const header = (
-    <>
-      {dbKind() === "pglite" && <p className="demo">{c.demo}</p>}
-      <header className="hd plain">
-        <span className="hd-gap" />
-        <LogoMark />
-        <a className="hd-co" href={`/${locale}`}>
-          <b>{business?.name ?? "REMPIRE"}</b>
-          {v?.location.address && <span className="sub">{v.location.address}</span>}
-        </a>
-        <nav className="langs" aria-label={c.lang}>
-          {LOCALES.map((l) => (
-            <a key={l} className="rbtn" href={`/${l}/visit/${token}`} aria-current={l === locale ? "true" : undefined}>
-              {l.toUpperCase()}
-            </a>
-          ))}
-        </nav>
-      </header>
-    </>
-  );
+  const lang = <VisitLang locale={locale} path={`/visit/${token}`} label={c.lang} close={c.close} />;
 
   if (!v || !business) {
     // an old or mistyped link: book anew, or call the salon (round 18, 26.11.2026)
@@ -72,7 +65,15 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[locale]/visit/[
     const tel = (main[0]?.phone || SALON_FALLBACK.phone).replace(/\s/g, "");
     return (
       <>
-        {header}
+        {dbKind() === "pglite" && <p className="demo">{c.demo}</p>}
+        <header className="hd plain">
+          <span className="hd-gap" />
+          <LogoMark />
+          <a className="hd-co" href={`/${locale}`}>
+            <b>{business?.name ?? "REMPIRE"}</b>
+          </a>
+          {lang}
+        </header>
         <div className="blk top">
           <p className="lead">{c.notFound}</p>
           <a className="btn btn-primary" href={`/${locale}`}>
@@ -95,98 +96,175 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[locale]/visit/[
   const past = end < Date.now();
   const changeable = canChange(v, business);
   const hours = Math.round(business.settings.cancel_cutoff_min / 60);
-  const phone = v.location.phone.replace(/\s/g, "");
+  const L = v.location;
+  const phone = L.phone.replace(/[^\d+]/g, "");
   // straight after a move from this link (?moved=1): say so
   const moved = sp.moved === "1" && !cancelled && !past;
+  const chip = cancelled ? c.cancelled : past ? c.overChip : moved ? c.movedChip : null;
+  // the barber's stars, as the booking screen draws them: whole stars and the count; none without reviews
+  const rated = (await staffRatings(query, business.id)).get(v.staffId);
+  const stars = rated && rated.count > 0 ? rated : null;
+  const salonName = L.name || business.name;
+  const maps = `https://www.google.com/maps/search/?api=1&query=${L.pin ? `${L.pin.lat},${L.pin.lng}` : encodeURIComponent(L.address)}`;
+  const site = L.website?.trim() ?? "";
 
   return (
     <>
-      {header}
-      <div className="blk top">
-        <div className={`mark${cancelled ? " off" : ""}`}>{cancelled ? <CrossIcon size={24} /> : <CheckIcon size={24} width={2.6} />}</div>
-        <h1 className="t1">{cancelled ? c.cancelled : moved ? c.movedTitle : c.yourVisit}</h1>
-        <p className="lead">{cancelled ? c.cancelledLead : past ? c.past : c.seeYou(longDate, time(start))}</p>
-        <div className="sum-row">
+      {dbKind() === "pglite" && <p className="demo">{c.demo}</p>}
+      <header className={`vb${cancelled ? " off" : ""}`}>
+        <div className="vb-top">
+          <LogoMark size={32} src={L.logo} alt={business.name} />
+          <a className="vb-co" href={`/${locale}`}>
+            {business.name}
+          </a>
+          {lang}
+        </div>
+        <div className="vb-row">
+          <h1 className="vb-when">
+            <span className="vb-date">{cap(longDate)}</span>
+            <span className="vb-time">
+              {time(start)} — {time(end)}
+            </span>
+          </h1>
+          {chip && <span className="vb-chip">{chip}</span>}
+        </div>
+        <div className="vb-stars">
+          {stars && (
+            <span
+              className="stars"
+              role="img"
+              aria-label={`${c.rated(new Intl.NumberFormat(INTL[locale], { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(stars.rating))}, ${c.nReviews(stars.count)}`}
+            >
+              {[1, 2, 3, 4, 5].map((n) => (
+                <StarIcon key={n} on={n <= Math.round(stars.rating)} />
+              ))}
+              <span className="tiny">{c.nReviews(stars.count)}</span>
+            </span>
+          )}
+        </div>
+      </header>
+
+      <div className="vp">
+        <div className="vp-who">
           {/* the barber's face as on the booking screen; the initials without a photo */}
-          <span className="ava" aria-hidden="true">
+          <span className="vp-face" aria-hidden="true">
             {v.staffPhoto ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={v.staffPhoto} alt="" width={96} height={96} decoding="async" />
+              <img src={v.staffPhoto} alt="" width={192} height={192} decoding="async" />
             ) : (
               v.staffName.slice(0, 2).toUpperCase()
             )}
           </span>
           <span className="cell-txt">
-            <span>{v.staffName}</span>
-            <span className="sub">{c.barberK}</span>
+            <b>{v.staffName}</b>
+            <span className="sub">{pick(v.staffRole, locale) || c.barberK}</span>
           </span>
         </div>
-        <div className="sum-row">
-          <span className="sum-ico">
-            <DayIcon />
-          </span>
-          <span className="cell-txt">
-            <span className="sub">{cap(longDate)}</span>
-            <span>
-              {time(start)} — {time(end)}
-            </span>
-          </span>
-        </div>
-        <div className="sum-h">
-          <h2 className="t2">{c.services}</h2>
-          <span className="sub">{duration(Math.round((end - start) / 60_000), c)}</span>
-        </div>
-        {v.services.map((s, i) => (
-          <div className="sum-svc" key={i}>
-            <span>{pick(s.name, locale)}</span>
-            <b>{eur(s.priceCents)}</b>
-          </div>
-        ))}
-        {v.extraCents > 0 && (
-          <div className="sum-svc">
-            <span>{c.special}</span>
-            <b>+{eur(v.extraCents)}</b>
-          </div>
-        )}
-        <div className="sum-total">
-          <span>{c.total}</span>
-          <span>{eur(v.totalCents)}</span>
-        </div>
-      </div>
 
-      <div className="blk btns">
-        {!cancelled && !past && (
-          <a className="btn btn-primary" href={`/api/ics/${token}?lang=${locale}`}>
-            {c.addCal}
-          </a>
-        )}
-        {changeable && (
-          <>
-            <a className="btn btn-soft" href={`/${locale}/visit/${encodeURIComponent(token)}/move`}>
-              {c.moveBtn}
-            </a>
-            <CancelButton action={cancelVisit.bind(null, locale, token)} label={c.cancel} sure={c.cancelSure} yes={c.cancelYes} keep={c.keep} />
-            <p className="note">{hours > 0 ? c.cutoff(hours) : c.anyTime}</p>
-          </>
-        )}
-        {!changeable && !cancelled && !past && (
-          <>
-            <p className="note">{c.tooLate(hours)}</p>
-            {phone && (
-              <a className="btn btn-soft" href={`tel:${phone}`}>
-                {c.callSalon}
+        <div className="vp-card btns">
+          {cancelled || past ? (
+            <>
+              <p className="vp-line">{cancelled ? c.cancelledLead : c.past}</p>
+              <a className="btn btn-primary" href={`/${locale}`}>
+                {c.again}
               </a>
-            )}
-          </>
-        )}
-        {(cancelled || past) && (
-          <a className="btn btn-primary" href={`/${locale}`}>
-            {c.again}
-          </a>
-        )}
+            </>
+          ) : (
+            <>
+              <a className="btn btn-primary" href={`/api/ics/${token}?lang=${locale}`}>
+                {c.addCal}
+              </a>
+              {changeable ? (
+                <>
+                  <a className="btn btn-soft" href={`/${locale}/visit/${encodeURIComponent(token)}/move`}>
+                    {c.moveBtn}
+                  </a>
+                  <CancelButton action={cancelVisit.bind(null, locale, token)} label={c.cancel} sure={c.cancelSure} yes={c.cancelYes} keep={c.keep} />
+                  <p className="note">{hours > 0 ? c.cutoff(hours) : c.anyTime}</p>
+                </>
+              ) : (
+                <>
+                  <p className="note">{c.tooLate(hours)}</p>
+                  {phone && (
+                    <a className="btn btn-soft" href={`tel:${phone}`}>
+                      {c.callSalon}
+                    </a>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+        {/* the reminder as a notification on this device: on or off, while the visit is ahead */}
+        {!cancelled && !past && clientPushOffered(business.settings) && <RemindMe token={token} publicKey={pushPublicKey()} c={c.remind} />}
+
+        <h2 className="vp-h">{c.services}</h2>
+        <div className="vp-card vp-svcs">
+          {v.services.map((s, i) => (
+            <div className="vp-svc" key={i}>
+              <span>{pick(s.name, locale)}</span>
+              <span>{eur(s.priceCents)}</span>
+            </div>
+          ))}
+          {v.extraCents > 0 && (
+            <div className="vp-svc">
+              <span>{c.special}</span>
+              <span>+{eur(v.extraCents)}</span>
+            </div>
+          )}
+          <div className="vp-svc vp-total">
+            <span>{c.total}</span>
+            <span>{eur(v.totalCents)}</span>
+          </div>
+        </div>
+
+        {/* the salon, as at the foot of Altegio's page */}
+        <section className="vp-salon" aria-label={salonName}>
+          <div className="vp-salon-hd">
+            <LogoMark size={40} src={L.logo} alt={salonName} />
+            <h2 className="vp-h">{salonName}</h2>
+          </div>
+          {(L.pin || L.address) && (
+            <div className="vp-map-card">
+              {L.pin && (
+                <div className="ab-map vp-map">
+                  {/* our own picture of OpenStreetMap's tiles (src/components/osm-map.tsx); the whole map is one tap into the phone's maps app */}
+                  <OsmMap pin={L.pin} zoom={16} lazy label={c.salon.map} />
+                  <a className="ab-map-open" href={maps} target="_blank" rel="noreferrer" aria-label={`${c.salon.openMap}: ${L.address || salonName}`}>
+                    <span>{c.salon.openMap}</span>
+                  </a>
+                </div>
+              )}
+              {L.address && (
+                <a className="vp-row vp-addr" href={maps} target="_blank" rel="noreferrer">
+                  <PinIcon />
+                  <span>{L.address}</span>
+                </a>
+              )}
+            </div>
+          )}
+          {phone && (
+            <a className="vp-row" href={`tel:${phone}`}>
+              <PhoneIcon />
+              <span>{L.phone}</span>
+            </a>
+          )}
+          {L.email && (
+            <a className="vp-row" href={`mailto:${L.email}`}>
+              <AtIcon />
+              <span>{L.email}</span>
+            </a>
+          )}
+          {site && (
+            <a className="vp-row" href={http(site) ? site : `https://${site}`} target="_blank" rel="noreferrer">
+              <GlobeIcon />
+              <span>{site.replace(/^https?:\/\//i, "").replace(/\/$/, "")}</span>
+            </a>
+          )}
+        </section>
+        {/* last and quiet: an extra, never in the way (round 20) */}
+        <InstallOffer c={c.install} />
       </div>
-      {/* the reminder as a notification on this device: on or off, while the visit is ahead */}
-      {!cancelled && !past && clientPushOffered(business.settings) && <RemindMe token={token} publicKey={pushPublicKey()} c={c.remind} />}
       <div className="tail" />
     </>
   );

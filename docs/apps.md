@@ -195,8 +195,11 @@ The booking site itself, installable. No separate pages.
     now, so a visit cancelled or moved elsewhere is not shown stale. The
     answer holds no name and no phone.
   - Under it, as before: «Как в прошлый раз» in the bottom bar.
-- **The install offer** (`install-offer.tsx`): on the confirmation screen
-  only, after a booking, on a phone, never inside the installed app.
+- **The install offer** (`install-offer.tsx`): only after a booking, on a
+  phone, never inside the installed app. One quiet line, always the last
+  thing on the screen: the confirmation's end and the visit page's foot,
+  below the salon's contacts (Dim, round 20: an extra, never in the
+  client's face). A tap opens it in place.
   - Android: Chrome's own prompt behind «Добавить на экран», when Chrome
     offers it; else one line about the browser's menu.
   - iPhone: the two Share steps.

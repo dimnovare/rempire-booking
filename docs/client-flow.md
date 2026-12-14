@@ -342,13 +342,23 @@ code for numbers the salon has not seen; regulars notice nothing. About
 
 REMPIRE's Altegio is set to «Разрешить клиентам переносить записи онлайн»
 and «… отменять записи онлайн», both «Без ограничений» (read in its
-settings, 19.11). Ours does the same from `/{locale}/visit/{token}`:
+settings, 19.11). Ours does the same from `/{locale}/visit/{token}`.
+
+The page is in Altegio's layout (Dim, 12.12; built in round 20, canvas
+boards 8 and 9): the day and time on a dark band, one «EN» button that
+opens the booking's language sheet, the barber's photo over the band's edge
+with his stars, our buttons, the reminder, the services, then the salon
+(logo, map, address, phone, e-mail, site) and, last, the quiet «Keep
+REMPIRE on your phone» line. A cancelled visit has a grey band with
+«Отменено»; one that is over says «Прошёл»; straight after a move,
+«Перенесён». Both show «Записаться снова» first.
+
 
 - **«Перенести»** opens `/{locale}/visit/{token}/move`: the day and time
   step alone. The barber and the services stay as booked; the visit's own
   time does not stand in its way; the time it has now is greyed. «Перенести
   сюда» moves the visit itself (the same record, the same link), and its
-  page then says «Визит перенесён».
+  page then says «Перенесён» on the band.
   - Only a time the booking page would offer is taken, at the price shown
     (special time is priced again for the new time).
   - The barber hears of it by push; the client gets the «moved» letter if
