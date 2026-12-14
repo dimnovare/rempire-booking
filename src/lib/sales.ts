@@ -18,6 +18,9 @@
  * shop's shelf is a «Склад» move in the shop's admin.
  *
  * The 17 % is computed and stored here, never in the shop (kickoff §7.3).
+ * Since round 20 it is the barber's own % on the salon day of the sale
+ * (src/lib/billing/commission.ts, rateOn), else the salon's; the sale keeps
+ * the % and the cents it was made with.
  *
  * Staging never sells into the live shop, even with SHOP_SALES on: the
  * test run (ALLOW_INDEXING not «yes») sends nothing to a shop that is not on
@@ -36,9 +39,11 @@
  */
 import { randomBytes } from "node:crypto";
 import type { Business } from "./availability";
+import { rateOn } from "./billing/commission";
 import { query, withTx, type Querier } from "./db";
 import { commissionFor, grossOfNet } from "./money";
 import { productById, sendBarberSale, ShopError, shopWritesAllowed, type ShopProduct } from "./shop";
+import { localParts } from "./tz";
 
 type Env = Record<string, string | undefined>;
 
@@ -180,12 +185,15 @@ export function unitPriceFor(p: ShopProduct, mode: "client" | "self", env: Env =
   return shopSales(env) ? null : 0;
 }
 
-/** The price and the barber's share, as the sale sheet shows it before the tap. */
-export function quote(business: Business, p: ShopProduct, mode: "client" | "self", qty: number, env: Env = process.env): { unitCents: number; totalCents: number; commissionCents: number } | null {
+/**
+ * The price and the barber's share, as the sale sheet shows it before the tap.
+ * `bp`: the barber's own % that day (rateOn, src/lib/billing/commission.ts);
+ * a sale for himself earns nothing whatever it is.
+ */
+export function quote(business: Business, p: ShopProduct, mode: "client" | "self", qty: number, bp: number, env: Env = process.env): { unitCents: number; totalCents: number; commissionCents: number } | null {
   const unit = unitPriceFor(p, mode, env);
   if (unit === null) return null;
-  const commission =
-    mode === "client" ? commissionFor({ qty, unitCents: unit, listCents: p.priceCents, vatBp: p.vatBp, basis: business.settings.commission_basis, bp: business.settings.commission_bp }) : 0;
+  const commission = mode === "client" ? commissionFor({ qty, unitCents: unit, listCents: p.priceCents, vatBp: p.vatBp, basis: business.settings.commission_basis, bp }) : 0;
   return { unitCents: unit, totalCents: qty * unit, commissionCents: commission };
 }
 
@@ -230,16 +238,21 @@ export async function recordSale(
     return { ok: false, code: "shop_down" };
   }
   if (!product) return { ok: false, code: "not_found" };
-  const q = quote(business, product, mode, qty, env);
-  if (!q) return { ok: false, code: "no_purchase_price" };
+  const unit = unitPriceFor(product, mode, env);
+  if (unit === null) return { ok: false, code: "no_purchase_price" };
   // the barber saw a price: if the shop's moved since, he sees the new one first
-  if (input.expectCents != null && Number(input.expectCents) !== q.unitCents) return { ok: false, code: "price_changed", unitCents: q.unitCents };
+  if (input.expectCents != null && Number(input.expectCents) !== unit) return { ok: false, code: "price_changed", unitCents: unit };
   if (clientId !== null) {
     const [c] = await query("select 1 from clients where id = $1 and business_id = $2 and merged_into is null and anonymised_at is null", [clientId, business.id]);
     if (!c) return { ok: false, code: "invalid", field: "client" };
   }
 
   return withTx(async (tx) => {
+    // his % on the salon day of the sale, read under the lock setCommission() takes on him: a % changed
+    // from an earlier day recounts this sale, or this sale is made after the change and takes the new %
+    await tx("select 1 from staff where id = $1 and business_id = $2 for share", [staffId, business.id]);
+    const bp = mode === "client" ? await rateOn(tx, business, staffId, localParts(now, business.timezone).date) : 0;
+    const q = quote(business, product, mode, qty, bp, env)!;
     const [row] = await tx<SaleRow>(
       `insert into product_sales (business_id, ref, staff_id, mode, shop_product_id, shop_variant, name, barcode, qty, unit_cents, list_cents,
                                   purchase_cents, vat_bp, commission_bp, commission_basis, commission_cents, total_cents, sync_after, created_by, created_at, sync_status,
@@ -262,7 +275,7 @@ export async function recordSale(
         product.priceCents,
         mode === "self" ? product.purchaseCents : null,
         product.vatBp,
-        mode === "client" ? business.settings.commission_bp : 0,
+        bp,
         mode === "client" ? business.settings.commission_basis : null,
         q.commissionCents,
         q.totalCents,

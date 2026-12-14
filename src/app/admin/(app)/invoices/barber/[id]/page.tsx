@@ -13,7 +13,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth/current";
-import { monthMoments } from "@/lib/billing/invoices";
+import { ratesUsed } from "@/lib/billing/commission";
+import { monthMoments, monthRange } from "@/lib/billing/invoices";
 import { listStatus } from "@/lib/billing/list";
 import { receiverForStaff } from "@/lib/billing/parties";
 import { monthStatement } from "@/lib/billing/statement";
@@ -63,7 +64,13 @@ async function Loaded({ params, searchParams }: { params: P["params"]; searchPar
   const thisMonth = today.slice(0, 7);
   const m = pickMonth(sp.m, today);
   const { from, to } = monthMoments(m, tz);
-  const [st, sales, receiver] = await Promise.all([monthStatement(query, business, staff.id, m), listSales(query, staff.id, from, to), receiverForStaff(query, staff.id)]);
+  const [st, sales, receiver, rates] = await Promise.all([
+    monthStatement(query, business, staff.id, m),
+    listSales(query, staff.id, from, to),
+    receiverForStaff(query, staff.id),
+    // his own % (round 20): the ones the month's sales were made with, else the one in force then
+    ratesUsed(query, business, staff.id, from, to, m === thisMonth ? today : m < thisMonth ? monthRange(m)!.to : `${m}-01`),
+  ]);
   const M = A.inv.bm;
   const year = m.slice(0, 4);
   const forM = M.monthsFor[ix(m)];
@@ -120,7 +127,7 @@ async function Loaded({ params, searchParams }: { params: P["params"]; searchPar
             <dl className="iv-bm-dl">
               <dt>{M.client(st.clientCount)}</dt>
               <dd>{euroText(st.clientCents)}</dd>
-              <dt className="is-ok">{M.commission(bpText(business.settings.commission_bp))}</dt>
+              <dt className="is-ok">{M.commission(rates.map(bpText).join(" / "))}</dt>
               <dd className="is-ok">{minus(st.commissionCents)}</dd>
               <dt>{M.self(st.selfCount)}</dt>
               <dd>{euroText(st.selfCents)}</dd>

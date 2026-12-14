@@ -14,6 +14,7 @@ import { refresh } from "next/cache";
 import { requireStaff } from "@/lib/auth/current";
 import { can } from "@/lib/auth/rights";
 import type { Business } from "@/lib/availability";
+import { rateOn } from "@/lib/billing/commission";
 import { query } from "@/lib/db";
 import { commissionFor } from "@/lib/money";
 import { recordSale, undoSale, unitPriceFor, productTitle } from "@/lib/sales";
@@ -39,9 +40,12 @@ export type SellProduct = {
 
 export type Found = { ok: true; items: SellProduct[] } | { ok: false; code: "shop_down" | "bad_request" };
 
-function view(business: Business, p: ShopProduct): SellProduct {
+/** His own % today (round 20: each barber his own, else the salon's), for the share the sheet shows. */
+const myRate = (business: Business, staffId: string) => rateOn(query, business, staffId, todayIn(business.timezone));
+
+function view(business: Business, p: ShopProduct, bp: number): SellProduct {
   // commissionFor rounds; the unrounded share per unit lets the sheet show qty × it exactly as the server will
-  const per = commissionFor({ qty: 1_000_000, unitCents: p.priceCents, listCents: p.priceCents, vatBp: p.vatBp, basis: business.settings.commission_basis, bp: business.settings.commission_bp }) / 1_000_000;
+  const per = commissionFor({ qty: 1_000_000, unitCents: p.priceCents, listCents: p.priceCents, vatBp: p.vatBp, basis: business.settings.commission_basis, bp }) / 1_000_000;
   return {
     productId: p.productId,
     variant: p.variant,
@@ -58,24 +62,25 @@ function view(business: Business, p: ShopProduct): SellProduct {
 const failed = (e: unknown): Found => ({ ok: false, code: e instanceof ShopError && e.code === "bad_request" ? "bad_request" : "shop_down" });
 
 export async function searchAction(q: string): Promise<Found> {
-  const { user, business } = await requireStaff();
+  const { user, business, staff } = await requireStaff();
   if (!can(user, "visit.sell")) return { ok: false, code: "bad_request" };
   try {
+    const bp = await myRate(business, staff.id);
     const items = await searchProducts(String(q ?? "").slice(0, 80), 12, process.env, await barberLang());
-    return { ok: true, items: items.map((p) => view(business, p)) };
+    return { ok: true, items: items.map((p) => view(business, p, bp)) };
   } catch (e) {
     return failed(e);
   }
 }
 
 export async function barcodeAction(code: string): Promise<Found> {
-  const { user, business } = await requireStaff();
+  const { user, business, staff } = await requireStaff();
   if (!can(user, "visit.sell")) return { ok: false, code: "bad_request" };
   const c = String(code ?? "").replace(/\s/g, "").slice(0, 64);
   if (!/^[0-9A-Za-z-]{4,64}$/.test(c)) return { ok: true, items: [] };
   try {
-    const p = await lookupBarcode(c);
-    return { ok: true, items: p ? [view(business, p)] : [] };
+    const [p, bp] = await Promise.all([lookupBarcode(c), myRate(business, staff.id)]);
+    return { ok: true, items: p ? [view(business, p, bp)] : [] };
   } catch (e) {
     return failed(e);
   }
@@ -83,11 +88,11 @@ export async function barcodeAction(code: string): Promise<Found> {
 
 /** C7: a photo or a screenshot, downscaled on the phone, matched by the shop's AI. */
 export async function photoAction(dataUrl: string): Promise<Found> {
-  const { user, business } = await requireStaff();
+  const { user, business, staff } = await requireStaff();
   if (!can(user, "visit.sell")) return { ok: false, code: "bad_request" };
   try {
-    const items = await identifyPhoto(String(dataUrl ?? ""));
-    return { ok: true, items: items.slice(0, 3).map((p) => view(business, p)) };
+    const [items, bp] = await Promise.all([identifyPhoto(String(dataUrl ?? "")), myRate(business, staff.id)]);
+    return { ok: true, items: items.slice(0, 3).map((p) => view(business, p, bp)) };
   } catch (e) {
     return failed(e);
   }

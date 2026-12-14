@@ -12,7 +12,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { ClientHit } from "@/lib/admin/calendar";
-import { euroText } from "@/lib/money";
+import { bpText, euroText } from "@/lib/money";
 import { localParts, zonedToUtc } from "@/lib/tz";
 import { XIcon } from "../icons";
 import { useA } from "../lang";
@@ -117,7 +117,9 @@ function SaleFields({ form, onClose, onSaved }: { form: SaleForm; onClose: () =>
   }, [who]);
 
   const total = pick ? pick.priceCents * qty : 0;
-  const share = pick ? Math.round(qty * pick.shareCents) : 0;
+  // the seller's own % (round 20), the salon's before one is chosen; the server counts the one of the sale's day
+  const bp = form.barbers.find((b) => b.id === seller)?.bp ?? form.bp;
+  const share = pick ? Math.round((qty * pick.baseCents * bp) / 10_000) : 0;
 
   const save = async () => {
     if (busy) return;
@@ -145,7 +147,7 @@ function SaleFields({ form, onClose, onSaved }: { form: SaleForm; onClose: () =>
     ref.current = null;
     if (r.code === "price_changed") {
       // the new price is shown first; the next press sells at it
-      setPick({ ...pick, priceCents: r.unitCents, shareCents: pick.priceCents ? (pick.shareCents * r.unitCents) / pick.priceCents : pick.shareCents });
+      setPick({ ...pick, priceCents: r.unitCents, baseCents: pick.priceCents ? (pick.baseCents * r.unitCents) / pick.priceCents : pick.baseCents });
       return setErr(S.priceChanged(euroText(r.unitCents)));
     }
     if (r.code === "invalid") return setErr(r.field === "at" ? S.badTime(form.backDays) : r.field === "staff" ? S.needSeller : A.error);
@@ -328,7 +330,7 @@ function SaleFields({ form, onClose, onSaved }: { form: SaleForm; onClose: () =>
             <div className="dw-total">
               <span>{S.total}</span>
               <b>{euroText(total)}</b>
-              <small>{S.share(form.pct, euroText(share))}</small>
+              <small>{S.share(bpText(bp), euroText(share))}</small>
             </div>
           </>
         ) : (

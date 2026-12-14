@@ -23,6 +23,7 @@ import { listStaff } from "@/lib/admin/staff";
 import { requireAdmin } from "@/lib/auth/current";
 import { can, canGroup } from "@/lib/auth/rights";
 import type { Business } from "@/lib/availability";
+import { listCommission } from "@/lib/billing/commission";
 import { query } from "@/lib/db";
 import { bpText, commissionFor } from "@/lib/money";
 import { productTitle, SALES, shopSales } from "@/lib/sales";
@@ -53,16 +54,17 @@ export type FrameProduct = {
   priceCents: number;
   stock: number | null;
   barcode: string | null;
-  /** the barber's share of one unit, unrounded: the form rounds qty × it as the server does */
-  shareCents: number;
+  /** what the barber's % of one unit is taken from, unrounded: the form rounds qty × it × his % as the server does */
+  baseCents: number;
 };
 
 /** `demo`: no shop is connected, these are the demo products. */
 export type FoundProducts = { ok: true; items: FrameProduct[]; demo: boolean } | { ok: false; code: "shop_down" | "not_configured" };
 
 function productView(business: Business, p: ShopProduct): FrameProduct {
-  const per = commissionFor({ qty: 1_000_000, unitCents: p.priceCents, listCents: p.priceCents, vatBp: p.vatBp, basis: business.settings.commission_basis, bp: business.settings.commission_bp }) / 1_000_000;
-  return { productId: p.productId, variant: p.variant, title: productTitle(p), photo: p.photo, priceCents: p.priceCents, stock: p.stock, barcode: p.barcode, shareCents: per };
+  // the whole of the base (100 %): each barber has his own % (round 20), the form takes the seller's
+  const base = commissionFor({ qty: 1_000_000, unitCents: p.priceCents, listCents: p.priceCents, vatBp: p.vatBp, basis: business.settings.commission_basis, bp: 10_000 }) / 1_000_000;
+  return { productId: p.productId, variant: p.variant, title: productTitle(p), photo: p.photo, priceCents: p.priceCents, stock: p.stock, barcode: p.barcode, baseCents: base };
 }
 
 /** Products by a name or a barcode. Read-only. */
@@ -79,14 +81,16 @@ export async function findProductsAction(text: string, limit = 12): Promise<Foun
 /* ---------- «Продажа товара» ---------- */
 
 export type SaleForm = {
-  /** the working barbers */
-  barbers: { id: string; name: string }[];
+  /** the working barbers, each with his own % today (round 20) */
+  barbers: { id: string; name: string; bp: number }[];
   /** the login's own barber, if it is one */
   me: string | null;
   tz: string;
   now: number;
   /** «17» */
   pct: string;
+  /** the salon's % (bp), before a seller is chosen */
+  bp: number;
   maxQty: number;
   /** how many days back a sale may be dated */
   backDays: number;
@@ -98,13 +102,16 @@ export type SaleForm = {
 
 export async function saleFormAction(): Promise<SaleForm> {
   const { user, business } = await requireAdmin();
-  const staff = (await listStaff(query, business.id)).filter((s) => s.active && can(user, "journal.staff", { staffId: s.id }));
+  const [all, rates] = await Promise.all([listStaff(query, business.id), listCommission(query, business)]);
+  const staff = all.filter((s) => s.active && can(user, "journal.staff", { staffId: s.id }));
+  const bp = new Map(rates.map((r) => [r.staffId, r.bp]));
   return {
-    barbers: staff.map((s) => ({ id: s.id, name: s.name })),
+    barbers: staff.map((s) => ({ id: s.id, name: s.name, bp: bp.get(s.id) ?? business.settings.commission_bp })),
     me: staff.some((s) => s.id === user.staffId) ? user.staffId : null,
     tz: business.timezone,
     now: Date.now(),
     pct: bpText(business.settings.commission_bp),
+    bp: business.settings.commission_bp,
     maxQty: SALES.maxQty,
     backDays: SALE_BACK_DAYS,
     demo: shopMode() === "fake",
