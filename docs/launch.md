@@ -20,6 +20,12 @@ staging, and what each becomes at the move: `docs/move-log.md`.*
   the import runs on Sunday 03.01 (nobody works on Sundays in Altegio).
   Whether Altegio and Isolta renew for a year or 1–2 months is Renat's
   call (his page, «Altegio и Isolta»).
+- **Agreed with Renat on 14.12.2026 (Dim's meeting):** the switch runs in
+  the **night from Saturday 02.01 to Sunday 03.01.2027**. On 03.01 and
+  04.01 the salon is closed: the staff test the app, download what they
+  need and report bugs, which we fix before the first working day.
+  Round 20 (`docs/superpowers/specs/2026-12-14-round20-design.md`) is
+  built by Wednesday 16.12.
 - While Dim is away, Renat is invited (not asked) to try the admin on
   staging and report with
   «Сообщить о проблеме» (round 14; message 2 of
@@ -362,7 +368,7 @@ without it the report is counts, barbers, starts and row numbers of the file.
    run `undo` before leaving: once an imported visit has started, `undo`
    refuses.
 
-**The evening before day one** (after the salon closes)
+**The switch night, 02→03.01.2027** (after the salon closes on Saturday)
 7. Renat stops changes in Altegio (no new bookings by staff).
 8. Fresh Altegio exports → import clients and future visits («Altegio
    import» above, `--from` day one); enter by hand what the report lists
@@ -374,7 +380,14 @@ without it the report is counts, barbers, starts and row numbers of the file.
 11. `ALLOW_INDEXING=yes`, redeploy; `npm run check:noindex` now reports
     indexing on for production only.
 12. rempire.ee's «book» buttons and Google Maps «Записаться» point to the
-    client host.
+    client host (Dim's OK; rempire.ee's GitHub and Cloudflare are shared
+    with the shop account). Each barber's «book now» on
+    `rempire.ee/{en,et,ru}/barbershop` opens his column already picked:
+    `https://book.rempire.ee/<lang>?b=<slug>` with `<lang>` the page's own
+    (`en`, `et`, `ru`) and the slugs `renat`, `valentin`, `milena`,
+    `jevgeni`, `slava` (checked on staging 14.12). The install offer stays
+    after a booking; staff get `https://staff.rempire.ee` from Renat by
+    message (no printed card, Dim 14.12).
 13. Claude books, moves and cancels one real visit with Dim's own phone and
     e-mail; checks the letter, the SMS, the barber's push.
 
