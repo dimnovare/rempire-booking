@@ -33,6 +33,8 @@ export function offFor(user: Holder): string[] {
     // «Уведомления» with «Доступ к разделу Типы уведомлений»
     ...(can(user, "notify.types") ? [] : ["notifications"]),
     ...(can(user, "visit.sell") && can(user, "visit.sell.create") ? [] : ["sale"]),
+    // «Счета» with «Счета и компании» (round 20; the section's door is requireInvoices): its tab, its row, its star
+    ...(can(user, "finance.invoices") ? [] : ["invoices"]),
   ];
 }
 

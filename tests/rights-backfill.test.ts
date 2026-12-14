@@ -68,6 +68,8 @@ const WAS: { right: RightKey; scope?: Scope; what: string; was: (role: Role, sw:
   { right: "visit.sell", what: "«Продажа товара»; the barber's «Продать»", was: anyone },
   { right: "visit.sell.create", what: "sellAction on both sides", was: anyone },
   { right: "visit.sell.edit", what: "reverseSale and retrySale in «Счета»; the barber's own undo", was: anyone },
+  // ---- «Счета» (round 20: a right of its own, «Счета и компании»)
+  { right: "finance.invoices", what: "every page, file and action of «Счета»: requireAdmin", was: desk },
   // ---- barbers and services
   { right: "staff.create", what: "saveProfile(null): requireAdmin", was: desk },
   { right: "staff.edit", what: "saveProfile(id), the portrait: requireAdmin", was: desk },

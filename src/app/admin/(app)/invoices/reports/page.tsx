@@ -10,7 +10,7 @@
  */
 import Link from "next/link";
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { listInvoices } from "@/lib/billing/invoices";
 import { listStatus } from "@/lib/billing/list";
 import { listIssuers } from "@/lib/billing/parties";
@@ -39,7 +39,7 @@ export default function ReportsPage({ searchParams }: PageProps<"/admin/invoices
 async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoices/reports">["searchParams"] }) {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   const sp = await searchParams;
   const tz = business.timezone;
   const today = todayIn(tz);

@@ -8,7 +8,7 @@
  */
 import { refresh } from "next/cache";
 import { after } from "next/server";
-import { requireAdmin, requireOwner } from "@/lib/auth/current";
+import { requireInvoices, requireOwner } from "@/lib/auth/current";
 import { can } from "@/lib/auth/rights";
 import { query } from "@/lib/db";
 import { runOutbox } from "@/lib/outbox";
@@ -101,7 +101,7 @@ export async function saveMoneyAction(v: { commission_bp: number; commission_bas
 }
 
 export async function saveReceiverAction(id: string | null, f: ReceiverInput): Promise<{ ok: true; id: string } | { ok: false; field: string }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const r = await saveReceiver(
     business,
     id ? str(id, 64) : null,
@@ -128,7 +128,7 @@ export async function saveReceiverAction(id: string | null, f: ReceiverInput): P
 }
 
 export async function setRentAction(staffId: string, amountCents: number, validFrom: string): Promise<{ ok: true } | { ok: false; field: string }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const r = await setRent(business, str(staffId, 64), int(amountCents), str(validFrom, 10), user.id);
   if (r.ok) refresh();
   return r;
@@ -137,7 +137,7 @@ export async function setRentAction(staffId: string, amountCents: number, validF
 /* ---------- C5: drafts and invoices ---------- */
 
 export async function makeDraftsAction(month: string): Promise<{ made: number; exists: number; nothing: number; problems: string[] }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const r = await makeDrafts(business, str(month, 7), user.id);
   refresh();
   return { made: r.made, exists: r.exists, nothing: r.nothing, problems: r.problems.map((p) => p.receiver) };
@@ -145,7 +145,7 @@ export async function makeDraftsAction(month: string): Promise<{ made: number; e
 
 /** «Новый счёт» → the receiver: the draft to open for him (the one he has, the month's, or a free one). */
 export async function newInvoiceAction(receiverId: string): Promise<{ ok: true; id: string } | { ok: false; code: string }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const r = await openDraft(business, str(receiverId, 40), user.id);
   if (!r.ok) return r;
   refresh();
@@ -159,13 +159,13 @@ const line = (f: LineInput): LineInput => ({ text: str(f?.text, 300), qty: int(f
  * salon's services, by a few letters (src/lib/billing/picker.ts). Read-only.
  */
 export async function findLineItemsAction(text: string): Promise<FoundItems> {
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   return findLineItems(query, business.id, str(text, 80), await adminLang());
 }
 
 /** `pick`: the item the name was picked from, if it was; its VAT rate is then read on the server. */
 export async function updateLineAction(lineId: string, f: LineInput, pick?: LinePick | null): Promise<{ ok: boolean; field?: string }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const picked = pick ? await pickedVat(query, business.id, pick) : null;
   const r = await updateDraftLine(business, str(lineId, 64), line(f), user.id, picked ?? undefined);
   if (r.ok) refresh();
@@ -173,14 +173,14 @@ export async function updateLineAction(lineId: string, f: LineInput, pick?: Line
 }
 
 export async function dropLineAction(lineId: string): Promise<boolean> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const r = await dropDraftLine(business, str(lineId, 64), user.id);
   if (r.ok) refresh();
   return r.ok;
 }
 
 export async function addLineAction(invoiceId: string, f: LineInput, pick?: LinePick | null): Promise<{ ok: boolean; field?: string }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const picked = pick ? await pickedVat(query, business.id, pick) : null;
   const r = await addDraftLine(business, str(invoiceId, 64), line(f), user.id, picked ?? undefined);
   if (r.ok) refresh();
@@ -193,7 +193,7 @@ export async function addLineAction(invoiceId: string, f: LineInput, pick?: Line
  * own draft to go to, as «Новый счёт» would open it.
  */
 export async function changeReceiverAction(invoiceId: string, receiverId: string): Promise<{ ok: true; open: string | null } | { ok: false; code: string }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const r = await setDraftReceiver(business, str(invoiceId, 64), str(receiverId, 64), user.id);
   if (r.ok) {
     refresh();
@@ -208,28 +208,28 @@ export async function changeReceiverAction(invoiceId: string, receiverId: string
 
 /** «Сделать копию счёта»: a new free draft with the same lines. */
 export async function copyAction(invoiceId: string): Promise<{ ok: true; id: string } | { ok: false; code: string }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const r = await copyInvoice(business, str(invoiceId, 64), user.id);
   if (r.ok) refresh();
   return r;
 }
 
 export async function setNoteAction(invoiceId: string, note: string): Promise<boolean> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const ok = await setDraftNote(business, str(invoiceId, 64), str(note, INVOICE_NOTE_MAX * 2), user.id);
   if (ok) refresh();
   return ok;
 }
 
 export async function discardAction(invoiceId: string): Promise<boolean> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const ok = await discardDraft(business, str(invoiceId, 64), user.id);
   if (ok) refresh();
   return ok;
 }
 
 export async function issueAction(invoiceId: string): Promise<{ ok: true; number: string } | { ok: false; code: string }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const r = await issueInvoice(business, str(invoiceId, 64), user.id);
   if (r.ok) {
     refresh();
@@ -243,7 +243,7 @@ export async function issueAction(invoiceId: string): Promise<{ ok: true; number
  * the mark taken off. The day is between the invoice's own date and today.
  */
 export async function setPaidAction(invoiceId: string, paid: boolean, paidOn?: string | null): Promise<{ ok: boolean; code?: "date" }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const id = str(invoiceId, 64);
   let at = Date.now();
   if (paid === true && paidOn) {
@@ -258,7 +258,7 @@ export async function setPaidAction(invoiceId: string, paid: boolean, paidOn?: s
 }
 
 export async function creditAction(invoiceId: string): Promise<{ ok: true; id: string; number: string } | { ok: false; code: string }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const r = await creditInvoice(business, str(invoiceId, 64), user.id);
   if (r.ok) {
     refresh();
@@ -268,7 +268,7 @@ export async function creditAction(invoiceId: string): Promise<{ ok: true; id: s
 }
 
 export async function resendAction(invoiceId: string): Promise<boolean> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   const ok = await resendInvoice(business, str(invoiceId, 64), user.id);
   if (ok) {
     refresh();
@@ -280,7 +280,7 @@ export async function resendAction(invoiceId: string): Promise<boolean> {
 /* ---------- sales: a minus row, a retry ---------- */
 
 export async function reverseSaleAction(saleId: string, note: string): Promise<{ ok: boolean; code?: string }> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   // a product sale's own right (the invoices themselves stay with the login's side of the app);
   // with its period «today», only a sale made today is taken back
   const [sale] = await query<{ created_at: Date }>("select created_at from product_sales where id::text = $1 and business_id = $2", [str(saleId, 64), business.id]);
@@ -292,7 +292,7 @@ export async function reverseSaleAction(saleId: string, note: string): Promise<{
 }
 
 export async function retrySaleAction(saleId: string): Promise<boolean> {
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   if (!can(user, "visit.sell.edit")) return false;
   const ok = await retrySale(business, str(saleId, 64), user.id);
   if (ok) refresh();

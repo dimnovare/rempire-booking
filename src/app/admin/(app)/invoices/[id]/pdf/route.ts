@@ -4,7 +4,7 @@
  * `?dl=1` it comes as a file to keep («Сохранить PDF»).
  */
 import { connection } from "next/server";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { invoicePdf } from "@/lib/billing/send";
 import { dbConfigured, query } from "@/lib/db";
 
@@ -14,7 +14,7 @@ export async function GET(request: Request, ctx: RouteContext<"/admin/invoices/[
   // a login and the invoice as it is: never prerendered
   await connection();
   if (!dbConfigured()) return new Response("Not found", { status: 404, headers: NO_STORE });
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   const { id } = await ctx.params;
   const pdf = /^[0-9a-f-]{36}$/i.test(id) ? await invoicePdf(query, business.id, id) : null;
   if (!pdf) return new Response("Not found", { status: 404, headers: NO_STORE });

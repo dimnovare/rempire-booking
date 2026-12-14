@@ -9,7 +9,7 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { listStaff } from "@/lib/admin/staff";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { receiverEvents } from "@/lib/billing/events";
 import { sectionRows } from "@/lib/billing/export";
 import { listIssuers, listRents, receiverById } from "@/lib/billing/parties";
@@ -32,7 +32,7 @@ export default function ReceiverPage({ params, searchParams }: PageProps<"/admin
 async function Loaded({ params, searchParams }: Pick<PageProps<"/admin/invoices/receivers/[id]">, "params" | "searchParams">) {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   // ?tab=invoices opens on «Счета» (from a barber's month: «Прошлые счета»)
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const receiver = /^[0-9a-f-]{36}$/i.test(id) ? await receiverById(query, business.id, id) : null;

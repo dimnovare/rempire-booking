@@ -2,7 +2,9 @@
  * Every access right, as data (the owner, 19.11.2026: «add all switches»).
  * The list is the one in docs/altegio-rights.md: 209 rights in 13 groups and
  * 4 single rights (210 with «Доступ к разделу Типы уведомлений», from its help), each with its place in the tree, its words in three
- * languages and the roles that have it on by default.
+ * languages and the roles that have it on by default. Ours, which the list
+ * does not have, come last in their group (OUR_RIGHTS: «Счета и компании»,
+ * round 20).
  *
  *   key     stable; code asks for a right by it (src/lib/auth/rights.ts)
  *   parent  a nested right: it is off while its parent is off
@@ -57,14 +59,15 @@ export type GroupKey = (typeof GROUP_KEYS)[number];
 const ALL = "SM VW SP AD CC AC MG OW";
 
 /**
- * A group: its words, how many rights the list gives it, the presets whose
+ * A group: its words, how many rights it has (the list's, and ours), the presets whose
  * group switch is on, and whether the switch does anything here (`built`:
  * at least one right inside it works).
  */
 export const GROUPS: Record<GroupKey, Words & { size: number; on: string; built: boolean }> = {
   journal: { ru: "Журнал записей", et: "Broneeringute kalender", en: "Appointment Calendar", size: 8, on: "SM VW SP AD CC MG OW", built: true },
   visit: { ru: "Окно записи", et: "Broneeringu aken", en: "Appointment window", size: 31, on: "SM VW SP AD CC MG OW", built: true },
-  finance: { ru: "Финансы", et: "Rahandus", en: "Finance", size: 38, on: ALL, built: false },
+  // the list's 38 and ours, «Счета и компании» (round 20), the one that works
+  finance: { ru: "Финансы", et: "Rahandus", en: "Finance", size: 39, on: ALL, built: true },
   goods: { ru: "Товары", et: "Tooted", en: "Products", size: 39, on: "SM VW AD CC AC MG OW", built: false },
   staff: { ru: "Сотрудники", et: "Töötajad", en: "Team", size: 8, on: "SM MG OW", built: true },
   services: { ru: "Услуги", et: "Teenused", en: "Services", size: 12, on: "SM MG OW", built: true },
@@ -199,6 +202,9 @@ const ROWS = [
   ["finance.daily.export", "finance.daily", FIN_OUT, 0, "Доступ к выгрузке в Excel", "Access to download to Excel", "Excelisse eksportimise õigus"],
   ["finance.policies_view", null, DESK, 0, "Просмотр платёжных политик", "View payment policies", "Maksepoliitikate vaatamine"],
   ["finance.policies_manage", null, TOP, 0, "Управление платёжными политиками", "Manage payment policies", "Maksepoliitikate haldamine"],
+  // ours, not the list's (round 20): the door of «Счета» (src/lib/auth/current.ts, requireInvoices), until then every
+  // login of the salon's side; the logins that had it keep it (the migration of round 20, legacyRights)
+  ["finance.invoices", null, FIN, 1, "Счета и компании", "Invoices and companies", "Arved ja ettevõtted"],
 
   // ---- 4. Товары (39)
   ["goods.stores", null, NOT_SP, 0, "Склады: Доступ ко всем складам / только к выбранным", "Storage locations: all / selected", "Laod: kõik / ainult valitud"],
@@ -362,6 +368,9 @@ const ROWS = [
 ] as const;
 
 export type RightKey = (typeof ROWS)[number][0];
+
+/** The rights that are ours and not the list's (docs/altegio-rights.md has none of them): each the last of its group. */
+export const OUR_RIGHTS: readonly RightKey[] = ["finance.invoices"];
 
 /**
  * A right that carries a value instead of a plain switch:

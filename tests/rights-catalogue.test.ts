@@ -8,10 +8,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { can, canGroup, normalizeRights, toRights, type Holder } from "@/lib/auth/rights";
-import { GROUP_KEYS, GROUP_TOTALS, GROUPS, groupKey, isRoleCode, LIST_CODES, presetRights, PRESETS, RIGHTS, rightDef, rightsOf, ROLE_CODES, type GroupKey, type RoleCode } from "@/lib/auth/rights-catalogue";
+import { GROUP_KEYS, GROUP_TOTALS, GROUPS, groupKey, isRoleCode, LIST_CODES, OUR_RIGHTS, presetRights, PRESETS, RIGHTS, rightDef, rightsOf, ROLE_CODES, type GroupKey, type RoleCode } from "@/lib/auth/rights-catalogue";
 
 /** The list's sizes: 13 groups and the 4 single rights. */
 const SIZES: Record<GroupKey, number> = { journal: 8, visit: 31, finance: 38, goods: 39, staff: 8, services: 12, notify: 3, settings: 10, clients: 26, reports: 25, loyalty: 8, licence: 1, online: 1, single: 4 };
+/** A group's rights as the list has them: ours (OUR_RIGHTS, «Счета и компании» since round 20) left out. */
+const listed = (g: GroupKey) => rightsOf(g).filter((r) => !(OUR_RIGHTS as readonly string[]).includes(r.key));
+
 type DocRight = { n: number; depth: number; ru: string; on: RoleCode[] | null };
 
 /** The rights of the document, by group in its own order: «N. ↳ Русский — English — … On: AD MG OW.» */
@@ -40,11 +43,23 @@ function docRights(): DocRight[][] {
 describe("the catalogue is the list", () => {
   it("has the list's counts: 8, 31, 38, 39, 8, 12, 3, 10, 26, 25, 8, 1, 1, and the 4 single rights", () => {
     for (const g of GROUP_KEYS) {
-      expect(rightsOf(g).length, g).toBe(SIZES[g]);
-      expect(GROUPS[g].size, g).toBe(SIZES[g]);
+      expect(listed(g).length, g).toBe(SIZES[g]);
+      // the screen's «N из M прав» counts ours too
+      expect(GROUPS[g].size, g).toBe(rightsOf(g).length);
     }
-    expect(RIGHTS.length).toBe(214);
-    expect(RIGHTS.filter((r) => r.group !== "single").length).toBe(210);
+    expect(RIGHTS.length - OUR_RIGHTS.length).toBe(214);
+    expect(RIGHTS.filter((r) => r.group !== "single").length - OUR_RIGHTS.length).toBe(210);
+  });
+
+  it("ours, not the list's: «Счета и компании», the last right of «Финансы» (round 20)", () => {
+    expect(OUR_RIGHTS).toEqual(["finance.invoices"]);
+    const r = rightDef("finance.invoices")!;
+    expect(rightsOf("finance").at(-1)?.key).toBe("finance.invoices");
+    expect([r.ru, r.et, r.en]).toEqual(["Счета и компании", "Arved ja ettevõtted", "Invoices and companies"]);
+    expect(r).toMatchObject({ group: "finance", parent: null, built: true, value: null, period: false });
+    expect([...r.on].sort()).toEqual(["AC", "MG", "OW"]);
+    expect(RIGHTS.length).toBe(215);
+    expect(GROUPS.finance.size).toBe(39);
   });
 
   it("every key is there once, and a nested right follows its parent in its own group", () => {
@@ -75,7 +90,7 @@ describe("the catalogue is the list", () => {
     const doc = docRights();
     expect(doc.map((g) => g.length)).toEqual(GROUP_KEYS.map((g) => SIZES[g]));
     GROUP_KEYS.forEach((g, gi) => {
-      const ours = rightsOf(g);
+      const ours = listed(g);
       doc[gi].forEach((d, i) => {
         const r = ours[i];
         expect(d.n, `${g} #${i + 1}`).toBe(i + 1);
@@ -87,14 +102,16 @@ describe("the catalogue is the list", () => {
     });
   });
 
-  it("the built ones are the 70 our system has a function for", () => {
+  it("the built ones are the 71 our system has a function for", () => {
     const built = (g: GroupKey) => rightsOf(g).filter((r) => r.built).length;
     // settings: «Доступ к настройкам локации» since «Бренд», «Контакты», «Галерея» (20.11.2026)
     // notify: «SMS-» and «Email-уведомления» since «Уведомления» (20.11.2026), «Типы уведомлений» its door (round 13)
     // services: «Категория услуги» its own since round 13
     // reports: «Записи» (3), «Отзывы» (2), «Основные показатели» and «Визиты» with its phones (3), «Сообщения» with its phones (2)
-    expect(Object.fromEntries(GROUP_KEYS.map((g) => [g, built(g)]))).toEqual({ journal: 6, visit: 15, finance: 0, goods: 0, staff: 4, services: 8, notify: 3, settings: 7, clients: 16, reports: 10, loyalty: 0, licence: 0, online: 0, single: 1 });
-    expect(RIGHTS.filter((r) => r.built).length).toBe(70);
+    // finance: ours, «Счета и компании», the door of «Счета» (round 20); the list's 38 stay locked
+    expect(Object.fromEntries(GROUP_KEYS.map((g) => [g, built(g)]))).toEqual({ journal: 6, visit: 15, finance: 1, goods: 0, staff: 4, services: 8, notify: 3, settings: 7, clients: 16, reports: 10, loyalty: 0, licence: 0, online: 0, single: 1 });
+    expect(listed("finance").filter((r) => r.built)).toEqual([]);
+    expect(RIGHTS.filter((r) => r.built).length).toBe(71);
     // a group's switch does something exactly where a right inside it works; but «Онлайн-запись», whose own switch
     // is the list's right on the online-booking settings, the door of «Настройки → Онлайн-запись» (round 15)
     for (const g of GROUP_KEYS) expect(GROUPS[g].built, g).toBe(built(g) > 0 || g === "online");
@@ -108,9 +125,13 @@ describe("the eight presets", () => {
     for (const role of LIST_CODES) {
       const on = new Set(presetRights(role).on);
       for (const g of GROUP_KEYS) {
-        expect(rightsOf(g).filter((r) => on.has(r.key)).length, `${role} ${g}`).toBe(GROUP_TOTALS[g][role]);
+        expect(listed(g).filter((r) => on.has(r.key)).length, `${role} ${g}`).toBe(GROUP_TOTALS[g][role]);
       }
     }
+  });
+
+  it("«Счета и компании» is on for «Владелец», «Менеджер» and «Бухгалтер» only", () => {
+    expect(ROLE_CODES.filter((role) => presetRights(role).on.includes("finance.invoices"))).toEqual(["AC", "MG", "OW"]);
   });
 
   it("a group's switch is on wherever the list has the group on, also with no right in it", () => {

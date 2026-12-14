@@ -7,7 +7,7 @@
  */
 import { Suspense } from "react";
 import { serviceList } from "@/lib/admin/services";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { canGroup } from "@/lib/auth/rights";
 import { dbConfigured, query } from "@/lib/db";
 import { shopMode } from "@/lib/shop";
@@ -28,7 +28,7 @@ export default function ItemsPage() {
 async function Loaded() {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { user, business } = await requireAdmin();
+  const { user, business } = await requireInvoices();
   // the services are the section «Услуги» itself: a login without it sees the tab say so
   const services = canGroup(user, "services") ? await serviceList(query, business.id) : null;
   return (

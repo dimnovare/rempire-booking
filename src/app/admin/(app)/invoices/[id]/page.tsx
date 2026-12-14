@@ -13,7 +13,7 @@
  */
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { invoiceEvents } from "@/lib/billing/events";
 import { sectionRows } from "@/lib/billing/export";
 import { invoiceById, invoiceLines, issueBlock, upcomingNumber } from "@/lib/billing/invoices";
@@ -44,7 +44,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
 async function Loaded({ params }: { params: PageProps<"/admin/invoices/[id]">["params"] }) {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const inv = await invoiceById(query, business.id, id);

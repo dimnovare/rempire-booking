@@ -28,7 +28,7 @@ async function addLogin(page: Page, email: string): Promise<void> {
   await page.goto("/admin/account");
   await hydrated(page);
   if (await page.getByRole("link", { name: `${R.open}: ${email}` }).count()) return;
-  // «Добавить вход» opens the drawer «Новый вход» with the eight roles
+  // «Добавить вход» opens the drawer «Новый вход» with the nine roles
   await page.getByRole("button", { name: A.account.addUser }).click();
   const dw = page.getByRole("dialog", { name: A.account.newLogin });
   await dw.locator('input[type="email"]').fill(email);
@@ -63,7 +63,8 @@ test.describe("a login's rights", () => {
       await expect(page.locator(".rt-group:visible")).toHaveCount(14);
       await expect(page.locator(".rt-group:visible [data-count]")).toHaveCount(14);
       await expect(counter(page, "visit")).toHaveText(/^\d+ из 31 прав$/);
-      await expect(counter(page, "finance")).toHaveText(R.count(2, 38));
+      // the list's 38 and ours, «Счета и компании» (round 20): a barber's login has the list's two, locked
+      await expect(counter(page, "finance")).toHaveText(R.count(2, 39));
       const was = Number(((await counter(page, "journal").innerText()).match(/^(\d+) из 8 прав$/) ?? [])[1]);
       expect(was).toBeGreaterThan(0);
       const journal = await rightsGroup(page, "journal");
@@ -203,14 +204,15 @@ test.describe("a login's rights", () => {
   test("a right whose function we do not have is grey, says «нет в системе» and cannot be switched; the search finds rights by their words", async ({ page, barber }) => {
     await openRights(page, barber.email);
     // a whole group we have nothing of: its switch is locked, and so is every right in it
-    const finance = await rightsGroup(page, "finance");
-    await expect(finance.locator(".rt-gtitle .rt-lock")).toHaveText(R.locked);
-    await expect(finance.getByRole("switch", { name: R.groupOn(GROUPS.finance.ru) })).toBeDisabled();
-    const flow = finance.locator('[data-right="finance.flow"]');
-    await expect(flow).toHaveClass(/is-locked/);
-    await expect(flow.locator(".rt-lock")).toHaveText(R.locked);
-    await expect(sw(finance, "finance.flow")).toBeDisabled();
-    await expect(finance.locator(".rt-row .rt-sw:enabled")).toHaveCount(0);
+    // («Товары»; «Финансы» has «Счета и компании» since round 20)
+    const goods = await rightsGroup(page, "goods");
+    await expect(goods.locator(".rt-gtitle .rt-lock")).toHaveText(R.locked);
+    await expect(goods.getByRole("switch", { name: R.groupOn(GROUPS.goods.ru) })).toBeDisabled();
+    const moves = goods.locator('[data-right="goods.moves"]');
+    await expect(moves).toHaveClass(/is-locked/);
+    await expect(moves.locator(".rt-lock")).toHaveText(R.locked);
+    await expect(sw(goods, "goods.moves")).toBeDisabled();
+    await expect(goods.locator(".rt-row .rt-sw:enabled")).toHaveCount(0);
     // one locked right among working ones: a tap changes nothing, and nothing waits to be saved
     const journal = await rightsGroup(page, "journal");
     const wait = sw(journal, "journal.waitlist");
@@ -221,7 +223,13 @@ test.describe("a login's rights", () => {
     expect(await wait.isChecked()).toBe(state);
     await expect(dirty(page)).toHaveText("");
     // the menu of a group we have nothing of is not offered at all
-    await expect(finance.getByRole("button", { name: R.menu(GROUPS.finance.ru) })).toHaveCount(0);
+    await expect(goods.getByRole("button", { name: R.menu(GROUPS.goods.ru) })).toHaveCount(0);
+    // «Финансы»: the list's rights stay locked, ours works
+    const finance = await rightsGroup(page, "finance");
+    await expect(finance.locator(".rt-gtitle .rt-lock")).toHaveCount(0);
+    await expect(finance.locator('[data-right="finance.flow"]')).toHaveClass(/is-locked/);
+    await expect(finance.locator('[data-right="finance.invoices"]')).not.toHaveClass(/is-locked/);
+    await expect(finance.locator(".rt-row .rt-sw:enabled")).toHaveCount(1);
 
     // the search: only the groups with a match, opened, with what the match is nested under
     const search = page.locator(".rt:visible").getByRole("searchbox", { name: R.search });

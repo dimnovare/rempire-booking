@@ -9,7 +9,7 @@
  * in the address.
  */
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireInvoices } from "@/lib/auth/current";
 import { sectionRows } from "@/lib/billing/export";
 import { EMPTY_QUERY, listQueryOf } from "@/lib/billing/list";
 import { listIssuers } from "@/lib/billing/parties";
@@ -31,7 +31,7 @@ export default function InvoicesPage({ searchParams }: PageProps<"/admin/invoice
 async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoices">["searchParams"] }) {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { business } = await requireAdmin();
+  const { business } = await requireInvoices();
   const sp = await searchParams;
   const [{ rows, today }, issuers] = await Promise.all([sectionRows(query, business, A.inv.month), listIssuers(query, business.id)]);
   const asked = listQueryOf({ status: sp.status, from: sp.from, to: sp.to });

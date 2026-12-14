@@ -1,9 +1,9 @@
 /**
  * The logged-in staff user for this request: the one place that reads the
  * session cookie (the Data Access Layer of Next's auth guide). Every admin
- * page and every Server Action calls requireAdmin() itself, every barber
- * app page and action requireStaff(); the check in src/proxy.ts is only a
- * fast redirect for a missing cookie.
+ * page and every Server Action calls requireAdmin() itself (in «Счета»
+ * requireInvoices()), every barber app page and action requireStaff(); the
+ * check in src/proxy.ts is only a fast redirect for a missing cookie.
  */
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -96,6 +96,23 @@ export async function requireStaff(): Promise<BarberCtx> {
 export async function requireOwner(): Promise<{ user: StaffUser; business: Business }> {
   const ctx = await requireAdmin();
   if (ctx.user.role !== "owner") redirect("/admin");
+  return ctx;
+}
+
+/** Where a page or an action of a section the login has no right to sends it: «Нет доступа». */
+export const NO_ACCESS = "/admin/no-access";
+
+/**
+ * «Счета» and all in it (invoices, receivers, items, reports, settings,
+ * the files): a login of the salon's side with «Счета и компании»
+ * (finance.invoices, round 20; until then every such login). Every page,
+ * file and Server Action of the section calls this, or requireOwner for
+ * the owner's own; without the right it goes no further, to «Нет
+ * доступа». The menus leave «Счета» out by the same right (app-nav.ts).
+ */
+export async function requireInvoices(): Promise<{ user: StaffUser; business: Business }> {
+  const ctx = await requireAdmin();
+  if (!can(ctx.user, "finance.invoices")) redirect(NO_ACCESS);
   return ctx;
 }
 
