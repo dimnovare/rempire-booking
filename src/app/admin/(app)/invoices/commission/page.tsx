@@ -7,7 +7,8 @@
  * same switch as «Настройки»). The owner's alone, as the salon's % is.
  */
 import { Suspense } from "react";
-import { requireOwner } from "@/lib/auth/current";
+import { redirect } from "next/navigation";
+import { requireInvoices } from "@/lib/auth/current";
 import { listCommission } from "@/lib/billing/commission";
 import { dbConfigured, query } from "@/lib/db";
 import { todayIn } from "@/lib/tz";
@@ -28,7 +29,9 @@ export default function CommissionPage() {
 async function Loaded() {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
-  const { business } = await requireOwner();
+  // «Счета и компании», and the owner's own page (as requireOwner sends anyone else back)
+  const { user, business } = await requireInvoices();
+  if (user.role !== "owner") redirect("/admin");
   const rows = await listCommission(query, business);
   const s = business.settings;
   return (

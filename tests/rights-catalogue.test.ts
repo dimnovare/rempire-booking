@@ -57,7 +57,8 @@ describe("the catalogue is the list", () => {
     expect(rightsOf("finance").at(-1)?.key).toBe("finance.invoices");
     expect([r.ru, r.et, r.en]).toEqual(["Счета и компании", "Arved ja ettevõtted", "Invoices and companies"]);
     expect(r).toMatchObject({ group: "finance", parent: null, built: true, value: null, period: false });
-    expect([...r.on].sort()).toEqual(["AC", "MG", "OW"]);
+    // «Администратор» too: every admin login opened «Счета» before round 20 (054 keeps it so)
+    expect([...r.on].sort()).toEqual(["AC", "AD", "MG", "OW"]);
     expect(RIGHTS.length).toBe(215);
     expect(GROUPS.finance.size).toBe(39);
   });
@@ -131,7 +132,7 @@ describe("the eight presets", () => {
   });
 
   it("«Счета и компании» is on for «Владелец», «Менеджер» and «Бухгалтер» only", () => {
-    expect(ROLE_CODES.filter((role) => presetRights(role).on.includes("finance.invoices"))).toEqual(["AC", "MG", "OW"]);
+    expect(ROLE_CODES.filter((role) => presetRights(role).on.includes("finance.invoices"))).toEqual(["AD", "AC", "MG", "OW"]);
   });
 
   it("a group's switch is on wherever the list has the group on, also with no right in it", () => {
@@ -202,8 +203,10 @@ describe("«Ресепшн»: the shared desk computer every barber uses (round 
   it("is «Администратор» less exactly those: derived from it, so it follows the catalogue", () => {
     expect(rc.on.every((k) => ad.on.includes(k))).toBe(true);
     const gone = ad.on.filter((k) => !on.has(k));
-    const why = (k: string) => (k.startsWith("group:") ? (OFF_GROUPS as readonly string[]).includes(k.slice(6)) : (OFF_GROUPS as readonly string[]).includes(rightDef(k)!.group) || ["clients.export", ...MONEY_REPORTS].includes(k));
+    const why = (k: string) => (k.startsWith("group:") ? (OFF_GROUPS as readonly string[]).includes(k.slice(6)) : (OFF_GROUPS as readonly string[]).includes(rightDef(k)!.group) || ["clients.export", "reports.bookings.export", ...MONEY_REPORTS].includes(k));
     expect(gone.filter((k) => !why(k))).toEqual([]);
+    // a shared computer exports no list of bookings either (Claude's call, 14.12)
+    expect(on.has("reports.bookings.export")).toBe(false);
     // the client base and the list of bookings stay, as the front desk has them
     for (const k of [groupKey("clients"), "clients.show", "clients.card_contacts", "clients.edit", groupKey("reports"), "reports.bookings", "reports.visits"]) expect(on.has(k), k).toBe(true);
   });

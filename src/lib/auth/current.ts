@@ -116,6 +116,18 @@ export async function requireInvoices(): Promise<{ user: StaffUser; business: Bu
   return ctx;
 }
 
+/**
+ * «Мои деньги» in the barber app (/b/money and its PDFs): a barber always
+ * sees his own. A salon-side login on a barber's column (/b/pick) sees his
+ * sums and invoices only with «Счета и компании» (round 20), so the shared
+ * desk computer does not.
+ */
+export async function requireStaffMoney(): Promise<BarberCtx> {
+  const ctx = await requireStaff();
+  if (ctx.user.role !== "staff" && !can(ctx.user, "finance.invoices")) redirect("/b");
+  return ctx;
+}
+
 /** The client's address. Vercel sets x-real-ip and overwrites x-forwarded-for, so neither can be faked there. */
 export async function clientIp(): Promise<string> {
   const h = await headers();

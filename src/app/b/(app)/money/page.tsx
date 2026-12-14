@@ -8,7 +8,7 @@
  */
 import Link from "next/link";
 import { Suspense } from "react";
-import { requireStaff } from "@/lib/auth/current";
+import { requireStaffMoney } from "@/lib/auth/current";
 import { ratesUsed } from "@/lib/billing/commission";
 import { monthMoments, monthRange, type Invoice } from "@/lib/billing/invoices";
 import { referenceNumber } from "@/lib/billing/reference";
@@ -59,7 +59,7 @@ function periodText(i: Invoice, M: Copy["money"]): string {
 async function Money({ searchParams }: { searchParams: PageProps<"/b/money">["searchParams"] }) {
   const B = await getB();
   if (!dbConfigured()) return <p className="adm-wait">{B.noDb}</p>;
-  const { business, staff } = await requireStaff();
+  const { business, staff } = await requireStaffMoney();
   const sp = await searchParams;
   const tz = business.timezone;
   const today = todayIn(tz);

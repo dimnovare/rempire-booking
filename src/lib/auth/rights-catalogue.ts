@@ -204,7 +204,7 @@ const ROWS = [
   ["finance.policies_manage", null, TOP, 0, "Управление платёжными политиками", "Manage payment policies", "Maksepoliitikate haldamine"],
   // ours, not the list's (round 20): the door of «Счета» (src/lib/auth/current.ts, requireInvoices), until then every
   // login of the salon's side; the logins that had it keep it (the migration of round 20, legacyRights)
-  ["finance.invoices", null, FIN, 1, "Счета и компании", "Invoices and companies", "Arved ja ettevõtted"],
+  ["finance.invoices", null, "AD AC MG OW", 1, "Счета и компании", "Invoices and companies", "Arved ja ettevõtted"],
 
   // ---- 4. Товары (39)
   ["goods.stores", null, NOT_SP, 0, "Склады: Доступ ко всем складам / только к выбранным", "Storage locations: all / selected", "Laod: kõik / ainult valitud"],
@@ -454,7 +454,8 @@ export type PresetSet = { on: string[]; values: RightValues };
  */
 const RECEPTION_OFF_GROUPS: readonly GroupKey[] = ["finance", "staff", "services", "notify", "settings", "online", "licence"];
 /** The reports that show sums («Основные показатели», the analytics), and the client export. */
-const RECEPTION_OFF: readonly string[] = ["reports.dashboard", "reports.receptionists", "reports.sales_staff", "reports.sales_staff_time", "reports.sales_services", "reports.sales_clients", "clients.export"];
+/** and the bookings list to Excel: a shared computer exports no client lists (Claude's call, 14.12; Renat may switch it on) */
+const RECEPTION_OFF: readonly string[] = ["reports.dashboard", "reports.receptionists", "reports.sales_staff", "reports.sales_staff_time", "reports.sales_services", "reports.sales_clients", "clients.export", "reports.bookings.export"];
 
 /** Does «Ресепшн» leave this out of «Администратор»'s set? A group switch by its group, a right by its group or itself. */
 const receptionDrops = (key: string): boolean =>
