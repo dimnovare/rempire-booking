@@ -7,7 +7,7 @@
  * keeps the rc- and msg- rules it had.
  */
 .msg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.msg-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--raise); color: var(--fg); font: 500 12px/16px var(--body); white-space: nowrap; }
+.msg-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--raise); color: var(--fg); font: 500 12px/16px var(--body); white-space: nowrap; }
 .msg-chip > span { color: var(--mute); font-weight: 400; }
 .msg-chip:hover { border-color: var(--dim); }
 .msg-chip[aria-pressed="true"] { border-color: var(--sel); background: var(--sel); color: var(--raise); font-weight: 600; }

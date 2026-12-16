@@ -310,7 +310,7 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
         {(["", ...MESSAGE_CHANNEL_FILTERS] as const).map((k) => (
           <button key={k || "all"} type="button" className="msg-chip" aria-pressed={asked.channel === k} onClick={() => pickChannel(k)}>
             {k ? V.channels[k] : V.chipAll}
-            <span className="num">{` · ${data.counts[k || "all"]}`}</span>
+            <span className="num">{data.counts[k || "all"]}</span>
           </button>
         ))}
       </div>

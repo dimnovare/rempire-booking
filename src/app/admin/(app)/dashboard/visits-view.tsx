@@ -297,7 +297,7 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
 
       <div className="dsv-stats" role="group" aria-label={D.todayNums}>
         {PICKS.map((p) => (
-          <button key={p} type="button" className={`dsv-stat is-${p}`} aria-pressed={pick === p} aria-controls="dsv-left" disabled={vBusy && pick !== p} onClick={() => pickTo(p)}>
+          <button key={p} type="button" className={`dsv-stat is-${p}${T[p] > 0 ? " is-some" : ""}`} aria-pressed={pick === p} aria-controls="dsv-left" disabled={vBusy && pick !== p} onClick={() => pickTo(p)}>
             <span>{D.stats[p]}</span>
             <b className="num">{T[p]}</b>
           </button>
