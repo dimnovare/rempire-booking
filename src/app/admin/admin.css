@@ -3156,7 +3156,7 @@ button.sc-cell:not(.is-on):hover { background: #f0f3f8; }
   .adm-page.adm-wide.adm-dsk, .adm-page.adm-wide.adm-dsv { padding: 20px 24px 40px; }
   .dsk, .dsv { gap: 20px; font: 400 13px/18px var(--body); }
   .dsk .adm-h1, .dsv .adm-h1 { font: 400 24px/32px var(--body); }
-  .dsk { max-width: 800px; }
+  .dsk { max-width: none; }
   .dsk-card { gap: 20px; padding: 20px; }
   .dsk-card h2 { font: 500 20px/24px var(--body); }
   .dsk-card + .dsk-card { margin-top: 4px; }

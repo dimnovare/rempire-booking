@@ -125,11 +125,26 @@ const checks = (wide: boolean) => {
       await tabs.nth(0).click();
       await expect(page.locator(".dsv-left:visible")).toHaveCount(1);
     }
-    // each day of the visits has its heading and its whole count («12 визитов · пришли 3»); the demo may have none ahead
-    const rows = page.locator(".dsv-row:visible");
+    // today's numbers on top (round 21): five, each a number; one tapped lists its visits, tapped again the list is back
+    const stats = page.locator(".dsv-stat:visible");
+    await expect(stats).toHaveCount(5);
+    await expect(stats.first()).toContainText(D.stats.visits);
+    await expect(stats.first().locator("b")).toHaveText(/^\d+$/);
+    await stats.first().click();
+    await expect(stats.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { level: 2, name: D.pickedList(D.stats.visits) })).toBeVisible();
+    await expect(page.locator(".dsv-left:visible")).toHaveAttribute("aria-busy", "false");
+    await stats.first().click();
+    await expect(stats.first()).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("heading", { level: 2, name: D.visitsTitle })).toBeVisible();
+    await expect(page.locator(".dsv-left:visible")).toHaveAttribute("aria-busy", "false");
+    // each day of the visits has its heading and its whole count («12 визитов · пришли 3»); the demo may have none ahead.
+    // From 900px a table: the status by shape and word, the sum; a phone keeps its cards
+    const rows = page.locator(wide ? ".dsv-tr:visible" : ".dsv-row:visible");
     if (await rows.count()) {
-      await expect(page.locator(".dsv-left .dsv-day-head span:visible").first()).toHaveText(/\d/);
-      await expect(rows.first().locator(".dsv-pill")).toHaveText(new RegExp(Object.values(D.pill).join("|")));
+      await expect(page.locator(wide ? ".dsv-left .dsv-tday span:visible" : ".dsv-left .dsv-day-head span:visible").first()).toHaveText(/\d/);
+      await expect(rows.first().locator(wide ? ".dsv-st" : ".dsv-pill")).toHaveText(new RegExp(Object.values(D.pill).join("|")));
+      if (wide) await expect(rows.first().locator(".c-sum")).toHaveText(/\d €$/);
     }
     expect(await smallTargets(page)).toEqual([]);
     await page.getByRole("button", { name: D.past }).click();
@@ -205,6 +220,24 @@ const checks = (wide: boolean) => {
     const n = Number(await found.locator("b").textContent());
     if (n > 0) await expect(page.locator(wide ? ".msg-table tbody tr:visible" : ".msg-rows li:visible").first()).toBeVisible();
     else await expect(page.getByText(A.messages.none)).toBeVisible();
+    if (wide) {
+      // the channel as chips with their counts (round 21): «WhatsApp» lists the SMS that went WhatsApp first
+      const chips = page.locator(".msg-chip");
+      await expect(chips).toHaveCount(5);
+      await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
+      await chips.filter({ hasText: A.messages.channels.whatsapp }).click();
+      await expect(chips.filter({ hasText: A.messages.channels.whatsapp })).toHaveAttribute("aria-pressed", "true");
+      await expect(found).toBeVisible();
+      await chips.first().click();
+      await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
+    } else {
+      // a phone: the channel in the filters' sheet, WhatsApp too
+      await page.getByRole("button", { name: A.messages.filters }).click();
+      await page.locator("form#msg-f").getByLabel(A.messages.channel).selectOption("whatsapp");
+      await page.locator("button[form=msg-f]").click();
+      await expect(page.locator("form#msg-f")).toHaveCount(0);
+      await expect(found).toBeVisible();
+    }
     await expectNoSideScroll(page);
     await shot(page, "messages", wide);
   });

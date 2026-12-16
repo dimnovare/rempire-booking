@@ -295,6 +295,26 @@ export function sends(ns: NotifySettings, type: TypeKey, channel: NChannel): boo
   return true;
 }
 
+/**
+ * The client's e-mails that go only to an address a confirmation letter
+ * was sent to for that visit (src/lib/outbox.ts, the reminder's and the
+ * no-show's; src/lib/booking.ts, the moved and cancelled letters): the
+ * address is the one the client typed when he booked, and only the
+ * confirmation proves it. The review request falls back to the card's
+ * address, so it is not among them.
+ */
+export const NEEDS_CONFIRMATION: readonly string[] = ["reminder.email", "moved.email", "cancelled.email", "no_show.email"];
+export const needsConfirmation = (type: TypeKey, channel: NChannel): boolean => NEEDS_CONFIRMATION.includes(`${type}.${channel}`);
+
+/**
+ * Is this e-mail silently not sent because «Подтверждение» is off (round
+ * 21, board 10)? Its own switches may be on: with no confirmation letter
+ * there is no address to send it to.
+ */
+export function heldByConfirmation(ns: NotifySettings, type: TypeKey, channel: NChannel): boolean {
+  return needsConfirmation(type, channel) && sends(ns, type, channel) && !sends(ns, "confirmation", "email");
+}
+
 /** The same by an outbox row's kind; a kind with no switch here (a login code, an invoice, a written message) always goes. */
 export function sendsKind(ns: NotifySettings, kind: string, channel: NChannel): boolean {
   const t = typeOfKind(kind);

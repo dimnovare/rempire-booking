@@ -1,8 +1,9 @@
 /**
  * /admin/analytics «Основные показатели» (Dim, 20.11.2026: copy the tool's
- * dashboard now; docs/altegio-pages.md, «D. Dashboards»): one column of
- * three cards, «Продажи», «Посещаемость» and «Заполненность», each figure
- * against the period before it, and a chart in each.
+ * dashboard now; docs/altegio-pages.md, «D. Dashboards»): three cards,
+ * «Продажи», «Посещаемость» and «Заполненность», side by side on a wide
+ * screen (round 21, board 3), each figure against the period before it
+ * (hidden when that period had too few visits), and a chart in each.
  *
  *   /admin/analytics                                  the last 30 days
  *   /admin/analytics?from=2026-10-01&to=2026-10-31    a period
@@ -20,7 +21,7 @@
  */
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { kpiReport, periodDays } from "@/lib/admin/dashboards";
+import { CHANGE_MIN_VISITS, kpiReport, periodDays } from "@/lib/admin/dashboards";
 import { phoneKpi } from "@/lib/admin/phone-kpi";
 import { listStaff } from "@/lib/admin/staff";
 import { requireAdmin } from "@/lib/auth/current";
@@ -75,6 +76,7 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/analyt
           today={todayIn(business.timezone)}
           staff={seen.map((s) => ({ id: s.id, name: s.name, active: s.active }))}
           cards={canGroup(user, "clients")}
+          minVisits={CHANGE_MIN_VISITS}
         />
       </div>
     </>

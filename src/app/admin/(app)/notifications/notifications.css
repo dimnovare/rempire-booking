@@ -95,6 +95,11 @@
 .ntf-meter-bar i { position: absolute; inset: 0 auto 0 0; background: #2fb344; }
 .ntf-meter-bar.is-many i { background: #f59f00; }
 .ntf-warn { color: #8a6100; }
+/* round 21 (board 10): an e-mail that does not go, as «Запись создана» (the confirmation) is off */
+.ntf-held { color: var(--warn); }
+.ntf-row.is-off .ntf-name small .ntf-held { color: inherit; }
+.ntf-chip.is-held { text-decoration: line-through; }
+.ntf-held-note { border-color: var(--warn); }
 
 /* the letter's own text («Дополнительная информация в Email»), folded under the e-mail's card */
 .ntf-extra { border-top: 1px solid #e9ecf2; }

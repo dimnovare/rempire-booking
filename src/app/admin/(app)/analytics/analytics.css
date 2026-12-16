@@ -1,0 +1,27 @@
+/*
+ * «Основные показатели» from 900px (kpi-view.tsx), round 21, board 3: the
+ * page fills the content area. «Продажи», «Посещаемость» and
+ * «Заполненность» stand side by side from 1400px, two a row from 1100px,
+ * one under the other below. In a column the KPI cards fit as many a row as
+ * their numbers allow. The line under «Период» says why no change is shown.
+ * Its own file, so admin.css keeps only its .dsk lines (the phone is
+ * phone-kpi.css).
+ */
+.dsk-few { margin: -8px 0 0; color: var(--dim); font: 400 12px/16px var(--body); }
+.dsk-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
+/* a dashed series' marker in the tip and the legend */
+.dsk-tip i.is-dash, .dsk-legend i.is-dash { width: 14px; height: 0; border-top: 2px dashed currentColor; border-radius: 0; background: none; vertical-align: 3px; }
+
+@media (min-width: 900px) {
+  /* the cards sit in a grid: no margin between two of them */
+  .dsk-cols > .dsk-card + .dsk-card { margin-top: 0; }
+}
+@media (min-width: 1100px) {
+  .dsk-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dsk-cols .dsk-kpis { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .dsk-cols .dsk-kpi { padding: 12px; }
+  .dsk-cols .dsk-kpi-val b { font-size: 20px; line-height: 28px; overflow-wrap: normal; white-space: nowrap; }
+}
+@media (min-width: 1400px) {
+  .dsk-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

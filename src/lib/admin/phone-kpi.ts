@@ -45,6 +45,8 @@ export type PhoneKpi = {
   staffId: string | null;
   /** «Выручка»: services and goods, cents */
   revenue: Figure;
+  /** the period before had enough visits for its change to be shown (dashboards.ts, CHANGE_MIN_VISITS) */
+  compared: boolean;
   bars: PhoneBar[];
   /** the lime bar's index, -1 for none */
   lit: number;
@@ -134,6 +136,7 @@ export async function phoneKpi(q: Querier, business: Business, raw: PhoneKpiQuer
     prev: report.prev,
     staffId: report.staffId,
     revenue: S.total,
+    compared: report.compared,
     bars,
     lit,
     clients: report.attendance.clients.cur,

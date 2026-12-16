@@ -1,0 +1,23 @@
+/*
+ * «Сообщения» from 900px (messages-view.tsx), round 21, board 9: the
+ * channel as a row of chips with their counts, applied at once (the picked
+ * one dark, as a choice); the search takes the filter row's fourth place;
+ * the table across the page; «WhatsApp → SMS» in the channel column, and a
+ * line under the table that says what it means. Its own file: admin.css
+ * keeps the rc- and msg- rules it had.
+ */
+.msg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.msg-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--raise); color: var(--fg); font: 500 12px/16px var(--body); white-space: nowrap; }
+.msg-chip > span { color: var(--mute); font-weight: 400; }
+.msg-chip:hover { border-color: var(--dim); }
+.msg-chip[aria-pressed="true"] { border-color: var(--sel); background: var(--sel); color: var(--raise); font-weight: 600; }
+.msg-chip[aria-pressed="true"] > span { color: inherit; }
+.msg-chip:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+.msg-route { font-weight: 500; white-space: nowrap; }
+.msg-wa-note { margin: 10px 2px 0; max-width: 900px; }
+
+@media (min-width: 900px) {
+  .msg-grid > input[type="search"] { grid-column: span 2; }
+  .msg-table { width: 100%; }
+  .msg-table td[data-col="channel"] { width: 150px; }
+}

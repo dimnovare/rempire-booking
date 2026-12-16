@@ -19,7 +19,10 @@ import { useLayoutEffect, useRef, useState } from "react";
 export type Series = {
   key: string;
   label: string;
+  /** a CSS colour: the admin's tokens, var(--fg) … */
   color: string;
+  /** a dashed line (LineChart), and a dash in the legend */
+  dash?: boolean;
   values: number[];
 };
 
@@ -228,7 +231,7 @@ function Frame({
             <b>{dayTitle(dates[hover])}</b>
             {series.map((s) => (
               <span key={s.key}>
-                <i style={{ background: s.color }} />
+                <Mark s={s} />
                 {s.label}: <b>{format(s.values[hover] ?? 0)}</b>
               </span>
             ))}
@@ -239,7 +242,7 @@ function Frame({
         <ul className="dsk-legend">
           {series.map((s) => (
             <li key={s.key}>
-              <i style={{ background: s.color }} />
+              <Mark s={s} />
               {s.label}
             </li>
           ))}
@@ -275,6 +278,11 @@ function Frame({
   );
 }
 
+/** A series' marker in the tip and the legend: a dot, or a dash for a dashed line. */
+function Mark({ s }: { s: Series }) {
+  return s.dash ? <i className="is-dash" style={{ color: s.color }} /> : <i style={{ background: s.color }} />;
+}
+
 type Geometry = {
   x: (i: number) => number;
   y: (v: number) => number;
@@ -294,7 +302,8 @@ export function LineChart(props: Common) {
             <path
               d={smoothPath(s.values.map((v, i) => [g.x(i), g.y(v)]))}
               fill="none"
-              stroke={s.color}
+              style={{ stroke: s.color }}
+              strokeDasharray={s.dash ? "5 4" : undefined}
               strokeWidth={2}
               strokeOpacity={0.85}
               strokeLinecap="round"
@@ -305,7 +314,7 @@ export function LineChart(props: Common) {
                 cx={g.x(g.hover)}
                 cy={g.y(s.values[g.hover] ?? 0)}
                 r={4}
-                fill={s.color}
+                style={{ fill: s.color }}
                 stroke="#fff"
                 strokeWidth={2}
               />
@@ -352,7 +361,7 @@ export function StackedBars({
                 width={bw}
                 height={h}
                 rx={Math.min(2, bw / 4)}
-                fill={s.color}
+                style={{ fill: s.color }}
               />
             ) : null;
           });

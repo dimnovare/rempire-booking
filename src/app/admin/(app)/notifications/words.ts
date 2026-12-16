@@ -54,3 +54,27 @@ export function summary(N: N, key: TypeKey, channels: { ch: NChannel; on: boolea
       return N.sub.now;
   }
 }
+
+type Ch = { ch: NChannel; on: boolean; timing: Timing; needsConfirmation?: boolean };
+
+/**
+ * The e-mails of a type that are on but do not go, as «Подтверждение» is
+ * off (round 21, board 10): they go only to an address a confirmation
+ * letter was sent to (src/lib/admin/notifications.ts, needsConfirmation).
+ */
+export const heldOf = (channels: Ch[], confirmationSends: boolean): NChannel[] =>
+  confirmationSends ? [] : channels.filter((c) => c.on && c.needsConfirmation).map((c) => c.ch);
+
+/**
+ * The list's line with what «Подтверждение» off keeps back: «не уходит:
+ * выключено подтверждение» when nothing else of the type goes, else the
+ * line of the rest and «e-mail не уходит без подтверждения». `held`: say it
+ * as a warning.
+ */
+export function lineOf(N: N, key: TypeKey, channels: Ch[], confirmationSends: boolean): { text: string; held: boolean } {
+  const held = heldOf(channels, confirmationSends);
+  if (!held.length) return { text: summary(N, key, channels), held: false };
+  const rest = channels.map((c) => (held.includes(c.ch) ? { ...c, on: false } : c));
+  if (!rest.some((c) => c.on)) return { text: N.held, held: true };
+  return { text: `${summary(N, key, rest)} · ${N.heldMail}`, held: true };
+}

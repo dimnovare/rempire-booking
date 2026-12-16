@@ -1,0 +1,88 @@
+/*
+ * «Визиты» (visits-view.tsx), round 21, board 4: the day at a glance.
+ * Today's numbers on top, five white tiles (the no-shows' number in the
+ * warning red); a tapped one has the dark edge of a choice. From 900px the
+ * visits are a table on the panel's white: a grey head, a heading row a
+ * day, rows of 54px; the status by shape and word, not colour alone:
+ * «Ждём» outlined, «Подтверждена» outlined dark with a tick, «Пришёл»
+ * filled dark, «Не пришёл» red words; the barber's initials in a grey
+ * round; the lime «Сейчас HH:MM» line in today's group. The table takes
+ * 2fr beside the feed's 1fr from 1400px, the whole width below. A phone
+ * keeps its cards (admin.css) and its two tabs; the numbers sit over the
+ * tab «Визиты» only. Its own file: admin.css keeps the rest of dsv-.
+ */
+.dsv-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dsv-stat { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 2px; min-width: 0; min-height: 56px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--raise); color: var(--fg); text-align: left; }
+.dsv-stat > span { color: var(--mute); font: 400 12px/16px var(--body); overflow-wrap: anywhere; }
+.dsv-stat > b { font: 600 18px/24px var(--body); font-variant-numeric: tabular-nums; }
+.dsv-stat.is-noShow > b { color: var(--warn); }
+.dsv-stat:hover:not(:disabled) { border-color: var(--dim); }
+.dsv-stat[aria-pressed="true"] { border-color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel); }
+.dsv-stat:disabled { opacity: .6; }
+.dsv-stat:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+
+@media (max-width: 899px) {
+  .dsv.is-tab-feed .dsv-stats { display: none; }
+}
+
+@media (min-width: 900px) {
+  .dsv-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .dsv-stat { min-height: 64px; padding: 10px 14px; }
+  .dsv-stat > b { font-size: 22px; line-height: 28px; }
+
+  /* one column below 1400px: the table needs the width */
+  .dsv .dsv-cols { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+
+  /* the table sits on the panel's white, edge to edge */
+  .dsv-left .dsv-body { padding: 0 0 12px; }
+  .dsv-left .dsv-body > .adm-meta { padding: 20px 16px 8px; }
+  .dsv-left .dsv-more { width: auto; margin: 12px 16px 0; }
+
+  .dsv-table { width: 100%; border-collapse: collapse; table-layout: fixed; color: var(--fg); font: 400 13px/18px var(--body); }
+  .dsv-table thead th { height: 36px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--ink); color: var(--mute); font: 500 12px/16px var(--body); text-align: left; white-space: nowrap; }
+  .dsv-table th:first-child, .dsv-table td:first-child { padding-left: 16px; }
+  .dsv-table th:last-child, .dsv-table td:last-child { padding-right: 16px; }
+  .dsv-table .c-time { width: 92px; }
+  .dsv-table .c-client { width: 24%; }
+  .dsv-table .c-svc { width: 28%; }
+  .dsv-table .c-st { width: 128px; }
+  .dsv-table .c-sum { width: 84px; text-align: right; }
+
+  /* a day's heading row */
+  .dsv-tday th { padding: 16px 12px 8px 16px; background: var(--raise); text-align: left; font-weight: 400; }
+  .dsv-tday h3 { display: inline; margin: 0 12px 0 0; color: var(--fg); font: 600 13px/16px var(--body); }
+  .dsv-tday span { color: var(--dim); font: 400 12px/16px var(--body); }
+
+  /* a visit: the whole row opens it */
+  .dsv-tr { cursor: pointer; }
+  .dsv-tr td { height: 54px; padding: 6px 12px; border-top: 1px solid var(--line); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dsv-tr:hover td { background: var(--ink); }
+  .dsv-tr.is-opening { opacity: .6; cursor: progress; }
+  .dsv-tr td > b, .dsv-tr td > small { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .dsv-tr td > b { font-weight: 600; }
+  .dsv-tr td > small { color: var(--mute); font-size: 12px; line-height: 16px; }
+  .dsv-tname { display: block; max-width: 100%; min-width: 24px; height: 24px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; text-align: left; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+  .dsv-tr:hover .dsv-tname { text-decoration-color: currentColor; }
+  .dsv-tname:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; border-radius: 4px; }
+  .dsv-tname:disabled { cursor: progress; }
+  .dsv-tr .c-staff { white-space: nowrap; }
+  .dsv-ini { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 8px; border-radius: 50%; background: var(--line-2); color: var(--fg); font: 600 10px/1 var(--body); vertical-align: middle; }
+  .dsv-tstaff { vertical-align: middle; }
+
+  /* the status: by shape and word */
+  .dsv-st { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); color: var(--fg); font: 600 12px/1 var(--body); white-space: nowrap; }
+  .dsv-st.is-confirmed { border-color: var(--fg); }
+  .dsv-st.is-confirmed::before { content: "✓"; font-weight: 600; }
+  .dsv-st.is-came { border-color: var(--fg); background: var(--fg); color: var(--raise); }
+  .dsv-st.is-noShow { border-color: color-mix(in srgb, var(--warn) 35%, transparent); color: var(--warn); }
+
+  /* «Сейчас HH:MM»: the lime label on a line where the clock is */
+  .dsv-now td { height: 22px; padding: 0 16px; border: 0; }
+  .dsv-now div { display: flex; align-items: center; gap: 8px; }
+  .dsv-now div::after { content: ""; flex: 1; height: 2px; border-radius: 1px; background: var(--lime-line); }
+  .dsv-now span { flex: none; padding: 2px 6px; border-radius: 4px; background: var(--lime); color: var(--on-lime); font: 600 11px/16px var(--body); font-variant-numeric: tabular-nums; }
+}
+
+@media (min-width: 1400px) {
+  .dsv .dsv-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+}

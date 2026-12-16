@@ -10,7 +10,10 @@
  *   «Визиты» (/admin/dashboard), the first page of «Отчёты» in the tool
  *     listDashVisits  the visits ahead («предстоящие») or behind
  *                     («прошедшие»), in time order, with each listed day's
- *                     whole count for its heading («12 визитов · пришли 3»);
+ *                     whole count for its heading («12 визитов · пришли 3»),
+ *                     and today's numbers on top of the page (round 21,
+ *                     board 4: visits, came, waiting, no-shows, booked
+ *                     online today); a number tapped lists its visits;
  *     listFeed        «Лента активности по записям»: the bookings something
  *                     happened to, the latest first, each with its history
  *                     from the audit log;
@@ -50,7 +53,9 @@
  *     заполненность» is the mean of the first over the days someone works;
  *   - the change: (now − before) / before, rounded to a whole per cent; 0
  *     when both are 0; null when only the period before is 0 (no base to
- *     compare with: the page shows «—»).
+ *     compare with: the page shows «—»). With fewer than CHANGE_MIN_VISITS
+ *     visits in the period before the pages show no change at all
+ *     (`compared`).
  * Days are the salon's own (business.timezone).
  *
  * **Whose** (src/lib/auth/rights.ts): «Основные показатели» needs its right
@@ -143,6 +148,16 @@ export type Figure = { cur: number; prev: number; change: number | null };
 export const figure = (cur: number, prev: number): Figure => ({ cur, prev, change: changePct(cur, prev) });
 
 /**
+ * A period before with fewer visits than this is no base to compare with:
+ * one visit then and 96 now reads «↑ 9502 %» (round 21, board 3). The
+ * pages hide every change of such a report (KpiReport.compared); the
+ * figures keep their own change for whoever wants it.
+ */
+export const CHANGE_MIN_VISITS = 10;
+/** Are the changes worth showing: did the period before have at least CHANGE_MIN_VISITS visits? */
+export const changesShown = (prevVisits: number): boolean => prevVisits >= CHANGE_MIN_VISITS;
+
+/**
  * Whose figures: the barbers the login sees in the journal, narrowed to the
  * one picked. Null: everyone's. An empty list: nobody's (a barber the login
  * does not see is nobody, as in «Записи»).
@@ -172,6 +187,8 @@ export type KpiReport = {
   prev: Period;
   /** the barber picked in «Фильтры», as applied; null: all the login sees */
   staffId: string | null;
+  /** the period before had CHANGE_MIN_VISITS visits or more: the pages show the changes */
+  compared: boolean;
   sales: {
     /** cents */
     total: Figure;
@@ -426,6 +443,7 @@ export async function kpiReport(q: Querier, business: Business, raw: KpiQuery, w
     period,
     prev,
     staffId: picked,
+    compared: changesShown(b.visits),
     sales: {
       total: figure(a.servicesCents + a.goodsCents, b.servicesCents + b.goodsCents),
       services: figure(a.servicesCents, b.servicesCents),
@@ -523,6 +541,19 @@ export const VISITS_MORE = 20;
 
 export type DashWhen = "upcoming" | "past";
 
+/**
+ * The numbers on top of «Визиты» (round 21, board 4), the salon's today, in
+ * the login's scope: the visits that start today (cancelled ones not), of
+ * them the ones the client came to, the ones still waiting (confirmed or
+ * not) and the no-shows; and the bookings the client made online today, for
+ * any day (cancelled ones not).
+ */
+export type DashToday = { visits: number; came: number; waiting: number; noShow: number; online: number };
+
+/** A number of DashToday tapped: the list shows exactly its visits, the soonest first. */
+export const DASH_PICKS = ["visits", "came", "waiting", "noShow", "online"] as const;
+export type DashPick = (typeof DASH_PICKS)[number];
+
 export type DashVisit = {
   id: string;
   start: number;
@@ -537,6 +568,8 @@ export type DashVisit = {
   status: string;
   confirmed: boolean;
   source: string;
+  /** what the visit costs as booked (services and any special time's extra), cents */
+  totalCents: number;
 };
 
 /**
@@ -546,8 +579,8 @@ export type DashVisit = {
  */
 export type DashDay = { visits: number; came: number; noShow: number };
 
-/** `days`: each day of `rows` (the salon's own, YYYY-MM-DD) as a whole. */
-export type DashVisits = { rows: DashVisit[]; more: boolean; upcoming: number; days: Record<string, DashDay> };
+/** `days`: each day of `rows` (the salon's own, YYYY-MM-DD) as a whole; `today` the numbers on top. */
+export type DashVisits = { rows: DashVisit[]; more: boolean; upcoming: number; days: Record<string, DashDay>; today: DashToday };
 
 /** What the page offers a login. The screen only hides by these; every action asks again. */
 export type DashMay = {
@@ -584,11 +617,12 @@ type DashRow = {
   status: string;
   confirmed: boolean;
   source: string;
+  total_cents: number;
   services: L10n[] | string;
 };
 
 const DASH_COLS = `a.id, a.staff_id, s.display_name as staff_name, a.client_id, c.name as client_name, c.phone_e164,
-       a.starts_at, a.ends_at, a.status, a.confirmed_at is not null as confirmed, a.source,
+       a.starts_at, a.ends_at, a.status, a.confirmed_at is not null as confirmed, a.source, a.total_cents,
        (select coalesce(json_agg(l.name order by l.position), '[]'::json) from appointment_services l where l.appointment_id = a.id) as services`;
 
 const dashOf = (r: DashRow, phones: boolean): DashVisit => ({
@@ -604,6 +638,7 @@ const dashOf = (r: DashRow, phones: boolean): DashVisit => ({
   status: r.status,
   confirmed: r.confirmed === true,
   source: r.source,
+  totalCents: Number(r.total_cents ?? 0),
 });
 
 /** The scope of «Записи» for this login, as a WHERE over `appointments a` joined to `clients c`, and a way to add values. */
@@ -622,7 +657,45 @@ const int = (v: unknown, min: number, max: number, dflt: number) => {
   return Number.isInteger(n) && n >= min && n <= max ? n : dflt;
 };
 
-const NO_VISITS: DashVisits = { rows: [], more: false, upcoming: 0, days: {} };
+const NO_TODAY: DashToday = { visits: 0, came: 0, waiting: 0, noShow: 0, online: 0 };
+const NO_VISITS: DashVisits = { rows: [], more: false, upcoming: 0, days: {}, today: NO_TODAY };
+
+/** The salon's today as two instants: its start and the next day's. */
+function todayBounds(business: Business, now: number): [Date, Date] {
+  const tz = business.timezone;
+  const day = todayIn(tz, now);
+  return [new Date(startOfDay(day, tz)), new Date(startOfDay(addDays(day, 1), tz))];
+}
+
+/** What each number on top lists, over `appointments a`: `d0`, `d1` are today's bounds as placeholders. */
+function pickSql(pick: DashPick, d0: string, d1: string): string {
+  const day = ` and a.starts_at >= ${d0} and a.starts_at < ${d1}`;
+  if (pick === "came") return `${day} and a.status in ('arrived', 'done')`;
+  if (pick === "waiting") return `${day} and a.status in ('pending', 'booked')`;
+  if (pick === "noShow") return `${day} and a.status = 'no_show'`;
+  if (pick === "online") return ` and a.created_at >= ${d0} and a.created_at < ${d1} and a.source = 'online'`;
+  return day;
+}
+
+/** The numbers on top of the page: today's, in the login's scope (the scope of «Записи»). */
+async function dashToday(q: Querier, business: Business, who: Holder | undefined, now: number): Promise<DashToday> {
+  const s = scoped(business, who, now);
+  const [from, to] = todayBounds(business, now);
+  const d0 = s.p(from);
+  const d1 = s.p(to);
+  const [r] = await q<{ visits: number; came: number; waiting: number; no_show: number; online: number }>(
+    `select count(*) filter (where true${pickSql("visits", d0, d1)})::int as visits,
+            count(*) filter (where true${pickSql("came", d0, d1)})::int as came,
+            count(*) filter (where true${pickSql("waiting", d0, d1)})::int as waiting,
+            count(*) filter (where true${pickSql("noShow", d0, d1)})::int as no_show,
+            count(*) filter (where true${pickSql("online", d0, d1)})::int as online
+       from appointments a join clients c on c.id = a.client_id
+      where ${s.where} and a.status <> 'cancelled'
+        and ((a.starts_at >= ${d0} and a.starts_at < ${d1}) or (a.created_at >= ${d0} and a.created_at < ${d1}))`,
+    s.params,
+  );
+  return { visits: Number(r?.visits ?? 0), came: Number(r?.came ?? 0), waiting: Number(r?.waiting ?? 0), noShow: Number(r?.no_show ?? 0), online: Number(r?.online ?? 0) };
+}
 
 /** The days of `rows` as wholes, in the same scope: what each day's heading counts. */
 async function daySums(q: Querier, business: Business, rows: DashVisit[], who: Holder | undefined, now: number): Promise<Record<string, DashDay>> {
@@ -646,30 +719,54 @@ async function daySums(q: Querier, business: Business, rows: DashVisit[], who: H
 
 /**
  * The left panel of «Визиты»: the visits ahead (still to end), the soonest
- * first, or behind (ended), the latest first. Cancelled ones are not
- * listed. `upcoming` is how many are ahead, for the switch; `days` each
- * listed day as a whole.
+ * first, or behind (ended), the latest first; or, with `pick`, the visits
+ * behind one of today's numbers, the soonest first, ahead and behind
+ * alike. Cancelled ones are not listed. `upcoming` is how many are ahead,
+ * for the switch; `days` each listed day as a whole; `today` the numbers
+ * on top.
  */
-export async function listDashVisits(q: Querier, business: Business, raw: { when?: unknown; offset?: unknown; limit?: unknown }, who?: Holder, now = Date.now()): Promise<DashVisits> {
+export async function listDashVisits(
+  q: Querier,
+  business: Business,
+  raw: { when?: unknown; pick?: unknown; offset?: unknown; limit?: unknown },
+  who?: Holder,
+  now = Date.now(),
+): Promise<DashVisits> {
   if (who && !can(who, "reports.visits")) return NO_VISITS;
   const when: DashWhen = raw?.when === "past" ? "past" : "upcoming";
+  const pick = (DASH_PICKS as readonly unknown[]).includes(raw?.pick) ? (raw.pick as DashPick) : null;
   const offset = int(raw?.offset, 0, 100_000, 0);
   const limit = int(raw?.limit, 1, 100, VISITS_FIRST);
+  const k = scoped(business, who, now);
+  const [count] = await q<{ n: number }>(
+    `select count(*)::int as n from appointments a join clients c on c.id = a.client_id where ${k.where} and a.status <> 'cancelled' and a.ends_at > ${k.p(new Date(now))}`,
+    k.params,
+  );
+  // the list asks with values of its own: a value a question does not use has no type for Postgres
   const s = scoped(business, who, now);
-  const at = s.p(new Date(now));
-  const live = `${s.where} and a.status <> 'cancelled'`;
-  const [count] = await q<{ n: number }>(`select count(*)::int as n from appointments a join clients c on c.id = a.client_id where ${live} and a.ends_at > ${at}`, s.params);
+  let cond: string;
+  let order: "asc" | "desc";
+  if (pick) {
+    const [from, to] = todayBounds(business, now);
+    cond = `true${pickSql(pick, s.p(from), s.p(to))}`;
+    order = "asc";
+  } else {
+    const at = s.p(new Date(now));
+    cond = when === "upcoming" ? `a.ends_at > ${at}` : `a.ends_at <= ${at}`;
+    order = when === "upcoming" ? "asc" : "desc";
+  }
   const rows = await q<DashRow>(
     `select ${DASH_COLS}
        from appointments a join clients c on c.id = a.client_id join staff s on s.id = a.staff_id
-      where ${live} and ${when === "upcoming" ? `a.ends_at > ${at}` : `a.ends_at <= ${at}`}
-      order by a.starts_at ${when === "upcoming" ? "asc" : "desc"}, a.id
+      where ${s.where} and a.status <> 'cancelled' and ${cond}
+      order by a.starts_at ${order}, a.id
       limit ${s.p(limit + 1)} offset ${s.p(offset)}`,
     s.params,
   );
   const phones = !who || can(who, "reports.visits.phones");
   const shown = rows.slice(0, limit).map((r) => dashOf(r, phones));
-  return { rows: shown, more: rows.length > limit, upcoming: Number(count?.n ?? 0), days: await daySums(q, business, shown, who, now) };
+  const [days, today] = await Promise.all([daySums(q, business, shown, who, now), dashToday(q, business, who, now)]);
+  return { rows: shown, more: rows.length > limit, upcoming: Number(count?.n ?? 0), days, today };
 }
 
 /* ---------- «Лента активности по записям» ---------- */

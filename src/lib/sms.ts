@@ -217,6 +217,17 @@ const WA_KIND: Record<WhatsAppKind, { template: string; ttl: string; ttlDefault:
   reminder: { template: "MESSAGGIO_WA_TEMPLATE_REMINDER", ttl: "MESSAGGIO_WA_TTL_REMINDER", ttlDefault: 300 },
 };
 
+/**
+ * What goes WhatsApp first from this deployment, for «Каналы отправки»
+ * (src/lib/admin/notification-store.ts): the kinds whose template is set,
+ * when Messaggio is the transport and MESSAGGIO_WA_FROM is set; else none,
+ * and everything goes by SMS. The names of the env only, never a value.
+ */
+export function whatsappKinds(env: Env = process.env): WhatsAppKind[] {
+  if (smsTransport(env) !== "messaggio" || !filled(env.MESSAGGIO_WA_FROM)) return [];
+  return (Object.keys(WA_KIND) as WhatsAppKind[]).filter((k) => filled(env[WA_KIND[k].template]));
+}
+
 /** Messaggio's options.ttl: at least a minute (its documentation), at most its default day. */
 export const WHATSAPP = { ttlMinSec: 60, ttlMaxSec: 86_400 };
 
