@@ -178,6 +178,8 @@ export type CheckOptions = {
   code?: string | null;
   /** the sender's address (requestAddress); none, or this machine, is not counted */
   ip: string;
+  /** the booking page's language: the WhatsApp code's, where it goes first (src/lib/sms.ts) */
+  locale?: string;
   env?: Env;
   now?: number;
   /** the SMS door (tests stand in a provider that refuses) */
@@ -368,7 +370,11 @@ async function sendCode(
   }
   if ("resendIn" in step) return say({ kind: "sent", to: r.phone, resendIn: step.resendIn });
   try {
-    await (o.send ?? sendSms)(r.phone, codeSms(business.name, code), o.env ?? process.env, { secret: true });
+    // WhatsApp first where it is set up (Meta's code template), this SMS after it
+    await (o.send ?? sendSms)(r.phone, codeSms(business.name, code), o.env ?? process.env, {
+      secret: true,
+      whatsapp: { template: "code", locale: o.locale ?? "en", params: [code], code },
+    });
   } catch (err) {
     // Never the number, the code or the text in the log: the kind of failure only.
     if (err instanceof SmsRejected) {

@@ -128,7 +128,7 @@ import { birthdayLetter, confirmationLetter, noShowLetter, reviewFormUrl, review
 import { pushConfigured, sendPushToUser, type PushSendResult } from "./push";
 import { DEFAULT_ON, clientPushText, pushText, type PushText } from "./push-kinds";
 import { siteUrl } from "./site";
-import { sendSms, smsTransport } from "./sms";
+import { sendSms, smsTransport, type WhatsAppFirst } from "./sms";
 import { mailGuard } from "./test-run";
 import { addDays, localParts, startOfDay } from "./tz";
 import { mintVisitLink, visitById } from "./visits";
@@ -613,9 +613,13 @@ export type OutboxResult = { planned: number; cancelled: number; sent: number; r
 /**
  * A push to a client's phones names the visit they were turned on for; by
  * default the row's own. An SMS in the salon's own words keeps them in its
- * payload once it went (`keep`), for the report «Сообщения».
+ * payload once it went (`keep`), for the report «Сообщения». `whatsapp`:
+ * the reminder may go by WhatsApp first where that is set up (src/lib/sms.ts).
  */
-type Composed = { skip: string } | { subject: string; body: string | LetterBody; keep?: Record<string, unknown> } | { push: PushText; visitId?: string };
+type Composed =
+  | { skip: string }
+  | { subject: string; body: string | LetterBody; keep?: Record<string, unknown>; whatsapp?: WhatsAppFirst }
+  | { push: PushText; visitId?: string };
 
 /** «Уведомления» per business and its name (the letters' sender), read once per run. */
 type Ctx = { ns: (businessId: string) => Promise<NotifySettings>; name: (businessId: string) => Promise<string> };
@@ -889,7 +893,11 @@ async function compose(q: Querier, row: OutboxRow, now: number, env: Env, ctx: C
     }
     // a short link of this SMS's own: /v/<16 characters> (src/app/v/[token])
     if (row.appointment_id) link = `${siteUrl(env).origin}/v/${await mintVisitLink(q, row.appointment_id, "sms", 12)}`;
-    return ourSms(q, ns, row, row.payload, link);
+    const sms = await ourSms(q, ns, row, row.payload, link);
+    if (!("body" in sms)) return sms;
+    // WhatsApp first where it is set up: Meta's reminder template with the SMS's own date, time and master
+    const v = smsValues(row.payload as Parameters<typeof smsValues>[0], link);
+    return { ...sms, whatsapp: { template: "reminder", locale: row.locale, params: [v.date ?? "", v.time ?? "", v.master ?? ""] } };
   }
   const text = messageText(row, link);
   if (!text) return { skip: "no text" };
@@ -939,11 +947,15 @@ async function deliver(q: Querier, rows: OutboxRow[], now: number, env: Env, sen
         continue;
       }
       if (row.channel === "sms" && "body" in msg) {
-        const r = await senders.sms(row.recipient, typeof msg.body === "string" ? msg.body : msg.body.text, env, { externalId: row.id });
+        const r = await senders.sms(row.recipient, typeof msg.body === "string" ? msg.body : msg.body.text, env, {
+          externalId: row.id,
+          ...(msg.whatsapp ? { whatsapp: msg.whatsapp } : {}),
+        });
+        // a message that went WhatsApp first says so in its payload (which channel delivered, only Messaggio knows)
         await q(
           `update notifications set status = 'sent', sent_at = $2, provider = $3, provider_ref = $4, segments = $5, locked_until = null, last_error = null,
                   payload = payload || $6::jsonb where id = $1`,
-          [row.id, new Date(now), r.provider, r.ref, r.segments, JSON.stringify(msg.keep ?? {})],
+          [row.id, new Date(now), r.provider, r.ref, r.segments, JSON.stringify({ ...msg.keep, ...(r.channels ? { channels: r.channels } : {}) })],
         );
       } else if (row.channel === "push" && "push" in msg) {
         // a login's phones, or the phones turned on for this one visit

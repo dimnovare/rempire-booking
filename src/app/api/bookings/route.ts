@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     // a number the salon has not seen is asked for a code (src/lib/booking-code.ts), once the time is known to be free
     r = await book(query, business, input, {
       source: "online",
-      phoneCheck: (x) => checkPhone(query, business, { phone: x.phone, serviceIds: x.serviceIds, staffId: x.staffId, start: x.start, key: x.idempotencyKey }, { code, ip }),
+      phoneCheck: (x) => checkPhone(query, business, { phone: x.phone, serviceIds: x.serviceIds, staffId: x.staffId, start: x.start, key: x.idempotencyKey }, { code, ip, locale }),
     });
   } catch (err) {
     await giveBack();

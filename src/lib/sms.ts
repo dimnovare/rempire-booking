@@ -22,6 +22,22 @@
  *   403 (no access), 422 (body unreadable), 500 (repeat the request), with
  *   { title, detail }.
  *
+ * WhatsApp first, SMS as the fallback (docs/whatsapp.md), off until
+ * MESSAGGIO_WA_FROM is set. Only the booking code and the visit reminder
+ * ask for it (opts.whatsapp): to Meta the rest is marketing and costs
+ * more. With MESSAGGIO_WA_FROM and that kind's template
+ * (MESSAGGIO_WA_TEMPLATE_CODE, MESSAGGIO_WA_TEMPLATE_REMINDER) set, the
+ * request is channels ["whatsapp", "sms"]: a Meta-approved template in the
+ * client's language (ru, et, else en; the code's with its copy-code
+ * button), the same SMS as always, and options.ttl, the seconds Messaggio
+ * waits for WhatsApp before it sends the SMS instead
+ * (MESSAGGIO_WA_TTL_CODE, default 90; MESSAGGIO_WA_TTL_REMINDER, default
+ * 300). Anything missing, an empty template parameter included: the
+ * request is exactly the SMS-only one above. A WhatsApp-first request
+ * refused as such (400, 422, the number refused in a 200) is sent once
+ * more as SMS only, so a template Meta or Messaggio does not take never
+ * costs the client his SMS; that second answer is the answer.
+ *
  * How an answer maps onto the outbox's retries (src/lib/outbox.ts):
  *   - accepted, with or without a message id: sent (the id is provider_ref);
  *   - 400, 422, or the number refused in a 200: SmsRejected, which the
@@ -35,7 +51,8 @@
  *
  * The staging test run (src/lib/test-run.ts): until ALLOW_INDEXING=yes, an
  * SMS goes out through Messaggio only to a number in SMS_TEST_TO (the
- * testers' own phones); any other number is printed, as on a local run.
+ * testers' own phones); any other number is printed, as on a local run,
+ * WhatsApp included (the printed entry says WhatsApp would have gone first).
  * Staging's clients are fake, and a fake number may be somebody's.
  *
  * The e2e server's stand-ins (the console transport only, never on a
@@ -105,8 +122,12 @@ export function oneSmsPart(...candidates: string[]): string {
   return texts.find((t) => smsSegments(t).segments === 1) ?? texts.reduce((a, b) => (smsSegments(b).units < smsSegments(a).units ? b : a), texts[0] ?? "");
 }
 
-/** Messages the console transport printed, newest last (tests read it). */
-export const sentSms: { to: string; text: string }[] = [];
+/**
+ * Messages the console transport printed, newest last (tests read it).
+ * `whatsapp`: Messaggio would have tried this template first (staging's
+ * number outside SMS_TEST_TO, WhatsApp set up); absent, SMS only.
+ */
+export const sentSms: { to: string; text: string; whatsapp?: { template: string; language: string; params: string[] } }[] = [];
 
 /** The numbers a staging test run may really text: SMS_TEST_TO, E.164, split by «,» or «;» (spaces inside a number are fine). */
 function testNumbers(env: Env): Set<string> {
@@ -156,7 +177,28 @@ export function smsReaches(to: string, env: Env = process.env): boolean {
   return !deployed(env);
 }
 
-export type SmsSent = { provider: SmsTransport; ref: string | null; segments: number };
+export type SmsSent = {
+  provider: SmsTransport;
+  ref: string | null;
+  segments: number;
+  /** the channels asked for, in order, when WhatsApp went first; absent: SMS only */
+  channels?: ("whatsapp" | "sms")[];
+};
+
+/** The messages that may go by WhatsApp first: Meta's authentication template and a utility one. */
+export type WhatsAppKind = "code" | "reminder";
+
+/** WhatsApp first, through a Meta-approved template; the SMS text is its fallback. */
+export type WhatsAppFirst = {
+  template: WhatsAppKind;
+  /** the client's language: ru, et or en (anything else is sent as en) */
+  locale: string;
+  /** the template's {{1}}, {{2}}, … in order */
+  params: string[];
+  /** the code itself, for the code template's copy-code button */
+  code?: string;
+};
+
 export type SmsOptions = {
   /** our own id for the message (the outbox row), sent along as Messaggio's external_id */
   externalId?: string;
@@ -165,21 +207,71 @@ export type SmsOptions = {
    * deployed site. Where it would be, sendSms throws SmsDisabled instead.
    */
   secret?: boolean;
+  /** try WhatsApp first where it is set up (see the top of this file); the SMS stays the same */
+  whatsapp?: WhatsAppFirst;
 };
+
+/** Each kind's template and wait (docs/whatsapp.md); the wait in seconds. */
+const WA_KIND: Record<WhatsAppKind, { template: string; ttl: string; ttlDefault: number }> = {
+  code: { template: "MESSAGGIO_WA_TEMPLATE_CODE", ttl: "MESSAGGIO_WA_TTL_CODE", ttlDefault: 90 },
+  reminder: { template: "MESSAGGIO_WA_TEMPLATE_REMINDER", ttl: "MESSAGGIO_WA_TTL_REMINDER", ttlDefault: 300 },
+};
+
+/** Messaggio's options.ttl: at least a minute (its documentation), at most its default day. */
+export const WHATSAPP = { ttlMinSec: 60, ttlMaxSec: 86_400 };
+
+/** The language Meta keeps a template in: ru or et, everything else en. */
+export function whatsappLanguage(locale: string): "ru" | "et" | "en" {
+  const l = String(locale ?? "").trim().toLowerCase().slice(0, 2);
+  return l === "ru" || l === "et" ? l : "en";
+}
+
+type WhatsAppLeg = { from: string; template: string; language: "ru" | "et" | "en"; params: string[]; code: string; ttl: number };
+
+/**
+ * The WhatsApp half of one message, or null for SMS only: Messaggio is the
+ * transport, MESSAGGIO_WA_FROM and this kind's template are set, the caller
+ * asked, and every parameter has words (Meta refuses an empty one, and new
+ * lines or runs of spaces inside one).
+ */
+function whatsappLeg(env: Env, wa: WhatsAppFirst | undefined): WhatsAppLeg | null {
+  if (!wa || smsTransport(env) !== "messaggio" || !filled(env.MESSAGGIO_WA_FROM)) return null;
+  const kind = WA_KIND[wa.template];
+  if (!kind || !filled(env[kind.template])) return null;
+  const params = (wa.params ?? []).map((p) => String(p ?? "").replace(/\s+/g, " ").trim());
+  if (!params.length || params.some((p) => !p)) return null;
+  const code = wa.template === "code" ? String(wa.code ?? "").trim() : "";
+  if (wa.template === "code" && !code) return null;
+  const raw = String(env[kind.ttl] ?? "").trim();
+  const ttl = /^\d+$/.test(raw) ? Math.min(WHATSAPP.ttlMaxSec, Math.max(WHATSAPP.ttlMinSec, Number(raw))) : kind.ttlDefault;
+  return { from: String(env.MESSAGGIO_WA_FROM).trim(), template: String(env[kind.template]).trim(), language: whatsappLanguage(wa.locale), params, code, ttl };
+}
 
 export async function sendSms(to: string, text: string, env: Env = process.env, opts: SmsOptions = {}): Promise<SmsSent> {
   const transport = smsTransport(env);
   if (transport === "disabled") throw new SmsDisabled();
   const { segments } = smsSegments(text);
+  const wa = whatsappLeg(env, opts.whatsapp);
   if (viaMessaggio(to, env)) {
-    return { provider: "messaggio", ref: await sendViaMessaggio(to, text, env, opts), segments };
+    const phone = to.replace(/^\+/, "");
+    if (!/^[1-9]\d{6,14}$/.test(phone)) throw new SmsRejected("not a phone number");
+    if (wa) {
+      try {
+        return { provider: "messaggio", ref: await sendViaMessaggio(phone, text, env, opts, wa), segments, channels: ["whatsapp", "sms"] };
+      } catch (e) {
+        // refused as a WhatsApp-first request (a template not taken, say): once more as SMS only, whose answer counts
+        if (!(e instanceof SmsRejected)) throw e;
+        console.error(`[sms] WhatsApp first was refused, sending SMS only: ${e.message}`);
+      }
+    }
+    return { provider: "messaggio", ref: await sendViaMessaggio(phone, text, env, opts, null), segments };
   }
   if (opts.secret && deployed(env)) throw new SmsDisabled();
   if (standIn(env.SMS_CONSOLE_DOWN_TO, to, env)) throw new Error("the console stands in for a provider that is down");
   if (standIn(env.SMS_CONSOLE_REFUSE_TO, to, env)) throw new SmsRejected("the console stands in for a provider that refuses this number");
-  sentSms.push({ to, text });
+  sentSms.push(wa ? { to, text, whatsapp: { template: wa.template, language: wa.language, params: wa.params } } : { to, text });
   if (sentSms.length > 50) sentSms.shift();
-  if (env.VITEST !== "true") console.log(`[sms:console] to=${to} segments=${segments}\n${text}`);
+  if (env.VITEST !== "true") console.log(`[sms:console] to=${to} segments=${segments}${wa ? ` whatsapp-first=${wa.template}/${wa.language}` : ""}\n${text}`);
   return { provider: "console", ref: null, segments };
 }
 
@@ -195,16 +287,36 @@ function why(e: { title?: unknown; detail?: unknown } | null | undefined): strin
   return [...new Set(parts)].join(": ").slice(0, 160);
 }
 
-/** One SMS through Messaggio; its message id, or null when it said «accepted» without one. */
-async function sendViaMessaggio(to: string, text: string, env: Env, opts: SmsOptions): Promise<string | null> {
-  const phone = to.replace(/^\+/, "");
-  if (!/^[1-9]\d{6,14}$/.test(phone)) throw new SmsRejected("not a phone number");
-  const body = {
-    recipients: [{ phone }],
-    channels: ["sms"],
-    sms: { from: String(env.MESSAGGIO_SENDER).trim(), content: [{ type: "text", text }] },
-    ...(opts.externalId ? { options: { external_id: opts.externalId } } : {}),
+/** The request's body: SMS only, or WhatsApp's template first with the same SMS after it. */
+function messaggioBody(phone: string, text: string, env: Env, opts: SmsOptions, wa: WhatsAppLeg | null) {
+  const sms = { from: String(env.MESSAGGIO_SENDER).trim(), content: [{ type: "text", text }] };
+  if (!wa) {
+    return {
+      recipients: [{ phone }],
+      channels: ["sms"],
+      sms,
+      ...(opts.externalId ? { options: { external_id: opts.externalId } } : {}),
+    };
+  }
+  const template = {
+    id: wa.template,
+    language: wa.language,
+    body: { parameters: wa.params.map((p) => ({ text: p })) },
+    // Meta's authentication template: its «Copy code» button carries the code
+    ...(wa.code ? { buttons: [{ type: "url", url_parameter: wa.code }] } : {}),
   };
+  return {
+    recipients: [{ phone }],
+    channels: ["whatsapp", "sms"],
+    whatsapp: { from: wa.from, content: [{ type: "template", template }] },
+    sms,
+    options: { ttl: wa.ttl, ...(opts.externalId ? { external_id: opts.externalId } : {}) },
+  };
+}
+
+/** One message through Messaggio (`phone`: digits without «+»); its message id, or null when it said «accepted» without one. */
+async function sendViaMessaggio(phone: string, text: string, env: Env, opts: SmsOptions, wa: WhatsAppLeg | null): Promise<string | null> {
+  const body = messaggioBody(phone, text, env, opts, wa);
   let res: Response;
   try {
     res = await fetch(MESSAGGIO.url, {

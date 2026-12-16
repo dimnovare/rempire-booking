@@ -84,6 +84,9 @@ channels are live, without values.
 | `EMAIL_TRANSPORT`, `SMS_TRANSPORT` | **must be unset** | ? | `console` silently stops sending, even with the Resend or Messaggio keys set (e-mail since 23.11) |
 | `TEST_MAIL_TO` | no | ? | where staging redirects letters to non-staff; default rempireshopinfo@gmail.com. Dim kept that default (round 13, 23.11): leave it unset |
 | `MESSAGGIO_LOGIN`, `MESSAGGIO_SENDER` | yes | ? | the login Sensitive |
+| `MESSAGGIO_WA_FROM` | optional: only once the WhatsApp sender and the templates are approved | unset | WhatsApp first, SMS as the fallback, for the booking code and the reminder (`docs/whatsapp.md`). Unset = SMS only, as before. Built 16.12 on `feat/whatsapp-first`, dark |
+| `MESSAGGIO_WA_TEMPLATE_CODE`, `MESSAGGIO_WA_TEMPLATE_REMINDER` | with `MESSAGGIO_WA_FROM` | unset | the approved template names (one name per kind; ru/et/en are its languages). One unset = that message SMS only |
+| `MESSAGGIO_WA_TTL_CODE`, `MESSAGGIO_WA_TTL_REMINDER` | no (defaults 90 and 300) | unset | seconds Messaggio waits for WhatsApp before it sends the SMS; 60–86400 |
 | `SMS_TEST_TO` | no (ignored once indexing is on) | ? | the testers' own numbers, E.164 |
 | `CRON_SECRET` | yes | yes (Dim) | Sensitive |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | yes | yes (Dim) | the same client can stay |

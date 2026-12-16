@@ -19,7 +19,7 @@ import { BOOKING_CODE, checkPhone, CODE_COUNTRIES, codeCountry, codeSms, knownPh
 import { moveByClient } from "@/lib/client-move";
 import { closeDb, query } from "@/lib/db";
 import { sentToConsole } from "@/lib/email";
-import { deployed, sentSms, sendSms, smsReaches, smsSegments, SmsDisabled, SmsRejected, SmsTimeout } from "@/lib/sms";
+import { deployed, sentSms, sendSms, smsReaches, smsSegments, SmsDisabled, SmsRejected, SmsTimeout, type SmsOptions } from "@/lib/sms";
 import { zonedToUtc } from "@/lib/tz";
 import { freshDemo, type Demo } from "./helpers";
 
@@ -162,6 +162,56 @@ describe("the code", () => {
     expect(Number(new Date(row.expires_at as Date)) - Number(new Date(row.created_at as Date))).toBe(10 * MIN);
     // a long salon name: the text without it, still one part
     expect(codeSms("A".repeat(150), "0042")).toBe("Your booking code is 0042. Valid for 10 minutes.");
+  });
+
+  it("asks for WhatsApp first in the page's language, the code on its copy button; the SMS is the same (docs/whatsapp.md)", async () => {
+    const seen: SmsOptions[] = [];
+    const send: typeof sendSms = async (to, text, env, opts = {}) => {
+      seen.push(opts);
+      return sendSms(to, text, env, opts);
+    };
+    await check(req({ phone: "+37255550421", key: "booking-code-wa-0001" }), { locale: "et", send });
+    const code = codeTo("+37255550421");
+    expect(seen).toEqual([{ secret: true, whatsapp: { template: "code", locale: "et", params: [code], code } }]);
+    // a local run has no Messaggio: printed as always, nothing about WhatsApp
+    expect(sentSms).toEqual([{ to: "+37255550421", text: codeSms(demo.business.name, code) }]);
+    await check(req({ phone: "+37255550422", key: "booking-code-wa-0002" }), { send });
+    expect(seen[1].whatsapp).toMatchObject({ template: "code", locale: "en" });
+
+    // with WhatsApp set up (test names only, fetch mocked): the template in that language first, then the same SMS
+    const env = {
+      NODE_ENV: "production",
+      VITEST: "true",
+      ALLOW_INDEXING: "yes",
+      MESSAGGIO_LOGIN: "test-login-not-real",
+      MESSAGGIO_SENDER: "TESTSENDER",
+      MESSAGGIO_WA_FROM: "TEST-WA-SENDER",
+      MESSAGGIO_WA_TEMPLATE_CODE: "test_code_template",
+    };
+    const bodies: { whatsapp: { content: { template: { body: { parameters: { text: string }[] } } }[] } }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ messages: [{ message_id: "test-message-id" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    try {
+      expect(await check(req({ phone: "+37255550423", key: "booking-code-wa-0003" }), { locale: "ru", env })).toMatchObject({ go: false, answer: { kind: "sent" } });
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(bodies).toHaveLength(1);
+    const [b] = bodies;
+    const sent = b.whatsapp.content[0].template.body.parameters[0].text;
+    expect(sent).toMatch(/^\d{4}$/);
+    expect(b).toEqual({
+      recipients: [{ phone: "37255550423" }],
+      channels: ["whatsapp", "sms"],
+      whatsapp: {
+        from: "TEST-WA-SENDER",
+        content: [{ type: "template", template: { id: "test_code_template", language: "ru", body: { parameters: [{ text: sent }] }, buttons: [{ type: "url", url_parameter: sent }] } }],
+      },
+      sms: { from: "TESTSENDER", content: [{ type: "text", text: codeSms(demo.business.name, sent) }] },
+      options: { ttl: 90 },
+    });
   });
 
   it("books with the right code, which is used up in the visit", async () => {
