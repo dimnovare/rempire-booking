@@ -71,13 +71,14 @@
 .jr-head-btn:hover > svg, .jr-head-wrap.is-open .jr-head-btn > svg { opacity: 1; }
 /* the open head's menu lies over its neighbours' heads */
 .cal-head:has(.jr-head-wrap.is-open) { z-index: 8; }
-.jr-head-menu { position: absolute; z-index: 20; top: calc(50% + 26px); left: -8px; width: 244px; padding: 6px; border-radius: 12px; background: #fff; box-shadow: rgba(0, 29, 102, .16) 0 6px 24px; color: #2b3134; font: 400 12px/16px var(--body); }
+/* as wide as its longest item («Изменить время для онлайн-записи»), never wider than the screen: only then an item wraps */
+.jr-head-menu { position: absolute; z-index: 20; top: calc(50% + 26px); left: -8px; width: max-content; min-width: min(244px, calc(100vw - 16px)); max-width: calc(100vw - 16px); padding: 6px; border-radius: 12px; background: #fff; box-shadow: rgba(0, 29, 102, .16) 0 6px 24px; color: #2b3134; font: 400 12px/16px var(--body); }
 .jr-head-top { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; padding: 8px 10px 10px; border-bottom: 1px solid #eef1f6; }
 .jr-head-top b { font: 600 13px/16px var(--body); }
 .jr-head-top small { color: #71757f; font: 400 12px/16px var(--body); font-variant-numeric: tabular-nums; }
 /* his online hours, when they are not all his hours: in the violet of an online visit */
 .jr-head-online { color: #765c88; font: 400 12px/16px var(--body); font-variant-numeric: tabular-nums; }
-.jr-head-item { width: 100%; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; color: #2b3134; font: 500 13px/16px var(--body); text-align: left; text-decoration: none; white-space: nowrap; }
+.jr-head-item { width: 100%; min-height: 36px; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; color: #2b3134; font: 500 13px/16px var(--body); text-align: left; text-decoration: none; }
 .jr-head-item svg { flex: none; color: #71757f; }
 .jr-head-item:hover { background: #f7f9fc; }
 .jr-head-edit { display: flex; flex-direction: column; gap: 10px; padding: 6px 4px 4px; }
