@@ -1,0 +1,7 @@
+/* «Бренд и фото» (brand-view.tsx; round 21, board 2): the words on the left, the logo and the
+   gallery on the right from 1100px. The old «Галерея» address lands on the gallery's card (#gallery),
+   below whatever stays at the top of the screen. */
+.loc-gal { scroll-margin-top: calc(var(--head-h) + 12px); }
+@media (min-width: 1100px) {
+  .loc textarea.loc-about { min-height: 300px; }
+}

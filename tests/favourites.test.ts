@@ -46,6 +46,8 @@ describe("the pages that can be starred", () => {
     expect(cleanFavourites(null)).toEqual([]);
     expect(cleanFavourites("services")).toEqual([]);
     expect(isFavPage("toString")).toBe(false);
+    // «Галерея» is a card of «Бренд и фото» since round 21: a star given to it before is dropped
+    expect(cleanFavourites(["gallery", "brand"])).toEqual(["brand"]);
   });
 });
 

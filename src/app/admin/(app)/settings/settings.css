@@ -1,0 +1,13 @@
+/* «Настройки» at the whole width (round 21, boards 1, 2 and 6): the pages fill the content area, the
+   cards in one column below 1100px and in two from there (.loc-cols, each column a .loc-col). A hint
+   or a lead keeps a readable line, about 70 letters, however wide its card is. Two classes on each
+   rule: admin.css says .loc-form is one column, and this file may come before it. */
+.loc .loc-cols { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.loc .loc-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.loc .adm-meta, .loc .adm-note, .loc-card p { max-width: 70ch; }
+@media (min-width: 900px) {
+  .loc .loc-cols, .loc .loc-col { gap: 16px; }
+}
+@media (min-width: 1100px) {
+  .loc .loc-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}

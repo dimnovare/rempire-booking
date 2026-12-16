@@ -59,7 +59,6 @@ const ADMIN = [
   "/admin/services",
   "/admin/settings/brand",
   "/admin/settings/contacts",
-  "/admin/settings/gallery",
   "/admin/settings/online",
   "/admin/staff",
 ];

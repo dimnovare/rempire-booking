@@ -205,7 +205,7 @@ test.describe("an owner who cuts too, on a phone", () => {
     await expect(group(M.mineGroup).locator(".mo-row small").first()).toHaveText(M.timeHint);
     // «Салон» in the sidebar's order and folds; «Основные показатели» is the tab «Отчёты»; «Запросы» a row
     await openFolds(page);
-    await expect(group(M.salonGroup).locator(".mo-row b")).toHaveText([A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.requests, A.nav.invoices, M.notifySalon, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.gallery, A.nav.online, A.nav.holidays, A.sale.title]);
+    await expect(group(M.salonGroup).locator(".mo-row b")).toHaveText([A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.requests, A.nav.invoices, M.notifySalon, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.sale.title]);
     await expect(group(M.accountGroup).locator(".mo-row b")).toHaveText([M.access, M.notify, M.language]);
     // the way out: apart from the lists, in red
     await expect(more.getByRole("button", { name: M.logout })).toBeVisible();
@@ -397,7 +397,7 @@ test.describe("an owner who does not cut, on a phone", () => {
     await expect(more.locator(".mo-who span:not(.mo-ava)")).toHaveText(PRESETS.OW.ru);
     await expect(more.getByRole("heading", { level: 2 })).toHaveText([M.salonGroup, M.accountGroup]);
     await openFolds(page);
-    await expect(more.getByRole("region", { name: M.salonGroup }).locator(".mo-row b")).toHaveText([A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.requests, M.notifySalon, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.gallery, A.nav.online, A.nav.holidays, A.sale.title]);
+    await expect(more.getByRole("region", { name: M.salonGroup }).locator(".mo-row b")).toHaveText([A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.requests, M.notifySalon, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.sale.title]);
     await expect(more.getByRole("region", { name: M.accountGroup }).locator(".mo-row b")).toHaveText([M.access, M.notify, M.language]);
     await expect(more.locator('a[href^="/b/time"], a[href^="/b/sell"], a[href^="/b/money"]')).toHaveCount(0);
     await expectNoSideScroll(page);

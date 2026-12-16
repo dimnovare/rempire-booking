@@ -88,7 +88,7 @@ export const et: typeof ru = {
     schedule: "Töögraafik",
     // the menu's group «Настройки» and its pages: the salon's page on the booking site (settings/)
     settings: "Seaded",
-    brand: "Bränd",
+    brand: "Bränd ja fotod",
     contacts: "Kontaktid",
     gallery: "Galerii",
     online: "Veebibroneering",
@@ -1179,6 +1179,7 @@ export const et: typeof ru = {
     noLocation: "Asukohta veel pole.",
     langs: "Teksti keel",
     brand: {
+      words: "Nimi ja kirjeldus",
       name: "Asukoha nimi veebibroneeringus",
       nameHint: "Nii on salong nimetatud veebibroneeringus ja oma lehel.",
       needName: "Sisestage nimi: ilma selleta ei saa salvestada.",

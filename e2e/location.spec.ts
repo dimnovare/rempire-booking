@@ -7,10 +7,11 @@ import { A, asOwner, expect, expectNoSideScroll, hydrated, test } from "./helper
 /**
  * «Настройки → Локация» (settings/; Dim, 20.11.2026): the owner changes the
  * salon's page on the booking site in the admin. On a phone and on a wide
- * screen he opens «Бренд», «Контакты» and «Галерея», changes something on
- * each, sees it saved, and sees it on /ru/about; then he puts it back. The
- * database is shared with every other spec (app.spec.ts reads the same
- * salon page), so each test leaves REMPIRE's details as it found them.
+ * screen he opens «Бренд и фото» (with «Галерея» in it since round 21) and
+ * «Контакты», changes something on each, sees it saved, and sees it on
+ * /ru/about; then he puts it back. The database is shared with every other
+ * spec (app.spec.ts reads the same salon page), so each test leaves
+ * REMPIRE's details as it found them.
  */
 const B = A.loc.brand;
 const C = A.loc.contacts;
@@ -111,7 +112,8 @@ const checks = (wide: boolean) => {
       await expect(tile.locator("img")).toHaveAttribute("src", ours);
       // and the picture itself has come, not only its address
       await expect.poll(() => tile.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
-      await expect(page.getByRole("button", { name: B.logoRemove })).toBeVisible();
+      // exact: the gallery's bins on the same page are «Удалить фото N» (round 21)
+      await expect(page.getByRole("button", { name: B.logoRemove, exact: true })).toBeVisible();
       await expectNoSideScroll(page);
       await shot(page, "brand", wide);
       if (!wide) {
@@ -132,7 +134,7 @@ const checks = (wide: boolean) => {
         await back.fill(was);
         await saved(page);
       }
-      const remove = page.getByRole("button", { name: B.logoRemove });
+      const remove = page.getByRole("button", { name: B.logoRemove, exact: true });
       if (await remove.count()) {
         await remove.click();
         await expect(page.locator(".loc-logo:visible .adm-ok")).toHaveText(B.logoRemoved);
@@ -322,8 +324,12 @@ const checks = (wide: boolean) => {
     await shot(sheet, "plaque", wide);
   });
 
-  test("«Галерея»: a photo added, moved first, seen on the salon's page, deleted", async ({ page }) => {
-    await open(page, "/admin/settings/gallery", A.nav.gallery);
+  test("«Галерея»: the old address opens its card on «Бренд и фото»; a photo added, moved first, seen on the salon's page, deleted", async ({ page }) => {
+    // a card of «Бренд и фото» since round 21 (board 2): an old link lands on it
+    await open(page, "/admin/settings/gallery", A.nav.brand);
+    await expect(page).toHaveURL(/\/admin\/settings\/brand#gallery$/);
+    const card = page.getByRole("region", { name: A.nav.gallery });
+    await expect(card).toBeInViewport();
     const tiles = page.locator(".loc-photos:visible > li");
     const first = (l: Locator) => l.first().locator("img");
     await expect(tiles).toHaveCount(1);
@@ -331,7 +337,7 @@ const checks = (wide: boolean) => {
     await expect(page.getByText(G.count(1, 8))).toBeVisible();
     try {
       await page.locator(".loc-drop:visible input[type=file]").setInputFiles({ name: "salon.png", mimeType: "image/png", buffer: PHOTO });
-      await expect(page.locator(".loc:visible .adm-ok")).toHaveText(G.added);
+      await expect(card.locator(".adm-ok")).toHaveText(G.added);
       await expect(tiles).toHaveCount(2);
       await expect(tiles.nth(1).locator("img")).toHaveAttribute("src", ours);
       await expect(page.getByText(G.count(2, 8))).toBeVisible();
@@ -339,7 +345,7 @@ const checks = (wide: boolean) => {
       // the new one first: «Фото 1: позже» moves the seeded one back
       await expect(page.getByRole("button", { name: G.earlier(1) })).toBeDisabled();
       await page.getByRole("button", { name: G.later(1) }).click();
-      await expect(page.locator(".loc:visible .adm-ok")).toHaveText(G.moved);
+      await expect(card.locator(".adm-ok")).toHaveText(G.moved);
       await expect(first(tiles)).toHaveAttribute("src", ours);
       await expect(tiles.nth(1).locator("img")).toHaveAttribute("src", "/brand/rempire-photo.svg");
       await expectNoSideScroll(page);
@@ -350,13 +356,14 @@ const checks = (wide: boolean) => {
       await expect(s.locator(".ab-photos img").first()).toHaveAttribute("src", ours);
     } finally {
       // every uploaded one out again: the bin asks once, then it goes
-      await open(page, "/admin/settings/gallery", A.nav.gallery);
+      await open(page, "/admin/settings/brand", A.nav.brand);
       for (let left = await page.locator(`.loc-photos:visible img[src^="/api/salon/image/"]`).count(); left > 0; left--) {
         const i = await page.locator(".loc-photos:visible > li").evaluateAll((li) => li.findIndex((el) => el.querySelector("img")?.getAttribute("src")?.startsWith("/api/salon/image/")));
         await page.getByRole("button", { name: G.remove(i + 1) }).click();
         await expect(page.getByRole("group", { name: G.ask })).toBeVisible();
-        await page.getByRole("button", { name: G.yes, exact: true }).click();
-        await expect(page.locator(".loc:visible .adm-ok")).toHaveText(G.removed);
+        // in the question's own group: the logo's «Удалить» is on the same page (round 21)
+        await page.getByRole("group", { name: G.ask }).getByRole("button", { name: G.yes, exact: true }).click();
+        await expect(card.locator(".adm-ok")).toHaveText(G.removed);
         await expect(page.locator(`.loc-photos:visible img[src^="/api/salon/image/"]`)).toHaveCount(left - 1);
       }
     }

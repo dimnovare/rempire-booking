@@ -88,7 +88,7 @@ export const en: typeof ru = {
     schedule: "Work schedule",
     // the menu's group «Настройки» and its pages: the salon's page on the booking site (settings/)
     settings: "Settings",
-    brand: "Brand",
+    brand: "Brand and photos",
     contacts: "Contacts",
     gallery: "Gallery",
     online: "Online booking",
@@ -1180,6 +1180,7 @@ export const en: typeof ru = {
     noLocation: "There is no location yet.",
     langs: "Language of the text",
     brand: {
+      words: "Name and description",
       name: "Location name in online booking",
       nameHint: "What online booking and the salon's page call the salon.",
       needName: "Enter a name: it cannot be saved without one.",

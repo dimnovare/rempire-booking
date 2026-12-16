@@ -90,7 +90,7 @@ describe("«Ещё» by the login's rights", () => {
     expect(moreOf(legacyHolder("owner", "u", RENAT))).toEqual({
       mine: ["time", "sell", "money"],
       salon: ["staff", "schedule", "services", "catalogue", "records", "reviews", "visits", "messages", "changes", "requests", "invoices", "notifications", "sale"],
-      settings: ["brand", "contacts", "gallery", "online", "holidays"],
+      settings: ["brand", "contacts", "online", "holidays"],
       account: ["account", "notify", "language", "logout"],
     });
   });
@@ -99,7 +99,7 @@ describe("«Ещё» by the login's rights", () => {
     expect(moreOf(legacyHolder("owner", "u", null))).toEqual({
       mine: [],
       salon: ["staff", "schedule", "services", "catalogue", "records", "reviews", "visits", "messages", "changes", "requests", "notifications", "sale"],
-      settings: ["brand", "contacts", "gallery", "online", "holidays"],
+      settings: ["brand", "contacts", "online", "holidays"],
       account: ["account", "notify", "language", "logout"],
     });
   });
@@ -124,17 +124,17 @@ describe("«Ещё» by the login's rights", () => {
     expect(moreOf(ownerWithout(["reports.messages"])).salon).toEqual(["staff", "schedule", "services", "catalogue", "records", "reviews", "visits", "changes", "requests", "notifications", "sale"]);
     // the catalogue and the account's rows ask for no right of their own; «Изменения данных» is the owner's, whatever his switches
     const bare = ownerWithout([groupKey("staff"), groupKey("services"), groupKey("clients"), groupKey("visit"), groupKey("reports")]);
-    expect(moreOf(bare)).toEqual({ mine: [], salon: ["catalogue", "changes", "requests", "notifications"], settings: ["brand", "contacts", "gallery", "online", "holidays"], account: ["account", "notify", "language", "logout"] });
-    // «Настройки»: the salon's page with «Доступ к настройкам локации», its three rows or none
+    expect(moreOf(bare)).toEqual({ mine: [], salon: ["catalogue", "changes", "requests", "notifications"], settings: ["brand", "contacts", "online", "holidays"], account: ["account", "notify", "language", "logout"] });
+    // «Настройки»: the salon's page with «Доступ к настройкам локации», its two rows or none («Бренд и фото» holds the gallery since round 21)
     expect(moreOf(ownerWithout(["settings.location"])).settings).toEqual(["online", "holidays"]);
-    expect(offFor(ownerWithout(["settings.location"]))).toEqual(expect.arrayContaining(["brand", "contacts", "gallery"]));
+    expect(offFor(ownerWithout(["settings.location"]))).toEqual(expect.arrayContaining(["brand", "contacts"]));
     expect(offFor(legacyHolder("owner", "u", null))).not.toContain("brand");
     // «Онлайн-запись» with the switch of its group (Dim, round 15), whatever «Локация» says
-    expect(moreOf(ownerWithout([groupKey("online")])).settings).toEqual(["brand", "contacts", "gallery", "holidays"]);
+    expect(moreOf(ownerWithout([groupKey("online")])).settings).toEqual(["brand", "contacts", "holidays"]);
     expect(offFor(ownerWithout([groupKey("online")]))).toContain("online");
     expect(offFor(legacyHolder("owner", "u", null))).not.toContain("online");
     // «Праздники» (round 20): the group «Настройки» with «Доступ к системным настройкам»
-    expect(moreOf(ownerWithout(["settings.system"])).settings).toEqual(["brand", "contacts", "gallery", "online"]);
+    expect(moreOf(ownerWithout(["settings.system"])).settings).toEqual(["brand", "contacts", "online"]);
     expect(offFor(ownerWithout([groupKey("settings")]))).toContain("holidays");
     expect(offFor(legacyHolder("owner", "u", null))).not.toContain("holidays");
     // «Уведомления» is a row of «Салон» (Dim, round 13) behind «Доступ к разделу Типы уведомлений»; each channel's right decides inside
@@ -163,7 +163,7 @@ describe("«Ещё» by the login's rights", () => {
     expect(moreOf(legacyHolder("admin", "u", null)).salon).not.toContain("invoices");
     // the salon's page is the owner's until he gives it
     expect(rows.settings).toEqual([]);
-    expect(off).toEqual(expect.arrayContaining(["brand", "contacts", "gallery", "online", "holidays", "notifications"]));
+    expect(off).toEqual(expect.arrayContaining(["brand", "contacts", "online", "holidays", "notifications"]));
   });
 });
 
@@ -194,7 +194,7 @@ describe("«Счета» behind «Счета и компании» (round 20)", 
   });
 
   it("«Ресепшн»: the journal, the clients and «Ещё»; no «Счета», no money, no setup", () => {
-    expect(offFor(reception)).toEqual(expect.arrayContaining(["invoices", "analytics", "staff", "schedule", "services", "brand", "contacts", "gallery", "online", "notifications", "changes"]));
+    expect(offFor(reception)).toEqual(expect.arrayContaining(["invoices", "analytics", "staff", "schedule", "services", "brand", "contacts", "online", "notifications", "changes"]));
     expect(barOf(reception)).toEqual(["calendar", "clients", "more"]);
     expect(moreOf(reception)).toEqual({ mine: [], salon: ["catalogue", "records", "visits", "requests", "sale"], settings: [], account: ["account", "notify", "language", "logout"] });
   });

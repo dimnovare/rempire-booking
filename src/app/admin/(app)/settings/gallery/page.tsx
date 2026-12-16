@@ -1,23 +1,13 @@
 /**
- * /admin/settings/gallery «Галерея», the last page of «Настройки →
- * Локация» (docs/altegio-pages.md, «Галерея»): up to eight photos on the
- * salon's page, in order. The page is gallery-view.tsx.
+ * /admin/settings/gallery: «Галерея» was a page of «Настройки → Локация»
+ * of its own until round 21; now it is a card of «Бренд и фото» (board 2,
+ * brand/gallery-card.tsx). An old link or bookmark lands on that card.
  */
-import { Suspense } from "react";
-import { Wait } from "../../../lang";
-import { loadLocation } from "../load";
-import { GalleryView } from "./gallery-view";
+import { redirect } from "next/navigation";
 
-export default function GalleryPage() {
-  return (
-    <main className="adm-page adm-wide adm-loc">
-      <Suspense fallback={<Wait />}>
-        <Loaded />
-      </Suspense>
-    </main>
-  );
-}
+// always a redirect: nothing to check for an instant navigation (the dev server's «Could not validate instant»)
+export const instant = false;
 
-async function Loaded() {
-  return loadLocation((loc, view) => <GalleryView initial={loc.photos} view={view} />);
+export default function GalleryPage(): never {
+  redirect("/admin/settings/brand#gallery");
 }

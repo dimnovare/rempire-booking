@@ -27,7 +27,6 @@ export const FAV_HREF = {
   invoices: "/admin/invoices",
   brand: "/admin/settings/brand",
   contacts: "/admin/settings/contacts",
-  gallery: "/admin/settings/gallery",
   online: "/admin/settings/online",
   holidays: "/admin/settings/holidays",
   notifications: "/admin/notifications",
