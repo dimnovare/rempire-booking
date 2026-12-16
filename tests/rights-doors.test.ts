@@ -75,6 +75,7 @@ import { rightDef, RIGHTS, groupKey, type RightValue } from "@/lib/auth/rights-c
 import { backfillRights, loadHolder } from "@/lib/auth/rights-store";
 import { createSession } from "@/lib/auth/sessions";
 import { barberDaysFor, barberMay, loadBarberDays } from "@/lib/barber/day";
+import { barberSetPrice } from "@/lib/barber/requests";
 import { closeDb, query } from "@/lib/db";
 import { FAKE_PRODUCTS } from "@/lib/shop";
 import { addDays, todayIn, zonedToUtc } from "@/lib/tz";
@@ -634,13 +635,20 @@ describe("Услуги", () => {
     expect(await save(c, (f) => ({ priceCents: f.priceCents + 100 }))).toEqual({ ok: false, field: "forbidden" });
   });
 
-  it("services.staff, for a barber: with it his own price applies at once; without it, it waits", async () => {
+  it("services.staff, for a barber: with it (given on «Доступ») his own price applies at once; without it, refused, no request (Renat, 16.12)", async () => {
     for (const has of [true, false]) {
       const c = await fresh("barber");
       await grant(c.me, "services.staff", has);
       const r = await bTime.setPrice({ serviceId: c.demo.services.clip, priceCents: 3300, durationMin: 30 });
-      expect(r).toMatchObject({ ok: true, status: has ? "applied" : "requested" });
+      expect(r).toEqual(has ? expect.objectContaining({ ok: true, status: "applied" }) : { ok: false, code: "forbidden" });
+      expect(await query("select id from staff_requests where staff_id = $1 and kind = 'price' and status = 'requested'", [c.val])).toEqual([]);
     }
+  });
+
+  it("a barber's login as it starts (legacyRights, 056): his prices are not his; his own time is", async () => {
+    const c = await fresh("barber");
+    expect(await bTime.setPrice({ serviceId: c.demo.services.clip, priceCents: 3300, durationMin: 30 })).toEqual({ ok: false, code: "forbidden" });
+    expect(await bTime.addOff({ offKind: "block", date: c.tomorrow, start: "15:00", end: "16:00" })).toMatchObject({ ok: true, status: "applied" });
   });
 });
 
@@ -1207,8 +1215,9 @@ describe("what a login does not see stays closed", () => {
   it("a barber's price request is answered only by a login that sees his column", { timeout: 120000 }, async () => {
     for (const sees of [true, false]) {
       const c = await fresh("barber");
-      await grant(c.me, "services.staff", false);
-      expect(await bTime.setPrice({ serviceId: c.demo.services.clip, priceCents: 3300, durationMin: 30 })).toMatchObject({ ok: true, status: "requested" });
+      // one sent before 16.12, still waiting: a barber's login no longer sends them (whoOf: «no» without the right)
+      const before = { userId: c.me, staffId: c.val, staffName: "Valentin", viewing: false, time: "now", price: "ask" } as const;
+      expect(await barberSetPrice(c.demo.business, before, { serviceId: c.demo.services.clip, priceCents: 3300, durationMin: 30 })).toMatchObject({ ok: true, status: "requested" });
       const [asked] = await query<{ id: string }>("select id from staff_requests where staff_id = $1 and status = 'requested'", [c.val]);
       // the front desk answers: it has the right to change a barber's services, and sees Valentin's column or only Jevgeni's
       await grant(c.desk, "services.staff", true);

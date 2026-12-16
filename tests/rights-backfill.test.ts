@@ -11,8 +11,11 @@
  * asks the door the same question for an owner, the front desk and a
  * barber under every value of each switch, and wants the same answer.
  *
- * One change since: Renat, 18.11.2026, a barber changes his prices and
- * times himself too, so with the price switch not set they apply at once.
+ * Renat, 18.11.2026, had a barber change his prices and times himself too,
+ * so with the price switch not set they applied at once. He took that back
+ * (16.12.2026, «я меняю цены, услуги и время для барберов»; 056): his prices
+ * and times are a barber's again only where the switch said «now», as
+ * before 18.11. His own time stays as it was.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,9 +41,9 @@ const owner = (r: Role) => r === "owner";
 /** requireAdmin(): Renat and the front desk. */
 const desk = (r: Role) => r !== "staff";
 const anyone = () => true;
-/** The switches' defaults: time at once (src/lib/settings.ts as it was); prices at once since Renat's answer (18.11), were «ask». */
+/** The switches' defaults: time at once (src/lib/settings.ts as it was); prices only with «now» (Renat, 16.12; at once 18.11–16.12). */
 const timeNow = (s: Sw) => s.time !== "ask";
-const priceNow = (s: Sw) => s.price !== "ask";
+const priceNow = (s: Sw) => s.price === "now";
 
 /** What the code allowed before the rights: the right that now stands for it, and the old rule. */
 const WAS: { right: RightKey; scope?: Scope; what: string; was: (role: Role, sw: Sw) => boolean }[] = [
@@ -201,9 +204,11 @@ describe("the one-time backfill", () => {
     expect([...user!.rights.on].sort()).toEqual([...want.on].sort());
     expect(user!.rights.values).toEqual(want.values);
     expect((await stored(id)).rights_preset).toBe("SP");
+    // Renat, 18.11: his own time at once
     expect(can(user, "journal.schedule")).toBe(true);
-    // Renat, 18.11: his prices and times at once too
-    expect(can(user, "services.staff")).toBe(true);
+    // Renat, 16.12: his prices and service times are Renat's, so not his own, not even the section's switch
+    expect(can(user, "services.staff")).toBe(false);
+    expect(user!.rights.on.has("group:services")).toBe(false);
   });
 
   it("reads the salon's two switches as they stand, for every barber at once", async () => {

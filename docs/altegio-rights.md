@@ -454,7 +454,7 @@ Paths are under `src/`. «→» names the function.
 | ↳ Название услуги и Название для онлайн-записи | `services.edit.name` | the same, when the name changes |
 | ↳ Цена услуги | `services.edit.price` | the same, when the price changes |
 | ↳ Отображение услуги в виджете | `services.edit.online` | the same, when «online» changes |
-| Изменять услуги сотрудников и их длительность | `services.staff` | `app/admin/(app)/staff/actions.ts` → `saveOffers`; `lib/barber/requests.ts` → `whoOf` (a barber's own price and time: at once with it, a request without) and `answerRequest` |
+| Изменять услуги сотрудников и их длительность | `services.staff` | `app/admin/(app)/staff/actions.ts` → `saveOffers`; `lib/barber/requests.ts` → `whoOf` (a barber's own price and time: at once with it; without it not offered, not even as a request, since 16.12) and `answerRequest` |
 | Удаление услуг (ours: switching a service off) | `services.delete` | `lib/admin/services.ts` → `saveService` |
 | **8. Настройки** | | |
 | Доступ к системным настройкам | `settings.system` | `app/admin/(app)/requests/actions.ts` → `setReminder` |
@@ -495,6 +495,7 @@ Paths are under `src/`. «→» names the function.
 
 - **The day this shipped nothing changed.** Each login's first set is its old role written down (`legacyRights` in `src/lib/auth/rights-store.ts`): an owner «Владелец» as it is; the front desk everything but the logins, the export, the reminder switch; a barber what his app let him do in his own column. The salon's two switches for barbers (`barber_self_time`, `barber_self_price`) became two rights of each barber's login («Изменять график работы…» and «Изменять услуги сотрудников…») and are read by that backfill alone.
 - **Renat's answer, 18.11.2026** («Что барбер меняет сам»: his schedule, vacation and days off, his prices and times). `030_barbers_change_own.sql` switched «Изменять график работы…» and «Изменять услуги сотрудников…» (with the «Услуги» group) on for every «Специалист» login and removed the two old switches, so a barber's login added later starts with both on. The «Специалист» preset button itself stays as the list has it: pressing it on a barber turns the two off.
+- **Renat's correction, read 16.12.2026** (his questions page, set 4.2: «я меняю цены, услуги и время для барберов»; Dim's OK the same day). `056_barbers_prices_by_renat.sql` switched «Изменять услуги сотрудников…» and the «Услуги» group off on every «Специалист» login (one audit row each); «Изменять график работы…» stays on. A barber's login added later starts without them (`legacyRights`), and /b/time shows his prices without a sheet to change them. Renat can still give one barber the right on «Доступ»: then that barber's price applies at once. A price request sent before 16.12 is still answered in «Запросы».
 - **The role is the side of the app:** «Владелец» → owner, «Специалист» → the barber app (the login must be a barber), the other six → the salon's side. `users.role` follows the preset on save.
 - **«Клиент пришел» is two of our statuses,** «пришёл» and «готово».
 - **A period** has two values where it works here: no limit, or «today» (nothing dated before today).

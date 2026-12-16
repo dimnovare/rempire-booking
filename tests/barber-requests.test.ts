@@ -80,8 +80,9 @@ beforeEach(async () => {
   owner = await login("owner@example.test", "owner", null);
   // off from the start (Renat, 18.11); these tests are about the push when it is on
   await setNotify(query, demo.business.id, owner, "own_request", true);
-  // as a barber's login starts: time at once, prices ask
-  val = { userId: await login("valentin@example.test", "staff", "valentin"), staffId: demo.staff.valentin, staffName: "Valentin", viewing: false, time: "now", price: "ask" };
+  // time at once, as a barber's login starts; prices «ask», as a barber without the right had them until
+  // 16.12 (his requests from then are still answered). A login now starts with prices «no» (whoOf, below)
+  val ={ userId: await login("valentin@example.test", "staff", "valentin"), staffId: demo.staff.valentin, staffName: "Valentin", viewing: false, time: "now", price: "ask" };
   jev = { userId: await login("jevgeni@example.test", "staff", "jevgeni"), staffId: demo.staff.jevgeni, staffName: "Jevgeni", viewing: false, time: "now", price: "ask" };
 });
 afterAll(closeDb);
@@ -94,12 +95,34 @@ describe("at once, or ask: the login's rights", () => {
     return [w.time, w.price];
   };
 
-  it("start as Renat answered (18.11): time and prices at once, unless an old switch said «ask»", () => {
-    expect(modes({})).toEqual(["now", "now"]);
+  it("start as Renat answered: his time at once (18.11), his prices and service times not his to change (16.12), unless an old switch said so", () => {
+    expect(modes({})).toEqual(["now", "no"]);
     // a switch that was neither «now» nor «ask» is the default
-    expect(modes({ barber_self_time: "ask", barber_self_price: "maybe" })).toEqual(["ask", "now"]);
-    expect(modes({ barber_self_price: "ask" })).toEqual(["now", "ask"]);
+    expect(modes({ barber_self_time: "ask", barber_self_price: "maybe" })).toEqual(["ask", "no"]);
+    // without the right a price is not even asked for: Renat sets it
+    expect(modes({ barber_self_price: "ask" })).toEqual(["now", "no"]);
     expect(modes({ barber_self_time: "now", barber_self_price: "now" })).toEqual(["now", "now"]);
+  });
+
+  it("a barber's login as it starts: no price or service time of his own, not even as a request; his own time still at once", async () => {
+    const who = whoOf(legacyHolder("staff", val.userId, demo.staff.valentin), staff(), false);
+    expect(await barberSetPrice(demo.business, who, { serviceId: demo.services.clip, priceCents: 4500, durationMin: 45 })).toEqual({ ok: false, code: "forbidden" });
+    expect(await query("select id from staff_requests where staff_id = $1", [demo.staff.valentin])).toEqual([]);
+    expect(await barberTimeOff(demo.business, who, { offKind: "block", date: DAY, start: "13:00", end: "14:00" }, NOW)).toMatchObject({ ok: true, status: "applied" });
+    expect(await barberTimeOff(demo.business, who, { offKind: "vacation", fromDate: "2026-12-07", toDate: "2026-12-08" }, NOW)).toMatchObject({ ok: true, status: "applied" });
+    expect(await barberSetHours(demo.business, who, { "1": [["10:00", "18:00"]], "2": [], "3": [["10:00", "18:00"]], "4": [], "5": [], "6": [], "7": [] })).toMatchObject({ ok: true, status: "applied" });
+    // /b/time is told so, and offers no price sheet (time-view.tsx)
+    expect((await myTime(query, demo.business, demo.staff.valentin, NOW, who)).modes).toEqual({ time: "now", price: "no" });
+  });
+
+  it("Renat gives one barber the right on «Доступ»: his price applies at once; the other barber's stays Renat's", async () => {
+    const start = legacyHolder("staff", val.userId, demo.staff.valentin);
+    const given = { ...start, rights: { ...start.rights, on: new Set([...start.rights.on, "group:services", "services.staff"]) } };
+    const who = whoOf(given, staff(), false);
+    expect(who.price).toBe("now");
+    expect(await barberSetPrice(demo.business, who, { serviceId: demo.services.clip, priceCents: 4500, durationMin: 45 })).toMatchObject({ ok: true, status: "applied" });
+    const other = whoOf(legacyHolder("staff", jev.userId, demo.staff.jevgeni), { id: demo.staff.jevgeni, name: "Jevgeni" }, false);
+    expect(other.price).toBe("no");
   });
 
   it("Renat and the front desk on a barber's column: at once; without the right, refused, not asked", () => {
@@ -510,7 +533,7 @@ describe("prices", () => {
   const price = async (who: Who, b: Business, cents: number, min = 60) => barberSetPrice(b, who, { serviceId: demo.services.clip, priceCents: cents, durationMin: min });
   const clipOf = async (staffId: string) => (await myTime(query, await biz(), staffId, NOW)).prices.find((p) => p.serviceId === demo.services.clip)!;
 
-  it("with prices «ask» (the start) a new price waits; a newer one replaces it; a yes applies it", async () => {
+  it("with prices «ask» (a barber without the right, until 16.12) a new price waits; a newer one replaces it; a yes applies it", async () => {
     const was = await clipOf(val.staffId);
     const first = await price(val, demo.business, was.cents + 500);
     const second = await price(val, demo.business, was.cents + 1000, 50);

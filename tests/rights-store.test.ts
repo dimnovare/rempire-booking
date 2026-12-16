@@ -8,6 +8,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { can, normalizeRights, type StoredRights } from "@/lib/auth/rights";
 import { presetRights } from "@/lib/auth/rights-catalogue";
 import { listRightsHistory, loadHolder, loadRights, mayAddLogin, rightsToCopy, saveRights, startingSet, writeStartingSet } from "@/lib/auth/rights-store";
+import { barberSetPrice, whoOf } from "@/lib/barber/requests";
 import { closeDb, query } from "@/lib/db";
 import { freshDemo, type Demo } from "./helpers";
 
@@ -257,5 +258,34 @@ describe("the history", () => {
     await saveRights(demo.business, await holder(owner), desk, { preset: "MG", ...presetRights("MG") });
     const [h] = await listRightsHistory(query, demo.business.id, desk);
     expect(h).toMatchObject({ presetFrom: "AD", presetTo: "MG" });
+  });
+});
+
+describe("a barber's prices and service times (Renat, 16.12.2026)", () => {
+  const who = async (id: string, staff: string) => whoOf(await holder(id), { id: demo.staff[staff], name: staff }, false);
+
+  it("a barber starts without them and with his own time; the owner gives one barber the right on «Доступ», and only his price applies at once", async () => {
+    for (const id of [val, jev]) {
+      expect((await setOf(id)).on).not.toContain("services.staff");
+      expect((await setOf(id)).on).not.toContain("group:services");
+      expect(can(await holder(id), "journal.schedule")).toBe(true);
+    }
+    expect((await who(val, "valentin")).price).toBe("no");
+
+    expect(await save(owner, val, { on: ["group:services", "services.staff"] })).toMatchObject({ ok: true, role: "staff", changed: true });
+    expect((await audits(val)).at(-1)!.after.on).toEqual(["group:services", "services.staff"]);
+    const v = await who(val, "valentin");
+    expect(v).toMatchObject({ time: "now", price: "now" });
+    expect(await barberSetPrice(demo.business, v, { serviceId: demo.services.clip, priceCents: 4500, durationMin: 45 })).toMatchObject({ ok: true, status: "applied" });
+    const j = await who(jev, "jevgeni");
+    expect(j.price).toBe("no");
+    expect(await barberSetPrice(demo.business, j, { serviceId: demo.services.clip, priceCents: 4500, durationMin: 45 })).toEqual({ ok: false, code: "forbidden" });
+  });
+
+  it("«Новый вход» for a barber starts the same: his time, not his prices", async () => {
+    const sp = (await startingSet(query, demo.business.id, await holder(owner), "SP", demo.staff.valentin))!;
+    expect(sp.on).toContain("journal.schedule");
+    expect(sp.on).not.toContain("services.staff");
+    expect(sp.on).not.toContain("group:services");
   });
 });

@@ -118,6 +118,7 @@ export const et: Copy = {
     applies: { time: "Pausid, puhkus ja tööaeg", price: "Hinnad" },
     when: { now: "kohe", ask: "pärast kinnitamist" },
     askNote: { time: "Pausid, vabad päevad ja tööaeg muutuvad pärast kinnitamist.", price: "Uus hind — pärast kinnitamist." },
+    pricesBySalon: "Hinnad ja teenuste ajad määrab salong",
     add: { block: "Paus", vacation: "Puhkus", sick: "Haigus", special: "Eriaeg" },
     addSub: { block: "tund-kaks päevas", vacation: "mitu päeva järjest", sick: "alates tänasest", special: "töö lisatasuga" },
     ahead: "Ees ootamas",

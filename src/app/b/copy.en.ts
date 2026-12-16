@@ -118,6 +118,7 @@ export const en: Copy = {
     applies: { time: "Breaks, vacation and hours", price: "Prices" },
     when: { now: "at once", ask: "after approval" },
     askNote: { time: "Breaks, days off and hours change after approval.", price: "A new price applies after approval." },
+    pricesBySalon: "Prices and service times are set by the salon",
     add: { block: "Break", vacation: "Vacation", sick: "Sick days", special: "Special time" },
     addSub: { block: "an hour or two in a day", vacation: "days in a row", sick: "from today", special: "work at an extra" },
     ahead: "Ahead",
