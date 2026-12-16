@@ -491,6 +491,18 @@ export const ru = {
     workday: (wd: string) => `${wd}: рабочий день`,
     bookableOn: "онлайн-запись включена",
     bookableOff: "онлайн-запись выключена",
+    // the barber page in three groups (round 21, board 5): «О нём», «Когда работает», «Что делает»
+    about: "О нём",
+    colWhen: "Когда работает",
+    colWhat: "Что делает",
+    exceptions: "Исключения и особые дни",
+    exPick: "Что добавить",
+    exChip: { off: "Выходной", hours: "Другие часы", block: "Перерыв", vacation: "Отпуск", sick: "Больничный" } as Record<string, string>,
+    exSpecial: (extra: string) => `Особое время ${extra}`,
+    timeOffHint: "Отпуск или больничный: с какого дня по какой.",
+    allDay: "весь день",
+    moreAbout: "Ещё о нём:",
+    links: { access: "Вход и права", commission: "Процент с продаж", rent: "Аренда места" },
   },
 
   /**
@@ -579,7 +591,8 @@ export const ru = {
     badBarber: (name: string) => `Проверьте цену и длительность: ${name}.`,
     // the barber page: his prices are shown there, changed in the service
     onStaff: {
-      hint: "Цены и длительность меняются в самой услуге: нажмите на неё.",
+      hint: "Его цены и время, только для просмотра. Строка открывает саму услугу.",
+      hintRead: "Его цены и время, только для просмотра.",
       all: "Все услуги",
       own: "своя",
     },

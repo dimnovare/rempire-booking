@@ -462,6 +462,17 @@ export const en: typeof ru = {
     workday: (wd: string) => `${wd}: working day`,
     bookableOn: "online booking is on",
     bookableOff: "online booking is off",
+    about: "About",
+    colWhen: "When they work",
+    colWhat: "What they do",
+    exceptions: "Exceptions and special days",
+    exPick: "What to add",
+    exChip: { off: "Day off", hours: "Other hours", block: "Break", vacation: "Vacation", sick: "Sick leave" } as Record<string, string>,
+    exSpecial: (extra: string) => `Special time ${extra}`,
+    timeOffHint: "Vacation or sick leave: from which day to which.",
+    allDay: "all day",
+    moreAbout: "More about them:",
+    links: { access: "Login and rights", commission: "Sales commission", rent: "Chair rent" },
   },
 
   services: {
@@ -543,7 +554,8 @@ export const en: typeof ru = {
     badRange: "«Price up to» must not be below «Price from».",
     badBarber: (name: string) => `Check the price and duration: ${name}.`,
     onStaff: {
-      hint: "Prices and durations are changed in the service itself: press it.",
+      hint: "Their prices and times, view only. A row opens the service itself.",
+      hintRead: "Their prices and times, view only.",
       all: "All services",
       own: "own",
     },

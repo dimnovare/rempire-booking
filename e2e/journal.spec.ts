@@ -346,7 +346,17 @@ test.describe("the journal", () => {
       await expect(menu.locator(".jr-head-top small")).toHaveText(C.headDay(dayText, "11:00–13:00, 14:00–17:00"));
       await expect(menu.getByRole("menuitem")).toHaveText([C.changeHours, C.makeOff, C.addDays, C.removeDays, C.openSchedule, C.onlineTime]);
       await expect(menu.getByRole("menuitem", { name: C.openSchedule })).toHaveAttribute("href", `/admin/schedule?d=${day}`);
-      expect(await menu.evaluate((el) => `${el.getBoundingClientRect().width} ${getComputedStyle(el).backgroundColor}`)).toBe(`244 ${WHITE}`);
+      // at least 244px, as wide as its longest item: «Изменить время для онлайн-записи» stays on one line inside it (board 10)
+      expect(await menu.evaluate((el) => `${el.getBoundingClientRect().width >= 244} ${getComputedStyle(el).backgroundColor}`)).toBe(`true ${WHITE}`);
+      expect(
+        await menu.evaluate((el) => {
+          const m = el.getBoundingClientRect();
+          return Array.from(el.querySelectorAll(".jr-head-item")).filter((i) => {
+            const r = i.getBoundingClientRect();
+            return i.scrollWidth > i.clientWidth || r.height !== 36 || r.right > m.right;
+          }).length;
+        }),
+      ).toBe(0);
       await shot(page, "head-menu");
       // Escape closes it, the keyboard back on the head
       await page.keyboard.press("Escape");

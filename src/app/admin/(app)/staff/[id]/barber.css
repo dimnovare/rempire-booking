@@ -1,0 +1,79 @@
+/* ---------- a barber's page (round 21, board 5; barber.tsx) ----------
+   A phone: the header (his switches under his name), then a line per part;
+   a tap opens the part as a sheet. From 900px the header is a card and the
+   parts are cards in three groups, «О нём» · «Когда работает» · «Что
+   делает»: one under another, in two columns from 1200px, side by side from
+   1400px. Its own classes (sp-); the shared ones are admin.css's. */
+
+/* «Работает» and «Онлайн-запись»: a phone has them as two lines of the header */
+.sp-head .sp-sws { flex: 1 0 100%; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.sp-head .sp-sws .adm-toggle { border-bottom: 1px solid var(--line); }
+
+/* the parts: one list of lines on a phone */
+.sp-cols { display: flex; flex-direction: column; }
+.sp-col { display: flex; flex-direction: column; min-width: 0; }
+
+/* «Ещё о нём»: links to his pages elsewhere */
+.sp-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin: 0; padding-top: 6px; border-top: 1px solid var(--line); font-size: 14px; }
+.sp-more > span { color: var(--mute); }
+.sp-more a { display: inline-flex; align-items: center; min-height: 40px; color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+
+/* «Исключения и особые дни»: a date, the kind on a chip and what it is; a line opens its form.
+   On a phone its sheet's head also holds «+ Добавить», so the long title takes two lines rather than «…» */
+.sp-part-except .adm-sheet-head h2 { white-space: normal; }
+.sp-ex { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.sp-ex > li { border-bottom: 1px solid var(--line); }
+.sp-ex-row { display: grid; grid-template-columns: minmax(84px, auto) minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 0; text-align: left; }
+.sp-ex-row:hover { background: var(--ink); }
+.sp-ex-row .when { font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sp-ex-row .what { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.sp-ex-row small { color: var(--mute); font-size: 13px; overflow-wrap: anywhere; }
+.sp-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 11px; background: var(--raise); color: var(--fg); font: 600 12px/1 var(--display); white-space: nowrap; }
+/* a day he is away: the dark line; special time: the lime's own dark */
+.sp-chip.is-away { border-color: var(--fg); }
+.sp-chip.is-sp { border-color: var(--lime-line); color: var(--lime-ink); }
+
+/* the side panel's kinds: a long name may take two lines */
+.sp-kinds button { line-height: 1.15; padding: 4px 6px; }
+.sp-pick { border-top: 0; }
+.sp-pick > li:last-child { border-bottom: 0; }
+.sp-pick .adm-item { min-height: 72px; }
+.sp-pick .adm-item .txt small { line-height: 1.35; }
+
+@media (min-width: 900px) {
+  /* the header: a card, his switches and the buttons on the right */
+  .sp-head { align-items: center; gap: 12px 18px; padding: 14px 18px; background: var(--raise); border: 1px solid var(--line-2); border-radius: 12px; }
+  .sp-head .adm-ava { width: 52px; height: 64px; font-size: 22px; }
+  .sp-head .txt { flex: 1 1 200px; gap: 4px; }
+  .sp-head .adm-h1 { font-size: 22px; }
+  .sp-head .txt span { font-size: 13px; }
+  .sp-head .sp-sws { flex: 0 0 auto; flex-direction: row; flex-wrap: wrap; gap: 4px 18px; border-top: 0; }
+  .sp-head .sp-sws .adm-toggle { flex-direction: row-reverse; gap: 8px; min-height: 40px; border-bottom: 0; font-size: 13px; }
+  .sp-head .sp-sws .adm-toggle > span { flex: none; }
+  .sp-head .adm-btns { flex-wrap: wrap; gap: 8px; }
+
+  .sp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  .sp-col { gap: 16px; }
+  /* «Когда работает»: the week and the exceptions in one card */
+  .sp-when { gap: 0; background: var(--raise); border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; }
+  .sp-when .adm-pane { border: 0; border-radius: 0; }
+  .sp-when .adm-part + .adm-part .adm-pane { border-top: 1px solid var(--line); }
+
+  /* «+ Добавить» in the head of the list, small */
+  .adm-pane .sp-add { min-height: 32px; padding: 0 12px; font-size: 12px; }
+  .adm-pane .sp-ex-row { min-height: 52px; }
+  .adm-pane .sp-ex-row .when { font-size: 13px; }
+  .adm-pane .sp-more { font-size: 13px; }
+  .adm-pane .sp-more a { min-height: 32px; }
+}
+
+@media (min-width: 1200px) {
+  .sp-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-areas: "about when" "what when"; }
+  .sp-about { grid-area: about; }
+  .sp-when { grid-area: when; }
+  .sp-what { grid-area: what; }
+}
+
+@media (min-width: 1400px) {
+  .sp-cols { grid-template-columns: minmax(0, .9fr) minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: "about when what"; }
+}

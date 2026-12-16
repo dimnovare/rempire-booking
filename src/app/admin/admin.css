@@ -1088,6 +1088,8 @@ button.cal-head:hover b { color: var(--accent); }
 .ac-opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raise); cursor: pointer; }
 .ac-opt:has(input:checked) { padding: 9px 11px; border: 2px solid var(--lime-line); background: var(--lime-bg); }
 .ac-opt input { flex: none; width: 18px; height: 18px; min-height: 18px; margin: 1px 0 0; padding: 0; accent-color: var(--fg); }
+/* the drawer's 32px fields (.dw) made the role radio 18×32 and its focus ring tall; the :focus-visible outline stays */
+.ac-opt input[type="radio"] { min-height: 18px; box-shadow: none; }
 .ac-opt > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ac-opt b { font-size: 14px; font-weight: 600; }
 .ac-opt small { color: var(--dim); font-size: 12px; line-height: 16px; }
