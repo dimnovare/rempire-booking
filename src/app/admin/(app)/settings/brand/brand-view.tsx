@@ -1,10 +1,15 @@
 "use client";
 
 /**
- * «Бренд»: the salon's name in online booking, its words (RU · ET · EN) and
- * its logo. The name and the words save by themselves (autosave.tsx), as
- * every other form of the admin that edits something that is there; the
- * logo is sent the moment it is picked, as a barber's portrait.
+ * «Бренд и фото»: the salon's name in online booking, its words (RU · ET ·
+ * EN), its logo and its photos. The name and the words save by themselves
+ * (autosave.tsx), as every other form of the admin that edits something
+ * that is there; the logo is sent the moment it is picked, as a barber's
+ * portrait, and so is each photo (gallery-card.tsx).
+ *
+ * Round 21, board 2: the words on the left, the pictures (the logo, then
+ * the gallery, until then a page of its own) on the right, from 1100px;
+ * below that one column in the same order.
  *
  * The logo is shown here as the booking site shows it: in a dark disc,
  * filling it (src/components/brand.tsx, LogoMark).
@@ -17,10 +22,12 @@ import { useAutoSave } from "../../autosave";
 import { shrinkPhoto } from "../../photo-shrink";
 import { removeLogoAction, saveBrandAction, uploadLogoAction } from "../actions";
 import { LangTabs, LocField, LocHead, LocSaveBar, type Lang3 } from "../parts";
+import { GalleryCard } from "./gallery-card";
+import "./brand.css";
 
 type Draft = { name: string; about: Text3 };
 
-export function BrandView({ initial, logo, view }: { initial: Draft; logo: string; view: string }) {
+export function BrandView({ initial, logo, photos, view }: { initial: Draft; logo: string; photos: string[]; view: string }) {
   const A = useA();
   const B = A.loc.brand;
   const [d, setD] = useState<Draft>(initial);
@@ -35,40 +42,56 @@ export function BrandView({ initial, logo, view }: { initial: Draft; logo: strin
   return (
     <div className="loc">
       <LocHead page="brand" view={view} />
-      <form
-        className="loc-form"
-        onBlur={auto.flush}
-        onSubmit={(e) => {
-          e.preventDefault();
-          auto.flush();
-        }}
-      >
-        <section className="adm-card loc-card">
-          <LocField id="loc-name" label={B.name} hint={B.nameHint}>
-            <input id="loc-name" aria-describedby="loc-name-hint" required maxLength={LOC_MAX.name} autoComplete="organization" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
-          </LocField>
-          <div className="adm-field">
-            <span id="loc-about-h">{B.about}</span>
-            <LangTabs value={lang} onChange={setLang} filled={d.about} label={A.loc.langs} controls="loc-about" />
-            <div role="tabpanel" id="loc-about" aria-labelledby={`loc-about-${lang}`}>
-              <textarea
-                className="loc-about"
-                rows={8}
-                maxLength={LOC_MAX.about}
-                lang={lang}
-                aria-label={`${B.about} (${lang.toUpperCase()})`}
-                aria-describedby="loc-about-hint"
-                value={d.about[lang]}
-                onChange={(e) => setD({ ...d, about: { ...d.about, [lang]: e.target.value } })}
+      <div className="loc-cols">
+        <form
+          className="loc-form loc-col"
+          onBlur={auto.flush}
+          onSubmit={(e) => {
+            e.preventDefault();
+            auto.flush();
+          }}
+        >
+          <section className="adm-card loc-card" aria-labelledby="loc-words-h">
+            <h2 className="loc-h" id="loc-words-h">
+              {B.words}
+            </h2>
+            <LocField id="loc-name" label={B.name} hint={B.nameHint}>
+              <input
+                id="loc-name"
+                aria-describedby="loc-name-hint"
+                required
+                maxLength={LOC_MAX.name}
+                autoComplete="organization"
+                value={d.name}
+                onChange={(e) => setD({ ...d, name: e.target.value })}
               />
+            </LocField>
+            <div className="adm-field">
+              <span id="loc-about-h">{B.about}</span>
+              <LangTabs value={lang} onChange={setLang} filled={d.about} label={A.loc.langs} controls="loc-about" />
+              <div role="tabpanel" id="loc-about" aria-labelledby={`loc-about-${lang}`}>
+                <textarea
+                  className="loc-about"
+                  rows={8}
+                  maxLength={LOC_MAX.about}
+                  lang={lang}
+                  aria-label={`${B.about} (${lang.toUpperCase()})`}
+                  aria-describedby="loc-about-hint"
+                  value={d.about[lang]}
+                  onChange={(e) => setD({ ...d, about: { ...d.about, [lang]: e.target.value } })}
+                />
+              </div>
+              <small className="adm-meta" id="loc-about-hint">
+                {B.aboutHint}
+              </small>
             </div>
-            <small className="adm-meta" id="loc-about-hint">
-              {B.aboutHint}
-            </small>
-          </div>
-        </section>
-      </form>
-      <LogoCard initial={logo} />
+          </section>
+        </form>
+        <div className="loc-col">
+          <LogoCard initial={logo} />
+          <GalleryCard initial={photos} />
+        </div>
+      </div>
       <LocSaveBar auto={auto} />
     </div>
   );

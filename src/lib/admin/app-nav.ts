@@ -27,8 +27,8 @@ export function offFor(user: Holder): string[] {
     // «Сообщения» with its own right; «Изменения данных» is the owner's alone (change-log.ts)
     ...(can(user, "reports.messages") ? [] : ["messages"]),
     ...(user.role === "owner" ? [] : ["changes"]),
-    // «Настройки → Локация»: its three pages with «Доступ к настройкам локации»; with none left the group is not drawn
-    ...(can(user, "settings.location") ? [] : ["brand", "contacts", "gallery"]),
+    // «Настройки → Локация»: its pages with «Доступ к настройкам локации» («Бренд и фото» holds the gallery since round 21)
+    ...(can(user, "settings.location") ? [] : ["brand", "contacts"]),
     // «Настройки → Онлайн-запись» with the switch of the group «Онлайн-запись» (src/lib/admin/online-settings.ts)
     ...(canGroup(user, "online") ? [] : ["online"]),
     // «Настройки → Праздники»: the group «Настройки» with «Доступ к системным настройкам» (round 20)
@@ -88,7 +88,7 @@ export function litTab(path: string, bar: readonly BarKey[]): BarKey | null {
 
 export type MineRow = "time" | "sell" | "money";
 export type SalonRow = "staff" | "schedule" | "services" | "catalogue" | "analytics" | "records" | "reviews" | "visits" | "messages" | "changes" | "requests" | "invoices" | "notifications" | "sale";
-export type SettingsRow = "brand" | "contacts" | "gallery" | "online" | "holidays";
+export type SettingsRow = "brand" | "contacts" | "online" | "holidays";
 export type AccountRow = "account" | "notify" | "language" | "logout";
 export type MoreRows = { mine: MineRow[]; salon: SalonRow[]; settings: SettingsRow[]; account: AccountRow[] };
 
@@ -105,9 +105,9 @@ const TAB_ROW: Partial<Record<BarKey, SalonRow>> = { reports: "analytics", invoi
  *     bar, each only with its right («Запросы» among them, and the salon's
  *     «Уведомления»: Dim, round 13, as the admin we follow), and «Продажа
  *     товара»;
- *   - «Настройки»: the salon's page on the booking site, «Бренд»,
- *     «Контакты», «Галерея», with the right to change it; and
- *     «Онлайн-запись», with the switch of its group;
+ *   - «Настройки»: the salon's page on the booking site, «Бренд и фото»
+ *     (the gallery in it since round 21) and «Контакты», with the right to
+ *     change it; «Онлайн-запись», with the switch of its group; «Праздники»;
  *   - «Аккаунт»: the logins and rights, his own «Уведомления» (this
  *     device's pushes; the same name, as in the admin we follow), the
  *     language, the way out.
@@ -118,6 +118,6 @@ export function moreOf(user: Holder): MoreRows {
   const mine: MineRow[] = appKind(user) === "own" ? ["time", ...(can(user, "visit.sell") ? (["sell"] as const) : []), "money"] : [];
   const tabs = bar.map((k) => TAB_ROW[k]);
   const salon = SALON.filter((k) => !off.includes(k) && !tabs.includes(k));
-  const settings = (["brand", "contacts", "gallery", "online", "holidays"] as const).filter((k) => !off.includes(k));
+  const settings = (["brand", "contacts", "online", "holidays"] as const).filter((k) => !off.includes(k));
   return { mine, salon, settings, account: ["account", "notify", "language", "logout"] };
 }

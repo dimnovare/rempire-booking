@@ -1,20 +1,25 @@
 "use client";
 
 /**
- * What the three pages of «Настройки → Локация» share: the head (the
- * page's title with its star, the breadcrumb «Настройки» from 900px, and a
- * way to the salon's page as clients see it), the RU / ET / EN tabs of a
- * text kept in three languages, and the line that says what happened to the
- * last change (autosave.tsx): on a phone a bar that stays in view at the
- * bottom, from 900px a line under the title (admin.css, .loc-bar).
+ * What the pages of «Настройки → Локация» share: the head (the page's
+ * title with its star, the breadcrumb «Настройки» from 900px, and a way to
+ * the salon's page as clients see it), the RU / ET / EN tabs of a text kept
+ * in three languages, and the line that says what happened to the last
+ * change (autosave.tsx): on a phone a bar that stays in view at the bottom,
+ * from 900px a line under the title (admin.css, .loc-bar). The cards'
+ * two columns from 1100px are settings.css (round 21).
+ *
+ * «Галерея» is a card of «Бренд и фото» since round 21 (board 2): its old
+ * address leads there (gallery/page.tsx).
  */
 import type { Text3 } from "@/lib/admin/location-form";
 import { useA } from "../../lang";
 import { SaveState, type AutoSave } from "../autosave";
 import { Titled } from "../star";
+import "./settings.css";
 
 /** «Онлайн-запись» (online/) wears the same head and bar, with its own words for the link. */
-export type LocPage = "brand" | "contacts" | "gallery" | "online";
+export type LocPage = "brand" | "contacts" | "online";
 
 export function LocHead({ page, view, viewText, viewHint }: { page: LocPage; view: string; viewText?: string; viewHint?: string }) {
   const A = useA();

@@ -1,18 +1,74 @@
-/* «Настройки → Праздники» (holidays-view.tsx): the year, the list with its switches, the card to add a day. */
-.hol { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
-.hol-lead { margin: 0; }
+/* «Настройки → Праздники» (holidays-view.tsx): the year, the list with its switches and its filter, the
+   card to add a day, and the year's calendar. Round 21 (board 6): the page takes the whole width; from
+   1100px the calendar on the left and the list on the right, on a phone the list first. */
+.hol { display: flex; flex-direction: column; gap: 14px; }
+.hol-lead { margin: 0; max-width: 70ch; }
 .hol-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .hol-bar .adm-seg a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font: 600 13px/1 var(--display); color: var(--mute); text-decoration: none; }
 .hol-bar .adm-seg a.is-on { background: var(--lime); color: var(--on-lime); }
 .hol-bar > .adm-btn { flex: 0 0 auto; min-height: 44px; }
 .hol-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-.hol-list { list-style: none; margin: 0; padding: 0; gap: 0; }
+.hol-add { scroll-margin: calc(var(--head-h) + 12px) 0 12px; }
+
+/* the list: its filter on top, then a row per day */
+.hol-cols, .hol-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.hol-card.adm-card { padding: 0; gap: 0; }
+.hol-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px; }
+.hol-chip { min-height: 36px; padding: 0 12px; border: 1px solid var(--line-2) !important; border-radius: 18px; background: var(--raise); color: var(--fg); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.hol-chip[aria-pressed="true"] { background: var(--fg); border-color: var(--fg) !important; color: var(--raise); }
+.hol-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-2); }
+.hol-list > li { scroll-margin: calc(var(--head-h) + 12px) 0 12px; }
 .hol-list > li + li { border-top: 1px solid var(--line-2); }
+.hol-list > li.is-sel { background: var(--lime-faint); }
 .hol-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 14px; }
-.hol-day { flex: 0 0 64px; font-variant-numeric: tabular-nums; color: var(--mute); }
+/* «сб 14.02» on one line: at 64px the weekday fell onto a line of its own */
+.hol-day { flex: 0 0 72px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--mute); }
 .hol-name { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .hol-name b { font-weight: 600; overflow-wrap: anywhere; }
 .hol-list > li.is-off .hol-name b,
 .hol-list > li.is-off .hol-day { color: var(--mute); }
 .hol-list > li.is-off .hol-name b { text-decoration: line-through; text-decoration-thickness: 1px; }
 .hol-confirm { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 12px; }
+
+/* the calendar: two months in a row on a phone, three or four as its card grows */
+.hol-cal { container-type: inline-size; }
+.hol-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--mute); }
+.hol-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.hol-sw { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+.hol-sw.is-public { background: var(--fg); }
+.hol-sw.is-occasion { background: var(--lime); box-shadow: inset 0 0 0 1px var(--lime-line); }
+.hol-sw.is-off { box-shadow: inset 0 0 0 1.5px var(--dim); }
+.hol-months { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
+.hol-mon { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hol-mon-h { font-size: 13px; font-weight: 600; color: var(--fg); }
+.hol-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.hol-wd { overflow: hidden; font-size: 10px; line-height: 16px; color: var(--mute); text-align: center; white-space: nowrap; }
+.hol-d { display: grid; place-items: center; min-width: 0; height: 26px; }
+.hol-d > span { display: grid; place-items: center; width: 100%; max-width: 26px; aspect-ratio: 1; border-radius: 50%; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--fg); }
+.hol-d:hover > span { background: var(--raise-2); }
+.hol-d.is-today > span { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.hol-d.is-public > span { background: var(--fg); color: var(--raise); font-weight: 600; }
+.hol-d.is-occasion > span { background: var(--lime); color: var(--on-lime); font-weight: 600; box-shadow: inset 0 0 0 1px var(--lime-line); }
+.hol-d.is-off > span { background: none; color: var(--mute); box-shadow: inset 0 0 0 1.5px var(--dim); }
+.hol-d.is-sel > span { outline: 2px solid var(--lime-line); outline-offset: 1px; }
+@container (min-width: 520px) {
+  .hol-months { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; }
+}
+@container (min-width: 760px) {
+  .hol-months { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 26px; }
+  .hol-d { height: 30px; }
+  .hol-d > span { max-width: 28px; font-size: 12px; }
+}
+
+@media (min-width: 900px) {
+  .hol-cols, .hol-side { gap: 16px; }
+}
+/* side by side: the calendar left (two parts of three from 1400px), the list right */
+@media (min-width: 1100px) {
+  .hol-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 1fr); align-items: start; }
+  .hol-cal { grid-column: 1; grid-row: 1; padding: 18px 20px; gap: 14px; }
+  .hol-side { grid-column: 2; grid-row: 1; }
+}
+@media (min-width: 1400px) {
+  .hol-cols { grid-template-columns: minmax(0, 2fr) minmax(380px, 1fr); }
+}

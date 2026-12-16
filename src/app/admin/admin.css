@@ -3179,7 +3179,7 @@ button.sc-cell:not(.is-on):hover { background: #f0f3f8; }
 .loc-top { flex-wrap: wrap; align-items: flex-start; }
 .loc-view { width: auto; }
 .loc-form { display: flex; flex-direction: column; gap: 14px; }
-.loc-card { max-width: 800px; }
+.loc-card { min-width: 0; }
 .loc-h { margin: 0; font: 600 16px/1.2 var(--display); }
 .loc .adm-meta { overflow-wrap: anywhere; }
 .loc-tabs { display: flex; gap: 4px; border-bottom: 1px solid #e0e3eb; }
@@ -3238,6 +3238,6 @@ button.sc-cell:not(.is-on):hover { background: #f0f3f8; }
   /* from 900px the line sits under the title, where it is always seen first, and the box at the
      bottom left (SaveToast) says each save; at the window's foot the box would cover it */
   .loc-top { order: -2; }
-  .loc-bar { order: -1; position: static; max-width: 800px; margin: -10px 0 -6px; padding: 0; background: none; border: 0; }
+  .loc-bar { order: -1; position: static; margin: -10px 0 -6px; padding: 0; background: none; border: 0; }
   .loc-bar .adm-auto-st { min-height: 24px; font-size: 13px; }
 }

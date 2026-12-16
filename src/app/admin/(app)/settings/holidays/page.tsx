@@ -4,7 +4,8 @@
  * a time (this year and the next). Each is switched on or off; Renat adds
  * a day with a name and deletes only those he added (src/lib/holidays.ts).
  * A day that is on is ringed in the barbers' «Моё время», named in the day
- * headers, and brings each barber a reminder 30 days ahead.
+ * headers, and brings each barber a reminder 30 days ahead. Round 21: the
+ * year's calendar beside the list, today ringed in it.
  * Only a login with the group «Настройки» and its «Доступ к системным
  * настройкам» (holidaysMay); anyone else gets NoRights.
  *
@@ -39,8 +40,9 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/settin
   const { user, business } = await requireAdmin();
   if (!holidaysMay(user)) return <NoRights />;
   const sp = await searchParams;
-  const thisYear = Number(todayIn(business.timezone).slice(0, 4));
+  const today = todayIn(business.timezone);
+  const thisYear = Number(today.slice(0, 4));
   const year = Number(sp.y) === thisYear + 1 ? thisYear + 1 : thisYear;
   const list = await listYear(query, business.id, year);
-  return <HolidaysView key={year} year={year} years={[thisYear, thisYear + 1]} list={list} />;
+  return <HolidaysView key={year} year={year} years={[thisYear, thisYear + 1]} list={list} today={today} />;
 }

@@ -653,7 +653,7 @@ test.describe("the frame", () => {
       await hydrated(page);
       await openFolds(page);
       const rows = page.locator(".adm-more .adm-item:visible");
-      await expect(rows.locator("b")).toHaveText([A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.requests, A.more.notifySalon, A.nav.brand, A.nav.contacts, A.nav.gallery, A.nav.online, A.nav.holidays, A.sale.title]);
+      await expect(rows.locator("b")).toHaveText([A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.requests, A.more.notifySalon, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.sale.title]);
       await expectNoSideScroll(page);
       expect(await smallTargets(page)).toEqual([]);
       await phoneShot(page, "more");

@@ -33,7 +33,7 @@ export const SECTIONS = [
   { href: "/admin/changes", key: "changes", icon: "rep", bar: false },
   { href: "/admin/requests", key: "requests", icon: "req", bar: true },
   { href: "/admin/invoices", key: "invoices", icon: "inv", bar: true },
-  // «Настройки → Локация» (settings/): the salon's page on the booking site, in three pages
+  // «Настройки → Локация» (settings/): the salon's page on the booking site, in two pages; «Галерея» is a card of «Бренд и фото» (round 21)
   { href: "/admin/settings/brand", key: "brand", icon: "cog", bar: false },
   {
     href: "/admin/settings/contacts",
@@ -41,7 +41,6 @@ export const SECTIONS = [
     icon: "cog",
     bar: false,
   },
-  { href: "/admin/settings/gallery", key: "gallery", icon: "cog", bar: false },
   // «Настройки → Онлайн-запись» (settings/online/): how clients book, the tool's online-booking settings
   { href: "/admin/settings/online", key: "online", icon: "cog", bar: false },
   // «Настройки → Праздники» (settings/holidays/, round 20): public holidays and the salon's own days
@@ -94,7 +93,6 @@ export type MenuPage = {
     | "catalogue"
     | "brand"
     | "contacts"
-    | "gallery"
     | "online"
     | "holidays";
 };
@@ -154,7 +152,8 @@ export const MENU: readonly MenuRow[] = [
   { key: "invoices", icon: "inv", href: "/admin/invoices" },
   // the salon's «Уведомления» (notifications/): a row of its own, as in the tool's menu, not a page of «Настройки» (Dim, round 13)
   { key: "notifications", icon: "bell", href: "/admin/notifications" },
-  // the tool's «Настройки → Локация»: «Бренд», «Контакты», «Галерея» (settings/), near the end as in its menu;
+  // the tool's «Настройки → Локация»: «Бренд», «Контакты», «Галерея» (settings/), near the end as in its menu,
+  // «Бренд» and «Галерея» one page «Бренд и фото» since round 21 (board 2);
   // then its «Онлайн-запись» (settings/online/: the step, the notice, the horizon, moving and cancelling, «Любой специалист»)
   {
     key: "settings",
@@ -162,7 +161,6 @@ export const MENU: readonly MenuRow[] = [
     pages: [
       { href: "/admin/settings/brand", key: "brand" },
       { href: "/admin/settings/contacts", key: "contacts" },
-      { href: "/admin/settings/gallery", key: "gallery" },
       { href: "/admin/settings/online", key: "online" },
       { href: "/admin/settings/holidays", key: "holidays" },
     ],
