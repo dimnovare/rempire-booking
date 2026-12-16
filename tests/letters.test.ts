@@ -3,8 +3,8 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { book, CONFIRMATIONS_PER_DAY, type BookingInput } from "@/lib/booking";
 import { closeDb, query } from "@/lib/db";
 import { sentToConsole } from "@/lib/email";
-import { EXTRA_MARK, extraBlock, photoSrc, richText } from "@/lib/letter-kit";
-import { birthdayLetter, confirmationLetter, howSoon, invoiceLetter, letterSubject, loginCodeLetter, noShowLetter, reviewLetter, visitLetter } from "@/lib/letters";
+import { esc, EXTRA_MARK, extraBlock, LIME, photoSrc, richText } from "@/lib/letter-kit";
+import { birthdayLetter, confirmationLetter, howSoon, invoiceLetter, letterSubject, loginCodeLetter, messageLetter, noShowLetter, reviewLetter, visitLetter } from "@/lib/letters";
 import { planEmailReminders, runOutbox, sendForVisit } from "@/lib/outbox";
 import { zonedToUtc } from "@/lib/tz";
 import { cancelByClient, findVisit, type VisitView } from "@/lib/visits";
@@ -123,6 +123,7 @@ describe("the letters' look", () => {
     reviewLetter(visit({ status: "done" }), { business, origin: ORIGIN, locale }),
     noShowLetter(visit({ status: "no_show" }), { business, origin: ORIGIN, locale }),
     birthdayLetter({ locale, origin: ORIGIN, business, address: "Mardi 1, Tallinn", website: "www.rempire.ee" }),
+    messageLetter({ locale, origin: ORIGIN, text: "Ждём вас в субботу!\nREMPIRE", business, address: "Mardi 1, Tallinn", website: "www.rempire.ee" }),
     invoiceLetter(
       { kind: "invoice", number: "423", periodFrom: "2026-11-01", periodTo: "2026-11-30", dueOn: "2026-12-07", grossCents: 12345, sellerName: "REMPIRE OÜ" },
       { locale, origin: ORIGIN, pdf: { filename: "a.pdf", content: new Uint8Array() } },
@@ -137,7 +138,9 @@ describe("the letters' look", () => {
         expect(l.html).toContain('<meta name="color-scheme" content="light only">');
         expect(l.html).toContain("max-width:600px");
         expect(l.html).toContain("border-radius:24px");
-        expect(l.html).not.toMatch(/<svg|display:\s*(flex|grid)|#e9fc53|background-color:#000/i);
+        expect(l.html).not.toMatch(/<svg|display:\s*(flex|grid)|background-color:#000|background-image|url\(|animation|@keyframes/i);
+        // the lime is the birthday's alone (Dim, 16.12.2026); every other letter stays on the light canvas
+        expect(l.html.toLowerCase().includes(LIME)).toBe(l.subject === letterSubject("birthday", locale));
         // the thin REMPIRE on its dark disc, every picture with its size and alt text
         expect(l.html).toContain(`bgcolor="#060f07"`);
         expect(l.html).toContain(`${ORIGIN}/brand/rempire-logo-mail.png`);
@@ -294,6 +297,109 @@ describe("the salon's own text in a letter", () => {
     const typed = l.html.split(extraBlock(EXTRA_MARK)).join(extraBlock("Typed <i>here</i>"));
     expect(typed).toBe(confirmationLetter(visit(), { business, origin: ORIGIN, token: TOKEN, locale: "ru", extra: "Typed <i>here</i>" }).html);
     expect(l.html.split(extraBlock(EXTRA_MARK)).join(extraBlock(""))).toBe(confirmationLetter(visit(), { business, origin: ORIGIN, token: TOKEN, locale: "ru" }).html);
+  });
+});
+
+/* Dim, 16.12.2026: «would be nice to be a bit more birthday like». */
+describe("the birthday card", () => {
+  const SUBJECT = {
+    ru: "С днём рождения! 🎂 От всей команды REMPIRE",
+    et: "Palju õnne sünnipäevaks! 🎂 Kogu REMPIRE'i meeskonnalt",
+    en: "Happy birthday! 🎂 From all of us at REMPIRE",
+  };
+  const HEADING = { ru: "С днём рождения!", et: "Palju õnne sünnipäevaks!", en: "Happy birthday!" };
+  const KICKER = { ru: "Сегодня ваш день", et: "Täna on sinu päev", en: "Today is your day" };
+  const BOOK = { ru: "Записаться", et: "Broneeri aeg", en: "Book a visit" };
+  const place = { address: "Mardi 1, Tallinn", website: "www.rempire.ee" };
+
+  it("a festive subject, the greeting large on the lime band, in each language; the log names it the same", () => {
+    for (const locale of ["ru", "et", "en"] as const) {
+      const l = birthdayLetter({ locale, origin: ORIGIN, business, ...place });
+      expect(l.subject).toBe(SUBJECT[locale]);
+      expect(letterSubject("birthday", locale)).toBe(SUBJECT[locale]);
+      expect(l.html).toContain(`<title>${esc(SUBJECT[locale])}</title>`);
+      expect(l.html).toContain(`>${esc(HEADING[locale])}</h1>`);
+      expect(l.html).toContain(`>${esc(KICKER[locale])}</p>`);
+      expect(l.text.split("\n")[0]).toBe(HEADING[locale]);
+      // the band: lime with dark text, confetti from table cells (nothing to load), one cake
+      expect(l.html).toContain(`bgcolor="${LIME}" style="background-color:${LIME};border-radius:20px;`);
+      expect(l.html.match(/bgcolor="#(ff4d7e|2f6bff|ff8a00|7b3ff2|060f07)" style="width:\d+px;height:\d+px;/g)!.length).toBeGreaterThanOrEqual(20);
+      expect(l.html.match(/🎂/g)).toHaveLength(2); // the subject in <title>, the band
+      // the frame of every letter: REMPIRE on top, then the band, the words, the one button, the footer
+      const at = (s: string) => l.html.indexOf(s);
+      expect(at(`${ORIGIN}/brand/rempire-logo-mail.png`)).toBeGreaterThan(0);
+      expect(at(LIME)).toBeGreaterThan(at(`${ORIGIN}/brand/rempire-logo-mail.png`));
+      expect(at(`href="${ORIGIN}/${locale}"`)).toBeGreaterThan(at(`>${esc(HEADING[locale])}</h1>`));
+      expect(at('REMPIRE · Mardi 1, Tallinn · <a href="https://www.rempire.ee"')).toBeGreaterThan(at(`href="${ORIGIN}/${locale}"`));
+      expect(l.html.match(/<a href=/g)).toHaveLength(2); // the booking page and the salon's site
+      expect(l.html).toContain(`>${BOOK[locale]}</span>`);
+      expect(l.text).toContain(`${BOOK[locale]}: ${ORIGIN}/${locale}`);
+    }
+  });
+
+  it("warm words, signed by the team; no name (the stored one may not be his) and no offer (none was decided)", () => {
+    expect(birthdayLetter({ locale: "ru", origin: ORIGIN, business }).text).toContain("Ваша команда REMPIRE");
+    expect(birthdayLetter({ locale: "et", origin: ORIGIN, business }).text).toContain("Sinu REMPIRE'i meeskond");
+    expect(birthdayLetter({ locale: "en", origin: ORIGIN, business }).text).toContain("The REMPIRE team");
+    for (const locale of ["ru", "et", "en"] as const) {
+      const l = birthdayLetter({ locale, origin: ORIGIN, business, ...place });
+      // what a reader sees: the subject, the text part, the letter without its tags and its <head>
+      const seen = [l.subject, l.text, l.html.replace(/<head>[\s\S]*<\/head>/, "").replace(/<[^>]+>/g, " ")].join("\n");
+      expect(seen).not.toMatch(/Здравствуйте|Tere,|Hello,|Test Client/);
+      expect(seen).not.toMatch(/скидк|подар|бесплат|акци|бонус|промокод|%|€|discount|gift|free|offer|voucher|bonus|promo|coupon|allahindl|kingitus|tasuta|soodus|pakkumi|boonus/i);
+    }
+  });
+});
+
+/* Dim, 16.12.2026: a message written on the card or to many went as bare text. */
+describe("a message written by hand, in the letters' frame", () => {
+  const place = { address: "Mardi 1, Tallinn", website: "www.rempire.ee" };
+
+  it("REMPIRE on top, «Сообщение от REMPIRE», the words, the booking button, the salon's footer", () => {
+    const l = messageLetter({ locale: "ru", origin: ORIGIN, text: "Ждём вас в субботу!", business, ...place });
+    expect(l.subject).toBe("Сообщение от REMPIRE");
+    // the text part: the salon's words alone
+    expect(l.text).toBe("Ждём вас в субботу!");
+    const at = (s: string) => l.html.indexOf(s);
+    const order = [
+      `${ORIGIN}/brand/rempire-logo-mail.png`,
+      ">Сообщение от REMPIRE</h1>",
+      ">Ждём вас в субботу!</p>",
+      `href="${ORIGIN}/ru"`,
+      ">Записаться</span>",
+      ">Письмо пришло, потому что вы клиент REMPIRE.</td>",
+      'REMPIRE · Mardi 1, Tallinn · <a href="https://www.rempire.ee"',
+    ];
+    for (const s of order) expect(at(s), s).toBeGreaterThan(0);
+    expect(order.map(at)).toEqual(order.map(at).sort((a, b) => a - b));
+    // the inbox preview shows the words too
+    expect(l.html).toMatch(/mso-hide:all;[^>]*>Ждём вас в субботу!/);
+  });
+
+  it("the words escaped, their line breaks and blank lines kept, their addresses links", () => {
+    const text = 'Hello <script>alert("x")</script>\nsecond line\n\nNew paragraph & more: https://rempire.ee/kontakt.';
+    const l = messageLetter({ locale: "en", origin: ORIGIN, text, business });
+    expect(l.html).not.toContain("<script>");
+    expect(l.html).toContain("Hello &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;<br>second line</p>");
+    expect(l.html).toContain('>New paragraph &amp; more: <a href="https://rempire.ee/kontakt"');
+    expect(l.html.match(/<p style="margin:0 0 12px;/g)).toHaveLength(1);
+    expect(l.text).toBe(text);
+    expect(l.html).toContain(">A message from REMPIRE</h1>");
+    expect(l.html).toContain(">You get this e-mail because you are a REMPIRE client.</td>");
+  });
+
+  it("the subject: the sender's own when he gave one, else «a message from REMPIRE» in the client's language", () => {
+    const m = (locale: "ru" | "et" | "en", subject?: string | null) => messageLetter({ locale, origin: ORIGIN, text: "Tere!", subject, business });
+    expect(m("ru").subject).toBe("Сообщение от REMPIRE");
+    expect(m("et").subject).toBe("Sõnum REMPIRE'ilt");
+    expect(m("et").html).toContain(">Sõnum REMPIRE&#39;ilt</h1>");
+    expect(m("en", "  ").subject).toBe("A message from REMPIRE");
+    expect(m("ru", null).subject).toBe("Сообщение от REMPIRE");
+    const own = m("ru", "  График <b>на праздники</b> ");
+    expect(own.subject).toBe("График <b>на праздники</b>");
+    expect(own.html).toContain("<title>График &lt;b&gt;на праздники&lt;/b&gt;</title>");
+    // the line above the words stays «Сообщение от REMPIRE»
+    expect(own.html).toContain(">Сообщение от REMPIRE</h1>");
   });
 });
 

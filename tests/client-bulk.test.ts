@@ -243,7 +243,7 @@ describe("a mass message: queued", () => {
     const [push] = (await outbox()).filter((x) => x.channel === "push");
     expect(push).toMatchObject({ recipient: v.id, appointment_id: v.id, client_id: c.anna });
     const told: { visitId: string; msg: PushText }[] = [];
-    const letters: { to: string; subject: string; text: string }[] = [];
+    const letters: { to: string; subject: string; text: string; html?: string }[] = [];
     const texts: { to: string; text: string }[] = [];
     const senders: Senders = {
       sms: async (to, text) => {
@@ -251,7 +251,7 @@ describe("a mass message: queued", () => {
         return { provider: "console" as const, ref: null, segments: 1 };
       },
       email: async (to, subject, body) => {
-        letters.push({ to, subject, text: typeof body === "string" ? body : body.text });
+        letters.push({ to, subject, ...(typeof body === "string" ? { text: body } : { text: body.text, html: body.html }) });
         return { provider: "console" as const, ref: null };
       },
       pushClient: async (_q, visitId, msg) => {
@@ -261,7 +261,10 @@ describe("a mass message: queued", () => {
     };
     await runOutbox(query, NOW + 60_000, ENV, senders);
     expect(texts).toEqual([{ to: "+37255550101", text: TEXT }]);
-    expect(letters).toEqual([{ to: "anna@example.test", subject: demo.business.name, text: TEXT }]);
+    // the words in the letters' frame (Dim, 16.12.2026); the text part the words alone
+    expect(letters).toMatchObject([{ to: "anna@example.test", subject: "Сообщение от REMPIRE", text: TEXT }]);
+    expect(letters[0].html).toContain(">Сообщение от REMPIRE</h1>");
+    expect(letters[0].html).toContain("/brand/rempire-logo-mail.png");
     expect(told).toHaveLength(1);
     expect(told[0]).toMatchObject({ visitId: v.id, msg: { title: demo.business.name, body: TEXT } });
     expect((await outbox()).map((x) => x.status)).toEqual(["sent", "sent", "sent"]);

@@ -1,8 +1,8 @@
 /**
  * The letters: to a client about a visit (confirmed, moved, cancelled, the
  * reminder, the review request), the birthday greeting and the invitation
- * after a missed visit, the staff login code, an invoice to a barber's
- * company.
+ * after a missed visit, a message the salon wrote (on the client's card or
+ * to many), the staff login code, an invoice to a barber's company.
  *
  * The look is the light design canvas Dim approved in round 13 (src/lib/
  * letter-kit.ts): the order of REMPIRE's letters today (what happened, the
@@ -661,34 +661,45 @@ export function noShowLetter(v: VisitView, o: InviteOptions): Letter {
 
 // ---- the birthday greeting (type 3: 10:00 on the day) --------------------
 
-type BirthdayCopy = { subject: string; pill: string; heading: string; lead: string; book: string; why: string };
+type BirthdayCopy = { subject: string; kicker: string; heading: string; lead: string; sign: string; book: string; why: string };
 
+/**
+ * Dim, 16.12.2026: «would be nice to be a bit more birthday like». A card:
+ * the lime band, warm words and who they are from. Never an offer (a
+ * discount, a gift, a free service): none has been decided.
+ */
 const BIRTHDAY: Record<Locale, BirthdayCopy> = {
   ru: {
-    subject: "С днём рождения от REMPIRE!",
-    pill: "Поздравление",
+    subject: "С днём рождения! 🎂 От всей команды REMPIRE",
+    kicker: "Сегодня ваш день",
     heading: "С днём рождения!",
-    lead: "Поздравляем вас с днём рождения! Желаем отличного года, и ждём в гости.",
+    lead: "Пусть новый год жизни будет щедрым на радость, удачу и хорошие новости. Спасибо, что вы с нами! Будем рады снова видеть вас в нашем кресле.",
+    sign: "Ваша команда REMPIRE",
     book: "Записаться",
     why: "Письмо пришло, потому что вы клиент REMPIRE.",
   },
   et: {
-    subject: "Palju õnne sünnipäevaks, soovib REMPIRE!",
-    pill: "Õnnitlus",
-    heading: "Palju õnne!",
-    lead: "Palju õnne sünnipäevaks! Soovime sulle toredat aastat ja ootame sind külla.",
+    subject: "Palju õnne sünnipäevaks! 🎂 Kogu REMPIRE'i meeskonnalt",
+    kicker: "Täna on sinu päev",
+    heading: "Palju õnne sünnipäevaks!",
+    lead: "Soovime sulle uueks eluaastaks rõõmu, õnne ja häid uudiseid. Aitäh, et oled meiega – ootame sind taas külla!",
+    sign: "Sinu REMPIRE'i meeskond",
     book: "Broneeri aeg",
     why: "Said selle kirja, sest oled REMPIRE'i klient.",
   },
   en: {
-    subject: "Happy birthday from REMPIRE!",
-    pill: "Greetings",
+    subject: "Happy birthday! 🎂 From all of us at REMPIRE",
+    kicker: "Today is your day",
     heading: "Happy birthday!",
-    lead: "Happy birthday from all of us! We wish you a great year ahead, and hope to see you soon.",
+    lead: "Wishing you a year full of good news, good luck and plenty to smile about. Thank you for choosing us. We look forward to seeing you in the chair again.",
+    sign: "The REMPIRE team",
     book: "Book a visit",
     why: "You get this e-mail because you are a REMPIRE client.",
   },
 };
+
+/** The words of a birthday letter or a message, centred under the band. */
+const centred = (html: string, top = 0, weight = 400) => `<p style="margin:${top}px 0 0;${K.text(16, 24, K.C.ink, weight)}text-align:center;">${html}</p>`;
 
 /** The birthday greeting: no name (the stored one may not be his), the booking page as the one thing to do. */
 export function birthdayLetter(o: { locale: Locale; origin: string; business: Pick<Business, "name">; address?: string; website?: string; extra?: string | null }): Letter {
@@ -697,16 +708,17 @@ export function birthdayLetter(o: { locale: Locale; origin: string; business: Pi
   const salon = o.business.name || "REMPIRE";
   const book = `${o.origin}/${L}`;
   const extra = (o.extra ?? "").trim();
-  const text = [k.heading, "", k.lead, "", `${k.book}: ${book}`, ...(extra ? ["", extra] : [])].join("\n");
+  const text = [k.heading, "", k.lead, "", k.sign, "", `${k.book}: ${book}`, ...(extra ? ["", extra] : [])].join("\n");
   const body = [
-    K.intro({ origin: o.origin, pill: ["gift", k.pill], title: k.heading, lead: esc(k.lead) }),
+    K.festive({ mark: "🎂", kicker: k.kicker, title: k.heading }),
+    K.block(centred(esc(k.lead)) + centred(esc(k.sign), 16, 700), 24),
     K.block(K.button({ origin: o.origin, href: book, label: k.book, dark: true })),
     K.extraBlock(extra),
   ];
   const html = K.layout({
     lang: L,
     title: k.subject,
-    preheader: k.lead,
+    preheader: `${k.kicker}. ${k.lead}`,
     origin: o.origin,
     salon,
     address: o.address ?? "",
@@ -714,6 +726,57 @@ export function birthdayLetter(o: { locale: Locale; origin: string; business: Pi
     footer: [esc(k.why), K.footLine(o.business.name, o.address, o.website)],
   });
   return { subject: k.subject, text, html };
+}
+
+// ---- a message written by hand: on the client's card («manual») or to many («mass») ----
+
+type MessageCopy = { title: string; book: string; why: string };
+
+/** The line above the salon's words, which is the subject too when the sender gave none. */
+const MESSAGE: Record<Locale, MessageCopy> = {
+  ru: { title: "Сообщение от REMPIRE", book: "Записаться", why: "Письмо пришло, потому что вы клиент REMPIRE." },
+  et: { title: "Sõnum REMPIRE'ilt", book: "Broneeri aeg", why: "Said selle kirja, sest oled REMPIRE'i klient." },
+  en: { title: "A message from REMPIRE", book: "Book a visit", why: "You get this e-mail because you are a REMPIRE client." },
+};
+
+/**
+ * A message the salon wrote (src/lib/admin/client-card.ts, client-bulk.ts)
+ * in the frame of every other letter: REMPIRE on top, «Сообщение от
+ * REMPIRE», the words as they were typed (escaped, their line breaks and
+ * blank lines kept, their addresses links), the booking page, the salon in
+ * the footer. The text part is the words alone. `subject`: the sender's
+ * own, when he gave one.
+ */
+export function messageLetter(o: {
+  locale: Locale;
+  origin: string;
+  text: string;
+  subject?: string | null;
+  business: Pick<Business, "name">;
+  address?: string;
+  website?: string;
+}): Letter {
+  const L = o.locale;
+  const k = MESSAGE[L] ?? MESSAGE.ru;
+  const salon = o.business.name || "REMPIRE";
+  const subject = (o.subject ?? "").trim() || k.title;
+  const words = o.text.replace(/\r\n?/g, "\n").trim();
+  const body = [
+    K.intro({ origin: o.origin, title: k.title }),
+    K.block(K.richText(words), 16),
+    K.block(K.button({ origin: o.origin, href: `${o.origin}/${L}`, label: k.book, dark: true })),
+  ];
+  const html = K.layout({
+    lang: L,
+    title: subject,
+    preheader: words.replace(/\s+/g, " ").slice(0, 140),
+    origin: o.origin,
+    salon,
+    address: o.address ?? "",
+    body,
+    footer: [esc(k.why), K.footLine(o.business.name, o.address, o.website)],
+  });
+  return { subject, text: words, html };
 }
 
 // ---- the staff login code (A4) ------------------------------------------

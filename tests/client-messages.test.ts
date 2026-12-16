@@ -234,7 +234,7 @@ describe("birthday greeting (type 3: 10:00 on the day)", () => {
     ]);
 
     await runOutbox(query, at(DAY, "10:00"), DEV);
-    expect(sentToConsole.map((l) => [l.to, l.subject])).toEqual([["mail@example.test", "С днём рождения от REMPIRE!"]]);
+    expect(sentToConsole.map((l) => [l.to, l.subject])).toEqual([["mail@example.test", "С днём рождения! 🎂 От всей команды REMPIRE"]]);
     expect(sentToConsole[0].html).toContain(`${ORIGIN}/ru`);
     expect(sentToConsole[0].html).not.toContain("Fake Mail");
     expect(sentSms).toEqual([{ to: "+37255550402", text: `Happy birthday from REMPIRE! Wishing you a great year ahead. Book your next visit: ${ORIGIN}/en` }]);
@@ -521,7 +521,7 @@ describe("the words", () => {
     expect(en.html).not.toContain("Fake Name");
     expect(noShowLetter(visit(), { business: b, origin: ORIGIN, locale: "et" }).text).toContain("Sa ei jõudnud oma ajale teisipäev, 17. november, 14:00.");
     const et = birthdayLetter({ locale: "et", origin: ORIGIN, business: b, address: "Mardi 1, Tallinn" });
-    expect(et.subject).toBe("Palju õnne sünnipäevaks, soovib REMPIRE!");
+    expect(et.subject).toBe("Palju õnne sünnipäevaks! 🎂 Kogu REMPIRE'i meeskonnalt");
     expect(et.html).toContain(`${ORIGIN}/et`);
     expect(et.html).toContain("REMPIRE · Mardi 1, Tallinn");
   });

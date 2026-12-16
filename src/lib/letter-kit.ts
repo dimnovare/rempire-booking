@@ -17,7 +17,10 @@
  *     rounds corners, and with his initial as its alt text on the dark
  *     disc, so a client that shows no pictures draws the letter circle;
  *   - Outlook for Windows gets a fixed 600 px column, square corners and the
- *     buttons' height from mso-padding-alt; nothing breaks without them.
+ *     buttons' height from mso-padding-alt; nothing breaks without them;
+ *   - the birthday greeting alone opens with a lime band (festive): its
+ *     confetti is table cells, not a picture, so it is there with pictures
+ *     off too.
  *
  * Pure (no database, no Node), so the admin's preview can redraw the
  * salon's own text (extraBlock) in the browser as it is typed. Every value
@@ -314,6 +317,94 @@ export function extraBlock(s: string | null | undefined): string {
 /** What the previews are drawn with in place of the salon's text, so the page can put its draft there. */
 export const EXTRA_MARK = "⁣{extra}⁣";
 
+/* ---------- the birthday's band ---------- */
+
+/**
+ * REMPIRE's lime (docs/brand.md: rempire.ee's accent), always with dark
+ * text on it. Only the birthday greeting wears it (Dim, 16.12.2026: «would
+ * be nice to be a bit more birthday like»); every other letter stays on
+ * the light canvas.
+ */
+export const LIME = "#e9fc53";
+
+/** The confetti's colours: dark and bright ones, each clear on the lime. */
+const CONFETTI = { dark: C.primary, pink: "#ff4d7e", blue: "#2f6bff", orange: "#ff8a00", violet: "#7b3ff2" } as const;
+
+/** A piece of confetti: colour, width, height, round or a strip, its drop from the top of its row, where in its slot. */
+type Piece = [color: keyof typeof CONFETTI, w: number, h: number, round: boolean, top: number, align: "left" | "center" | "right"];
+
+const CONFETTI_TOP: (Piece | null)[] = [
+  ["pink", 10, 10, true, 8, "left"],
+  ["dark", 5, 16, false, 0, "center"],
+  ["orange", 8, 8, false, 20, "right"],
+  ["blue", 11, 11, true, 4, "center"],
+  ["violet", 16, 5, false, 16, "left"],
+  ["dark", 8, 8, true, 2, "right"],
+  ["pink", 5, 15, false, 12, "center"],
+  ["orange", 16, 5, false, 0, "left"],
+  ["blue", 8, 8, false, 18, "center"],
+  ["dark", 10, 10, true, 6, "right"],
+  ["violet", 5, 14, false, 20, "left"],
+  ["pink", 9, 9, true, 0, "center"],
+  ["orange", 5, 15, false, 10, "right"],
+  ["blue", 7, 7, true, 22, "left"],
+];
+
+const CONFETTI_BOTTOM: (Piece | null)[] = [
+  ["orange", 8, 8, true, 14, "right"],
+  ["blue", 5, 15, false, 0, "left"],
+  ["dark", 16, 5, false, 20, "center"],
+  ["pink", 11, 11, true, 2, "right"],
+  ["violet", 7, 7, false, 16, "left"],
+  ["dark", 5, 14, false, 4, "center"],
+  ["orange", 10, 10, true, 20, "right"],
+  ["blue", 16, 5, false, 8, "left"],
+  ["pink", 8, 8, true, 0, "center"],
+  ["dark", 9, 9, true, 18, "right"],
+  ["violet", 5, 15, false, 2, "left"],
+  ["orange", 15, 5, false, 14, "center"],
+  ["blue", 10, 10, true, 4, "right"],
+  ["pink", 5, 14, false, 20, "left"],
+];
+
+/**
+ * A row of confetti from table cells: no picture to load, no SVG, so it is
+ * there where pictures are off. Round where the client rounds corners
+ * (Outlook for Windows draws squares: still confetti).
+ */
+function confetti(pieces: (Piece | null)[]): string {
+  const w = `${(100 / pieces.length).toFixed(2)}%`;
+  const cells = pieces
+    .map((p) => {
+      if (!p) return `<td width="${w}" style="font-size:0;line-height:0;">&nbsp;</td>`;
+      const [name, pw, ph, round, top, align] = p;
+      const color = CONFETTI[name];
+      const radius = round ? Math.ceil(Math.max(pw, ph) / 2) : 1;
+      const piece = `<table ${T} width="${pw}" style="border-collapse:separate;"><tr><td width="${pw}" height="${ph}" bgcolor="${color}" style="width:${pw}px;height:${ph}px;background-color:${color};border-radius:${radius}px;font-size:0;line-height:0;mso-line-height-rule:exactly;">&nbsp;</td></tr></table>`;
+      return `<td width="${w}" align="${align}" valign="top" style="padding-top:${top}px;font-size:0;line-height:0;">${piece}</td>`;
+    })
+    .join("");
+  return `<table ${WIDE} aria-hidden="true"><tr>${cells}</tr></table>`;
+}
+
+/**
+ * The birthday's band at the top of the card: the lime with confetti above
+ * and below, one emoji large (`mark`), a short line in capitals and the big
+ * greeting, dark on lime, centred. All plain text, escaped here.
+ */
+export function festive(o: { mark?: string; kicker: string; title: string }): string {
+  const inner =
+    confetti(CONFETTI_TOP) +
+    (o.mark ? `<p style="margin:14px 0 0;font-size:48px;line-height:56px;text-align:center;">${esc(o.mark)}</p>` : "") +
+    `<p style="margin:${o.mark ? 8 : 18}px 0 0;${text(13, 18, C.primary, 700)}letter-spacing:2px;text-transform:uppercase;text-align:center;">${esc(o.kicker)}</p>` +
+    `<h1 class="fh" style="margin:6px 0 0;${text(44, 50, C.primary, 700)}letter-spacing:-0.5px;text-align:center;">${esc(o.title)}</h1>` +
+    `<table ${WIDE}><tr><td height="18" style="height:18px;line-height:18px;font-size:0;">&nbsp;</td></tr></table>` +
+    confetti(CONFETTI_BOTTOM);
+  return block(
+    `<table ${WIDE} style="border-collapse:separate;"><tr><td class="fest" align="center" bgcolor="${LIME}" style="background-color:${LIME};border-radius:20px;padding:22px 24px 24px;text-align:center;">${inner}</td></tr></table>`,
+  );
+}
+
 /* ---------- the page ---------- */
 
 export function layout(o: { lang: string; title: string; preheader: string; origin: string; salon: string; address: string; body: string[]; footer: string[] }): string {
@@ -339,6 +430,8 @@ a { color: ${C.ink}; }
   .h1 { font-size: 24px !important; line-height: 30px !important; }
   .stack { display: block !important; width: 100% !important; text-align: left !important; padding-left: 0 !important; }
   .stack-gap { padding-top: 12px !important; }
+  .fest { padding: 18px 16px 20px !important; }
+  .fh { font-size: 32px !important; line-height: 38px !important; }
 }
 </style>
 <!--[if mso]><style>table, td, div, p, a, span, h1, h2 { font-family: Arial, sans-serif !important; }</style><![endif]-->
