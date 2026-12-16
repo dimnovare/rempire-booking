@@ -175,6 +175,7 @@ html:has(.bx-cal) { overscroll-behavior-y: contain; }
 .bx-rule svg { flex: none; }
 .bx-rule.is-now svg { color: var(--ok); }
 .bx-rule.is-ask svg { color: var(--amber); }
+.bx-rule.is-no svg { color: var(--mute); }
 /* four ways to add: 64px, the word and a line on what it is */
 .bx-time-add { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .bx-time-add .adm-btn.bx-act { min-height: 64px; padding: 8px 14px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; white-space: normal; text-align: left !important; font: 500 15px/1.2 var(--body); }

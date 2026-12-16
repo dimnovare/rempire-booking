@@ -6,7 +6,8 @@
  * login's rights); four buttons for a break, a vacation, sick days and
  * special time; what is ahead, his own entries removable and his waiting
  * requests withdrawable, each after a question; his weekly hours; his
- * prices; and one button for his requests of the last 30 days.
+ * prices (a tap changes one only with the right: the salon sets them,
+ * Renat 16.12.2026); and one button for his requests of the last 30 days.
  * Round 20 (board 6): a month calendar on top (his special days filled
  * yellow, the salon's holidays ringed red; a tap opens the sheet), special
  * time on several days or the whole working day, «Изменить» on each window,
@@ -139,7 +140,8 @@ export function TimeView({
   const subId = useId();
   // by the login's rights (src/lib/barber/requests.ts, whoOf): at once, or a request
   const timeMode = data.modes.time === "now" ? "now" : "ask";
-  const priceMode = data.modes.price === "now" ? "now" : "ask";
+  // his prices and service times: Renat's (16.12.2026); without the right they are shown, not offered
+  const priceMode = data.modes.price;
 
   useEffect(() => {
     if (!toast) return;
@@ -260,7 +262,7 @@ export function TimeView({
 
       <div className="adm-card bx-rules">
         <Rule mode={timeMode} text={`${T.applies.time}: ${T.when[timeMode]}`} />
-        <Rule mode={priceMode} text={`${T.applies.price}: ${T.when[priceMode]}`} />
+        <Rule mode={priceMode} text={priceMode === "no" ? T.pricesBySalon : `${T.applies.price}: ${T.when[priceMode]}`} />
       </div>
 
       <div className="bx-time-add" role="group" aria-label={T.title}>
@@ -383,9 +385,9 @@ export function TimeView({
           <p className="adm-meta">{T.noPrices}</p>
         ) : (
           <ul className="bx-box bx-rows">
-            {data.prices.map((p) => (
-              <li key={p.serviceId}>
-                <button type="button" className="bx-row" onClick={() => setOpen({ kind: "price", p })}>
+            {data.prices.map((p) => {
+              const row = (
+                <>
                   <span className="txt">
                     <span className="plain">{pick3(p.name, B.lang)}</span>
                     <small className="tags">
@@ -394,12 +396,24 @@ export function TimeView({
                     </small>
                   </span>
                   <span className="end price">{eur(p.cents)}</span>
-                  <span className="bx-chev">
-                    <Ic name="right" size={18} />
-                  </span>
-                </button>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={p.serviceId}>
+                  {priceMode === "no" ? (
+                    // the salon sets them: shown, no sheet to open
+                    <div className="bx-row">{row}</div>
+                  ) : (
+                    <button type="button" className="bx-row" onClick={() => setOpen({ kind: "price", p })}>
+                      {row}
+                      <span className="bx-chev">
+                        <Ic name="right" size={18} />
+                      </span>
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -433,7 +447,7 @@ export function TimeView({
         />
       )}
       {open?.kind === "hours" && <HoursSheet hours={data.hours} ask={timeMode === "ask"} onClose={() => setOpen(null)} onDone={done} />}
-      {open?.kind === "price" && <PriceSheet p={open.p} ask={priceMode === "ask"} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.kind === "price" && priceMode !== "no" && <PriceSheet p={open.p} ask={priceMode === "ask"} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === "history" && (
         <BSheet title={T.requests} onClose={() => setOpen(null)}>
           {data.requests.length === 0 ? (
@@ -473,11 +487,11 @@ export function TimeView({
   );
 }
 
-/** «Перерывы, отпуск и часы: сразу» with a tick, or «…: после согласования» with a clock. */
-function Rule({ mode, text }: { mode: "now" | "ask"; text: string }) {
+/** «Перерывы, отпуск и часы: сразу» with a tick, «…: после согласования» with a clock, or «Цены и время услуг меняет салон» with a dash. */
+function Rule({ mode, text }: { mode: "now" | "ask" | "no"; text: string }) {
   return (
     <p className={`bx-rule is-${mode}`}>
-      <Ic name={mode === "now" ? "check" : "clock"} size={16} />
+      <Ic name={mode === "now" ? "check" : mode === "ask" ? "clock" : "minus"} size={16} />
       <span>{text}</span>
     </p>
   );

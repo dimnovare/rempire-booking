@@ -145,6 +145,8 @@ export const ru = {
     applies: { time: "Перерывы, отпуск и часы", price: "Цены" },
     when: { now: "сразу", ask: "после согласования" },
     askNote: { time: "Перерывы, выходные и часы меняются после согласования.", price: "Новая цена — после согласования." },
+    /** his prices and service times without the right (Renat, 16.12.2026: the salon sets them): shown, not changed here */
+    pricesBySalon: "Цены и время услуг меняет салон",
     add: { block: "Перерыв", vacation: "Отпуск", sick: "Больничный", special: "Особое время" },
     addSub: { block: "на час-два в день", vacation: "дни подряд", sick: "с сегодняшнего дня", special: "работа с доплатой" },
     ahead: "Впереди",

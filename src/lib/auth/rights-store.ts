@@ -85,9 +85,13 @@ const lockedPart = (code: RoleCode) => presetRights(code).on.filter((k) => k.sta
  *   admin  everything but the owner's own (OWNER_ONLY), under «Администратор»;
  *   staff  the barber app as it was (BARBER), his own column and clients,
  *          no limit on past days; his time applies at once
- *          (journal.schedule), his prices and times likewise
- *          (services.staff), unless the salon's old switch said «ask»
- *          (Renat, 18.11.2026: a barber changes all four himself). Under
+ *          (journal.schedule), unless the salon's old switch said «ask»
+ *          (Renat, 18.11.2026: his schedule, vacation and days off he
+ *          changes himself). His prices and the times of his services are
+ *          not his (services.staff and the «Услуги» group stay off) unless
+ *          the old price switch said «now»: Renat, 16.12.2026, «я меняю
+ *          цены, услуги и время для барберов» (056_barbers_prices_by_renat.sql).
+ *          Renat can still give one barber the right on «Доступ». Under
  *          «Специалист».
  * The rights we have no function for follow the preset, so the screen
  * reads as that role does in the list.
@@ -98,11 +102,11 @@ export function legacyRights(role: Role, switches: LegacySwitches | null | undef
     const built = RIGHTS.filter((r) => r.built && !OWNER_ONLY.includes(r.key)).map((r) => r.key as string);
     return normalizeRights({ preset: "AD", on: [...lockedPart("AD"), groupKey("staff"), groupKey("services"), ...built], values: presetRights("AD").values });
   }
-  // a barber: «now» unless the switch said «ask». Time started as «now», prices as «ask», until Renat's
-  // answer (18.11.2026): a barber changes his schedule, days off, prices and times himself, so both «now»;
-  // 030_barbers_change_own.sql removed the switches
+  // a barber: his time «now» unless the switch said «ask» (Renat, 18.11.2026: his schedule, days off and
+  // vacation himself). His prices and times only where the switch said «now», as before 18.11: Renat
+  // sets them (16.12.2026). 030_barbers_change_own.sql removed the switches, so a new barber starts without
   const timeNow = switches?.barber_self_time !== "ask";
-  const priceNow = switches?.barber_self_price !== "ask";
+  const priceNow = switches?.barber_self_price === "now";
   const mine = staffId ? [staffId] : [];
   return normalizeRights({
     preset: "SP",

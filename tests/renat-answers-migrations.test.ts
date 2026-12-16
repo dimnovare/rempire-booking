@@ -1,7 +1,9 @@
 /**
  * Renat's answers of 18.11.2026 written into a database that ran before
  * them: 029 (the 17 % from the regular price with VAT) and 030 (a barber
- * changes his schedule, days off, prices and times himself).
+ * changes his schedule, days off, prices and times himself); and his
+ * correction read 16.12.2026, 056 (prices, services and their times are
+ * Renat's; the schedule stays the barber's).
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -73,7 +75,7 @@ describe("migration 030: a barber changes his own time, prices and times", () =>
         expect(await rights(users.asks)).toEqual(["group:journal", "group:services", "journal.schedule", "journal.staff", "services.staff"]);
         expect(await rights(users.full)).toEqual(["group:services", "journal.schedule", "services.staff"]);
         expect(await rights(users.desk)).toEqual(["group:journal", "journal.staff"]);
-        // a login with no set yet gets its start later (rights-store.ts, legacyRights): both «now»
+        // a login with no set yet gets its start later (rights-store.ts, legacyRights): his time «now» (his prices too until 056)
         expect(await rights(users.unset)).toBeNull();
 
         const audit = (await pg.query<{ entity_id: string; actor: string; after: { on: string[]; off: string[] } }>("select entity_id, actor, after from audit where entity = 'user' and action = 'rights'")).rows;
@@ -81,6 +83,50 @@ describe("migration 030: a barber changes his own time, prices and times", () =>
         expect(audit[0]).toMatchObject({ entity_id: users.asks, actor: "migration", after: { on: ["group:services", "services.staff"], off: [] } });
 
         expect(await settingsOf(pg, id)).toEqual({ slot_step_min: 30 });
+      },
+    );
+  });
+});
+
+describe("migration 056: Renat sets the barbers' prices, services and their times (16.12)", () => {
+  it("every «Специалист» login loses the «Услуги» switch and services.staff with one audit row; his own schedule stays; other logins stay", async () => {
+    let id = "";
+    const users: Record<string, string> = {};
+    const add = async (pg: Pg, email: string, role: string, preset: string | null, rights: string[] | null) =>
+      (
+        await pg.query<{ id: string }>("insert into users (business_id, email, role, rights_preset, rights) values ($1, $2, $3, $4, $5::text[]) returning id", [id, email, role, preset, rights])
+      ).rows[0].id;
+    await before(
+      "056",
+      async (pg) => {
+        id = await biz(pg, "rempire", { slot_step_min: 30 });
+        // as 030 left a barber's login
+        users.after030 = await add(pg, "val@example.test", "staff", "SP", ["clients.note", "group:journal", "group:services", "journal.schedule", "journal.staff", "services.staff"]);
+        users.onlyRight = await add(pg, "jev@example.test", "staff", "SP", ["journal.schedule", "services.staff"]);
+        users.nothingElse = await add(pg, "bare@example.test", "staff", "SP", ["group:services", "services.staff"]);
+        // switched off by hand already: nothing to do
+        users.without = await add(pg, "own-time@example.test", "staff", "SP", ["group:journal", "journal.schedule"]);
+        users.desk = await add(pg, "desk@example.test", "admin", "AD", ["group:services", "services.edit", "services.staff"]);
+        users.unset = await add(pg, "new@example.test", "staff", null, null);
+      },
+      async (pg, applied) => {
+        expect(applied).toEqual(["056_barbers_prices_by_renat.sql"]);
+        const rights = async (u: string) => (await pg.query<{ rights: string[] | null }>("select rights from users where id = $1", [u])).rows[0].rights;
+        expect(await rights(users.after030)).toEqual(["clients.note", "group:journal", "journal.schedule", "journal.staff"]);
+        expect(await rights(users.onlyRight)).toEqual(["journal.schedule"]);
+        // an empty set stays a set: null would be «no set yet», and the backfill would write one again
+        expect(await rights(users.nothingElse)).toEqual([]);
+        expect(await rights(users.without)).toEqual(["group:journal", "journal.schedule"]);
+        expect(await rights(users.desk)).toEqual(["group:services", "services.edit", "services.staff"]);
+        // a login with no set yet gets its start later (rights-store.ts, legacyRights): his time, not his prices
+        expect(await rights(users.unset)).toBeNull();
+
+        const audit = (await pg.query<{ entity_id: string; actor: string; before: unknown; after: { preset: string; role: string; on: string[]; off: string[]; values: object } }>("select entity_id, actor, before, after from audit where entity = 'user' and action = 'rights'")).rows;
+        const by = Object.fromEntries(audit.map((a) => [a.entity_id, a]));
+        expect(audit).toHaveLength(3);
+        expect(by[users.after030]).toMatchObject({ actor: "migration", before: { preset: "SP", role: "staff" }, after: { preset: "SP", role: "staff", on: [], off: ["group:services", "services.staff"], values: {} } });
+        expect(by[users.onlyRight].after.off).toEqual(["services.staff"]);
+        expect(by[users.nothingElse].after.off).toEqual(["group:services", "services.staff"]);
       },
     );
   });

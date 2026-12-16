@@ -74,10 +74,9 @@ for (const width of [320, 360]) {
         await check(page, name);
         await sheet(page).getByRole("button", { name: B.close }).click();
       }
-      await page.locator(".bx-rows button.bx-row").first().click();
-      await check(page, "price");
-      await sheet(page).getByRole("button", { name: B.close }).click();
-      await expect(sheet(page)).toHaveCount(0);
+      // his prices are the salon's (Renat, 16.12): a barber's login has no price sheet to open; with the
+      // right given on «Доступ» the sheet is checked in time.spec.ts
+      await expect(page.locator(".bx-rows button.bx-row")).toHaveCount(0);
 
       // the staging test line (Phase C, docs/test-run.md): «Сообщить о проблеме»
       await page.locator(".test-banner").getByRole("button", { name: B.test.report }).click();

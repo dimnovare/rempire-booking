@@ -10,9 +10,14 @@
  *   price  «Изменять услуги сотрудников и их длительность»: his price or
  *          time for a service
  * With the right («now») it applies at once and the row is `applied`;
- * without it («ask») a barber's own change stays `requested` until Renat
- * answers in the admin's «Запросы». Someone who is not that barber and has
- * no right to it («no») is refused.
+ * without it («ask») a barber's own change of his time stays `requested`
+ * until Renat answers in the admin's «Запросы». Someone who is not that
+ * barber and has no right to it («no») is refused. His prices and service
+ * times are «no» without the right, for the barber himself too: Renat sets
+ * them (16.12.2026, «я меняю цены, услуги и время для барберов»), so a
+ * barber's login starts without the right and is not offered the change,
+ * not even as a request. A price request sent before that is still
+ * answered as before.
  *
  * Days off that wait hold their time already (time_off.status =
  * 'requested', which online booking treats as taken), so no client books
@@ -51,13 +56,16 @@ export type RequestStatus = "requested" | "approved" | "declined" | "applied" | 
 
 /**
  * Who changes this column, with what the login's rights make of a change:
- * «now» with the right (and the column in sight), else «ask» for the
- * barber himself, else «no».
+ * «now» with the right (and the column in sight); without it, his time is
+ * «ask» for the barber himself, else «no»; his prices and service times are
+ * «no» (Renat sets them, 16.12.2026; he can give one barber the right on
+ * «Доступ», which makes them «now»).
  */
 export function whoOf(user: Holder & { id: string }, staff: { id: string; name: string }, viewing: boolean): Who {
   const sees = can(user, "journal.staff", { staffId: staff.id });
-  const mode = (right: "journal.schedule" | "services.staff"): SelfMode => (sees && can(user, right) ? "now" : viewing ? "no" : "ask");
-  return { userId: user.id, staffId: staff.id, staffName: staff.name, viewing, time: mode("journal.schedule"), price: mode("services.staff") };
+  const time: SelfMode = sees && can(user, "journal.schedule") ? "now" : viewing ? "no" : "ask";
+  const price: SelfMode = sees && can(user, "services.staff") ? "now" : "no";
+  return { userId: user.id, staffId: staff.id, staffName: staff.name, viewing, time, price };
 }
 
 /** day_off: «Весь день» on a day he has no working hours (round 20). */
@@ -522,7 +530,11 @@ async function writePrice(tx: Querier, staffId: string, serviceId: string, cents
   );
 }
 
-/** His price or time for a service he does. A newer request for the same service replaces one still waiting. */
+/**
+ * His price or time for a service he does: at once with «now», refused with «no». «ask» (a request; a
+ * newer one for the same service replaces one still waiting) is what a barber without the right got
+ * until 16.12.2026; whoOf makes «no» of that now.
+ */
 export async function barberSetPrice(business: Business, who: Who, input: PriceInput): Promise<ChangeResult> {
   const { serviceId, priceCents, durationMin } = input ?? ({} as PriceInput);
   if (!isUuid(serviceId)) return { ok: false, code: "not_found" };
@@ -730,7 +742,7 @@ export type MyPrice = { serviceId: string; name: L10n; cents: number; min: numbe
 export type MyTime = { off: MyOff[]; special: MySpecial[]; hours: WeekHours; prices: MyPrice[]; requests: RequestRow[]; modes: { time: SelfMode; price: SelfMode } };
 
 /** Everything /b/time shows: what is ahead of him and what he asked for lately. `modes`: what the login's rights make of a change (whoOf). */
-export async function myTime(q: Querier, business: Business, staffId: string, now = Date.now(), modes: { time: SelfMode; price: SelfMode } = { time: "ask", price: "ask" }): Promise<MyTime> {
+export async function myTime(q: Querier, business: Business, staffId: string, now = Date.now(), modes: { time: SelfMode; price: SelfMode } = { time: "ask", price: "no" }): Promise<MyTime> {
   const [off, special, hours, prices, requests] = await Promise.all([
     q<{ id: string; starts_at: Date; ends_at: Date; kind: OffKind; status: "requested" | "approved"; note: string; mine: boolean }>(
       `select t.id, t.starts_at, t.ends_at, t.kind, t.status, t.note, ${byHisLogin("t.created_by", "$1")} as mine

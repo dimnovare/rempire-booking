@@ -134,26 +134,70 @@ test.describe("his time", () => {
     }
   });
 
-  test("a new price waits for Renat; he declines it and the price stays", async ({ page, browser, barber }, info) => {
+  test("his prices are the salon's (Renat, 16.12): shown, nothing to open; given the right on «Доступ», a new one applies at once", async ({ page, browser }, info) => {
     const owner = await phoneOf(browser, info, "owner");
+    // a barber's login starts without the right (056); «ask» is «off» for prices: no request either
     await setSwitch(owner, "price", "ask");
     try {
       await openTime(page);
-      const first = page.locator(".bx-rows button.bx-row").first();
+      const prices = page.locator("section.bx-sec", { has: page.getByRole("heading", { name: T.prices }) });
+      await expect(page.getByText(T.pricesBySalon)).toBeVisible();
+      await expect(prices.locator(".bx-row").first()).toBeVisible();
+      await expect(prices.locator("button.bx-row")).toHaveCount(0);
+
+      await setSwitch(owner, "price", "now");
+      await openTime(page);
+      await expect(page.getByText(`${T.applies.price}: ${T.when.now}`)).toBeVisible();
+      const first = prices.locator("button.bx-row").first();
       const name = (await first.locator(".plain").innerText()).trim();
       const before = (await first.locator(".price").innerText()).trim();
       await first.click();
       const s = sheet(page);
+      await expectNoSideScroll(page);
+      expect(await smallTargets(page)).toEqual([]);
       const price = s.getByLabel(T.price);
-      await price.fill(String(Number((await price.inputValue()).replace(",", ".")) + 1));
+      const was = await price.inputValue();
+      await price.fill(String(Number(was.replace(",", ".")) + 1));
+      await s.getByRole("button", { name: T.save, exact: true }).click();
+      await expect(toast(page)).toHaveText(T.saved);
+      const row = prices.locator("button.bx-row", { hasText: name });
+      await expect(row.locator(".price")).not.toHaveText(before);
+      await expect(row).not.toContainText(/ждёт ответа: /);
+      // back as it was, for the other tests
+      await row.click();
+      await sheet(page).getByLabel(T.price).fill(was);
+      await sheet(page).getByRole("button", { name: T.save, exact: true }).click();
+      await expect(toast(page)).toHaveText(T.saved);
+      await expect(row.locator(".price")).toHaveText(before);
+    } finally {
+      await setSwitch(owner, "price", "ask");
+      await owner.context().close();
+    }
+  });
+
+  test("a break with «С моего ОК» waits; Renat declines it and the time stays free", async ({ page, browser, barber }, info) => {
+    // was a price request until 16.12; his prices are the salon's now, so a break carries the decline
+    const owner = await phoneOf(browser, info, "owner");
+    await setSwitch(owner, "time", "ask");
+    try {
+      // his eighth working day from tomorrow: no other test's break or vacation is on it
+      const day = nextWorkday(barber.slug, 8);
+      const note = `E2E отклонить ${barber.name}`;
+      await openTime(page);
+      await page.getByRole("button", { name: T.add.block, exact: true }).click();
+      const s = sheet(page);
+      await s.getByLabel(T.day, { exact: true }).fill(day);
+      await s.getByLabel(T.start, { exact: true }).fill("19:00");
+      await s.getByLabel(T.end, { exact: true }).fill("19:30");
+      await s.getByLabel(T.note).fill(note);
       await s.getByRole("button", { name: T.send }).click();
       await expect(toast(page)).toHaveText(T.sent);
-      const row = page.locator(".bx-rows button.bx-row", { hasText: name });
-      await expect(row).toContainText(/ждёт ответа: /);
+      await expect(page.locator(".bx-rows li", { hasText: note }).getByText(T.waiting, { exact: true })).toBeVisible();
 
       await owner.goto("/admin/requests");
       await hydrated(owner);
-      const req = owner.locator(".adm-req li", { hasText: barber.name }).filter({ hasText: name }).filter({ has: owner.getByRole("button", { name: A.req.decline }) });
+      const req = owner.locator(".adm-req li", { hasText: note }).filter({ has: owner.getByRole("button", { name: A.req.decline }) });
+      await expect(req).toContainText(barber.name);
       // «Отклонить» asks first, with the answer to the barber
       await req.getByRole("button", { name: A.req.decline }).click();
       const ask = owner.getByRole("alertdialog", { name: A.req.declineAsk(barber.name) });
@@ -163,43 +207,51 @@ test.describe("his time", () => {
       await ask.getByRole("button", { name: A.req.decline }).click();
       await expect(owner.locator(".adm-toast")).toContainText(A.req.declinedWhat(barber.name, ""));
 
+      // a no frees the waiting time: gone from «Впереди», «Отклонён» in his requests
       await openTime(page);
-      await expect(row.locator(".price")).toHaveText(before);
-      await expect(row).not.toContainText(/ждёт ответа: /);
+      await expect(page.locator(".bx-rows li", { hasText: note })).toHaveCount(0);
       const h = await openHistory(page);
-      await expect(h.locator(".bx-rows li", { hasText: name }).getByText(T.status.declined).first()).toBeVisible();
+      await expect(h.getByText(T.status.declined).first()).toBeVisible();
     } finally {
-      // a barber starts with his prices at once (Renat, 18.11)
-      await setSwitch(owner, "price", "now");
+      await setSwitch(owner, "time", "now");
       await owner.context().close();
     }
   });
 
-  test("a request he regrets: «Отозвать запрос», after a question", async ({ page, browser }, info) => {
-    // a price change is a request only with «С моего ОК»; a barber starts with «now» (Renat, 18.11)
+  test("a request he regrets: «Отозвать запрос», after a question", async ({ page, browser, barber }, info) => {
+    // a request is his time with «С моего ОК» (his prices are the salon's since 16.12: no requests)
     const owner = await phoneOf(browser, info, "owner");
-    await setSwitch(owner, "price", "ask");
+    await setSwitch(owner, "time", "ask");
     try {
+      // his fifth working day from tomorrow: no other test's break or vacation is on it
+      const day = nextWorkday(barber.slug, 5);
+      const note = `E2E отозвать ${barber.name}`;
       await openTime(page);
-      const first = page.locator(".bx-rows button.bx-row").first();
-      await first.click();
+      await page.getByRole("button", { name: T.add.block, exact: true }).click();
       const s = sheet(page);
-      await s.getByRole("button", { name: "+5" }).click();
+      await s.getByLabel(T.day, { exact: true }).fill(day);
+      await s.getByLabel(T.start, { exact: true }).fill("19:00");
+      await s.getByLabel(T.end, { exact: true }).fill("19:30");
+      await s.getByLabel(T.note).fill(note);
       await s.getByRole("button", { name: T.send }).click();
       await expect(toast(page)).toHaveText(T.sent);
       // the history button counts what waits (another test's request may wait too)
       await expect(page.getByRole("button", { name: new RegExp(`^${T.history}`) })).toContainText(T.waitingN(0).replace(/0$/, ""));
-      const h = await openHistory(page);
-      await h.getByRole("button", { name: T.withdraw }).first().click();
+      // his waiting break, in «Впереди» with his note: withdrawn, not removed
+      const mine = page.locator(".bx-rows li", { hasText: note });
+      await mine.getByRole("button", { name: T.withdraw }).click();
       // it asks first; «Оставить» keeps it
-      await h.getByRole("button", { name: T.keep }).click();
-      await expect(h.getByRole("button", { name: T.withdrawYes })).toHaveCount(0);
-      await h.getByRole("button", { name: T.withdraw }).first().click();
-      await h.getByRole("button", { name: T.withdrawYes }).click();
+      await mine.getByRole("button", { name: T.keep }).click();
+      await expect(mine.getByRole("button", { name: T.withdrawYes })).toHaveCount(0);
+      await mine.getByRole("button", { name: T.withdraw }).click();
+      await mine.getByRole("button", { name: T.withdrawYes }).click();
       await expect(toast(page)).toHaveText(T.withdrawn);
+      // its time is free again, and his requests say so
+      await expect(page.locator(".bx-rows li", { hasText: note })).toHaveCount(0);
+      const h = await openHistory(page);
       await expect(h.getByText(T.status.withdrawn).first()).toBeVisible();
     } finally {
-      await setSwitch(owner, "price", "now");
+      await setSwitch(owner, "time", "now");
       await owner.context().close();
     }
   });

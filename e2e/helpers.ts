@@ -97,8 +97,10 @@ export async function setRight(owner: Page, email: string, right: RightKey, on: 
  * these were Renat's two switches on /admin/requests; now each barber's own
  * login has a right for each (src/lib/barber/requests.ts), so this sets the
  * right of this phone's barber on his rights page.
- * `which`: his time or his prices; `to`: at once or with Renat's OK.
- * Since Renat's answer (18.11.2026) a barber starts with both «now».
+ * `which`: his time or his prices; `to`: at once («now», the right on) or
+ * not («ask», the right off). Off, his time waits for Renat's OK; his
+ * prices are not his at all (no request either: Renat, 16.12.2026).
+ * A barber starts with his time «now» (Renat, 18.11) and his prices off.
  */
 export async function setSwitch(owner: Page, which: "time" | "price", to: "now" | "ask"): Promise<void> {
   const barber = barberOf(base.info());
