@@ -2238,7 +2238,7 @@ export const et: typeof ru = {
   inv: {
     title: "Arved",
     // the section's own frame (the owner, 19.11.2026): its six pages, and the way back to the salon
-    menu: { desk: "Töölaud", list: "Arved", receivers: "Saajad", items: "Tooted ja teenused", reports: "Aruanded", settings: "Seaded" } as Record<string, string>,
+    menu: { desk: "Töölaud", list: "Arved", receivers: "Saajad", items: "Tooted ja teenused", commission: "Müügiprotsent", reports: "Aruanded", settings: "Seaded" } as Record<string, string>,
     toSalon: "Salongi",
     prev: "Eelmine kuu",
     next: "Järgmine kuu",
@@ -2276,7 +2276,14 @@ export const et: typeof ru = {
     exported: (n: number) => `Eksporditud arveid: ${n}`,
     search: "Otsi",
     statusLabel: "Staatus",
-    filters: { "": "Kõik arved", draft: "Mustandid", issued: "Väljastatud, tähtaeg pole möödas", overdue: "Tähtaja ületanud", paid: "Tasutud", credited: "Krediteeritud" } as Record<string, string>,
+    filters: { "": "Kõik arved", draft: "Mustandid", unpaid: "Ootavad tasumist", issued: "Väljastatud, tähtaeg pole möödas", overdue: "Tähtaja ületanud", paid: "Tasutud", credited: "Krediteeritud" } as Record<string, string>,
+    // a phone (round 21, board 7): «☰» opens the section's pages, «⋯» the page's other actions, the status as chips, the rest in «Filtrid»
+    pages: "Arvete jaotised",
+    more: "Veel toiminguid",
+    chips: { "": "Kõik", draft: "Mustandid", unpaid: "Ootavad tasumist" } as Record<string, string>,
+    filterBtn: (n: number) => (n ? `Filtrid · ${n}` : "Filtrid"),
+    showN: (n: number) => `Näita: ${n}`,
+    resetFilters: "Lähtesta filtrid",
     period: "Periood",
     grans: { month: "Kuu", year: "Aasta", week: "Nädal", day: "Päev" } as Record<string, string>,
     dateFrom: "Arve kuupäev, alates",

@@ -2353,7 +2353,7 @@ export const ru = {
   inv: {
     title: "Счета",
     // the section's own frame (the owner, 19.11.2026): its six pages, and the way back to the salon
-    menu: { desk: "Рабочий стол", list: "Счета", receivers: "Получатели", items: "Товары и услуги", reports: "Отчёты", settings: "Настройки" } as Record<string, string>,
+    menu: { desk: "Рабочий стол", list: "Счета", receivers: "Получатели", items: "Товары и услуги", commission: "Процент с продаж", reports: "Отчёты", settings: "Настройки" } as Record<string, string>,
     toSalon: "В салон",
     prev: "Прошлый месяц",
     next: "Следующий месяц",
@@ -2391,7 +2391,14 @@ export const ru = {
     exported: (n: number) => `Выгружено счетов: ${n}`,
     search: "Поиск",
     statusLabel: "Статус",
-    filters: { "": "Все счета", draft: "Черновики", issued: "Выставленные, срок не вышел", overdue: "Просроченные", paid: "Оплаченные", credited: "Кредитованные" } as Record<string, string>,
+    filters: { "": "Все счета", draft: "Черновики", unpaid: "Ждут оплаты", issued: "Выставленные, срок не вышел", overdue: "Просроченные", paid: "Оплаченные", credited: "Кредитованные" } as Record<string, string>,
+    // a phone (round 21, board 7): «☰» opens the section's pages, «⋯» the page's other actions, the status as chips, the rest in «Фильтры»
+    pages: "Разделы счетов",
+    more: "Ещё действия",
+    chips: { "": "Все", draft: "Черновики", unpaid: "Ждут оплаты" } as Record<string, string>,
+    filterBtn: (n: number) => (n ? `Фильтры · ${n}` : "Фильтры"),
+    showN: (n: number) => `Показать: ${n}`,
+    resetFilters: "Сбросить фильтры",
     period: "Период",
     grans: { month: "Месяц", year: "Год", week: "Неделя", day: "День" } as Record<string, string>,
     dateFrom: "Дата счёта, с",

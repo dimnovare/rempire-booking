@@ -77,9 +77,90 @@ export function SentView({ inv, lines, events }: { inv: ViewInvoice; lines: View
       : []),
   ];
 
+  /** «Инструменты»: a copy, the PDF, print, send again (a phone: under «⋯», after the credit note; the PDF also at the bottom) */
+  const tools = (close: () => void) => (
+    <>
+      {invoice && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            close();
+            void copy();
+          }}
+        >
+          <ToolIcon name="copy" />
+          <span>
+            {A.inv.copy}
+            <small>{A.inv.copyHint}</small>
+          </span>
+        </button>
+      )}
+      <a role="menuitem" href={`${pdf}?dl=1`} download onClick={close}>
+        <ToolIcon name="pdf" />
+        <span>{A.inv.savePdf}</span>
+      </a>
+      <a role="menuitem" href={pdf} target="_blank" rel="noopener" onClick={close}>
+        <ToolIcon name="print" />
+        <span>{A.inv.print}</span>
+      </a>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          close();
+          void resend();
+        }}
+      >
+        <ToolIcon name="mail" />
+        <span>{A.inv.resend}</span>
+      </button>
+    </>
+  );
+
   return (
     <>
-      <IvTop title={invoice ? A.inv.one(inv.number ?? "") : A.inv.oneCredit(inv.number ?? "")}>
+      <IvTop
+        title={invoice ? A.inv.one(inv.number ?? "") : A.inv.oneCredit(inv.number ?? "")}
+        back={{ href: INV_ROOT, label: A.inv.menu.list }}
+        dock={
+          <a className="iv-btn is-main" href={`${pdf}?dl=1`} download>
+            <ToolIcon name="pdf" />
+            {A.inv.savePdf}
+          </a>
+        }
+        more={(close) => (
+          <>
+            {live && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  setCrediting(true);
+                }}
+              >
+                <ToolIcon name="credit" />
+                <span>{A.inv.createCredit}</span>
+              </button>
+            )}
+            {live && PAYMENTS_SHOWN && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  setPaying(true);
+                }}
+              >
+                <ToolIcon name="pay" />
+                <span>{A.inv.payments}</span>
+              </button>
+            )}
+            {tools(close)}
+          </>
+        )}
+      >
         {live && PAYMENTS_SHOWN && (
           <button type="button" className="iv-btn is-green" onClick={() => setPaying(true)}>
             {A.inv.payments}
@@ -90,47 +171,7 @@ export function SentView({ inv, lines, events }: { inv: ViewInvoice; lines: View
             {A.inv.createCredit}
           </button>
         )}
-        <MenuButton label={A.inv.tools}>
-          {(close) => (
-            <>
-              {invoice && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    close();
-                    void copy();
-                  }}
-                >
-                  <ToolIcon name="copy" />
-                  <span>
-                    {A.inv.copy}
-                    <small>{A.inv.copyHint}</small>
-                  </span>
-                </button>
-              )}
-              <a role="menuitem" href={`${pdf}?dl=1`} download onClick={close}>
-                <ToolIcon name="pdf" />
-                <span>{A.inv.savePdf}</span>
-              </a>
-              <a role="menuitem" href={pdf} target="_blank" rel="noopener" onClick={close}>
-                <ToolIcon name="print" />
-                <span>{A.inv.print}</span>
-              </a>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  close();
-                  void resend();
-                }}
-              >
-                <ToolIcon name="mail" />
-                <span>{A.inv.resend}</span>
-              </button>
-            </>
-          )}
-        </MenuButton>
+        <MenuButton label={A.inv.tools}>{tools}</MenuButton>
       </IvTop>
 
       <div className="iv-body is-doc">

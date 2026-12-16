@@ -2239,7 +2239,7 @@ export const en: typeof ru = {
   inv: {
     title: "Invoices",
     // the section's own frame (the owner, 19.11.2026): its six pages, and the way back to the salon
-    menu: { desk: "Dashboard", list: "Invoices", receivers: "Receivers", items: "Products and services", reports: "Reports", settings: "Settings" } as Record<string, string>,
+    menu: { desk: "Dashboard", list: "Invoices", receivers: "Receivers", items: "Products and services", commission: "Sales commission", reports: "Reports", settings: "Settings" } as Record<string, string>,
     toSalon: "To the salon",
     prev: "Previous month",
     next: "Next month",
@@ -2277,7 +2277,14 @@ export const en: typeof ru = {
     exported: (n: number) => `Invoices exported: ${n}`,
     search: "Search",
     statusLabel: "Status",
-    filters: { "": "All invoices", draft: "Drafts", issued: "Issued, not yet due", overdue: "Overdue", paid: "Paid", credited: "Credited" } as Record<string, string>,
+    filters: { "": "All invoices", draft: "Drafts", unpaid: "Awaiting payment", issued: "Issued, not yet due", overdue: "Overdue", paid: "Paid", credited: "Credited" } as Record<string, string>,
+    // a phone (round 21, board 7): «☰» opens the section's pages, «⋯» the page's other actions, the status as chips, the rest in «Filters»
+    pages: "Invoice sections",
+    more: "More actions",
+    chips: { "": "All", draft: "Drafts", unpaid: "Awaiting payment" } as Record<string, string>,
+    filterBtn: (n: number) => (n ? `Filters · ${n}` : "Filters"),
+    showN: (n: number) => `Show: ${n}`,
+    resetFilters: "Reset filters",
     period: "Period",
     grans: { month: "Month", year: "Year", week: "Week", day: "Day" } as Record<string, string>,
     dateFrom: "Invoice date, from",

@@ -12,10 +12,18 @@
  *
  * A shop that has no list route yet (not_supported) leaves the page as it
  * was: a search only.
+ *
+ * The shop's list is asked for whole and kept five minutes for everyone
+ * (round 21: keptList, «use cache»); a page, a brand and the stock are cut
+ * from it here, with no call to the shop. A sale that reaches the shop drops
+ * it (the cron, SHOP_LIST_TAG). The 30 days' sales stay live, and a search
+ * still asks the shop's own lookup: it finds a name in all three languages,
+ * the list carries one.
  */
+import { cacheLife, cacheTag } from "next/cache";
 import type { Business } from "../availability";
 import { query, type Querier } from "../db";
-import { listProducts, ShopError, type ShopProduct } from "../shop";
+import { listAllProducts, SHOP_LIST_TAG, ShopError, type ShopErrorCode, type ShopProduct } from "../shop";
 import { startOfDay, todayIn } from "../tz";
 import { findProducts } from "./sale";
 
@@ -138,25 +146,55 @@ export function cleanFilter(raw: unknown): CatFilter {
   return { brand: String(r.brand ?? "").trim().slice(0, 80), stock };
 }
 
-/** One page of the list, with the 30 days' sales beside each product. */
-export async function cataloguePage(q: Querier, business: Business, page: number, filter: CatFilter, lang: string, env: Env = process.env, now = Date.now()): Promise<CatalogueList> {
-  let p = Number.isInteger(page) && page >= 1 ? Math.min(page, 2000) : 1;
-  const ask = (n: number) => listProducts({ offset: (n - 1) * CAT_PAGE, limit: CAT_PAGE, brand: filter.brand || null, stock: filter.stock || null, lang }, env);
-  const [first, sold] = await Promise.all([ask(p), soldLastDays(q, business.id, now)]);
-  let list = first;
-  const pages = Math.max(1, Math.ceil(list.total / CAT_PAGE));
-  // the list grew shorter since the page was turned: its last page
-  if (!list.items.length && list.total > 0 && p > pages) {
-    p = pages;
-    list = await ask(p);
+/** The shop's whole list, or why there is none: what is kept between requests (a class instance would not be). */
+export type WholeList = { ok: true; items: ShopProduct[]; brands: string[] } | { ok: false; code: ShopErrorCode };
+
+/** How long the shop's list is kept, in seconds (round 21). */
+export const LIST_KEEP_S = 300;
+
+async function askWhole(lang: string, env: Env): Promise<WholeList> {
+  try {
+    const l = await listAllProducts(lang, env);
+    return { ok: true, items: l.items, brands: l.brands };
+  } catch (e) {
+    if (e instanceof ShopError) return { ok: false, code: e.code };
+    console.error("catalogue:", e);
+    return { ok: false, code: "unavailable" };
   }
+}
+
+/**
+ * The shop's whole list for the app's own settings, kept LIST_KEEP_S seconds
+ * for every login and page, per language. A failure is not kept: the next
+ * request asks the shop again.
+ */
+async function keptList(lang: string): Promise<WholeList> {
+  "use cache";
+  cacheTag(SHOP_LIST_TAG);
+  const got = await askWhole(lang, process.env);
+  if (got.ok) cacheLife({ stale: 60, revalidate: LIST_KEEP_S, expire: 3600 });
+  else cacheLife({ stale: 0, revalidate: 0, expire: 0 });
+  return got;
+}
+
+/** The kept list for the app's own settings; any other (a test's stand-in shop) is asked directly, every time. */
+const wholeList = (lang: string, env: Env) => (env === process.env ? keptList(lang) : askWhole(lang, env));
+
+/** One page of the list, with the 30 days' sales beside each product: cut from the whole list, filtered by the brand and the stock as the shop filters. */
+export async function cataloguePage(q: Querier, business: Business, page: number, filter: CatFilter, lang: string, env: Env = process.env, now = Date.now()): Promise<CatalogueList> {
+  const [whole, sold] = await Promise.all([wholeList(lang, env), soldLastDays(q, business.id, now)]);
+  if (!whole.ok) throw new ShopError(whole.code);
+  const hits = whole.items.filter((p) => (!filter.brand || p.brand === filter.brand) && (!filter.stock || (filter.stock === "in") === (p.stock ?? 0) > 0));
+  const pages = Math.max(1, Math.ceil(hits.length / CAT_PAGE));
+  // a page past the end (the list grew shorter since it was turned): the last one
+  const p = Number.isInteger(page) && page >= 1 ? Math.min(page, pages) : 1;
   return {
-    items: list.items.map((x) => catItem(x, sold)),
-    total: list.total,
+    items: hits.slice((p - 1) * CAT_PAGE, p * CAT_PAGE).map((x) => catItem(x, sold)),
+    total: hits.length,
     page: p,
-    pages: Math.max(1, Math.ceil(list.total / CAT_PAGE)),
+    pages,
     size: CAT_PAGE,
-    brands: list.brands,
+    brands: whole.brands,
     soldTotal: sum(sold),
   };
 }

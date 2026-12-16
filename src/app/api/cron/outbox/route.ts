@@ -5,11 +5,13 @@
  * 503 and does nothing. Safe to call often: claimed rows are locked.
  */
 import { timingSafeEqual } from "node:crypto";
+import { revalidateTag } from "next/cache";
 import { dbConfigured, query } from "@/lib/db";
 import { planInvoiceDrafts } from "@/lib/billing/invoices";
 import { stampHeartbeat } from "@/lib/health";
 import { runOutbox } from "@/lib/outbox";
 import { syncShopSales } from "@/lib/sales";
+import { SHOP_LIST_TAG } from "@/lib/shop";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -41,6 +43,15 @@ export async function GET(request: Request) {
   // (src/lib/sales.ts, capped at SALES.budgetMs) and, from the billing day,
   // last month's invoice drafts (src/lib/billing/invoices.ts).
   const sales = await syncShopSales(query, now).catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
+  // a sale that reached the shop took its stock down: «Каталог товаров» asks the shop again on its next
+  // view, not five minutes later (src/lib/admin/catalogue.ts). Booking changes the shop nowhere else.
+  if ("sent" in sales && sales.sent > 0) {
+    try {
+      revalidateTag(SHOP_LIST_TAG, { expire: 0 });
+    } catch (e) {
+      console.error("cron: the shop's list was not dropped", e);
+    }
+  }
   const drafts = await planInvoiceDrafts(query, now).catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
   return Response.json({ ...result, sales, drafts }, { headers: NO_STORE });
 }

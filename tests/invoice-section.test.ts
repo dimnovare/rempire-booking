@@ -77,10 +77,13 @@ describe("the list: status, search, period", () => {
     expect(listStatus({ ...inv, status: "discarded" }, TODAY)).toBeNull();
   });
 
-  it("filters by status: drafts, issued and not due, overdue, paid, credited with its credit invoice", () => {
+  it("filters by status: drafts, awaiting payment, issued and not due, overdue, paid, credited with its credit invoice", () => {
     const by = (status: string) => ids(filterRows(ROWS, { ...all, status: status as never }, TODAY));
     expect(by("")).toEqual(["d1", "i1", "o1", "p1", "c1", "n1"]);
     expect(by("draft")).toEqual(["d1"]);
+    // a phone's chip «Ждут оплаты» (round 21): issued, due or not; the address and the export take it too
+    expect(by("unpaid")).toEqual(["i1", "o1"]);
+    expect(listQueryOf({ status: "unpaid" }).status).toBe("unpaid");
     expect(by("issued")).toEqual(["i1"]);
     expect(by("overdue")).toEqual(["o1"]);
     expect(by("paid")).toEqual(["p1"]);

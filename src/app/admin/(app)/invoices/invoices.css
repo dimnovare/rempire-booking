@@ -1,0 +1,82 @@
+/*
+ * «Счета», round 21 (design board 7, «Invoices on phone and desktop»): what the section's pages
+ * add to the «iv-» block of admin.css. ui.tsx (IvTop) brings it in.
+ *
+ * A phone (below 900px): the page's own dark bar lies over the app's, as the journal's .cal-bar
+ * does: «☰» (the section's pages, a panel from the left) or «‹ Счета» on an open invoice, the
+ * title, «+» and «⋯». The page's main button waits at the bottom, over the tabs (.iv-dock). The
+ * list: search and «Фильтры · N» in one row, the status as chips, the invoices as cards.
+ * A wide screen: the list's search, status, period and dates in one row.
+ */
+
+/* ---------- a phone's bar ---------- */
+@media (max-width: 899.98px) {
+  header.iv-top > .iv-title { position: fixed; z-index: 31; top: 0; left: 0; right: 0; flex: none; gap: 4px; height: calc(var(--top-h) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) max(6px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); background: var(--iv-dark); color: var(--chrome-fg); }
+  .adm:has(.test-banner) header.iv-top > .iv-title { top: var(--test-h); height: var(--top-h); padding-top: 0; }
+  header.iv-top > .iv-title h1 { flex: 1 1 auto; padding: 0 6px; font: 600 17px/22px var(--body); color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  header.iv-top > .iv-title h1 small { font-size: 12px; line-height: 16px; color: var(--chrome-mute); overflow: hidden; text-overflow: ellipsis; }
+  /* what is left of the white bar: the buttons a page keeps on a phone; with none it takes no room */
+  header.iv-top.is-bare { padding: 0; gap: 0; background: none; box-shadow: none; }
+  /* «⋯»'s menu stands above the button at the bottom */
+  header.iv-top.has-dock .iv-menu { bottom: calc(var(--nav-h) + 72px + 8px + env(safe-area-inset-bottom, 0px)); }
+  .iv-page:has(.iv-dock) { padding-bottom: 72px; }
+}
+.iv-bar-btn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; color: var(--chrome-fg); }
+.iv-bar-btn:hover { background: var(--chrome-line); }
+.iv-bar-btn.is-add { width: 40px; height: 40px; margin: 0 2px; background: var(--chrome-line); }
+.iv-bar-back { flex: none; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 4px; border-radius: 10px; color: var(--chrome-fg); font: 500 15px/20px var(--body); text-decoration: none; }
+.iv-bar-back:hover { background: var(--chrome-line); }
+/* after «‹ Счета» the number is the bar's second word: quieter */
+.iv-bar-back + h1 { font-weight: 500; text-align: right; }
+
+/* the main button at the bottom, over the tabs */
+.iv-dock { position: fixed; z-index: 29; left: 0; right: 0; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); padding: 12px max(12px, env(safe-area-inset-right, 0px)) 12px max(12px, env(safe-area-inset-left, 0px)); background: var(--raise); box-shadow: var(--iv-shadow); }
+.iv-dock > .iv-btn { width: 100%; height: 48px; font-size: 15px; }
+
+/* «☰»: the section's pages from the left, drawn as the sidebar's */
+.iv-drawer-wrap { position: fixed; inset: 0; z-index: 60; background: rgba(15, 25, 44, .7); }
+.iv-drawer { position: absolute; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); display: flex; flex-direction: column; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); background: var(--iv); color: var(--chrome-fg); overflow-y: auto; box-shadow: var(--iv-shadow); }
+.iv-drawer .iv-brand { height: 56px; padding-right: 6px; }
+.iv-drawer .iv-brand .iv-bar-btn { margin-left: auto; }
+.iv-drawer :is(.iv-nav, .iv-foot) a { height: 48px; font-size: 15px; }
+.iv-drawer .iv-nav a > svg, .iv-drawer .iv-foot a > svg { width: 22px; height: 22px; }
+
+/* ---------- the list ---------- */
+
+/* a phone: the search and «Фильтры · N» side by side; the status and the period live in the sheet */
+.iv-tools > .iv-tools-wide { display: contents; }
+.iv-tools > .iv-tools-wide > .f-sel { flex: 1 1 200px; }
+.iv-fbtn { height: 56px; }
+@media (max-width: 899.98px) {
+  .iv-tools.is-row { flex-wrap: nowrap; gap: 8px; }
+  .iv-tools.is-row > .f-search { flex: 1 1 auto; }
+}
+/* from 1200px the search, the status, the period and the dates in one row (the board's toolbar) */
+@media (min-width: 1200px) {
+  .iv-tools.is-row { flex-wrap: nowrap; }
+  .iv-tools.is-row > .f-search { flex: 1 1 320px; }
+  .iv-tools.is-row > .iv-tools-wide > .f-sel { flex: 0 1 220px; }
+  .iv-tools.is-row > .iv-tools-wide > .iv-range { flex: 0 1 340px; }
+}
+
+/* the status as chips, with how many each would show */
+.iv-stchips { display: flex; gap: 6px; overflow-x: auto; margin: 0 calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 0 max(16px, env(safe-area-inset-right, 0px)) 2px max(16px, env(safe-area-inset-left, 0px)); scrollbar-width: none; }
+.iv-stchips::-webkit-scrollbar { display: none; }
+.iv-stchip { flex: none; height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid rgba(49, 46, 107, .5); border-radius: 18px; background: var(--raise); color: var(--iv); font: 500 14px/20px var(--body); white-space: nowrap; }
+.iv-stchip[aria-pressed="true"] { border-color: var(--iv-dark); background: var(--iv-dark); color: var(--chrome-fg); }
+
+/* the filters' sheet: the labels are cut out of its white */
+.iv-fsheet { --iv-surface: var(--raise); display: flex; flex-direction: column; gap: 20px; padding-top: 8px; }
+.iv-fsheet .iv-range { flex: none; }
+.adm-bar .iv-btn { flex: 1 1 0; height: 48px; }
+
+/* the invoices as cards: the number and the status, the receiver and the sum, the due date */
+.iv-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.iv-cards a { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--raise); box-shadow: var(--iv-shadow); color: var(--iv-text); text-decoration: none; }
+.iv-cards .iv-c1, .iv-cards .iv-c2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.iv-cards .iv-c1 b { font-size: 13px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.iv-cards .iv-c2 { align-items: baseline; }
+.iv-cards .iv-c2 span { min-width: 0; font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-cards .iv-c2 b { flex: none; font-size: 15px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.iv-cards small { font-size: 12px; line-height: 16px; color: var(--iv-mute); overflow-wrap: anywhere; }
+.iv-cards + .iv-tfoot { margin-top: 8px; border-radius: 8px; }

@@ -5,14 +5,17 @@
  * invoicing tool's own frame (docs/isolta-pages.md, «Components»; the
  * «iv-» block of admin.css):
  *
- *   IvTop      the white bar: the title, the page's buttons and, on a phone,
- *              the section's pages as a row of chips. The list, the section's
+ *   IvTop      the white bar: the title and the page's buttons. On a phone
+ *              (round 21, board 7) the title is a dark bar of its own over the
+ *              app's: «☰» opens the section's pages (or «‹ Счета» goes back
+ *              from an invoice), «+» and «⋯» stand for the page's buttons and
+ *              the main one waits at the bottom. The list, the section's
  *              entry, keeps the star that puts «Счета» among the salon's
  *              «Избранное» (star.tsx), or the login could not take it off;
  *   Dialog     a centred window with a head, a body and a foot;
  *   Confirm    the same as a question that must be answered («alertdialog»);
  *   Blocked    why an invoice cannot go out yet, with the way to «Настройки»;
- *   MenuButton a button with a menu under it («Инструменты»);
+ *   MenuButton a button with a menu under it («Инструменты», a phone's «⋯»);
  *   Field      a 56px field with its label cut into the line;
  *   Period     «Период» and the two dates, with ‹ › to step by it.
  */
@@ -20,34 +23,112 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { isDay, periodOf, type Gran, GRANS } from "@/lib/billing/list";
-import { CaretIcon, NextIcon, PrevIcon, XIcon } from "../../icons";
+import { CaretIcon, DotsIcon, NextIcon, PlusIcon, PrevIcon, XIcon } from "../../icons";
 import { useA } from "../../lang";
+import { useFrame } from "../frame";
 import { PageStar } from "../star";
-import { INV_PAGES, INV_ROOT, invPageOf } from "./common";
+import { INV_ROOT } from "./common";
+import { InvBrand, InvPagesNav } from "./side";
+import "./invoices.css";
 
-/** The white bar on top of a page. `children` are its buttons; `star` puts the section's star beside the title. */
-export function IvTop({ title, sub, star, children }: { title: string; sub?: string; star?: boolean; children?: React.ReactNode }) {
+/**
+ * The white bar on top of a page. `children` are its buttons; `star` puts the section's star beside the title.
+ *
+ * A phone (below 900px) has a bar of its own instead, as the design board draws it: `back` is «‹ label»
+ * in place of «☰»; `add` is the «+» (the page's new thing); `more` the «⋯» menu, its items as
+ * MenuButton's; `dock` the page's main button, fixed at the bottom over the tabs. With any of the three
+ * the buttons in `children` are the wide screen's alone: the phone's must reach the same actions.
+ */
+export function IvTop({
+  title,
+  sub,
+  star,
+  back,
+  add,
+  more,
+  dock,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  star?: boolean;
+  back?: { href: string; label: string };
+  add?: { label: string; onClick: () => void; disabled?: boolean };
+  more?: (close: () => void) => React.ReactNode;
+  dock?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   const A = useA();
-  const here = invPageOf(usePathname());
+  const [pages, setPages] = useState(false);
+  const phoned = !!(add || more || dock);
   return (
-    <header className="iv-top">
+    <header className={`iv-top${phoned || !children ? " is-bare" : ""}${dock ? " has-dock" : ""}`}>
       <div className="iv-title">
+        {back ? (
+          <Link className="iv-bar-back only-narrow" href={back.href} prefetch={false}>
+            <PrevIcon size={20} />
+            <span>{back.label}</span>
+          </Link>
+        ) : (
+          <button type="button" className="iv-bar-btn only-narrow" aria-label={A.inv.pages} aria-haspopup="dialog" aria-expanded={pages} onClick={() => setPages(true)}>
+            <MenuLines />
+          </button>
+        )}
         <h1>
           {title}
           {sub && <small>{sub}</small>}
         </h1>
         {star && <PageStar page="invoices" />}
+        {add && (
+          <button type="button" className="iv-bar-btn is-add only-narrow" aria-label={add.label} disabled={add.disabled} onClick={add.onClick}>
+            <PlusIcon size={22} />
+          </button>
+        )}
+        {more && (
+          <MenuButton label={A.inv.more} className="iv-bar-btn only-narrow" icon={<DotsIcon size={22} />}>
+            {more}
+          </MenuButton>
+        )}
       </div>
-      {children && <div className="iv-acts">{children}</div>}
-      {/* a phone has no sidebar: the section's pages are here */}
-      <nav className="iv-chips" aria-label={A.inv.title}>
-        {INV_PAGES.map((p) => (
-          <Link key={p.key} href={p.href} prefetch={false} aria-current={here === p.key ? "page" : undefined}>
-            {A.inv.menu[p.key]}
-          </Link>
-        ))}
-      </nav>
+      {children && <div className={`iv-acts${phoned ? " only-wide" : ""}`}>{children}</div>}
+      {dock && <div className="iv-dock only-narrow">{dock}</div>}
+      {pages && <PagesMenu onClose={() => setPages(false)} />}
     </header>
+  );
+}
+
+/** «☰» */
+function MenuLines() {
+  return (
+    <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  );
+}
+
+/** A phone's «☰»: the section's pages and «В салон», as the sidebar draws them, from the left. */
+function PagesMenu({ onClose }: { onClose: () => void }) {
+  const A = useA();
+  const path = usePathname();
+  // «Процент с продаж» is the owner's: anyone else has it among the pages he has no right to (offFor)
+  const owner = !useFrame().off.includes("commission");
+  const box = useRef<HTMLDivElement>(null);
+  useEscape(onClose);
+  useEffect(() => {
+    const here = box.current?.querySelector<HTMLElement>('[aria-current="page"]') ?? box.current?.querySelector<HTMLElement>("a, button");
+    here?.focus();
+  }, []);
+  return (
+    <div className="iv-drawer-wrap only-narrow" onClick={onClose}>
+      <div ref={box} className="iv-drawer" role="dialog" aria-modal="true" aria-label={A.inv.pages} onClick={(e) => e.stopPropagation()}>
+        <InvBrand demo={false}>
+          <button type="button" className="iv-bar-btn" aria-label={A.close} onClick={onClose}>
+            <XIcon />
+          </button>
+        </InvBrand>
+        <InvPagesNav path={path} owner={owner} onPick={onClose} />
+      </div>
+    </div>
   );
 }
 
@@ -172,8 +253,8 @@ export function Blocked({ code, alert = false }: { code: string; alert?: boolean
   );
 }
 
-/** A button and the menu it opens. `children` gets `close`; its items carry role="menuitem". */
-export function MenuButton({ label, className = "iv-btn", children }: { label: string; className?: string; children: (close: () => void) => React.ReactNode }) {
+/** A button and the menu it opens. `children` gets `close`; its items carry role="menuitem". `icon`: the button is the icon alone (a phone's «⋯»), `label` its name. */
+export function MenuButton({ label, className = "iv-btn", icon, children }: { label: string; className?: string; icon?: React.ReactNode; children: (close: () => void) => React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEscape(() => setOpen(false), open);
@@ -187,9 +268,13 @@ export function MenuButton({ label, className = "iv-btn", children }: { label: s
   }, [open]);
   return (
     <div className="iv-menu-wrap" ref={box}>
-      <button type="button" className={className} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {label}
-        <CaretIcon size={12} />
+      <button type="button" className={className} aria-haspopup="menu" aria-expanded={open} aria-label={icon ? label : undefined} onClick={() => setOpen(!open)}>
+        {icon ?? (
+          <>
+            {label}
+            <CaretIcon size={12} />
+          </>
+        )}
       </button>
       {open && (
         <div className="iv-menu" role="menu" aria-label={label}>

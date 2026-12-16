@@ -25,7 +25,8 @@ import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, tallinnDate, 
  */
 const I = A.inv;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const MENU = [I.menu.desk, I.menu.list, I.menu.receivers, I.menu.items, I.menu.reports, I.menu.settings];
+// the owner's: «Процент с продаж» after «Товары и услуги» (round 21; it was at the sidebar's foot)
+const MENU = [I.menu.desk, I.menu.list, I.menu.receivers, I.menu.items, I.menu.commission, I.menu.reports, I.menu.settings];
 const UUID_PAGE = /\/admin\/invoices\/[0-9a-f-]{36}$/;
 
 /** A draft's head, as Isolta's «Инвойс 423»: the number it would get now, «not reserved» beside it in the table. */
@@ -47,7 +48,15 @@ const wideShot = async (page: Page, name: string) => {
 const lines = (page: Page) => page.locator(".inv-lines:visible .inv-row");
 const total = (page: Page) => page.locator(".inv-totals:visible .tot dd");
 const banner = (page: Page) => page.locator(".iv-banner:visible");
-const tools = (page: Page) => page.getByRole("button", { name: I.tools });
+/** «Инструменты»; a phone has the same items under «⋯» in its bar (round 21). Only one of the two shows. */
+const tools = (page: Page) => page.getByRole("button", { name: I.tools }).or(page.getByRole("button", { name: I.more }));
+/** A phone's «☰»: the section's pages, from the left. */
+async function openPages(page: Page) {
+  await page.getByRole("button", { name: I.pages }).click();
+  const menu = page.getByRole("dialog", { name: I.pages });
+  await expect(menu).toBeVisible();
+  return menu.getByRole("navigation", { name: I.title });
+}
 /** «Показать действия по счёту», opened (it stays open while the page is). */
 async function openEvents(page: Page) {
   const chip = banner(page).getByRole("button", { name: I.showEvents });
@@ -147,19 +156,24 @@ test.describe("invoices", () => {
     const who = info.project.name === "iphone" ? "Slava" : "Valentin";
     await page.goto("/admin/invoices");
     await hydrated(page);
-    // the section wears the invoicing tool's indigo, not the lime of the rest
-    const button = page.getByRole("button", { name: I.newInvoice });
-    await expect(button).toHaveCSS("background-color", "rgb(49, 46, 107)");
-    // a phone keeps the app's bars; the section's six pages are a row of chips under the title
-    const chips = page.getByRole("navigation", { name: I.title });
-    await expect(chips.getByRole("link")).toHaveText(MENU);
-    await expect(chips.getByRole("link", { name: I.menu.list, exact: true })).toHaveAttribute("aria-current", "page");
+    // the section wears the invoicing tool's indigo, not the lime of the rest: a phone's own dark bar
+    // (round 21, board 7) lies over the app's, «☰» the title «+»; «+» is «Новый счёт»
+    const top = page.locator(".iv-title:visible");
+    await expect(top).toHaveCSS("background-color", "rgb(37, 36, 66)");
+    await expect(top.getByRole("heading", { level: 1 })).toHaveText(I.title);
+    await expect(page.getByRole("button", { name: I.newInvoice })).toHaveCSS("background-color", "rgb(74, 71, 144)");
+    expect((await top.boundingBox())!.y).toBe((await page.locator(".adm-top").boundingBox())!.y);
+    // the section's pages: «☰», a panel from the left with all of them and «В салон»
     await expect(page.locator(".sb")).toBeHidden();
     await expect(page.getByRole("navigation", { name: A.sections })).toBeVisible();
-    // the row scrolls inside itself, never the page
-    expect(await chips.evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto");
+    const pages = await openPages(page);
+    await expect(pages.getByRole("link")).toHaveText(MENU);
+    await expect(pages.getByRole("link", { name: I.menu.list, exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("dialog", { name: I.pages }).getByRole("link", { name: I.toSalon })).toHaveAttribute("href", "/admin");
     await expectNoSideScroll(page);
-    await chips.getByRole("link", { name: I.menu.settings }).click();
+    await shot(page, "pages-menu");
+    await pages.getByRole("link", { name: I.menu.settings }).click();
+    await expect(page.getByRole("dialog", { name: I.pages })).toHaveCount(0);
     await page.waitForURL(/\/admin\/invoices\/settings$/);
     await expect(page.getByRole("heading", { level: 1, name: I.menu.settings })).toBeVisible();
     await expectNoSideScroll(page);
@@ -202,6 +216,28 @@ test.describe("invoices", () => {
     await hydrated(page);
     await page.getByRole("searchbox", { name: I.search }).fill(who);
     await expect(page.locator(".inv-st.st-issued:visible").first()).toBeVisible();
+    // a phone: the status as chips with their counts; «Ждут оплаты» keeps it
+    const chips = page.getByRole("group", { name: I.statusLabel });
+    await expect(chips.getByRole("button")).toHaveText([I.chips[""], I.chips.draft, I.chips.unpaid].map((c) => new RegExp(`^${c} · \\d+$`)));
+    await chips.getByRole("button", { name: I.chips.unpaid }).click();
+    await expect(chips.getByRole("button", { name: I.chips.unpaid })).toHaveAttribute("aria-pressed", "true");
+    const card = page.locator(".iv-cards:visible li").first();
+    await expect(card).toContainText(who);
+    await expect(card.locator(".inv-st")).toHaveText(cap(I.status.issued));
+    await expect(card.locator("small")).toContainText(`${I.lcols.due}: `);
+    // the rest of the filters in a sheet: the full status select, the period
+    await page.getByRole("button", { name: I.filterBtn(0) }).click();
+    const filters = page.getByRole("dialog", { name: I.filterBtn(0) });
+    await expect(filters.getByRole("combobox", { name: I.statusLabel })).toHaveValue("unpaid");
+    await expect(filters.getByRole("combobox", { name: I.period })).toBeVisible();
+    await expectNoSideScroll(page);
+    await shot(page, "list-filters");
+    await filters.getByRole("button", { name: new RegExp(`^${I.showN(0).replace("0", "\\d+")}$`) }).click();
+    await expect(filters).toHaveCount(0);
+    // «Сводка» and the export: under «⋯»
+    await page.getByRole("button", { name: I.more }).click();
+    await expect(page.getByRole("menu", { name: I.more }).getByRole("menuitem")).toHaveText([I.summary, new RegExp(`^${I.exportXlsx}`)]);
+    await page.keyboard.press("Escape");
     await expectNoSideScroll(page);
     await shot(page, "list");
 
@@ -216,12 +252,14 @@ test.describe("invoices", () => {
     await page.waitForURL(/\/admin\/invoices$/);
   });
 
-  test("«Рабочий стол» on a phone: the section's bar and chips stay, the blocks one under another", async ({ page }) => {
+  test("«Рабочий стол» on a phone: the section's bar and «☰» stay, the blocks one under another", async ({ page }) => {
     await page.goto("/admin/invoices/desk");
     await hydrated(page);
-    // the app's bars, and the section's own bar: on a phone its chips are the only way to the section's pages
+    // the app's tabs, and the section's own bar: on a phone its «☰» is the way to the section's pages
     await expect(page.getByRole("navigation", { name: A.sections })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: I.title }).getByRole("link", { name: I.menu.desk })).toHaveAttribute("aria-current", "page");
+    await expect((await openPages(page)).getByRole("link", { name: I.menu.desk })).toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: I.pages })).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: I.menu.desk })).toHaveCount(1);
     await expect(page.locator(".iv-tile:visible")).toHaveCount(5);
     // one column: the figures, the tiles, the month's card, the unpaid ones, the events, each as wide as the column
@@ -342,7 +380,7 @@ test.describe("invoices", () => {
     const side = (page: Page) => page.locator(".sb.iv-side");
     const sideNav = (page: Page) => side(page).getByRole("navigation", { name: I.title });
 
-    test("the section's own frame: the indigo sidebar with its six pages; «В салон» goes back to the journal", async ({ page }) => {
+    test("the section's own frame: the indigo sidebar with its pages; «В салон» goes back to the journal", async ({ page }) => {
       await page.goto("/admin/invoices");
       await hydrated(page);
       // indigo in place of the salon's sidebar, as wide as it (220px, Dim 20.11: it must not grow): no month, no tiles, no menu of sections
@@ -363,8 +401,14 @@ test.describe("invoices", () => {
       expect(await bar.evaluate((el) => [el.getBoundingClientRect().height, getComputedStyle(el).backgroundColor])).toEqual([88, "rgb(255, 255, 255)"]);
       await expect(bar.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "28px");
       await expect(bar.locator(".iv-acts").getByRole("button")).toHaveText([I.newInvoice, I.summary, I.tools]);
-      // the chips are a phone's
-      await expect(page.locator(".iv-chips:visible")).toHaveCount(0);
+      // «☰», «+», «⋯» and the status chips are a phone's
+      await expect(page.locator(".iv-bar-btn:visible, .iv-stchips:visible, .iv-dock:visible")).toHaveCount(0);
+      // full width (round 21: no 1344px box): the list's toolbar is one row, as wide as the page's body
+      const row = await page.locator(".iv-tools:visible").evaluate((el) => {
+        const tops = new Set([...el.querySelectorAll(".iv-field, .iv-range")].filter((x) => x.getBoundingClientRect().width > 0).map((x) => Math.round(x.getBoundingClientRect().top)));
+        return { rows: tops.size, width: Math.round(el.getBoundingClientRect().width) };
+      });
+      expect(row).toEqual({ rows: 1, width: 1440 - 220 - 64 });
       await expectNoSideScroll(page);
 
       // «Рабочий стол», as the tool's own dashboard (docs/isolta-pages.md, part D): no bar, the title for screen readers only
@@ -704,7 +748,7 @@ test.describe("invoices", () => {
       await wideShot(page, "list");
 
       /* ---- the status select ---- */
-      await expect(status.locator("option")).toHaveText([I.filters[""], I.filters.draft, I.filters.issued, I.filters.overdue, I.filters.paid, I.filters.credited]);
+      await expect(status.locator("option")).toHaveText([I.filters[""], I.filters.draft, I.filters.unpaid, I.filters.issued, I.filters.overdue, I.filters.paid, I.filters.credited]);
       await status.selectOption("draft");
       await expect(pills.first()).toBeVisible();
       for (const text of await pills.allInnerTexts()) expect(text).toBe(cap(I.status.draft));
@@ -822,9 +866,17 @@ test.describe("invoices", () => {
     const NAME = "Renat Gayanov";
     const dmy = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
     const today = tallinnDate(0);
-    await page.goto("/admin/invoices/commission");
+    // among the section's pages now, after «Товары и услуги» (round 21)
+    await page.goto("/admin/invoices/items");
+    await hydrated(page);
+    const pages = await openPages(page);
+    await expect(pages.getByRole("link").nth(4)).toHaveText(I.menu.commission);
+    await pages.getByRole("link", { name: I.menu.commission }).click();
+    await page.waitForURL(/\/admin\/invoices\/commission$/);
     await hydrated(page);
     await expect(page.getByRole("heading", { level: 1, name: C.title })).toBeVisible();
+    await expect((await openPages(page)).getByRole("link", { name: I.menu.commission })).toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
     // the salon's % for new barbers, on top
     await expect(page.locator(".cm-salon:visible")).toContainText(`${C.forNew}: 17 %`);
     await expect(page.locator(".cm-table:visible thead th")).toHaveText([C.barber, C.now, C.since, ""]);

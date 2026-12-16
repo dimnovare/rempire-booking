@@ -11,8 +11,13 @@
  *
  * A shop without the list call yet (not_supported) leaves today's page: the
  * search alone, with its hint.
+ *
+ * Round 21: the page streams. The head, the search and the stock show at
+ * once; the brands and the rows follow when the list comes (CatalogueView's
+ * `first`). Pages and filters are cut on the server from the shop's list,
+ * which is kept five minutes (src/lib/admin/catalogue.ts).
  */
-import { useEffect, useRef, useState } from "react";
+import { Suspense, use, useEffect, useRef, useState } from "react";
 import type { BarberSold, CatalogueFound, CatalogueList, CatAnswer, CatFail, CatItem, CatStock } from "@/lib/admin/catalogue";
 import { bpText, commissionFor, euroText, type Basis } from "@/lib/money";
 import { Ava, NextIcon, PrevIcon } from "../../icons";
@@ -72,16 +77,26 @@ function Stock({ n, pcs = false }: { n: number | null; pcs?: boolean }) {
   return <>{pcs ? C.pcs(n) : n}</>;
 }
 
-export function CatalogueView({ demo, first, share }: { demo: boolean; first: CatAnswer<CatalogueList>; share: Share }) {
+/** What the list shows: the page and the filter it was asked with, and why the shop gave none. */
+type Listed = { list: CatalogueList | null; fail: CatFail | null; only: boolean; for: string };
+const NOTHING: Listed = { list: null, fail: null, only: false, for: filterKey(ALL) };
+const listedOf = (a: CatAnswer<CatalogueList>): Listed => (a.ok ? { list: a.data, fail: null, only: false, for: filterKey(ALL) } : { list: null, fail: a.code, only: a.code === "not_supported", for: filterKey(ALL) });
+
+/**
+ * `first` is the list's first page as the server is still asking it (page.tsx
+ * does not wait): the head, the search and the stock show at once, and what
+ * needs the list (the brands, the 30 days' total, the rows) reads it with
+ * use() inside its own Suspense. `asked` is what the page asked for itself
+ * since; until then the first answer stands.
+ */
+export function CatalogueView({ demo, first, share }: { demo: boolean; first: Promise<CatAnswer<CatalogueList>>; share: Share }) {
   const A = useA();
   const C = A.catalogue;
-  const [list, setList] = useState<CatalogueList | null>(first.ok ? first.data : null);
-  const [listFail, setListFail] = useState<CatFail | null>(first.ok ? null : first.code);
-  /** the shop has no list call yet: the search alone, as before */
-  const [only, setOnly] = useState(!first.ok && first.code === "not_supported");
+  /** the first answer once it is here, for the buttons' own decisions (what shows it reads `first` itself) */
+  const [firstA, setFirstA] = useState<CatAnswer<CatalogueList> | null>(null);
+  const firstRef = useRef<CatAnswer<CatalogueList> | null>(null);
+  const [asked, setAsked] = useState<Listed | null>(null);
   const [filter, setFilter] = useState<Filter>(ALL);
-  /** the filter the list on screen was asked with */
-  const [listedFor, setListedFor] = useState(filterKey(ALL));
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<CatalogueFound | null>(null);
@@ -91,6 +106,22 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Ca
   const findSeq = useRef(0);
   const top = useRef<HTMLDivElement>(null);
   const searching = q.trim().length >= 2;
+  const now = asked ?? (firstA ? listedOf(firstA) : null);
+  /** the shop has no list call yet: the search alone, as before */
+  const only = now?.only ?? false;
+
+  useEffect(() => {
+    let live = true;
+    const take = (a: CatAnswer<CatalogueList>) => {
+      if (!live) return;
+      firstRef.current = a;
+      setFirstA(a);
+    };
+    first.then(take, () => take(down<CatalogueList>()));
+    return () => {
+      live = false;
+    };
+  }, [first]);
 
   useEffect(() => {
     const s = q.trim();
@@ -118,13 +149,14 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Ca
     if (n !== listSeq.current) return false;
     setBusy(false);
     if (!r.ok) {
-      setListFail(r.code);
-      if (r.code === "not_supported") setOnly(true);
+      // the list on screen stays; the line under the filters says why there is no other
+      setAsked((a) => {
+        const was = a ?? (firstRef.current ? listedOf(firstRef.current) : NOTHING);
+        return { ...was, fail: r.code, only: was.only || r.code === "not_supported" };
+      });
       return false;
     }
-    setList(r.data);
-    setListFail(null);
-    setListedFor(filterKey(f));
+    setAsked({ list: r.data, fail: null, only: false, for: filterKey(f) });
     return true;
   };
 
@@ -141,7 +173,7 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Ca
       setFound(null);
       setLook("idle");
       // the filter changed while searching: the list is asked for it now
-      if (!only && listedFor !== filterKey(filter)) void ask(1, filter);
+      if (!only && (now?.for ?? filterKey(ALL)) !== filterKey(filter)) void ask(1, filter);
     }
   };
 
@@ -151,27 +183,6 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Ca
       if (ok && el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
     });
   };
-
-  const rows: CatItem[] = searching ? (found?.items ?? []) : only ? [] : (list?.items ?? []);
-  const brands = list?.brands ?? [];
-  const soldTotal = found?.soldTotal ?? list?.soldTotal ?? null;
-  const filtered = !!(filter.brand || filter.stock);
-
-  // the line under the filters: what is happening, or why nothing is shown; empty, it is not shown
-  let status = "";
-  let bad = false;
-  if (searching) {
-    if (look === "looking") status = A.sale.looking;
-    else if (look === "nothing") status = C.nothing;
-    else if (look === "shop_down" || look === "not_configured") [status, bad] = [look === "shop_down" ? C.shopDown : C.notConfigured, true];
-    else if (found) status = `${C.found(found.items.length)}${found.capped ? `. ${C.capped(found.most)}` : ""}`;
-  } else if (only) status = C.hint;
-  else if (listFail === "shop_down" || listFail === "not_configured") [status, bad] = [listFail === "shop_down" ? C.shopDown : C.notConfigured, true];
-  else if (list && !busy && !list.items.length) status = filtered ? C.noneFiltered : C.empty;
-
-  const paged = !searching && !only && list && list.total > 0 && list.items.length > 0 ? list : null;
-  const from = paged ? (paged.page - 1) * paged.size + 1 : 0;
-  const shown = paged ? C.shown(from, from + paged.items.length - 1, paged.total) : "";
 
   return (
     <>
@@ -198,15 +209,17 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Ca
             onChange={(e) => type(e.target.value)}
           />
         </label>
-        {!only && brands.length > 0 && (
-          <select className="cat-brand" aria-label={C.brand} value={filter.brand} onChange={(e) => refilter({ ...filter, brand: e.target.value })}>
-            <option value="">{C.brandAll}</option>
-            {brands.map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
+        {!only && (
+          // the brands come with the list: until then the select stands in its place, closed
+          <Suspense
+            fallback={
+              <select className="cat-brand" aria-label={C.brand} disabled>
+                <option>{C.brandAll}</option>
+              </select>
+            }
+          >
+            <BrandPick first={first} asked={asked} value={filter.brand} onPick={(brand) => refilter({ ...filter, brand })} />
+          </Suspense>
         )}
         {!only && (
           <div className="cat-chips" role="group" aria-label={C.stockLabel}>
@@ -217,8 +230,99 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Ca
             ))}
           </div>
         )}
-        {soldTotal != null && <span className="cat-sold-total">{C.soldTotal(soldTotal)}</span>}
+        <Suspense fallback={null}>
+          <SoldTotal first={first} asked={asked} found={found} />
+        </Suspense>
       </form>
+      <Suspense
+        fallback={
+          <p className="cat-status adm-meta" role="status">
+            {A.loading}
+          </p>
+        }
+      >
+        <Listing first={first} asked={asked} searching={searching} found={found} look={look} busy={busy} filter={filter} open={open} onOpen={setOpen} onTurn={turn} top={top} />
+      </Suspense>
+      {open && <ProductCard key={keyOf(open)} p={open} share={share} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** The brand select, once the list has given the brands. */
+function BrandPick({ first, asked, value, onPick }: { first: Promise<CatAnswer<CatalogueList>>; asked: Listed | null; value: string; onPick: (brand: string) => void }) {
+  const C = useA().catalogue;
+  const shown = asked ?? listedOf(use(first));
+  const brands = shown.list?.brands ?? [];
+  if (shown.only || !brands.length) return null;
+  return (
+    <select className="cat-brand" aria-label={C.brand} value={value} onChange={(e) => onPick(e.target.value)}>
+      <option value="">{C.brandAll}</option>
+      {brands.map((b) => (
+        <option key={b} value={b}>
+          {b}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** «Продано за 30 дн.»: of what a search found, or of the whole list. */
+function SoldTotal({ first, asked, found }: { first: Promise<CatAnswer<CatalogueList>>; asked: Listed | null; found: CatalogueFound | null }) {
+  const C = useA().catalogue;
+  const total = found ? found.soldTotal : ((asked ?? listedOf(use(first))).list?.soldTotal ?? null);
+  return total == null ? null : <span className="cat-sold-total">{C.soldTotal(total)}</span>;
+}
+
+/** The line under the filters, the rows and the pages. A search needs no list: it never waits for the first page. */
+function Listing({
+  first,
+  asked,
+  searching,
+  found,
+  look,
+  busy,
+  filter,
+  open,
+  onOpen,
+  onTurn,
+  top,
+}: {
+  first: Promise<CatAnswer<CatalogueList>>;
+  asked: Listed | null;
+  searching: boolean;
+  found: CatalogueFound | null;
+  look: Look;
+  busy: boolean;
+  filter: Filter;
+  open: CatItem | null;
+  onOpen: (p: CatItem) => void;
+  onTurn: (page: number) => void;
+  top: React.RefObject<HTMLDivElement | null>;
+}) {
+  const A = useA();
+  const C = A.catalogue;
+  const { list, fail: listFail, only } = asked ?? (searching ? NOTHING : listedOf(use(first)));
+  const rows: CatItem[] = searching ? (found?.items ?? []) : only ? [] : (list?.items ?? []);
+  const filtered = !!(filter.brand || filter.stock);
+
+  // the line under the filters: what is happening, or why nothing is shown; empty, it is not shown
+  let status = "";
+  let bad = false;
+  if (searching) {
+    if (look === "looking") status = A.sale.looking;
+    else if (look === "nothing") status = C.nothing;
+    else if (look === "shop_down" || look === "not_configured") [status, bad] = [look === "shop_down" ? C.shopDown : C.notConfigured, true];
+    else if (found) status = `${C.found(found.items.length)}${found.capped ? `. ${C.capped(found.most)}` : ""}`;
+  } else if (only) status = C.hint;
+  else if (listFail === "shop_down" || listFail === "not_configured") [status, bad] = [listFail === "shop_down" ? C.shopDown : C.notConfigured, true];
+  else if (list && !busy && !list.items.length) status = filtered ? C.noneFiltered : C.empty;
+
+  const paged = !searching && !only && list && list.total > 0 && list.items.length > 0 ? list : null;
+  const from = paged ? (paged.page - 1) * paged.size + 1 : 0;
+  const shown = paged ? C.shown(from, from + paged.items.length - 1, paged.total) : "";
+
+  return (
+    <>
       <p className={`cat-status ${bad ? "adm-err" : "adm-meta"}`} role="status">
         {status}
       </p>
@@ -246,7 +350,7 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Ca
               <tbody>
                 {rows.map((p) => (
                   // the whole row opens the card; its button is the way in for the keyboard (a click on it lands here too)
-                  <tr key={keyOf(p)} className={open && keyOf(open) === keyOf(p) ? "is-open" : undefined} onClick={() => setOpen(p)}>
+                  <tr key={keyOf(p)} className={open && keyOf(open) === keyOf(p) ? "is-open" : undefined} onClick={() => onOpen(p)}>
                     <td className="cat-pic">
                       <Pic src={p.photo} />
                     </td>
@@ -270,7 +374,7 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Ca
           <ul className="adm-list only-narrow cat-list">
             {rows.map((p) => (
               <li key={keyOf(p)}>
-                <button type="button" className="adm-item cat-item" onClick={() => setOpen(p)}>
+                <button type="button" className="adm-item cat-item" onClick={() => onOpen(p)}>
                   <Pic src={p.photo} />
                   <span className="txt">
                     <span className="plain">{nameOf(p)}</span>
@@ -291,16 +395,16 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Ca
         <>
           <div className="cat-pager only-wide">
             <span>{shown}</span>
-            {paged.pages > 1 && <Pager page={paged.page} pages={paged.pages} busy={busy} onTurn={turn} />}
+            {paged.pages > 1 && <Pager page={paged.page} pages={paged.pages} busy={busy} onTurn={onTurn} />}
           </div>
           {paged.pages > 1 ? (
             <nav className="cl-pages only-narrow" aria-label={A.clients.pages}>
-              <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={paged.page <= 1 || busy} onClick={() => turn(paged.page - 1)}>
+              <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={paged.page <= 1 || busy} onClick={() => onTurn(paged.page - 1)}>
                 <PrevIcon size={16} />
                 {A.clients.prev}
               </button>
               <span>{shown}</span>
-              <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={paged.page >= paged.pages || busy} onClick={() => turn(paged.page + 1)}>
+              <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={paged.page >= paged.pages || busy} onClick={() => onTurn(paged.page + 1)}>
                 {A.clients.next}
                 <NextIcon size={16} />
               </button>
@@ -310,7 +414,6 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Ca
           )}
         </>
       )}
-      {open && <ProductCard key={keyOf(open)} p={open} share={share} onClose={() => setOpen(null)} />}
     </>
   );
 }

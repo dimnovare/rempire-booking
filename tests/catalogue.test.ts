@@ -12,7 +12,7 @@ import { catalogueList, cataloguePage, catalogueSearch, soldKey, soldLastDays, s
 import { getBusiness, type Business } from "@/lib/availability";
 import { closeDb, query } from "@/lib/db";
 import { newRef, recordSale, reverseSale, undoSale } from "@/lib/sales";
-import { FAKE_PRODUCTS, listProducts, lookupBarcode, LIST_MOST, ShopError } from "@/lib/shop";
+import { FAKE_PRODUCTS, listAllProducts, listProducts, lookupBarcode, LIST_CALLS_MOST, LIST_MOST, ShopError } from "@/lib/shop";
 import { zonedToUtc } from "@/lib/tz";
 import { freshDemo, type Demo } from "./helpers";
 
@@ -68,12 +68,12 @@ describe("listProducts, the fake shop", () => {
 
 describe("listProducts, a live shop", () => {
   let calls: { url: URL; auth: string | null }[];
-  let answer: () => Response;
+  let answer: (url: URL) => Response;
   beforeEach(() => {
     calls = [];
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
       calls.push({ url: new URL(String(url)), auth: new Headers(init?.headers).get("authorization") });
-      return answer();
+      return answer(new URL(String(url)));
     });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -123,6 +123,48 @@ describe("listProducts, a live shop", () => {
     // a 404 that names the product is still «unknown_product»
     answer = () => Response.json({ error: "unknown_product" }, { status: 404 });
     expect(((await lookupBarcode("2000000000015", LIVE).catch((x: unknown) => x)) as ShopError).code).toBe("unknown_product");
+  });
+
+  // round 21: «Каталог товаров» takes the whole list at once and keeps it
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => item({ productId: `p-${String(i).padStart(4, "0")}` }));
+  const pagesOf = (all: ReturnType<typeof rows>, brands = ["Brand A"]) => (u: URL) => {
+    const offset = Number(u.searchParams.get("offset"));
+    return Response.json({ items: all.slice(offset, offset + Number(u.searchParams.get("limit"))), total: all.length, brands });
+  };
+
+  it("takes the whole list: the first 100 rows, then the rest at once, unfiltered, in the shop's order", async () => {
+    answer = pagesOf(rows(250));
+    const got = await listAllProducts("et", LIVE);
+    expect(calls.map((c) => Object.fromEntries(c.url.searchParams))).toEqual([
+      { offset: "0", limit: "100", lang: "et" },
+      { offset: "100", limit: "100", lang: "et" },
+      { offset: "200", limit: "100", lang: "et" },
+    ]);
+    expect(got.items.map((p) => p.productId)).toEqual(rows(250).map((p) => p.productId));
+    expect(got).toMatchObject({ total: 250, brands: ["Brand A"], cut: false });
+    // a short list is one call
+    calls = [];
+    answer = pagesOf(rows(40));
+    expect((await listAllProducts("ru", LIVE)).items).toHaveLength(40);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("lists a row that moved between two calls once, and stops at LIST_CALLS_MOST calls, saying the list is cut", async () => {
+    const all = rows(150);
+    // the shop's list moved: the second page starts with a row the first one had
+    answer = (u) => Response.json({ items: u.searchParams.get("offset") === "0" ? all.slice(0, 100) : [all[99], ...all.slice(100)], total: 150 });
+    const moved = await listAllProducts("ru", LIVE);
+    expect(moved.items.map((p) => p.productId)).toEqual(all.map((p) => p.productId));
+    calls = [];
+    answer = pagesOf(rows(LIST_CALLS_MOST * LIST_MOST + 30));
+    const big = await listAllProducts("ru", LIVE);
+    expect(calls).toHaveLength(LIST_CALLS_MOST);
+    expect(big).toMatchObject({ total: LIST_CALLS_MOST * LIST_MOST, cut: true });
+  });
+
+  it("a shop that fails one call fails the whole list", async () => {
+    answer = (u) => (u.searchParams.get("offset") === "100" ? Response.json({ error: "boom" }, { status: 500 }) : pagesOf(rows(150))(u));
+    expect(((await listAllProducts("ru", LIVE).catch((x: unknown) => x)) as ShopError).code).toBe("unavailable");
   });
 });
 
@@ -262,6 +304,31 @@ describe("the page's first load", () => {
       throw new TypeError("fetch failed");
     });
     expect(await catalogueList(biz, 1, null, "ru", LIVE)).toEqual({ ok: false, code: "shop_down" });
+  });
+
+  it("cuts the page, the brand and the stock from the shop's whole list itself: the shop is never asked for a filter", async () => {
+    const calls: URL[] = [];
+    // 120 rows: Brand A then Brand B, every tenth sold out
+    const all = Array.from({ length: 120 }, (_, i) => ({ productId: `p-${String(i).padStart(3, "0")}`, variant: "", name: `P ${i}`, brand: i < 60 ? "Brand A" : "Brand B", priceCents: 1000, vatBp: 2400, stock: i % 10 === 0 ? 0 : 2 }));
+    vi.stubGlobal("fetch", async (url: string | URL) => {
+      const u = new URL(String(url));
+      calls.push(u);
+      const offset = Number(u.searchParams.get("offset"));
+      return Response.json({ items: all.slice(offset, offset + Number(u.searchParams.get("limit"))), total: all.length, brands: ["Brand A", "Brand B"] });
+    });
+    const two = await catalogueList(biz, 2, null, "ru", LIVE);
+    if (!two.ok) throw new Error(two.code);
+    expect(two.data).toMatchObject({ page: 2, pages: 3, total: 120, size: CAT_PAGE, brands: ["Brand A", "Brand B"] });
+    expect(two.data.items.map((p) => p.productId)).toEqual(all.slice(50, 100).map((p) => p.productId));
+    const out = await catalogueList(biz, 1, { brand: "Brand B", stock: "out" }, "ru", LIVE);
+    if (!out.ok) throw new Error(out.code);
+    expect(out.data.items.map((p) => p.productId)).toEqual(["p-060", "p-070", "p-080", "p-090", "p-100", "p-110"]);
+    expect(out.data).toMatchObject({ page: 1, pages: 1, total: 6 });
+    const inB = await catalogueList(biz, 9, { brand: "Brand B", stock: "in" }, "ru", LIVE);
+    if (!inB.ok) throw new Error(inB.code);
+    // a page past the end is the last one
+    expect(inB.data).toMatchObject({ page: 2, pages: 2, total: 54 });
+    expect(calls.every((u) => !u.searchParams.has("brand") && !u.searchParams.has("stock") && u.searchParams.get("limit") === "100")).toBe(true);
   });
 
   it("gives the first page of the fake shop, and cleans a filter it is sent", async () => {

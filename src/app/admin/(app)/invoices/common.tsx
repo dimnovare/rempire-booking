@@ -1,5 +1,5 @@
 /**
- * What every «Счета» page shares: the section's six pages, the month
+ * What every «Счета» page shares: the section's pages, the month
  * switcher, the status pill, the date formats, an event's words and the
  * section's own icons. No server-only code and no hooks: the server pages
  * and the client views both use it.
@@ -10,26 +10,30 @@ import { euroText } from "@/lib/money";
 import type { Copy } from "../../copy";
 import { NextIcon, PrevIcon } from "../../icons";
 
-/* ---------- the section's pages (the sidebar from 900px, a row of chips on a phone) ---------- */
+/* ---------- the section's pages (the sidebar from 900px, the «☰» menu on a phone) ---------- */
 
 export const INV_ROOT = "/admin/invoices";
-export const INV_PAGES = [
+export type InvPage = "desk" | "list" | "receivers" | "items" | "commission" | "reports" | "settings";
+/** `owner`: the owner's page alone; «Процент с продаж» stands after «Товары и услуги» (round 21, board 10 card 3; it was at the foot). */
+export const INV_PAGES: readonly { key: InvPage; href: string; owner?: true }[] = [
   { key: "desk", href: "/admin/invoices/desk" },
   { key: "list", href: "/admin/invoices" },
   { key: "receivers", href: "/admin/invoices/receivers" },
   { key: "items", href: "/admin/invoices/items" },
+  { key: "commission", href: "/admin/invoices/commission", owner: true },
   { key: "reports", href: "/admin/invoices/reports" },
   { key: "settings", href: "/admin/invoices/settings" },
-] as const;
-export type InvPage = (typeof INV_PAGES)[number]["key"];
+];
 
 /** Is this address inside the section? */
 export const inInvoices = (path: string) => path === INV_ROOT || path.startsWith(`${INV_ROOT}/`);
 
+const OWN_PAGES: readonly string[] = ["desk", "receivers", "items", "commission", "reports", "settings"];
+
 /** The page of the section an address belongs to: one invoice is under «Счета», a barber's month under «Отчёты». */
 export function invPageOf(path: string): InvPage {
   const rest = path.slice(INV_ROOT.length + 1).split("/")[0];
-  if (rest === "desk" || rest === "receivers" || rest === "items" || rest === "reports" || rest === "settings") return rest;
+  if (OWN_PAGES.includes(rest)) return rest as InvPage;
   return rest === "barber" ? "reports" : "list";
 }
 
@@ -146,6 +150,7 @@ export function InvIcon({ name, size = 22 }: { name: InvPage | "back"; size?: nu
     list: "M5.5 3h13v18l-2.2-1.5-2.1 1.5-2.2-1.5-2.1 1.5-2.2-1.5-2.2 1.5zM9 8h6M9 12h6M9 16h3",
     receivers: "M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-3.6 2.9-6 6.500-6s6.5 2.400 6.5 6M16 4.800a3.5 3.5 0 010 6.400",
     items: "M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10",
+    commission: "M19 5L5 19M7.5 9.5a2 2 0 100-4 2 2 0 000 4zM16.5 18.5a2 2 0 100-4 2 2 0 000 4z",
     reports: "M5 19V9M12 19V5M19 19v-7",
     settings: "M12 9a3 3 0 100 6 3 3 0 000-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.100 2.100M16.300 16.300l2.100 2.100M5.6 18.400l2.100-2.100M16.300 7.700l2.100-2.100",
     back: "M10 6l-6 6 6 6M4 12h16",

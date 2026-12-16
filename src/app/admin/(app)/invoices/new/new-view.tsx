@@ -30,7 +30,7 @@ export function NewInvoiceView({ issuer, receivers }: { issuer: { name: string; 
 
   return (
     <>
-      <IvTop title={A.inv.newInvoice} />
+      <IvTop title={A.inv.newInvoice} back={{ href: INV_ROOT, label: A.inv.menu.list }} />
       <div className="iv-body is-doc">
         <div className="iv-bar2">
           <Link className="iv-btn is-sm" href={INV_ROOT} prefetch={false}>

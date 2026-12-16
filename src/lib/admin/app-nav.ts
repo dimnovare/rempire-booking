@@ -24,9 +24,9 @@ export function offFor(user: Holder): string[] {
     ...(can(user, "reports.reviews") ? [] : ["reviews"]),
     ...(can(user, "reports.dashboard") ? [] : ["analytics"]),
     ...(can(user, "reports.visits") ? [] : ["visits"]),
-    // «Сообщения» with its own right; «Изменения данных» is the owner's alone (change-log.ts)
+    // «Сообщения» with its own right; «Изменения данных» and «Счета → Процент с продаж» are the owner's alone
     ...(can(user, "reports.messages") ? [] : ["messages"]),
-    ...(user.role === "owner" ? [] : ["changes"]),
+    ...(user.role === "owner" ? [] : ["changes", "commission"]),
     // «Настройки → Локация»: its pages with «Доступ к настройкам локации» («Бренд и фото» holds the gallery since round 21)
     ...(can(user, "settings.location") ? [] : ["brand", "contacts"]),
     // «Настройки → Онлайн-запись» with the switch of the group «Онлайн-запись» (src/lib/admin/online-settings.ts)
