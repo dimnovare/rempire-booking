@@ -64,7 +64,7 @@ Not blocking the launch (they can follow):
 - Isolta's invoice history (the import is built; needs Isolta's export).
 - A cleanup job for what the privacy page promises: the message log after
   12 months, client cards 3 years after the last visit (deleted or
-  anonymised). Due before January 2028.
+  anonymised), and retired push subscriptions older than 12 months. Due before January 2028.
 
 ## Two addresses (B3, built 25.11.2026)
 
