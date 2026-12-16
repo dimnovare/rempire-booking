@@ -12,7 +12,7 @@
  * 20.11.2026); a phone keeps its button.
  *
  * A login linked to a barber also has «Мой день | Весь салон» before
- * «Продать» (docs/apps.md, «One app for Renat»): a pair, yellow on the
+ * «Продать» (docs/apps.md, «One app for Renat»): a pair, lime on the
  * chosen half.
  *
  * A phone keeps its own bar (calendar.tsx). The filter, the scale, the

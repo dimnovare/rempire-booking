@@ -282,7 +282,7 @@ test.describe("the visit window on a wide screen", () => {
     await expect(right.getByLabel(NV.email, { exact: true })).toHaveCount(0);
     await expect(create).toBeDisabled();
 
-    /* ---- two services: the yellow line on their cards, the lines with ×, «Итого», the end and the length ---- */
+    /* ---- two services: the lime line on their cards, the lines with ×, «Итого», the end and the length ---- */
     const first = (await cards.nth(0).locator(".n").innerText()).trim();
     const second = (await cards.nth(1).locator(".n").innerText()).trim();
     await cards.nth(0).click();
@@ -290,7 +290,7 @@ test.describe("the visit window on a wide screen", () => {
     await expect(cards.nth(0)).toHaveAttribute("aria-pressed", "true");
     await expect(cards.nth(1)).toHaveAttribute("aria-pressed", "true");
     await expect(cards.nth(2)).toHaveAttribute("aria-pressed", "false");
-    expect(await cards.nth(0).evaluate((e) => `${getComputedStyle(e).borderColor} ${getComputedStyle(e).boxShadow}`)).toBe("rgb(255, 203, 0) rgb(255, 203, 0) 0px 0px 0px 1px inset");
+    expect(await cards.nth(0).evaluate((e) => `${getComputedStyle(e).borderColor} ${getComputedStyle(e).boxShadow}`)).toBe("rgb(127, 142, 0) rgb(127, 142, 0) 0px 0px 0px 1px inset");
     const lines = mid.locator(".vw-lines > li");
     await expect(lines).toHaveCount(2);
     await expect(lines.nth(0)).toContainText(first);

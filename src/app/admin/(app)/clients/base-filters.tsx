@@ -9,7 +9,7 @@
  *                list is asked at once; picked again, it is taken off. A
  *                phone has only these.
  *   «Фильтры:»   from 900px: two dropdowns that add a condition, a bin that
- *                takes them all off, and the yellow «Найти». Each condition
+ *                takes them all off, and the lime «Найти». Each condition
  *                is a row with its own fields and a cross; with two or
  *                more, one switch says «И» or «Или» for the whole set.
  *

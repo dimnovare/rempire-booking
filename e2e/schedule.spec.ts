@@ -29,7 +29,7 @@ const FAR_DAYS = monthDays(FAR.slice(0, 7));
 // the board's colours, as a browser reports them
 const GREEN = "rgb(205, 244, 205)";
 const GREEN_INK = "rgb(25, 128, 59)";
-const YELLOW_CHIP = "rgb(255, 217, 64)";
+const LIME_CHIP = "rgb(233, 252, 83)";
 const LINE = "rgb(224, 227, 235)";
 const INK = "rgb(43, 49, 52)";
 
@@ -86,9 +86,9 @@ test.describe("schedule", () => {
       const chip = root(page).locator(`.sc-head .sc-day[data-date="${TODAY}"] .sc-chip`);
       await expect(root(page).locator(".sc-head .sc-day.is-today")).toHaveCount(1);
       await expect(chip.locator("b")).toHaveText(String(Number(TODAY.slice(8))));
-      await expect(chip).toHaveCSS("background-color", YELLOW_CHIP);
+      await expect(chip).toHaveCSS("background-color", LIME_CHIP);
       // the whole column under it is tinted
-      await expect(cell(page, "renat", TODAY)).toHaveCSS("background-color", "rgba(255, 249, 223, 0.5)");
+      await expect(cell(page, "renat", TODAY)).toHaveCSS("background-color", "rgb(250, 253, 227)");
       // weekends are red
       const sunday = days.find((d) => isoWeekday(d) === 7 && d !== TODAY)!;
       await expect(root(page).locator(`.sc-head .sc-day[data-date="${sunday}"] .sc-chip`)).toHaveCSS("color", "rgb(249, 96, 101)");
@@ -105,7 +105,7 @@ test.describe("schedule", () => {
           });
       expect(await look(".adm-h1")).toMatchObject({ font: "500 20px/24px", color: INK });
       expect(await look(".sc-print")).toMatchObject({ h: 36, radius: "8px", line: `2px ${LINE}`, font: "500 12px/16px" });
-      expect(await look(".sc-filter")).toMatchObject({ h: 32, radius: "8px", line: "1px rgb(255, 203, 0)", font: "500 12px/16px" });
+      expect(await look(".sc-filter")).toMatchObject({ h: 32, radius: "8px", line: "1px rgb(127, 142, 0)", font: "500 12px/16px" });
       expect(await look(".sc-bar > .jr-ibtn")).toMatchObject({ w: 32, h: 32, radius: "8px", line: `1px ${LINE}` });
       expect(await look(".sc-month")).toMatchObject({ font: "500 16px/24px" });
       expect(await look('.sc-seg .jr-btn[aria-pressed="true"]')).toMatchObject({ h: 32, bg: INK, color: "rgb(255, 255, 255)" });
@@ -118,7 +118,7 @@ test.describe("schedule", () => {
       expect(await look(".sc-chip b")).toMatchObject({ font: "500 14px/20px" });
       expect(await look(".sc-chip i")).toMatchObject({ font: "400 12px/16px" });
       expect(await look(".sc-count")).toMatchObject({ font: "400 12px/16px", color: "rgb(154, 163, 177)" });
-      expect(await look(".sc-badge")).toMatchObject({ h: 20, bg: YELLOW_CHIP, radius: "10px" });
+      expect(await look(".sc-badge")).toMatchObject({ h: 20, bg: LIME_CHIP, radius: "10px" });
       expect(await look(".sc-row:not(.sc-head) .sc-staff")).toMatchObject({ w: 264, h: 64 });
       expect(await look(".sc-ava")).toMatchObject({ w: 24, h: 24, radius: "4px" });
       expect(await look(".sc-name")).toMatchObject({ font: "500 12px/16px" });
@@ -254,7 +254,7 @@ test.describe("schedule", () => {
       /* ---- a click marks the cell and opens the panel; a free day becomes a working day ---- */
       await c.click();
       await expect(c).toHaveAttribute("aria-pressed", "true");
-      await expect(c).toHaveCSS("background-color", "rgb(255, 246, 207)");
+      await expect(c).toHaveCSS("background-color", "rgb(245, 252, 196)");
       await expect(panel(page)).toBeVisible();
       await expect(panel(page)).toContainText(S.picked(1, 1));
       await expect(panel(page).getByLabel(S.kind)).toHaveValue("work");

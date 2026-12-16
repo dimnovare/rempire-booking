@@ -12,8 +12,8 @@
  *                    the day before, the week before, the whole month before
  *                    («к октябрю»), or the same number of days before;
  *   the bars         seven, Monday first: a day shows its week, the day
- *                    itself yellow; a week its seven days, a month and a
- *                    period the sum of each weekday, the best one yellow;
+ *                    itself lime; a week its seven days, a month and a
+ *                    period the sum of each weekday, the best one lime;
  *   the rows         Клиенты / Средний чек («Средняя стоимость визита»),
  *                    Записи / Онлайн (the share made online), Не пришли /
  *                    Отменили, Товары / Продано барберами (the barbers'
@@ -46,7 +46,7 @@ export type PhoneKpi = {
   /** «Выручка»: services and goods, cents */
   revenue: Figure;
   bars: PhoneBar[];
-  /** the yellow bar's index, -1 for none */
+  /** the lime bar's index, -1 for none */
   lit: number;
   clients: number;
   /** «Средний чек», cents */
@@ -113,7 +113,7 @@ export async function phoneKpi(q: Querier, business: Business, raw: PhoneKpiQuer
   let bars: PhoneBar[];
   let lit: number;
   if (per === "day") {
-    // one day: its whole week, the day itself yellow
+    // one day: its whole week, the day itself lime
     const week = { from: mondayOf(period.from), to: addDays(mondayOf(period.from), 6) };
     const around = await kpiReport(q, business, { from: week.from, to: week.to, staffId: report.staffId }, who, now);
     const cents = new Map((around?.sales.days ?? []).map((d) => [d.date, d.servicesCents + d.goodsCents]));

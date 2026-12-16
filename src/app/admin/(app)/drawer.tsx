@@ -4,7 +4,7 @@
  * A drawer from the right, in the look of the visit window we follow
  * (docs/reference-looks.md): a pale ground, white columns with 8px corners,
  * and a white foot with the title on the left and the buttons on the right,
- * the yellow one last. On a phone it fills the screen and its columns stand
+ * the lime one last. On a phone it fills the screen and its columns stand
  * one under another.
  *
  * Escape, the dark side and «Закрыть» close it.

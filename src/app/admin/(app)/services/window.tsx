@@ -7,7 +7,7 @@
  * close it; with changes that are not saved it asks first.
  *
  * - **Head:** the name, «Барберинг · 4 сотрудника» (the barbers who do it
- *   as the window stands), two tabs with a yellow line under the open one.
+ *   as the window stands), two tabs with a lime line under the open one.
  * - **«Основные настройки»:** «Название» (in the login's language),
  *   «Категория» (or a new one by its name), «Базовая цена» with «Указать
  *   цену в диапазоне» (the service's «от–до»), «Длительность» in hours and
@@ -19,7 +19,7 @@
  * - **«Онлайн-запись»:** the switch (the client sees it and books it) and
  *   the name in the other two languages.
  * - **Foot:** «Отключить услугу» (or «Включить снова») on the left; «Отмена»
- *   and the yellow «Сохранить» on the right, live once something changed.
+ *   and the lime «Сохранить» on the right, live once something changed.
  *
  * A barber's number equal to the base is stored as «the base», so it moves
  * when the base moves (src/lib/admin/service-board.ts). What the login may

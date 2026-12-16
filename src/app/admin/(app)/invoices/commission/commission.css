@@ -1,5 +1,5 @@
 /* «Процент с продаж» (round 20, design board 5): the staff app's look on admin.css's
-   tokens; the main action in the salon's yellow (--lime). */
+   tokens; the main action in the salon's lime (--lime). */
 .cm-salon { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .cm-pct { font: 700 20px/28px var(--body); font-variant-numeric: tabular-nums; color: var(--iv-text); white-space: nowrap; }
 .cm-table .cm-since { color: var(--iv-mute); }
@@ -15,6 +15,6 @@
 .cm-day input { height: 44px; padding: 0 12px; border: 1px solid #dfe3ea; border-radius: 8px; font: 400 15px/20px var(--body); color: var(--iv-text); background: #fff; }
 .cm-until { margin-top: -10px !important; font-size: 13px; line-height: 18px; }
 .cm-hist .cm-h { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--iv-line); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--iv-text); }
-/* the staff app's yellow, as board 5 draws it: inside «Счета» --lime is the section's indigo (admin.css), so the values are written out */
+/* the staff app's lime, as board 5 draws it: inside «Счета» --lime is the section's indigo (admin.css), so the values are written out */
 .iv-btn.cm-save { min-width: 120px; height: 46px; }
 .iv-foot a[aria-current="page"] { background: #252442; }

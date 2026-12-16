@@ -158,7 +158,7 @@ export function Ask({
   );
 }
 
-/** A switch with its words on the right: 42 × 24, yellow when on. */
+/** A switch with its words on the right: 42 × 24, lime when on. */
 export function Switch({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: React.ReactNode }) {
   return (
     <label className="cc-switch">

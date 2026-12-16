@@ -509,7 +509,7 @@ export function AddStaffDialog({ staff, date, longDay, onClose, onDone }: { staf
   );
 }
 
-/** A small month to pick days in: ‹ the month ›, Monday first; a picked day is yellow. */
+/** A small month to pick days in: ‹ the month ›, Monday first; a picked day is lime. */
 function DaysPicker({ month, onMonth, picked, today, onToggle }: { month: string; onMonth: (m: string) => void; picked: readonly string[]; today: string; onToggle: (date: string) => void }) {
   const A = useA();
   const words = useDayWords();

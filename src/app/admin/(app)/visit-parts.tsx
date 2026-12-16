@@ -253,7 +253,7 @@ export function Slide({ tile, onHide, children }: { tile: Tile; onHide: () => vo
 
 /**
  * «Поиск по услугам», the cards three in a row (the chosen ones with the
- * yellow line), and «Все услуги» → «Услуга ▾». Only the services this barber
+ * lime line), and «Все услуги» → «Услуга ▾». Only the services this barber
  * does, at his price and length. With `last` (the client's last visit), its
  * services come first with the violet «Последний визит»; a new visit has no
  * such row.

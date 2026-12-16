@@ -41,7 +41,7 @@ const LANGS = ["ru", "et", "en"] as const;
 export type Lang3 = (typeof LANGS)[number];
 
 /**
- * RU · ET · EN over one field: the open one has the yellow line, as the
+ * RU · ET · EN over one field: the open one has the lime line, as the
  * tool's tabs; a language with nothing typed yet is grey.
  */
 export function LangTabs({ value, onChange, filled, label, controls }: { value: Lang3; onChange: (l: Lang3) => void; filled: Text3; label: string; controls: string }) {

@@ -11,7 +11,8 @@
  *     break;
  *   - a day nobody works has no load at all.
  *
- * The ring's colour: green under 50 %, yellow from 50 %, red from 75 %.
+ * The ring's colour: green under 50 %, yellow from 50 %, red from 75 %
+ * (the bands' names; admin.css draws «yellow» in the salon's lime).
  *
  * One query for the whole grid, the weeks that hold the month, Monday first.
  */

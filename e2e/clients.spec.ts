@@ -251,8 +251,8 @@ test.describe("clients", () => {
     await page.goto("/admin/clients");
     await hydrated(page);
     const button = page.getByRole("button", { name: C.add });
-    // the one main action of the page: yellow
-    await expect(button).toHaveCSS("background-color", "rgb(255, 203, 0)");
+    // the one main action of the page: lime
+    await expect(button).toHaveCSS("background-color", "rgb(233, 252, 83)");
     await button.click();
     const sheet = page.getByRole("dialog", { name: A.visit.newClient });
     await sheet.getByRole("textbox", { name: A.visit.name }).fill(who);
@@ -300,7 +300,7 @@ test.describe("clients", () => {
     const fresh = segs.getByRole("button", { name: BASE.segment.new });
     await fresh.click();
     await expect(fresh).toHaveAttribute("aria-pressed", "true");
-    await expect(fresh).toHaveCSS("background-color", "rgb(255, 203, 0)");
+    await expect(fresh).toHaveCSS("background-color", "rgb(233, 252, 83)");
     // (the line says «Найдено» at once and its number when the answer comes)
     await expect(count(page)).toHaveText(/^\D+\d+$/);
     await expect(count(page)).not.toHaveText(C.count(total, false));
@@ -440,7 +440,7 @@ test.describe("clients", () => {
       const card = cardOf(page, name);
       await expect(card).toBeVisible();
 
-      // 900px on the right, down to the bottom; the list stays in view behind it, and his row is outlined in yellow
+      // 900px on the right, down to the bottom; the list stays in view behind it, and his row is outlined in lime
       const box = (await card.boundingBox())!;
       expect([box.width, box.x, box.y + box.height]).toEqual([900, 540, 900]);
       await expect(card).toHaveCSS("position", "fixed");
@@ -448,7 +448,7 @@ test.describe("clients", () => {
       await expect(page.locator(".cl-table")).toBeVisible();
       await expect(search).toHaveValue("5555 0901");
       await expect(row).toHaveClass(/is-open/);
-      await expect(row).toHaveCSS("outline-color", "rgb(255, 203, 0)");
+      await expect(row).toHaveCSS("outline-color", "rgb(127, 142, 0)");
       await expect(row).toHaveCSS("outline-style", "solid");
       await expect(row).toHaveCSS("outline-width", "2px");
       expect((await row.boundingBox())!.x).toBeLessThan(box.x);
@@ -476,7 +476,7 @@ test.describe("clients", () => {
       const save = card.getByRole("button", { name: A.save, exact: true });
       const remove = card.getByRole("button", { name: A.remove, exact: true });
       const saved = foot.getByRole("status");
-      await expect(save).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      await expect(save).toHaveCSS("background-color", "rgb(233, 252, 83)");
       expect((await save.boundingBox())!.height).toBe(32);
       expect((await remove.boundingBox())!.x).toBe(box.x + 24);
       expect(Math.round((await save.boundingBox())!.x + (await save.boundingBox())!.width)).toBe(1440 - 24);
@@ -654,7 +654,7 @@ test.describe("clients", () => {
       const messages = card.getByRole("tabpanel", { name: K.tabs.messages, exact: true });
       await expect(messages.getByText(K.msgNone)).toBeVisible();
 
-      // «Отправить сообщение»: a text with its SMS parts, the channels he can be reached by, the yellow button
+      // «Отправить сообщение»: a text with its SMS parts, the channels he can be reached by, the lime button
       await card.getByRole("tab", { name: K.tabs.send, exact: true }).click();
       await expect(page).toHaveURL(/\?tab=send$/);
       const send = card.getByRole("tabpanel", { name: K.tabs.send, exact: true });
@@ -668,7 +668,7 @@ test.describe("clients", () => {
       await expect(send.getByRole("checkbox", { name: new RegExp(K.channels.email) })).toBeDisabled();
       await expect(send.getByText(K.noWay.email)).toBeVisible();
       const button = send.getByRole("button", { name: K.sendBtn, exact: true });
-      await expect(button).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      await expect(button).toHaveCSS("background-color", "rgb(233, 252, 83)");
       await button.click();
       await expect(send.getByRole("alert")).toHaveText(K.msgNeedChannel);
       await send.getByRole("checkbox", { name: K.channels.sms }).check();
@@ -701,7 +701,7 @@ test.describe("clients", () => {
       // confirmation, reminder, moved, cancelled, since 20.11 the birthday greeting and the no-show invitation, since round 13 the review request
       await expect(kinds).toHaveCount(7);
       for (const k of await kinds.all()) await expect(k).toBeChecked();
-      await expect(kinds.first()).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      await expect(kinds.first()).toHaveCSS("background-color", "rgb(233, 252, 83)");
       await pc("notify");
       const reminder = notify.getByRole("switch", { name: K.switches.reminder });
       await reminder.uncheck();
@@ -728,7 +728,7 @@ test.describe("clients", () => {
       const files = card.getByRole("tabpanel", { name: K.tabs.files, exact: true });
       await expect(files.locator(".cc-note")).toHaveText(K.filesNote("jpeg, jpg, png, gif, pdf, doc, docx, xls, xlsx, txt", 5, 20));
       await expect(files.getByText(K.filesNone)).toBeVisible();
-      await expect(files.getByRole("button", { name: K.upload })).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      await expect(files.getByRole("button", { name: K.upload })).toHaveCSS("background-color", "rgb(233, 252, 83)");
       await pc("files-empty");
       // a small text file is uploaded and listed; a kind that is not allowed is named and not kept
       const picker = files.locator('input[type="file"]');
@@ -810,7 +810,7 @@ test.describe("clients", () => {
       await sheet.getByRole("textbox", { name: A.visit.phone }).fill(phone);
       await sheet.getByRole("button", { name: C.add }).click();
       await page.waitForURL(CARD_URL);
-      // this tab opened on the clients, so its sidebar shows the menu: its yellow «Журнал» goes back to the calendar and the tiles
+      // this tab opened on the clients, so its sidebar shows the menu: its lime «Журнал» goes back to the calendar and the tiles
       await hydrated(page);
       await page.locator(".sb .sb-bar", { hasText: A.frame.journal }).click();
       await page.waitForURL(/\/admin$/);
@@ -904,7 +904,7 @@ test.describe("clients", () => {
       const total = await totalOf();
       expect(total).toBeGreaterThan(25);
       await expect(shown).toHaveText(first(total));
-      // 32px controls with 8px corners, a 1px line and 12px/500 words; yellow only for «Добавить клиента» and «Найти»
+      // 32px controls with 8px corners, a 1px line and 12px/500 words; lime only for «Добавить клиента» and «Найти»
       for (const b of [excel, byVisits, byClients, bin, find, actions]) {
         expect((await b.boundingBox())!.height, await b.innerText()).toBe(32);
         await expect(b).toHaveCSS("border-radius", "8px");
@@ -916,7 +916,7 @@ test.describe("clients", () => {
         await expect(b).toHaveCSS("border-top-color", "rgb(224, 227, 235)");
         await expect(b).toHaveCSS("background-color", "rgb(255, 255, 255)");
       }
-      for (const b of [add, find]) await expect(b).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      for (const b of [add, find]) await expect(b).toHaveCSS("background-color", "rgb(233, 252, 83)");
       expect((await add.boundingBox())!.height).toBe(32);
       expect((await byVisits.boundingBox())!.width).toBe(224);
       for (const field of [search, size]) {
@@ -1158,7 +1158,7 @@ test.describe("clients", () => {
       await expect(sendBox.getByRole("checkbox", { name: K.channels.email })).toBeDisabled();
       await expect(sendBox.getByRole("checkbox", { name: K.channels.push })).toBeDisabled();
       const sendBtn = sendBox.getByRole("button", { name: K.sendBtn, exact: true });
-      await expect(sendBtn).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      await expect(sendBtn).toHaveCSS("background-color", "rgb(233, 252, 83)");
       const words = "E2E: в субботу стрижка со скидкой 10 %";
       await sendBtn.click();
       await expect(sendBox.getByRole("alert")).toHaveText(K.msgNeedText);

@@ -71,7 +71,7 @@ export const ACCOUNT = {
 /**
  * The sidebar's menu from 900px («Все разделы»): a row per section, or a
  * group that opens its pages under it. The calendar is not in it: the
- * yellow bar at the foot goes there. `key` and each page's `key` are words
+ * lime bar at the foot goes there. `key` and each page's `key` are words
  * of copy `nav`. The order is the menu's we follow: «Отчёты», «Сотрудники»,
  * «Клиенты», then the rest.
  *

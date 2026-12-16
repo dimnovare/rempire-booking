@@ -131,7 +131,7 @@ test.describe("the frame", () => {
       const rings = await page.locator(".sb-day[data-band]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-band")} ${getComputedStyle(el, "::before").backgroundImage}`));
       for (const r of rings) {
         const [band, ...image] = r.split(" ");
-        const colour = { green: "rgb(105, 206, 20)", yellow: "rgb(242, 195, 12)", red: "rgb(209, 5, 11)" }[band];
+        const colour = { green: "rgb(105, 206, 20)", yellow: "rgb(233, 252, 83)", red: "rgb(209, 5, 11)" }[band];
         expect(image.join(" ")).toContain(`conic-gradient(${colour}`);
         expect(image.join(" ")).toContain("rgb(113, 117, 127)");
       }
@@ -148,7 +148,7 @@ test.describe("the frame", () => {
       expect([tiles[0][0], tiles[1][0], tiles[2][0]]).toEqual([8, 114, 8]);
       expect(tiles[1][1]).toBe(tiles[0][1]);
       expect(tiles[2][1]).toBe(tiles[0][1] + 108);
-      // «Избранное», who is signed in, the yellow bar, the thin row
+      // «Избранное», who is signed in, the lime bar, the thin row
       expect(await look(".sb-fav-head")).toMatchObject({ w: 204, h: 36, radius: "8px", font: "500 14px/20px" });
       // who: the name and the e-mail, no picture, 8px in; the way out a 24px icon
       expect(await look(".sb-me")).toMatchObject({ w: 220, h: 49 });
@@ -159,7 +159,7 @@ test.describe("the frame", () => {
       expect(await page.locator(".sb-me b").evaluate((el) => Math.round(el.getBoundingClientRect().x))).toBe(8);
       expect(await look(".sb-out")).toMatchObject({ w: 24, h: 24 });
       expect(await look(".sb-out svg")).toMatchObject({ w: 24, h: 24 });
-      expect(await look(".sb-bar")).toMatchObject({ w: 220, h: 44, bg: "rgb(255, 203, 0)", color: "rgb(43, 49, 52)", font: "500 14px/20px", radius: "0px" });
+      expect(await look(".sb-bar")).toMatchObject({ w: 220, h: 44, bg: "rgb(233, 252, 83)", color: "rgb(43, 49, 52)", font: "500 14px/20px", radius: "0px" });
       expect(await look(".sb-foot")).toMatchObject({ w: 220, h: 30, color: "rgb(154, 163, 177)", font: "400 11px/14px" });
       // the foot ends at the bottom of the screen
       expect(await page.locator(".sb-foot").evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom)).toBe(0);
@@ -187,7 +187,7 @@ test.describe("the frame", () => {
       expect(await place()).toEqual(shut);
       // the group's opening has run its .25s
       await expect(page.locator(".sb-group.is-open")).toHaveCSS("box-shadow", "rgb(34, 34, 46) 0px 0px 0px 4px");
-      await expect(page.locator(".sb-group.is-open > .sb-row")).toHaveCSS("background-color", "rgb(255, 217, 64)");
+      await expect(page.locator(".sb-group.is-open > .sb-row")).toHaveCSS("background-color", "rgb(233, 252, 83)");
       expect(await place()).toEqual(shut);
       expect(await look(".sb")).toMatchObject({ w: 220, bg: "rgb(8, 8, 12)" });
       // as Dim's video of the board at 1920 × 1080 (24.11): the head keeps its line; rows of 40px, 12px apart,
@@ -201,11 +201,11 @@ test.describe("the frame", () => {
       const tops = await page.locator(".sb-menu > *").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y)));
       const closed = await page.locator(".sb-menu > *").evaluateAll((els) => els.map((el) => !el.classList.contains("is-open")));
       for (let i = 1; i < tops.length; i++) if (closed[i - 1]) expect(tops[i] - tops[i - 1]).toBe(52);
-      // the open group: a dark card 4px round it (204 wide at x 8, corners 6 + 4 = 10), its yellow head; its list
+      // the open group: a dark card 4px round it (204 wide at x 8, corners 6 + 4 = 10), its lime head; its list
       // grows in .25s (the grid's rows, 0fr → 1fr), a shut one has no height and is hidden
       expect(await look(".sb-group.is-open")).toMatchObject({ w: 196, bg: "rgb(34, 34, 46)", radius: "6px" });
       expect(await page.locator(".sb-group.is-open").evaluate((el) => [getComputedStyle(el).padding, Math.round(el.getBoundingClientRect().x)])).toEqual(["0px", 12]);
-      expect(await look(".sb-group.is-open > .sb-row")).toMatchObject({ w: 196, h: 40, bg: "rgb(255, 217, 64)", color: "rgb(8, 8, 12)", radius: "8px", font: "500 14px/20px" });
+      expect(await look(".sb-group.is-open > .sb-row")).toMatchObject({ w: 196, h: 40, bg: "rgb(233, 252, 83)", color: "rgb(8, 8, 12)", radius: "8px", font: "500 14px/20px" });
       expect(await look(".sb-group.is-open .sb-sub")).toMatchObject({ h: 40, color: "rgb(198, 203, 211)", font: "500 14px/20px" });
       expect(await page.locator(".sb-group.is-open > .sb-subs").evaluate((el) => [getComputedStyle(el).transitionProperty, getComputedStyle(el).transitionDuration])).toEqual(["grid-template-rows, visibility", "0.25s, 0s"]);
       expect(await page.locator(".sb-group:not(.is-open) > .sb-subs").first().evaluate((el) => [el.getBoundingClientRect().height, getComputedStyle(el).visibility, (el as HTMLElement).inert])).toEqual([0, "hidden", true]);
@@ -216,7 +216,7 @@ test.describe("the frame", () => {
       expect(await page.locator(".sb-group.is-open > .sb-row > svg:last-child").evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0.25s");
       expect(await page.locator(".sb-menu > a.sb-row").first().evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0.15s, 0.15s");
       await page.emulateMedia({ reducedMotion: "no-preference" });
-      expect(await look(".sb-bar")).toMatchObject({ w: 220, h: 44, bg: "rgb(255, 203, 0)" });
+      expect(await look(".sb-bar")).toMatchObject({ w: 220, h: 44, bg: "rgb(233, 252, 83)" });
       expect(await page.locator(".sb-bar").evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom)).toBe(0);
       // on its page the group's row is white and heavier
       await menu(page).getByRole("link", { name: A.nav.clientBase }).click();
@@ -250,7 +250,7 @@ test.describe("the frame", () => {
       await star.click();
       const starred = page.getByRole("button", { name: F.favRemove(A.nav.services) });
       await expect(starred).toHaveAttribute("aria-pressed", "true");
-      await expect(starred).toHaveCSS("color", "rgb(255, 203, 0)");
+      await expect(starred).toHaveCSS("color", "rgb(127, 142, 0)");
 
       // back to the calendar: the page is under «Избранное»
       await sb(page).getByRole("link", { name: F.journal }).click();
@@ -288,7 +288,7 @@ test.describe("the frame", () => {
       await hydrated(page);
       await expect(menu(page)).toHaveCount(0);
       const all = sb(page).getByRole("button", { name: F.all });
-      await expect(all).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      await expect(all).toHaveCSS("background-color", "rgb(233, 252, 83)");
       await all.click();
       // black, no month and no tiles; the sections that exist, the four groups shut
       await expect(sb(page)).toHaveCSS("background-color", "rgb(8, 8, 12)");
@@ -308,11 +308,11 @@ test.describe("the frame", () => {
       await expect(sb(page).getByRole("navigation")).toHaveCount(1);
       await expect(sb(page).locator(".sb-side, .adm-side")).toHaveCount(0);
 
-      // a group opens as a dark card with a yellow head; another one shuts it
+      // a group opens as a dark card with a lime head; another one shuts it
       const goods = menu(page).getByRole("button", { name: A.nav.goods });
       await goods.click();
       await expect(goods).toHaveAttribute("aria-expanded", "true");
-      await expect(goods).toHaveCSS("background-color", "rgb(255, 217, 64)");
+      await expect(goods).toHaveCSS("background-color", "rgb(233, 252, 83)");
       await expect(menu(page).locator(".sb-group.is-open")).toHaveCSS("background-color", "rgb(34, 34, 46)");
       await menu(page).getByRole("button", { name: A.nav.clients }).click();
       await expect(goods).toHaveAttribute("aria-expanded", "false");
@@ -327,10 +327,10 @@ test.describe("the frame", () => {
       await expect(menu(page).getByRole("button", { name: A.nav.clients })).toHaveAttribute("aria-expanded", "true");
       await expectNoSideScroll(page);
       await shot(page, "menu");
-      // a plain section is the yellow row itself
+      // a plain section is the lime row itself
       await menu(page).getByRole("link", { name: A.nav.requests }).click();
       await page.waitForURL(/\/admin\/requests$/);
-      await expect(menu(page).getByRole("link", { name: A.nav.requests })).toHaveCSS("background-color", "rgb(255, 217, 64)");
+      await expect(menu(page).getByRole("link", { name: A.nav.requests })).toHaveCSS("background-color", "rgb(233, 252, 83)");
       // the mode is the tab's: a reload keeps the menu
       await page.reload();
       await hydrated(page);
@@ -338,7 +338,7 @@ test.describe("the frame", () => {
 
       // «Журнал»: the calendar, and the month again
       const journal = sb(page).getByRole("link", { name: F.journal });
-      await expect(journal).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      await expect(journal).toHaveCSS("background-color", "rgb(233, 252, 83)");
       await journal.click();
       await page.waitForURL((u) => u.pathname === "/admin");
       await expect(month(page)).toBeVisible();
@@ -376,7 +376,7 @@ test.describe("the frame", () => {
       await expect(drawer.getByLabel(S.time, { exact: true })).toHaveValue(/^\d\d:\d\d$/);
       // nothing can be saved without a barber and a product, and it says which
       const save = drawer.getByRole("button", { name: A.save, exact: true });
-      await expect(save).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      await expect(save).toHaveCSS("background-color", "rgb(233, 252, 83)");
       await save.click();
       await expect(drawer.getByRole("alert")).toHaveText(S.needSeller);
       await drawer.getByLabel(S.seller).selectOption({ label: SELLER });
@@ -592,7 +592,7 @@ test.describe("the frame", () => {
       await tile(page, L.title).click();
       const edit = drawer.getByRole("link", { name: L.edit });
       await expect(edit).toHaveAttribute("href", "/admin/services");
-      await expect(edit).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      await expect(edit).toHaveCSS("background-color", "rgb(233, 252, 83)");
       await edit.click();
       await page.waitForURL(/\/admin\/services$/);
       await expect(drawer).toHaveCount(0);
@@ -606,7 +606,7 @@ test.describe("the frame", () => {
       await expect(sb(page)).toHaveCSS("background-color", "rgb(49, 46, 107)");
       await expect(menu(page)).toHaveCount(0);
       await expect(month(page)).toHaveCount(0);
-      // the open page is the darker pill, not yellow
+      // the open page is the darker pill, not lime
       const pages = sb(page).getByRole("navigation", { name: A.inv.title });
       await expect(pages.getByRole("link", { name: A.inv.menu.list, exact: true })).toHaveCSS("background-color", "rgb(37, 36, 66)");
       await expectNoSideScroll(page);

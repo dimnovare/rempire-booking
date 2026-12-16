@@ -7,14 +7,14 @@
 .adm:has(.test-banner) .pk-head { top: var(--test-h); height: var(--top-h); padding-top: 0; }
 .pk-head h1 { flex: 1; min-width: 0; margin: 0; font: 700 18px/24px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pk-pick { position: relative; flex: none; height: 40px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; gap: 6px; border: 1px solid #454552; border-radius: 10px; background: transparent; color: #fff; font: 600 14px/1 var(--body); white-space: nowrap; cursor: pointer; }
-.pk-pick svg { color: #ffcb00; }
+.pk-pick svg { color: var(--lime); }
 .pk-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; cursor: pointer; }
 
 .pk-seg { display: flex; overflow: hidden; background: #fff; border: 1px solid #e0e3eb; border-radius: 10px; }
 .pk-seg button { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 4px; border: 0; background: #fff; color: #22222e; font: 500 14px/1 var(--body); cursor: pointer; }
 .pk-seg button + button { border-left: 1px solid #e0e3eb; }
-.pk-seg button[aria-pressed="true"] { background: #ffcb00; font-weight: 600; }
-.pk-seg button[aria-pressed="true"] + button { border-left-color: #ffcb00; }
+.pk-seg button[aria-pressed="true"] { background: var(--lime); font-weight: 600; }
+.pk-seg button[aria-pressed="true"] + button { border-left-color: var(--lime); }
 
 .pk-staff { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 14px; background: #fff; border: 1px solid #e3e6ee; border-radius: 12px; color: #5f6475; text-align: left; cursor: pointer; }
 .pk-staff .txt { min-width: 0; display: flex; flex-direction: column; }
@@ -30,7 +30,7 @@
 .pk-sum { margin: 4px 0 10px; font: 700 30px/36px var(--body); font-variant-numeric: tabular-nums; }
 .pk-bars { display: flex; align-items: flex-end; gap: 6px; height: 72px; }
 .pk-bars span { flex: 1; min-width: 0; background: #e3e6ee; border-radius: 4px; }
-.pk-bars span.is-lit { background: #ffcb00; }
+.pk-bars span.is-lit { background: var(--lime); box-shadow: inset 0 0 0 1px var(--lime-line); }
 .pk-days { display: flex; gap: 6px; margin-top: 4px; font-size: 11px; line-height: 14px; color: #8a8f9c; }
 .pk-days span { flex: 1; min-width: 0; text-align: center; }
 .pk-days span.is-lit { color: #22222e; font-weight: 600; }
@@ -45,4 +45,4 @@
 
 .pk-list { display: flex; flex-direction: column; }
 .pk-list button { min-height: 48px; padding: 0 4px; border: 0; border-bottom: 1px solid #eceef3; background: none; color: #22222e; font: 500 15px/20px var(--body); text-align: left; cursor: pointer; }
-.pk-list button[aria-pressed="true"] { font-weight: 700; box-shadow: inset 3px 0 0 #ffcb00; padding-left: 12px; }
+.pk-list button[aria-pressed="true"] { font-weight: 700; box-shadow: inset 3px 0 0 var(--lime-line); padding-left: 12px; }

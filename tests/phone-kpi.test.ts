@@ -128,7 +128,7 @@ describe("the phone's figures", () => {
     expect(k.loadPct === null || (k.loadPct >= 0 && k.loadPct <= 100)).toBe(true);
   });
 
-  it("«День»: the bars are its week, the day itself yellow; the change is against the day before", async () => {
+  it("«День»: the bars are its week, the day itself lime; the change is against the day before", async () => {
     await fixture();
     const k = (await phoneKpi(query, demo.business, { per: "day", at: "2026-11-10" }, undefined, NOW))!;
     expect(k.period).toEqual({ from: "2026-11-10", to: "2026-11-10" });

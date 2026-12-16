@@ -8,7 +8,7 @@
  * «cancelled») and the ones written by hand, each with when, what kind,
  * its state and its channel.
  *
- * «Отправить сообщение»: a text, the channels as ticks, the yellow
+ * «Отправить сообщение»: a text, the channels as ticks, the lime
  * «Отправить». The message is queued, a row per channel, and the cron
  * sends it within a few minutes. Only the channels he can be reached by
  * and accepts can be ticked (his «Уведомления»); a notification is offered

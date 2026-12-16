@@ -304,7 +304,7 @@ test.describe("«Уведомления» on a wide screen", () => {
     await expect(mini.locator(".bell-mini-title")).toHaveText("Новая онлайн-запись");
     await expect(mini).toHaveAttribute("href", `/admin?d=${day!.d}`);
     await expect(mini.locator("time")).toHaveText(/^\d\d:\d\d$/);
-    await expect(mini.locator(".bell-new")).toHaveCSS("background-color", "rgb(255, 203, 0)");
+    await expect(mini.locator(".bell-new")).toHaveCSS("background-color", "rgb(233, 252, 83)");
     await expect(panel.getByRole("region", { name: A.bell.other })).toBeVisible();
     await expectNoSideScroll(page);
     await shot(page, "bell", true);

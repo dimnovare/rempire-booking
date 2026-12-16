@@ -5,7 +5,7 @@
  * 900px its sizes, colours and fonts are the design board's of the same
  * name (measured in the product we follow, docs/altegio-pages.md): a 264px
  * column of barbers and a 91px «Итого» that stay in place, 38px days with
- * the number, the weekday and how many work; weekends red, today a yellow
+ * the number, the weekday and how many work; weekends red, today a lime
  * chip over a tinted column; a shift a green block with its start and end
  * on two lines, the day's visits at its foot on the left and a dot on the
  * right when the day has a break. A day off is an empty cell; a vacation

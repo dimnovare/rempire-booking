@@ -9,8 +9,8 @@
  *     the day is), the tiles («Продажа товара», «Список услуг», «Каталог
  *     товаров»; the fourth, a hand-typed payment, is not built), and
  *     «Избранное», the pages this login has starred;
- *   - «menu», behind the yellow «Все разделы»: every section as an
- *     accordion on black. Its yellow bar reads «Журнал» and goes back to
+ *   - «menu», behind the lime «Все разделы»: every section as an
+ *     accordion on black. Its lime bar reads «Журнал» and goes back to
  *     the calendar and to «till».
  *
  * The mode is kept per browser tab (sessionStorage). A tab that opens on
@@ -291,7 +291,7 @@ const noon = (date: string) => new Date(`${date}T12:00:00Z`);
 /**
  * The month, Monday first. Each day wears a ring: how much of the barbers'
  * working time that day is booked (src/lib/admin/month-load.ts), green,
- * yellow or red. A day nobody works has no ring; today, and the day the
+ * lime or red. A day nobody works has no ring; today, and the day the
  * calendar shows, a light disc. A day opens in the calendar.
  */
 function MiniMonth({ today, initial }: { today: string; initial: MonthLoad | null }) {

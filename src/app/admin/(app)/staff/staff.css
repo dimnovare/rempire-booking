@@ -1,6 +1,6 @@
 /* ---------- «Барберы» as a table from 900px (table.tsx; Dim, decisions round 15) ----------
    The staff list of the admin we follow, in the controls of «Услуги» (services.css): a white card with 12px
-   corners, a 36px row of column names, 56px rows; the switch yellow when on. The page is the list alone here:
+   corners, a 36px row of column names, 56px rows; the switch lime when on. The page is the list alone here:
    on /admin/staff the rail takes the whole width (the barber opens on his own page, the rail beside him as
    before). A phone keeps the rail's list of rows. Its own classes (st-). */
 
@@ -42,8 +42,9 @@
   .st-onl { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: #71757f; font-size: 12px; line-height: 16px; cursor: pointer; }
   :where(.adm) input.st-sw { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 36px; height: 20px; min-height: 20px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: #d5d9e2; cursor: pointer; transition: background .15s ease-out; }
   .st-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .22); transition: left .15s ease-out; }
-  .st-sw:checked { background: #ffcb00; }
-  .st-sw:checked::after { left: 18px; }
+  /* on: the lime track with its --lime-line edge and a dark knob (a white one is lost on lime) */
+  .st-sw:checked { background: var(--lime); box-shadow: inset 0 0 0 1px var(--lime-line); }
+  .st-sw:checked::after { left: 18px; background: var(--on-lime); }
   :where(.adm) input.st-sw:disabled { cursor: default; opacity: .5; }
   .st-c-count { color: #262626; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
 }

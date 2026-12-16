@@ -10,22 +10,22 @@
 .bx-month-day:disabled { color: var(--mute); opacity: 0.45; cursor: default; }
 .bx-month-day.is-today { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .bx-month-day.is-special,
-.bx-month-day.is-special:hover:not(:disabled) { background: #ffcb00; color: #1b1b25; font-weight: 700; }
+.bx-month-day.is-special:hover:not(:disabled) { background: var(--lime); color: #1b1b25; font-weight: 700; }
 .bx-month-day.is-holiday { box-shadow: inset 0 0 0 1.5px #d92d20; color: #b42318; }
 .bx-month-day.is-special.is-holiday { color: #1b1b25; }
 .bx-month-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; color: var(--mute); font-size: 13px; line-height: 18px; }
 .bx-month-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .bx-month-legend .sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
-.bx-month-legend .sw.sp { background: #ffcb00; }
+.bx-month-legend .sw.sp { background: var(--lime); box-shadow: inset 0 0 0 1px var(--lime-line); }
 .bx-month-legend .sw.hol { box-shadow: inset 0 0 0 1.5px #d92d20; }
 
 .bx-tag.hol { background: transparent; box-shadow: inset 0 0 0 1px #d92d20; color: #b42318; }
 
 .bx-days { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.bx-day-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; padding: 0 4px 0 12px; border-radius: 20px; background: #ffcb00; color: #1b1b25; font: 600 14px/1 var(--body); }
+.bx-day-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; padding: 0 4px 0 12px; border-radius: 20px; background: var(--lime); color: #1b1b25; font: 600 14px/1 var(--body); }
 .bx-day-chip:not(:has(button)) { padding-right: 12px; }
 .bx-day-chip button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0 !important; border-radius: 16px; background: transparent; color: inherit; }
 .bx-day-add { min-height: 40px; padding: 0 14px; border: 1px dashed var(--line-2) !important; border-radius: 20px; background: transparent; color: var(--fg); font: 500 14px/1 var(--body); }
 .bx-day-new { min-height: 40px; max-width: 180px; }
 
-.bx-preview { margin: 0; padding: 10px 12px; border-radius: 8px; background: #fff4c2; color: #1b1b25; font-size: 14px; line-height: 20px; }
+.bx-preview { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--lime-bg); color: #1b1b25; font-size: 14px; line-height: 20px; }

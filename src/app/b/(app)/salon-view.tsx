@@ -5,7 +5,7 @@
  * design board 7, «Whole salon in the barber app»):
  *
  *   - the switch: two tabs in a dark row under the bar, the open one with
- *     a yellow line (board 11). The device remembers it (SALON_COOKIE), so
+ *     a lime line (board 11). The device remembers it (SALON_COOKIE), so
  *     the app opens the same way and the server loads the salon only when
  *     it is shown (page.tsx);
  *   - «Весь салон»: the journal's grid with a column for every barber his
