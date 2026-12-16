@@ -38,9 +38,10 @@ export function Sheet({ title, onClose, bar, children, alert }: { title: string;
  * A part of a page with its own form. On a phone it is a sheet that shows
  * while `open`; from 900px it is a card that is always open in the page, so
  * a wide screen shows every part at once and nothing moves on a click.
- * Its content stays mounted either way: what was typed is kept.
+ * Its content stays mounted either way: what was typed is kept. `action`
+ * sits in the head beside the title (the barber page's «+ Добавить»).
  */
-export function Pane({ title, open, onClose, bar, children }: { title: string; open: boolean; onClose: () => void; bar?: React.ReactNode; children: React.ReactNode }) {
+export function Pane({ title, open, onClose, bar, action, children }: { title: string; open: boolean; onClose: () => void; bar?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
   const A = useA();
   useEffect(() => {
     if (!open) return;
@@ -54,6 +55,7 @@ export function Pane({ title, open, onClose, bar, children }: { title: string; o
         <div className="adm-grab" aria-hidden="true" />
         <div className="adm-sheet-head">
           <h2>{title}</h2>
+          {action}
           <button type="button" className="adm-ibtn" aria-label={A.close} onClick={onClose}>
             <XIcon />
           </button>

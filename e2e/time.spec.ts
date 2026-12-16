@@ -413,9 +413,13 @@ test.describe("Renat: special time for a barber", () => {
     const day = nextWorkday("slava", 10);
     await page.goto(`/admin/staff/${demoId("staff", "slava")}`);
     await hydrated(page);
-    // on a phone the part opens as a sheet; on a wide screen it is open already
-    await page.getByRole("button", { name: new RegExp(`^${A.staff.special}`) }).click();
-    const pane = page.getByRole("region", { name: A.staff.special });
+    // on a phone «Исключения и особые дни» opens as a sheet; «+ Добавить» asks the kind, then its form
+    await page.getByRole("button", { name: new RegExp(`^${A.staff.exceptions}`) }).click();
+    const list = page.getByRole("region", { name: A.staff.exceptions });
+    await list.getByRole("button", { name: A.add, exact: true }).click();
+    await page.getByRole("dialog", { name: A.staff.exceptions }).getByRole("button", { name: new RegExp(`^${A.staff.special}`) }).click();
+    const pane = page.getByRole("dialog", { name: A.staff.special });
+    await expect(pane.getByRole("group", { name: A.staff.exPick }).getByRole("button", { name: A.staff.special })).toHaveAttribute("aria-pressed", "true");
     await pane.getByLabel(A.visit.date).fill(day);
     const unit = pane.getByRole("group", { name: A.staff.extraUnit });
     const field = pane.getByLabel(A.staff.extra, { exact: true });
@@ -437,6 +441,8 @@ test.describe("Renat: special time for a barber", () => {
     const row = pane.locator(".adm-mini li", { hasText: "+50 %" });
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("22:00");
+    // the one list of exceptions says it on its chip
+    await expect(list.locator(".sp-ex-row", { hasText: A.staff.exSpecial("+50 %") })).toHaveCount(1);
 
     // the calendar's band for that day says the percent too
     await page.goto(`/admin?d=${day}`);
@@ -445,9 +451,12 @@ test.describe("Renat: special time for a barber", () => {
 
     await page.goto(`/admin/staff/${demoId("staff", "slava")}`);
     await hydrated(page);
-    await page.getByRole("button", { name: new RegExp(`^${A.staff.special}`) }).click();
-    const again = page.getByRole("region", { name: A.staff.special });
+    // its line in the list opens the form of its kind, where it is removed
+    await page.getByRole("button", { name: new RegExp(`^${A.staff.exceptions}`) }).click();
+    await page.getByRole("region", { name: A.staff.exceptions }).locator(".sp-ex-row", { hasText: A.staff.exSpecial("+50 %") }).click();
+    const again = page.getByRole("dialog", { name: A.staff.special });
     await again.locator(".adm-mini li", { hasText: "+50 %" }).getByRole("button", { name: A.remove }).click();
     await expect(again.locator(".adm-mini li", { hasText: "+50 %" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: A.staff.exceptions }).locator(".sp-ex-row", { hasText: A.staff.exSpecial("+50 %") })).toHaveCount(0);
   });
 });

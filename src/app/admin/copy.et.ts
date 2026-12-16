@@ -464,6 +464,17 @@ export const et: typeof ru = {
     workday: (wd: string) => `${wd}: tööpäev`,
     bookableOn: "veebibroneering on sees",
     bookableOff: "veebibroneering on väljas",
+    about: "Temast",
+    colWhen: "Millal töötab",
+    colWhat: "Mida teeb",
+    exceptions: "Erandid ja erilised päevad",
+    exPick: "Mida lisada",
+    exChip: { off: "Puhkepäev", hours: "Teised kellaajad", block: "Paus", vacation: "Puhkus", sick: "Haigusleht" } as Record<string, string>,
+    exSpecial: (extra: string) => `Eriaeg ${extra}`,
+    timeOffHint: "Puhkus või haigusleht: mis päevast mis päevani.",
+    allDay: "terve päev",
+    moreAbout: "Veel temast:",
+    links: { access: "Sisselogimine ja õigused", commission: "Müügiprotsent", rent: "Töökoha üür" },
   },
 
   services: {
@@ -545,7 +556,8 @@ export const et: typeof ru = {
     badRange: "«Hind kuni» ei tohi olla väiksem kui «Hind alates».",
     badBarber: (name: string) => `Kontrollige hinda ja kestust: ${name}.`,
     onStaff: {
-      hint: "Hinda ja kestust muudetakse teenuses endas: vajutage sellele.",
+      hint: "Tema hinnad ja ajad, ainult vaatamiseks. Rida avab teenuse enda.",
+      hintRead: "Tema hinnad ja ajad, ainult vaatamiseks.",
       all: "Kõik teenused",
       own: "oma",
     },

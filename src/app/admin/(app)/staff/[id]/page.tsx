@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { loadCalendar } from "@/lib/admin/calendar";
 import { staffDetail } from "@/lib/admin/staff";
 import { requireAdmin } from "@/lib/auth/current";
+import { listUsers } from "@/lib/auth/login";
 import { can, canGroup } from "@/lib/auth/rights";
+import { receiverForStaff } from "@/lib/billing/parties";
 import { dbConfigured, query } from "@/lib/db";
 import { todayIn } from "@/lib/tz";
 import type { Copy } from "../../../copy";
@@ -11,7 +14,7 @@ import { PrevIcon } from "../../../icons";
 import { Wait } from "../../../lang";
 import { getA } from "../../../lang-server";
 import { NoRights } from "../../no-rights";
-import { BarberPage } from "./barber";
+import { BarberPage, type MoreLink } from "./barber";
 import { ProfileForm } from "./forms";
 
 export default function StaffDetailPage({ params }: PageProps<"/admin/staff/[id]">) {
@@ -66,10 +69,33 @@ async function Detail({ params }: { params: PageProps<"/admin/staff/[id]">["para
       </main>
     );
   }
-  const today = todayIn(business.timezone);
+  const tz = business.timezone;
+  const today = todayIn(tz);
   const d = await staffDetail(query, business, id, today);
   if (!d) notFound();
   // his own app is «Мой день»; another barber's opens with the right to see his column
   const app = d.id !== user.staffId && can(user, "journal.staff", { staffId: d.id });
-  return <BarberPage key={d.id} d={d} tz={business.timezone} today={today} back={<BackToStaff A={A} />} app={app} services={canGroup(user, "services")} />;
+  // «Ещё о нём»: what of his lives on other pages, each only where this login may go
+  // (his login's rights: «Управлять правами пользователей»; «Процент с продаж»: the owner's own page
+  // of «Счета», for the barbers who work; his receiver, where his chair rent is: «Счета и компании»)
+  const owner = user.role === "owner" && can(user, "finance.invoices");
+  const [day, users, receiver] = await Promise.all([
+    loadCalendar(query, business, today, 1),
+    can(user, "settings.users.rights") ? listUsers(query, business.id) : [],
+    can(user, "finance.invoices") ? receiverForStaff(query, d.id) : null,
+  ]);
+  const login = users.find((u) => u.staffId === d.id);
+  const links: MoreLink[] = [
+    ...(login ? [{ kind: "access" as const, href: `/admin/account/${login.id}` }] : []),
+    ...(owner && d.active ? [{ kind: "commission" as const, href: "/admin/invoices/commission" }] : []),
+    ...(receiver ? [{ kind: "rent" as const, href: `/admin/invoices/receivers/${receiver.id}` }] : []),
+  ];
+  // under his name, as his line in the list: today's hours and visits (the switch says whether he works)
+  const t = new Intl.DateTimeFormat(A.intl, { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const work = day.work[d.id]?.[today] ?? [];
+  const visits = day.visits.filter((v) => v.staffId === d.id).length;
+  const todayLine = d.active ? `${work.length ? A.staff.today(`${t.format(work[0][0])}–${t.format(work[work.length - 1][1])}`) : A.staff.todayOff}${visits > 0 ? ` · ${A.cal.visits(visits)}` : ""}` : null;
+  return (
+    <BarberPage key={d.id} d={d} tz={tz} today={today} back={<BackToStaff A={A} />} app={app} services={canGroup(user, "services")} todayLine={todayLine} links={links} />
+  );
 }

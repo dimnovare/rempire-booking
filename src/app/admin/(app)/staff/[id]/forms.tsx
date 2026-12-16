@@ -5,10 +5,14 @@
  * (autosave.tsx). The lists (special days, time off, special time) add a
  * record with one «Добавить» and remove one with one tap. His services and
  * prices are only shown: they are set in each service's window.
+ *
+ * The profile's state lives in `useProfile`: on the barber page the header
+ * holds its two switches «Работает» and «Онлайн-запись» (round 21, board 5)
+ * and the part «О нём» the rest, both saved as one profile.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { hhmm, momentAt } from "@/lib/admin/grid";
 import { effective, ownPrice, ownTime, sumUp } from "@/lib/admin/service-board";
 import type { DayOverride, HoursDay, Offer, SpecialRow, TimeOffRow } from "@/lib/admin/staff";
@@ -16,7 +20,7 @@ import { extraText, MAX_EXTRA_PCT } from "@/lib/slots";
 import { addDays } from "@/lib/tz";
 import { useA } from "../../../lang";
 import { Ava, NextIcon, XIcon } from "../../../icons";
-import { SaveState, useAutoSave } from "../../autosave";
+import { SaveState, useAutoSave, type AutoSave } from "../../autosave";
 import { shrinkPhoto } from "../../photo-shrink";
 import { priceText } from "../../services/labels";
 import { addOff, addSpecial, removeOff, removeSpecial, saveDay, saveHours, saveProfile, uploadPhoto } from "../actions";
@@ -72,15 +76,33 @@ function Remove({ onClick, disabled }: { onClick: () => void; disabled: boolean 
 }
 
 /** `scheduleUntil` is «График до», "YYYY-MM-DD" or "" for none (migration 042). */
-type Profile = { name: string; role: { ru: string; et: string; en: string }; photoUrl: string; bookable: boolean; active: boolean; scheduleUntil: string };
+export type Profile = { name: string; role: { ru: string; et: string; en: string }; photoUrl: string; bookable: boolean; active: boolean; scheduleUntil: string };
+export type ProfileState = { p: Profile; setP: Dispatch<SetStateAction<Profile>>; auto: AutoSave };
 
-/** A barber who exists saves by itself; a new one is made with the one button. */
-export function ProfileForm({ id, initial, onDone }: { id: string | null; initial: Profile; onDone?: () => void }) {
+/** A barber's profile as it is being edited: one barber who exists saves by himself; a new one (`id` null) waits for the button. */
+export function useProfile(id: string | null, initial: Profile): ProfileState {
   const A = useA();
   const [p, setP] = useState(initial);
+  const auto = useAutoSave<Profile>(p, setP, (v) => saveProfile(id, v), { off: !id, label: A.staff.profile, check: (v) => (v.name.trim() ? null : A.auto.needName) });
+  return { p, setP, auto };
+}
+
+/** A barber who exists saves by himself; a new one is made with the one button. */
+export function ProfileForm({ id, initial, onDone }: { id: string | null; initial: Profile; onDone?: () => void }) {
+  const state = useProfile(id, initial);
+  return <ProfileFields id={id} state={state} onDone={onDone} />;
+}
+
+/**
+ * The profile's fields. `switches` false leaves «Работает» and «Онлайн-запись»
+ * out (the barber page has them in its header); `more` goes under «График
+ * до», above the part's save line.
+ */
+export function ProfileFields({ id, state, onDone, switches = true, more }: { id: string | null; state: ProfileState; onDone?: () => void; switches?: boolean; more?: React.ReactNode }) {
+  const A = useA();
+  const { p, setP, auto } = state;
   const s = useSaver();
   const router = useRouter();
-  const auto = useAutoSave<Profile>(p, setP, (v) => saveProfile(id, v), { off: !id, label: A.staff.profile, check: (v) => (v.name.trim() ? null : A.auto.needName) });
   const [up, setUp] = useState<{ busy: boolean; err: string | null }>({ busy: false, err: null });
 
   const pickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -155,16 +177,18 @@ export function ProfileForm({ id, initial, onDone }: { id: string | null; initia
           <small className="adm-meta">{A.staff.photoLater}</small>
         )}
       </div>
-      <div>
-        <label className="adm-toggle">
-          <span>{A.staff.active}</span>
-          <input type="checkbox" role="switch" className="adm-sw" checked={p.active} onChange={(e) => setP({ ...p, active: e.target.checked })} />
-        </label>
-        <label className="adm-toggle">
-          <span>{A.staff.bookable}</span>
-          <input type="checkbox" role="switch" className="adm-sw" checked={p.bookable} onChange={(e) => setP({ ...p, bookable: e.target.checked })} />
-        </label>
-      </div>
+      {switches && (
+        <div>
+          <label className="adm-toggle">
+            <span>{A.staff.active}</span>
+            <input type="checkbox" role="switch" className="adm-sw" checked={p.active} onChange={(e) => setP({ ...p, active: e.target.checked })} />
+          </label>
+          <label className="adm-toggle">
+            <span>{A.staff.bookable}</span>
+            <input type="checkbox" role="switch" className="adm-sw" checked={p.bookable} onChange={(e) => setP({ ...p, bookable: e.target.checked })} />
+          </label>
+        </div>
+      )}
       {/* «График до»: the last day clients book him online; empty is none (src/lib/availability.ts) */}
       <div className="adm-field">
         <label htmlFor="st-until">{A.staffTable.untilField}</label>
@@ -180,6 +204,7 @@ export function ProfileForm({ id, initial, onDone }: { id: string | null; initia
           {A.staffTable.untilHint}
         </small>
       </div>
+      {more}
       <SaveBar>
         {id ? (
           <SaveState auto={auto} onDone={onDone} />
@@ -213,7 +238,7 @@ export function OffersList({ offers, link }: { offers: Offer[]; link: boolean })
   const mine = offers.filter((o) => o.offered);
   return (
     <div className="adm-form">
-      <p className="adm-meta">{A.services.onStaff.hint}</p>
+      <p className="adm-meta">{link ? A.services.onStaff.hint : A.services.onStaff.hintRead}</p>
       {mine.length ? (
         <ul className="adm-list">
           {mine.map((o) => {
