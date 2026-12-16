@@ -1385,6 +1385,13 @@ export const ru = {
     lead: "Праздники Эстонии и ваши дни. За 30 дней до каждого включённого дня барберы получают напоминание: сделать день особым.",
     year: "Год",
     kinds: { public: "государственный", occasion: "повод" } as Record<string, string>,
+    // round 21: the year's calendar beside the list, and the list's filter
+    calendar: "Календарь на год",
+    legend: { public: "Государственный праздник", occasion: "Повод", off: "Выключен" },
+    show: "Какие дни показать",
+    all: "Все",
+    publics: "Государственные",
+    occasions: "Поводы",
     own: "добавлен вами",
     on: (name: string) => `${name}: включён`,
     add: "+ Добавить день",
