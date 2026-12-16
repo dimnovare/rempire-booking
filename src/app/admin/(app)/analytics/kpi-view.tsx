@@ -59,7 +59,8 @@ const C = {
   goods: "#72bef4",
   fresh: "rgba(114, 189, 243, .85)",
   regular: "rgba(102, 68, 224, .85)",
-  busy: "rgba(255, 203, 0, .85)",
+  /* the salon's lime (docs/brand.md), not the tool's yellow */
+  busy: "#e9fc53",
   noShow: "#72bef4",
 };
 

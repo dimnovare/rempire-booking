@@ -10,7 +10,7 @@
  *
  *   - first view: «Записи» and «Остальные», each with its unread count,
  *     «Прочитать все» and its newest rows in a light-blue box (an icon, the
- *     title, the time, a yellow dot while unread, an arrow), then
+ *     title, the time, a lime dot while unread, an arrow), then
  *     «Показать полностью»;
  *   - «Показать полностью»: «‹ Назад», the group's title, the visits by a
  *     filter (Все, Новые, Перенесённые, Отменённые), every row with its

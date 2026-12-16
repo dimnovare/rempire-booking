@@ -30,7 +30,7 @@ const CLIENT: CSSProperties = {
   justifyContent: "center",
   minHeight: 28,
   padding: "4px 12px",
-  background: "#f5c400",
+  background: "#e9fc53",
   color: "#000",
   font: "600 13px/1.2 var(--font-body), system-ui, sans-serif",
   letterSpacing: "0.02em",

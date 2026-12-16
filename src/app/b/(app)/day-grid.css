@@ -11,7 +11,7 @@
 .bx-cal .bx-state { margin: 8px 16px 0; }
 
 /* the dark bar: «Пн, 14 дек. ▾», «Сегодня», and «День | Неделя»: a quiet 28px pair, the open one a lighter grey
-   with white words, no yellow (board 11); the finger gets 44px */
+   with white words, no lime (board 11); the finger gets 44px */
 .bx-cal .cal-bar .bx-own-seg { flex: none; margin-left: auto; }
 .bx-cal .cal-bar .bx-own-seg a { position: relative; height: 28px; padding: 0 10px; border-color: var(--chrome-line); background: transparent; color: var(--chrome-mute); font: 500 12px/1 var(--body); }
 .bx-cal .cal-bar .bx-own-seg a[aria-current="page"] { border-color: var(--chrome-line); background: var(--chrome-line); color: var(--chrome-fg); }
@@ -52,12 +52,12 @@
 .bx-cal .cal-off small { font: 400 11px/14px var(--body); }
 .bx-cal .cal-off.k-vacation b, .bx-cal .cal-off.k-sick b { color: #a3231a; }
 
-/* special time: a dashed amber window, «Особое время +20 %», its times and whether it is still free */
-.bx-cal .cal-sp { left: 3px; right: 3px; display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px; border: 1px dashed #f0a020; border-radius: 4px; background: rgba(255, 191, 0, .08); }
+/* special time: a dashed lime window (as the salon's journal, admin.css .cal-sp), «Особое время +20 %», its times and whether it is still free */
+.bx-cal .cal-sp { left: 3px; right: 3px; display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px; border: 1px dashed var(--lime-line); border-radius: 4px; background: rgba(233, 252, 83, .3); }
 .bx-cal .cal-sp > span { position: static; min-width: 0; display: flex; flex-direction: column; gap: 0; }
-.bx-cal .cal-sp b { color: #8a5300; font: 600 12px/15px var(--body); }
-.bx-cal .cal-sp small { color: #9a6b1f; font: 400 11px/14px var(--body); }
-.bx-cal-sp-i { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: #ffe9b8; color: #8a5300; font: 700 10px/1 var(--body); font-style: normal; }
+.bx-cal .cal-sp b { color: var(--lime-ink); font: 600 12px/15px var(--body); }
+.bx-cal .cal-sp small { color: var(--lime-ink); font: 400 11px/14px var(--body); }
+.bx-cal-sp-i { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--lime); color: var(--on-lime); font: 700 10px/1 var(--body); font-style: normal; }
 
 /* a visit as the journal's card (board 11): 4px corners, a 15px strip with the time and the mark, the client in the
    state's colour with the price, the services wrapped over the whole lines the card has room for (the strip, 2px
@@ -83,7 +83,7 @@
 .bx-cal .cal-v.is-short .bx-cv-txt .s::before { content: "· "; }
 .bx-cal .cal-v.is-short .bx-cv-sum { font-size: 11px; }
 
-/* the clock: the journal's dark 16px tag with the time in yellow (admin.css), and a line across */
+/* the clock: the journal's dark 16px tag with the time in lime (admin.css), and a line across */
 .bx-cal .cal-now { border-top-width: 1px; }
 
 /* the new visit while its sheet is open: «+ 16:00 Новый сеанс», 32px with a glow */
@@ -98,7 +98,7 @@
 }
 
 /* «Мой день | Весь салон» (round 20, board 7; salon-view.tsx), two tabs since board 11: the words in a dark row
-   under the bar that stays in view, the open one white with a yellow line under it */
+   under the bar that stays in view, the open one white with a lime line under it */
 .bx-salon { position: sticky; top: var(--head-h); z-index: 29; flex: none; padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); background: var(--chrome); }
 .bx-salon-seg { display: flex; gap: 20px; }
 .bx-salon-seg button { flex: none; min-width: 0; min-height: 40px; padding: 2px 0 0; border-bottom: 2px solid transparent; color: var(--chrome-mute); font: 500 13px/16px var(--body); text-align: center; }
@@ -119,10 +119,10 @@
 .bx-cal.is-salon .cal-head b { color: #2b3134; font: 500 12px/15px var(--body); }
 .bx-cal.is-salon .cal-head small { color: #71757f; font: 400 11px/13px var(--body); }
 .bx-cal.is-salon .cal-col { border-left: 1px solid #e3e6ee; }
-/* his own column: tinted, his name underlined in yellow */
-.bx-cal.is-salon .cal-head.is-mine { background: #fffdf3; box-shadow: inset 0 -2px 0 var(--lime); }
-.bx-cal.is-salon .cal-col[data-mine] { background-color: #f6f3e4; }
-.bx-cal.is-salon .cal-col[data-mine] .cal-work { background: #fffdf3; }
+/* his own column: tinted, his name underlined in lime */
+.bx-cal.is-salon .cal-head.is-mine { background: var(--lime-faint); box-shadow: inset 0 -2px 0 var(--lime-line); }
+.bx-cal.is-salon .cal-col[data-mine] { background-color: #eff3d6; }
+.bx-cal.is-salon .cal-col[data-mine] .cal-work { background: var(--lime-faint); }
 /* a visit in a 96px column: the start in the strip, the client 11px, the services 10px, no sum */
 .bx-cal.is-salon .cal-v .bx-cv-txt b { font-size: 11px; line-height: 14px; }
 .bx-cal.is-salon .cal-v .bx-cv-txt .s { font-size: 10px; line-height: 12px; max-height: round(down, calc(var(--ppm) * var(--m) * 1px - 32px), 12px); }

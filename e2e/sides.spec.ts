@@ -103,7 +103,7 @@ test.describe("an owner who cuts too, on a phone", () => {
     expect(await look(page.locator(".one-mark:visible"))).toMatchObject({ w: 24, h: 24, bg: "rgb(255, 255, 255)", radius: "7px" });
     expect(await look(page.locator(".one-name:visible"))).toMatchObject({ color: "rgb(223, 228, 237)", font: "500 16px/24px" });
     expect(await look(bar(page))).toMatchObject({ h: 56, bg: "rgb(34, 34, 46)" });
-    expect(await look(bar(page).locator('a[aria-current="page"]'))).toMatchObject({ color: "rgb(255, 203, 0)", font: "500 11px/14px" });
+    expect(await look(bar(page).locator('a[aria-current="page"]'))).toMatchObject({ color: "rgb(233, 252, 83)", font: "500 11px/14px" });
     expect(await look(bar(page).locator("a:not([aria-current])"))).toMatchObject({ color: "rgb(198, 203, 211)", font: "500 11px/14px" });
     expect(await look(bar(page).locator("svg"))).toMatchObject({ w: 22, h: 22 });
     expect(await look(page.locator(".bx-cal .cal-bar"))).toMatchObject({ bg: "rgb(34, 34, 46)" });
@@ -115,7 +115,7 @@ test.describe("an owner who cuts too, on a phone", () => {
     const cards = page.locator(".bx-cal .cal-v:visible");
     const tallest = await cards.evaluateAll((els) => els.reduce((best, el, i) => (el.getBoundingClientRect().height > els[best].getBoundingClientRect().height ? i : best), 0));
     expect(await look(cards.nth(tallest).locator(".t"))).toMatchObject({ h: 15 });
-    expect(await look(page.getByRole("button", { name: B.book.new }))).toMatchObject({ w: 48, h: 48, bg: "rgb(255, 203, 0)", radius: "14px" });
+    expect(await look(page.getByRole("button", { name: B.book.new }))).toMatchObject({ w: 48, h: 48, bg: "rgb(233, 252, 83)", radius: "14px" });
     await shot(page, "myday");
 
     // «Журнал»: the salon's calendar, in the same frame
@@ -609,7 +609,7 @@ test.describe("a wide screen", () => {
       } else await wideShot(page, "myday");
 
       // the board's sizes and colours: the control, his column beside the panel
-      expect(await look(mine)).toMatchObject({ h: 32, bg: "rgb(255, 203, 0)", color: "rgb(43, 49, 52)", font: "600 12px/16px", radius: "8px" });
+      expect(await look(mine)).toMatchObject({ h: 32, bg: "rgb(233, 252, 83)", color: "rgb(43, 49, 52)", font: "600 12px/16px", radius: "8px" });
       expect(await look(salon)).toMatchObject({ h: 32, bg: "rgb(255, 255, 255)", font: "500 12px/16px" });
       expect(await look(panel(page))).toMatchObject({ bg: "rgb(247, 249, 252)" });
       expect(await look(panel(page).locator("h2"))).toMatchObject({ font: "600 14px/20px" });

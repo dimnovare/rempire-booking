@@ -3,12 +3,12 @@
 /**
  * «Изменения данных»: the change log, as the change log of the tool we
  * follow (docs/altegio-pages.md, «Изменения данных»), in the controls
- * «Записи» uses: 32px, 8px corners, a 1px #e0e3eb line, yellow for
+ * «Записи» uses: 32px, 8px corners, a 1px #e0e3eb line, lime for
  * «Показать».
  *
  * **From 900px:** the title with its star and the breadcrumb «Отчёты»; the
  * filters (the day of the change, the author, what was changed, the page
- * size and the yellow «Показать»); «Найдено N»; the table: the date, the
+ * size and the lime «Показать»); «Найдено N»; the table: the date, the
  * object (a visit by its time, a client by his name, an invoice by its
  * number…), the author, the action, and «Показать» at the end, which
  * unfolds what changed under the row, field by field, before → after.

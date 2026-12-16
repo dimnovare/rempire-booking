@@ -15,7 +15,7 @@
  *     no other is sent.
  *
  * The outbox queues nothing for him by a channel or of a kind that is off
- * here. Saved by the yellow «Сохранить», like the card.
+ * here. Saved by the lime «Сохранить», like the card.
  */
 import { useCallback, useRef, useState } from "react";
 import { CLIENT_KINDS } from "@/lib/client-notify";

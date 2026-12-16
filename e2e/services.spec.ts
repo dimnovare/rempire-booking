@@ -49,7 +49,7 @@ test.describe("«Услуги»", () => {
       await expect(page.locator(".sv-crumb:visible")).toHaveText(S.crumb);
       await expect(page.getByRole("searchbox", { name: S.search })).toBeVisible();
       const add = page.getByRole("button", { name: S.add });
-      await expect(add).toHaveCSS("background-color", "rgb(255, 203, 0)");
+      await expect(add).toHaveCSS("background-color", "rgb(233, 252, 83)");
 
       // one category, «Барберинг · 8 услуг», a grey head
       const head = page.locator(".sv-ghead:visible");
@@ -117,13 +117,13 @@ test.describe("«Услуги»", () => {
       await hydrated(page);
       await expect(page.getByRole("switch", { name: S.onlineOf(KID) })).toBeChecked();
 
-      // the price: a dashed link; a click makes it a field with a yellow frame; Enter saves, Escape drops
+      // the price: a dashed link; a click makes it a field with a lime frame; Enter saves, Escape drops
       const price = row(page, BUZZ).locator(".sv-price");
       await expect(price).toHaveCSS("border-bottom-style", "dashed");
       await price.click();
       const field = page.getByRole("textbox", { name: S.priceOf(BUZZ) });
       await expect(field).toHaveValue("35");
-      await expect(row(page, BUZZ).locator(".sv-pin")).toHaveCSS("border-top-color", "rgb(255, 203, 0)");
+      await expect(row(page, BUZZ).locator(".sv-pin")).toHaveCSS("border-top-color", "rgb(127, 142, 0)");
       await field.fill("99");
       await field.press("Escape");
       await expect(price).toHaveText(eur(3500));

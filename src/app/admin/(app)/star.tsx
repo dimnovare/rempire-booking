@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The star beside a page's title: yellow when the login has the page in
+ * The star beside a page's title: lime when the login has the page in
  * «Избранное» (the sidebar from 900px lists them). Shown from 900px only: a
  * phone has no sidebar to list them in.
  */

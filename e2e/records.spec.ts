@@ -111,7 +111,7 @@ test.describe("records", () => {
       // the newest visit first
       const times = await rows(page).locator('td[data-col="visit"]').allInnerTexts();
       expect(times[0]).toMatch(/^[А-Я][а-я], \d{2}\.\d{2}, \d{2}:\d{2}$/);
-      // the new-style controls: 32px, 8px corners, a 1px #e0e3eb line; the one yellow button
+      // the new-style controls: 32px, 8px corners, a 1px #e0e3eb line; the one lime button
       const look = (sel: string) =>
         root(page)
           .locator(sel)
@@ -122,7 +122,7 @@ test.describe("records", () => {
           });
       expect(await look(".rc-grid select")).toMatchObject({ h: 32, radius: "8px", line: "1px rgb(224, 227, 235)" });
       expect(await look(".rc-date input")).toMatchObject({ h: 32, radius: "8px", line: "1px rgb(224, 227, 235)" });
-      expect(await look(".rc-show")).toMatchObject({ h: 32, radius: "8px", bg: "rgb(255, 203, 0)" });
+      expect(await look(".rc-show")).toMatchObject({ h: 32, radius: "8px", bg: "rgb(233, 252, 83)" });
       expect(await look(".rc-head-btns .jr-btn")).toMatchObject({ h: 32, radius: "8px", line: "1px rgb(224, 227, 235)" });
       await expectNoSideScroll(page);
       await shot(page, "pc-records");

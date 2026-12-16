@@ -26,7 +26,7 @@
  *
  * A client's card opens over the list (layout.tsx): from 900px the list
  * stays in view behind the drawer with the open client's row outlined in
- * yellow; on a phone the card is the page and the list is put away until
+ * lime; on a phone the card is the page and the list is put away until
  * the card is closed. Either way the search is still there afterwards.
  * When the card changes, adds or deletes a client it says so
  * (CLIENTS_CHANGED), and the list asks for its page again.

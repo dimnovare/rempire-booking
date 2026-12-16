@@ -147,7 +147,7 @@ test.describe("invoices", () => {
     const who = info.project.name === "iphone" ? "Slava" : "Valentin";
     await page.goto("/admin/invoices");
     await hydrated(page);
-    // the section wears the invoicing tool's indigo, not the yellow of the rest
+    // the section wears the invoicing tool's indigo, not the lime of the rest
     const button = page.getByRole("button", { name: I.newInvoice });
     await expect(button).toHaveCSS("background-color", "rgb(49, 46, 107)");
     // a phone keeps the app's bars; the section's six pages are a row of chips under the title

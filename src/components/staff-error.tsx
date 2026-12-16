@@ -47,7 +47,7 @@ export function StaffError({ error, retry, home }: { error: unknown; retry: () =
         <h1 style={{ margin: 0, fontWeight: 600, fontSize: 20, lineHeight: "26px" }}>{c.title}</h1>
         <p style={{ margin: 0, color: "#676a6c", fontSize: 15, lineHeight: "22px" }}>{c.lead}</p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" onClick={() => retry()} style={{ ...btn, border: 0, background: "#ffcb00", color: "#2b3134" }}>
+          <button type="button" onClick={() => retry()} style={{ ...btn, border: 0, background: "#e9fc53", color: "#2b3134" }}>
             {c.retry}
           </button>
           <a href={home} style={{ ...btn, display: "inline-flex", alignItems: "center", border: "1px solid #e0e3eb", background: "#fff", color: "#2b3134", textDecoration: "none" }}>

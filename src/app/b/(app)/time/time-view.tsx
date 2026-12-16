@@ -8,7 +8,7 @@
  * requests withdrawable, each after a question; his weekly hours; his
  * prices; and one button for his requests of the last 30 days.
  * Round 20 (board 6): a month calendar on top (his special days filled
- * yellow, the salon's holidays ringed red; a tap opens the sheet), special
+ * lime, the salon's holidays ringed red; a tap opens the sheet), special
  * time on several days or the whole working day, «Изменить» on each window,
  * and the holidays ahead he has not marked yet.
  */
@@ -615,7 +615,7 @@ function OffSheet({ kind, tz, today, ask, onClose, onDone }: SheetProps & { kind
 }
 
 /**
- * The month on top of «Моё время» (board 6): his special days filled yellow,
+ * The month on top of «Моё время» (board 6): his special days filled lime,
  * the salon's holidays ringed red, today underlined; a tap on a day ahead
  * opens the sheet (his own window that day to change, else a new one).
  */

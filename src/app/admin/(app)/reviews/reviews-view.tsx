@@ -3,12 +3,12 @@
 /**
  * «Отзывы»: the clients' reviews, as the reviews report of the tool we
  * follow (docs/altegio-pages.md, «Отзывы»), in the controls «Записи» uses:
- * 32px, 8px corners, a 1px #e0e3eb line, yellow for «Показать».
+ * 32px, 8px corners, a 1px #e0e3eb line, lime for «Показать».
  *
  * **From 900px:** the title with its star and the breadcrumb «Отчёты»; the
  * filters (the review's dates, about whom: every review, «О компании» or a
  * barber, the rating, on the booking page or hidden, the page size and the
- * yellow «Показать»); «Найдено N» with the average; the table: date,
+ * lime «Показать»); «Найдено N» with the average; the table: date,
  * client (his card when he is known, the phone under the name), the
  * barber, five stars, the text, and «Скрыть» / «Показать» at the end.
  *

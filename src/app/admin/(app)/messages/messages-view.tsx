@@ -3,12 +3,12 @@
 /**
  * «Сообщения»: every message the app sends, as the messages report of the
  * tool we follow (docs/altegio-pages.md, «Сообщения»), in the controls
- * «Записи» uses: 32px, 8px corners, a 1px #e0e3eb line, yellow for
+ * «Записи» uses: 32px, 8px corners, a 1px #e0e3eb line, lime for
  * «Показать».
  *
  * **From 900px:** the title with its star and the breadcrumb «Отчёты»; the
  * filters (the day it was queued, the type, the status, the channel, a
- * search by the recipient, the page size and the yellow «Показать»);
+ * search by the recipient, the page size and the lime «Показать»);
  * «Найдено N»; the table: the date, the contact (the client's card when
  * he is known, the phone or e-mail under the name), what it said, its type,
  * its status with the time of it, its channel with the service that carried

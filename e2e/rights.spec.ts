@@ -289,7 +289,7 @@ test.describe("a login's rights", () => {
       await rightsGroup(page, "goods");
       await expectNoSideScroll(page);
       expect(await smallTargets(page)).toEqual([]);
-      // a switch is 42 × 24, and the yellow one is on
+      // a switch is 42 × 24, and the lime one is on
       const box = await sw(journal, "journal.stats").boundingBox();
       expect([Math.round(box!.width), Math.round(box!.height)]).toEqual([42, 24]);
       // a group's menu opens inside the screen
@@ -329,8 +329,8 @@ test.describe("a login's rights", () => {
       const grandchild = (await page.locator('[data-right="visit.edit.arrived.paid"]:visible .rt-sw').boundingBox())!;
       expect(child.x).toBeGreaterThan(parent.x + 10);
       expect(grandchild.x).toBeGreaterThan(child.x + 10);
-      // a switch that is on is yellow
-      expect(await sw(journal, "journal.stats").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 203, 0)");
+      // a switch that is on is lime
+      expect(await sw(journal, "journal.stats").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(233, 252, 83)");
       await journal.scrollIntoViewIfNeeded();
       await shot(page, "pc-rights-group");
       await expectNoSideScroll(page);

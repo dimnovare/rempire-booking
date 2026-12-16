@@ -8,11 +8,11 @@
  *
  *   head      the client, «10:00–11:30 · Вт, 24 ноября», the barber;
  *   phone     «Позвонить», then «Карточка клиента» with his visits;
- *   notes     «Заметка о клиенте» (yellow edge), the client's comment;
+ *   notes     «Заметка о клиенте» (lime edge), the client's comment;
  *   chips     Ожидание · Пришёл · Не пришёл · Подтвердил: a tap writes at
  *             once. A visit marked «done» before is «Пришёл»;
  *   services  the visit's lines (a tap on one: «Убрать услугу») and the
- *             yellow «+ Добавить услугу», which opens a second sheet with
+ *             lime «+ Добавить услугу», which opens a second sheet with
  *             the barber's own services, prices and times;
  *   «Итого»   the sum and the length;
  *   payment   «Наличные» and «Карта», greyed: payments wait for Renat's

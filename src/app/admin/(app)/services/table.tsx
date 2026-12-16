@@ -5,7 +5,7 @@
  * the board «Услуги, таблица»).
  *
  * - **Head:** the title with its star and the breadcrumb; one search field
- *   «Название услуги» across the page and the yellow «Добавить услугу».
+ *   «Название услуги» across the page and the lime «Добавить услугу».
  * - **Categories:** a grey 56px head each («Барберинг · 6 услуг»), a pencil
  *   that renames it in place and a chevron that folds it; what is folded is
  *   kept for the browser tab. Services without one stand under «Без
@@ -16,7 +16,7 @@
  *   barbers' prices differ) · Длительность («Индивидуально» when their
  *   times differ) · Сотрудники (a dark tile with the initial for each who
  *   does it, «+1» past four) · a pencil. A click on the row opens the
- *   service's window (window.tsx), and the open row is outlined in yellow.
+ *   service's window (window.tsx), and the open row is outlined in lime.
  * - **A phone:** the same groups; a row is the name with its price and
  *   time under it and the switch; a tap opens the window as a full-screen
  *   sheet.

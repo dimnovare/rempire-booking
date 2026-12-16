@@ -1,6 +1,6 @@
 /* ---------- «Услуги» as a table, and one service's window (table.tsx, window.tsx; Dim, decisions round 11) ----------
    To the boards «Услуги, таблица» and «Услуга, окно», in the admin's new-style controls: 32px fields and buttons,
-   8px corners, a 1px #e0e3eb line, 12px/500 on buttons, yellow for the one main action. From 900px: a white card
+   8px corners, a 1px #e0e3eb line, 12px/500 on buttons, lime for the one main action. From 900px: a white card
    with 12px corners holds the categories, each a grey 56px head and a table of 52px rows; a service opens in a
    900px drawer from the right over the dimmed page, a round «›» on its seam. On a phone: a row per service with
    its price and time under the name, and the window as a full-screen sheet. Its own classes (sv-). */
@@ -14,9 +14,9 @@
 .sv-search > svg { position: absolute; left: 12px; color: #9aa3b1; pointer-events: none; }
 :where(.adm) .sv-search input { width: 100%; padding-left: 38px; }
 
-/* buttons: a white one with a line, the main one yellow, a text one without a frame */
+/* buttons: a white one with a line, the main one lime, a text one without a frame */
 .sv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 1px solid #e0e3eb; border-radius: 8px; background: #fff; color: #2b3134; font: 500 14px/16px var(--body); white-space: nowrap; }
-.sv-btn-main { border-color: #ffcb00; background: #ffcb00; color: #2b3134; }
+.sv-btn-main { border-color: var(--lime); background: var(--lime); color: var(--on-lime); }
 .sv-btn-text { border-color: transparent; background: none; padding: 0 4px; color: #71757f; }
 .sv-btn-text:hover { color: #2b3134; }
 .sv-ibtn { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: #71757f; }
@@ -32,12 +32,12 @@
 .sv-gfold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 12px 0; text-align: left; }
 .sv-gname { font-size: 15px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
 .sv-gcount { flex: none; color: #71757f; font-size: 13px; line-height: 20px; }
-:where(.adm) input.sv-gname-in { flex: 1; min-width: 0; min-height: 36px; height: 36px; padding: 0 10px; border-color: #ffcb00; box-shadow: 0 0 0 3px rgba(255, 203, 0, .25); font-size: 16px; }
+:where(.adm) input.sv-gname-in { flex: 1; min-width: 0; min-height: 36px; height: 36px; padding: 0 10px; border-color: var(--lime-line); box-shadow: 0 0 0 3px var(--lime-glow); font-size: 16px; }
 
 /* a row: on a phone the name with its price and time under it, and the switch */
 .sv-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 4px; border-bottom: 1px solid #eef0f4; cursor: pointer; }
 .sv-row.is-off .sv-name { color: var(--dim); }
-.sv-row.is-open { border-radius: 8px; box-shadow: inset 0 0 0 2px #ffcb00; }
+.sv-row.is-open { border-radius: 8px; box-shadow: inset 0 0 0 2px var(--lime-line); }
 .sv-c-name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .sv-c-name small { flex-basis: 100%; color: #71757f; font-size: 13px; line-height: 18px; }
 .sv-name { min-width: 0; min-height: 24px; color: #262626; font-size: 16px; line-height: 22px; text-align: left; overflow-wrap: anywhere; }
@@ -45,11 +45,12 @@
 .sv-c-edit { display: none; }
 .sv-onl { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #71757f; font-size: 13px; line-height: 20px; cursor: pointer; }
 
-/* the switches: 42 × 24 in the window, 36 × 20 in the table, yellow when on */
+/* the switches: 42 × 24 in the window, 36 × 20 in the table, lime when on */
 :where(.adm) input.sv-sw { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 42px; height: 24px; min-height: 24px; margin: 0; padding: 0; border: 0; border-radius: 12px; background: #d5d9e2; cursor: pointer; transition: background .15s ease-out; }
 .sv-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .22); transition: left .15s ease-out; }
-.sv-sw:checked { background: #ffcb00; }
-.sv-sw:checked::after { left: 20px; }
+/* on: the lime track with its --lime-line edge and a dark knob (a white one is lost on lime) */
+.sv-sw:checked { background: var(--lime); box-shadow: inset 0 0 0 1px var(--lime-line); }
+.sv-sw:checked::after { left: 20px; background: var(--on-lime); }
 :where(.adm) input.sv-sw:disabled { cursor: default; opacity: .5; }
 :where(.adm) input.sv-sw-sm { width: 36px; height: 20px; min-height: 20px; border-radius: 10px; }
 .sv-sw-sm::after { width: 16px; height: 16px; }
@@ -59,7 +60,7 @@
 .sv-price { min-height: 24px; color: #262626; font-size: 14px; line-height: 20px; white-space: nowrap; border-bottom: 1px dashed #c6cbd3 !important; font-variant-numeric: tabular-nums; }
 .sv-price:hover { border-bottom-color: #2b3134 !important; }
 .sv-price-plain { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.sv-pin { display: inline-flex; align-items: center; width: 96px; height: 32px; padding: 0 10px; border: 1px solid #ffcb00; border-radius: 8px; background: #fff; box-shadow: 0 0 0 3px rgba(255, 203, 0, .25); color: #71757f; font-size: 14px; line-height: 20px; }
+.sv-pin { display: inline-flex; align-items: center; width: 96px; height: 32px; padding: 0 10px; border: 1px solid var(--lime-line); border-radius: 8px; background: #fff; box-shadow: 0 0 0 3px var(--lime-glow); color: #71757f; font-size: 14px; line-height: 20px; }
 .sv-pin.is-bad { border-color: var(--warn); box-shadow: 0 0 0 3px rgba(217, 45, 32, .18); }
 :where(.adm) .sv-pin input { flex: 1; min-width: 0; height: 30px; min-height: 30px; padding: 0; border: 0; background: none; color: #2b3134; font-size: 14px; box-shadow: none; font-variant-numeric: tabular-nums; }
 .sv-tiles { display: inline-flex; align-items: center; }
@@ -80,16 +81,16 @@
 .sv-tabs { flex: none; display: flex; margin-top: 8px; padding: 0 8px; border-bottom: 1px solid #e0e3eb; overflow-x: auto; scrollbar-width: none; }
 .sv-tab { position: relative; flex: none; min-height: 48px; padding: 14px 8px; color: #71757f; font: 500 14px/20px var(--body); white-space: nowrap; }
 .sv-tab[aria-selected="true"] { color: #2b3134; }
-.sv-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 3px; border-radius: 2px; background: #ffcb00; }
+.sv-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 3px; border-radius: 2px; background: var(--lime-line); }
 .sv-wbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 20px max(16px, env(safe-area-inset-left, 0px)); }
 .sv-panel { display: flex; flex-direction: column; gap: 16px; }
-.sv-offnote { margin-bottom: 16px !important; padding: 10px 12px; border-radius: 8px; background: #fff6cf; font-size: 13px; line-height: 18px; }
+.sv-offnote { margin-bottom: 16px !important; padding: 10px 12px; border-radius: 8px; background: var(--lime-bg); font-size: 13px; line-height: 18px; }
 .sv-grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .sv-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .sv-field > span, .sv-field > label, .sv-buffer > span { color: #71757f; font-size: 13px; line-height: 16px; }
 .sv-field > input + input, .sv-field > select + input { margin-top: 4px; }
 :where(.adm) .sv-in { min-height: 44px; height: 44px; padding: 0 10px; border: 1px solid #e0e3eb; border-radius: 8px; background: #fff; color: #2b3134; }
-:where(.adm) .sv-in:focus { border-color: #ffcb00; box-shadow: 0 0 0 1px #ffcb00; }
+:where(.adm) .sv-in:focus { border-color: var(--lime-line); box-shadow: 0 0 0 1px var(--lime-line); }
 :where(.adm) .sv-in:disabled, :where(.adm) .sv-in[readonly] { background: #f7f9fc; color: #b4b9c3; }
 :where(.adm) .sv-in[readonly] { color: #71757f; }
 :where(.adm) select.sv-sel { appearance: none; -webkit-appearance: none; padding-right: 28px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2371757f' stroke-width='2.2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; text-overflow: ellipsis; }

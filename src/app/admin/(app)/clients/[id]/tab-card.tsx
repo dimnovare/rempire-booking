@@ -3,7 +3,7 @@
 /**
  * «Карточка клиента»: two columns, as on the design board.
  *
- * Left, the form: every field of the client, saved together by the yellow
+ * Left, the form: every field of the client, saved together by the lime
  * «Сохранить» in the foot (the card asks before it is left with changes
  * that are not saved). The discount is stored and shown only: it changes
  * no price anywhere.

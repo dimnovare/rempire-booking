@@ -92,5 +92,5 @@
 .bell-panel .bell-mark:hover { color: #2b3134; }
 .bell-more { height: 1px; }
 
-.bell-new { flex: none; display: block; width: 8px; height: 8px; border-radius: 50%; background: #ffcb00; }
+.bell-new { flex: none; display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: inset 0 0 0 1.5px var(--lime-line); }
 .bell-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

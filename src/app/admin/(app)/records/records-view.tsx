@@ -3,12 +3,12 @@
 /**
  * «Записи»: every visit in one table (the owner, 19.11.2026; laid out as
  * the design board «Записи», in the new-style controls the client base
- * uses: 32px, 8px corners, a 1px #e0e3eb line, yellow for the main action).
+ * uses: 32px, 8px corners, a 1px #e0e3eb line, lime for the main action).
  *
  * **From 900px:** the title with its star and the breadcrumb «Отчёты», and
  * on the right «Отменить выбранные» and «Операции с Excel»; the filters
  * (two rows of dates, the selects, the client and the services, the page
- * size and the yellow «Показать»); «Найдено N»; the table with a tick per
+ * size and the lime «Показать»); «Найдено N»; the table with a tick per
  * row and a pencil at its end; the pager at the bottom right.
  *
  * **A phone:** a row per visit, the filters in a sheet behind «Фильтры»,

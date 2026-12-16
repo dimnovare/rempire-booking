@@ -110,7 +110,7 @@ html:has(.bx-cal) { overscroll-behavior-y: contain; }
 /* min-width: 0 all the way down: the one-line visits end in «…» instead of widening the page (WebKit) */
 .bx-wk > li { min-width: 0; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px #e3e6ee; }
 .bx-wk > li > a { display: flex; flex-direction: column; gap: 4px; min-height: 44px; padding: 10px 12px; border-radius: 12px; color: #2b3134; text-decoration: none; min-width: 0; }
-.bx-wk > li.is-today { box-shadow: inset 3px 0 0 var(--lime), 0 0 0 1px #e3e6ee; }
+.bx-wk > li.is-today { box-shadow: inset 3px 0 0 var(--lime-line), 0 0 0 1px #e3e6ee; }
 .bx-wk > li.is-off { background: transparent; box-shadow: none; }
 .bx-wk > li.is-off > a { padding-top: 6px; padding-bottom: 6px; }
 .bx-wk-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -272,7 +272,7 @@ html:has(.bx-cal) { overscroll-behavior-y: contain; }
 .bx-seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--raise-2); }
 .bx-seg button { flex: 1; min-height: 40px; padding: 0 10px; border-radius: 8px; color: var(--mute); font: 500 14px/1 var(--body); text-align: center; white-space: nowrap; }
 .bx-seg button[aria-pressed="true"] { background: var(--raise); color: var(--fg); box-shadow: 0 1px 2px rgba(8, 8, 12, .1); }
-/* the one big yellow action */
+/* the one big lime action */
 .adm-btn.bx-big { min-height: 56px; border-radius: 12px; font: 600 16px/1.2 var(--body); }
 .adm-btn.bx-xs { width: auto; min-height: 32px; padding: 0 10px; font-size: 13px; }
 .adm-btn.is-off { opacity: .45; cursor: default; }

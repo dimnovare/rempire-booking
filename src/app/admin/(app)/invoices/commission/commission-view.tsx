@@ -7,7 +7,7 @@
  * chips 15 / 17 / 20 / 25 % and «другой», «С какого дня» (today unless
  * changed, not before the 1st of this month), the line that says until when
  * the old % stays, the history from–to, and «Сохранить» in the salon's
- * yellow. The rules themselves are the server's (setCommission); this only
+ * lime. The rules themselves are the server's (setCommission); this only
  * says them before the tap.
  */
 import { useState } from "react";

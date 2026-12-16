@@ -1,7 +1,7 @@
 /*
  * «Уведомления» (notifications-view.tsx, [type]/type-view.tsx),
  * after the boards «Notifications» and «Notification-Type»: light cards, the
- * yellow switch (.cc-sw, admin.css) and grey channel chips; a phone first,
+ * lime switch (.cc-sw, admin.css) and grey channel chips; a phone first,
  * two columns from 1100px.
  */
 .ntf { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -10,7 +10,7 @@
 /* the two tabs, the tool's underline */
 .ntf-tabs { display: flex; gap: 8px; border-bottom: 1px solid #e0e3eb; overflow-x: auto; }
 .ntf-tabs button { flex: none; min-height: 48px; padding: 0 14px; margin-bottom: -1px; border-bottom: 3px solid transparent; color: #71757f; font: 500 15px/1 var(--body); white-space: nowrap; }
-.ntf-tabs button[aria-selected="true"] { border-bottom-color: var(--lime); color: var(--fg); }
+.ntf-tabs button[aria-selected="true"] { border-bottom-color: var(--lime-line); color: var(--fg); }
 .ntf-panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
 /* «Типы уведомлений»: a card per recipient */
@@ -83,7 +83,7 @@
 .ntf-sms-top h2 { font: 500 15px/20px var(--body); }
 .ntf-sms-top small { color: #71757f; font-size: 12px; font-weight: 400; }
 .ntf-reset { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; color: #2b3134; font-size: 13px; }
-:where(.adm) textarea.ntf-text { width: 100%; min-height: 96px; padding: 12px 14px; border: 2px solid var(--lime); border-radius: 8px; background: #fff; color: var(--fg); font: 400 15px/22px var(--body); resize: vertical; }
+:where(.adm) textarea.ntf-text { width: 100%; min-height: 96px; padding: 12px 14px; border: 2px solid var(--lime-line); border-radius: 8px; background: #fff; color: var(--fg); font: 400 15px/22px var(--body); resize: vertical; }
 :where(.adm) textarea.ntf-text:disabled { border-color: #dfe3ea; background: #f7f9fc; }
 .ntf-vars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #71757f; font-size: 13px; }
 .ntf-var { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border: 1px solid #dfe3ea !important; border-radius: 6px; background: #fff; color: #71757f; font-size: 12px; white-space: nowrap; }
@@ -117,7 +117,7 @@
 .ntf-pv-langs { align-self: flex-start; }
 .ntf-pv-tabs { display: flex; gap: 4px; border-bottom: 1px solid #e0e3eb; }
 .ntf-pv-tabs button { min-height: 40px; padding: 0 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: 13px; color: #71757f; }
-.ntf-pv-tabs button[aria-selected="true"] { border-bottom-color: var(--lime); color: var(--fg); }
+.ntf-pv-tabs button[aria-selected="true"] { border-bottom-color: var(--lime-line); color: var(--fg); }
 .ntf-phone { align-self: center; display: flex; flex-direction: column; width: 100%; max-width: 236px; min-height: 420px; border: 10px solid #1f2128; border-radius: 34px; background: #fff; overflow: hidden; }
 .ntf-phone.is-android { border-radius: 22px; border-width: 8px; }
 .ntf-phone-bar { display: flex; justify-content: space-between; padding: 8px 16px 4px; font: 600 12px/1 var(--body); }

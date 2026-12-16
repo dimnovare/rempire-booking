@@ -31,7 +31,7 @@ const LOOK = {
 const LINE = "rgb(224, 227, 235)";
 const INK = "rgb(43, 49, 52)";
 const WHITE = "rgb(255, 255, 255)";
-const YELLOW = "rgb(255, 203, 0)";
+const LIME = "rgb(233, 252, 83)";
 
 const shot = async (page: Page, name: string) => {
   const body = await page.screenshot({ path: path.join(OUT, "screens", `pc-journal-${name}.png`) });
@@ -180,9 +180,9 @@ test.describe("the journal", () => {
       expect(await dayView.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color, getComputedStyle(el).borderRadius])).toEqual([INK, WHITE, "8px 0px 0px 8px"]);
       expect(await weekView.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderRadius, getComputedStyle(el).borderLeftWidth])).toEqual([WHITE, "0px 8px 8px 0px", "0px"]);
       expect(Math.round((await weekView.boundingBox())!.x - ((await dayView.boundingBox())!.x + (await dayView.boundingBox())!.width))).toBe(0);
-      // nothing in the bar is yellow
-      const yellow = await buttons.evaluateAll((els, colour) => els.filter((el) => getComputedStyle(el).backgroundColor === colour).map((el) => el.getAttribute("aria-label")), YELLOW);
-      expect(yellow).toEqual([]);
+      // nothing in the bar is lime
+      const lime = await buttons.evaluateAll((els, colour) => els.filter((el) => getComputedStyle(el).backgroundColor === colour).map((el) => el.getAttribute("aria-label")), LIME);
+      expect(lime).toEqual([]);
 
       // the title: the day in the login's language, 20px / 500
       const title = bar(page).getByRole("heading", { level: 1 });
@@ -302,10 +302,10 @@ test.describe("the journal", () => {
       await expect(empty.locator("p")).toHaveText(C.noScheduleLine(dayText));
       await expect(cal(page).locator(".cal-grid")).toHaveCount(0);
       await expect(bar(page).getByRole("heading", { level: 1 })).toHaveText(titleOf(day));
-      // the yellow way to that day in «График работы», and the plain one under it
+      // the lime way to that day in «График работы», and the plain one under it
       const link = empty.getByRole("link", { name: C.setHours });
       await expect(link).toHaveAttribute("href", `/admin/schedule?d=${day}`);
-      expect(await link.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${el.getBoundingClientRect().height}`)).toBe(`${YELLOW} 32`);
+      expect(await link.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${el.getBoundingClientRect().height}`)).toBe(`${LIME} 32`);
       const add = empty.getByRole("button", { name: C.addStaff });
       expect(await add.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${el.getBoundingClientRect().height}`)).toBe(`${WHITE} 32`);
       await expectNoSideScroll(page);
@@ -621,7 +621,7 @@ test.describe("the journal", () => {
       expect((await col.boundingBox())!.height).toBe(to - from);
     });
 
-    test("today: a dark tag with the time in yellow on the left axis and a line across; the visit running now glows", async ({ page }) => {
+    test("today: a dark tag with the time in lime on the left axis and a line across; the visit running now glows", async ({ page }) => {
       const today = tallinnDate(0);
       await open(page, today);
       // The page's clock is set into one of today's visits (any that is not a no-show), so «now» is on the grid
@@ -642,7 +642,7 @@ test.describe("the journal", () => {
       await expect(tag).toHaveText(hhmm(at));
       await expect(tag).toHaveCount(1);
       expect(await tag.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).color} ${getComputedStyle(el).fontWeight} ${getComputedStyle(el).fontSize} ${el.getBoundingClientRect().height} ${getComputedStyle(el).borderRadius}`)).toBe(
-        `${INK} ${YELLOW} 700 10px 16 4px`,
+        `${INK} ${LIME} 700 10px 16 4px`,
       );
       // on the left axis only, 6px in
       const axis = (await cal(page).locator(".cal-gutter").first().boundingBox())!;

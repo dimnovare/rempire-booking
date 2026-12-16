@@ -88,7 +88,7 @@
 :where(.adm) .jr-time { width: 96px; height: 32px; min-height: 32px; padding: 0 8px; border: 1px solid #e0e3eb; border-radius: 8px; background: #fff; color: #2b3134; font: 400 13px/16px var(--body); font-variant-numeric: tabular-nums; }
 .jr-xbtn { height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid #e0e3eb; border-radius: 8px; background: #fff; color: #2b3134; font: 500 12px/16px var(--body); white-space: nowrap; }
 .jr-xbtn:hover { border-color: #c6cbd3; }
-.jr-xbtn.is-main { border-color: #ffcb00; background: #ffcb00; }
+.jr-xbtn.is-main { border-color: var(--lime); background: var(--lime); }
 .jr-xbtn.is-main:hover { filter: brightness(1.05); }
 .jr-hours-err { margin: 0; padding: 0 6px; color: var(--warn); font: 400 12px/16px var(--body); }
 
@@ -99,7 +99,7 @@
 .jr-empty p { max-width: 320px; margin: 0 0 8px; color: #71757f; font: 400 13px/18px var(--body); }
 .jr-empty-btn { width: 236px; max-width: 100%; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #e0e3eb; border-radius: 8px; background: #fff; color: #2b3134; font: 500 12px/16px var(--body); text-decoration: none; }
 .jr-empty-btn:hover { border-color: #c6cbd3; }
-.jr-empty-btn.is-main { border-color: #ffcb00; background: #ffcb00; }
+.jr-empty-btn.is-main { border-color: var(--lime); background: var(--lime); }
 @media (max-width: 899.98px) { .jr-empty-btn, .jr-xbtn, :where(.adm) .jr-time { height: 44px; min-height: 44px; } }
 
 /* «Добавить сотрудника в расписание»: on the right over the dimmed journal; a phone's at the bottom */
@@ -118,7 +118,7 @@
 .jr-dlg-list label { min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px; cursor: pointer; }
 .jr-dlg-list label:hover { background: #f7f9fc; }
 :where(.adm) .jr-dlg-list input { appearance: none; flex: none; width: 18px; height: 18px; min-height: 18px; margin: 0; padding: 0; border: 1px solid #c6cbd3; border-radius: 4px; background: #fff; cursor: pointer; }
-:where(.adm) .jr-dlg-list input:checked { border-color: #ffcb00; background: #ffcb00 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b3134' stroke-width='3'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 12px no-repeat; }
+:where(.adm) .jr-dlg-list input:checked { border-color: var(--lime-line); background: var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b3134' stroke-width='3'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 12px no-repeat; }
 .jr-dlg-ava { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #2b3134; color: #fff; font: 700 11px/1 var(--body); }
 .jr-dlg-list label > span:last-child { min-width: 0; display: flex; flex-direction: column; }
 .jr-dlg-list b { font: 500 13px/16px var(--body); }
@@ -136,7 +136,7 @@
 :where(.adm) .jr-sel { flex: 1; min-width: 0; height: 32px; min-height: 32px; padding: 0 8px; border: 1px solid #e0e3eb; border-radius: 8px; background: #fff; color: #2b3134; font: 400 13px/16px var(--body); }
 @media (max-width: 899.98px) { :where(.adm) .jr-sel { height: 44px; min-height: 44px; } }
 
-/* «Добавить рабочие дни» / «Убрать рабочие дни»: a small month, Monday first, a picked day yellow */
+/* «Добавить рабочие дни» / «Убрать рабочие дни»: a small month, Monday first, a picked day lime */
 .jr-month { padding: 8px; border: 1px solid #e0e3eb; border-radius: 8px; }
 .jr-month-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .jr-month-head b { font: 500 13px/16px var(--body); }
@@ -145,5 +145,5 @@
 .jr-month-day { height: 32px; border-radius: 6px; color: #2b3134; font: 500 12px/16px var(--body); font-variant-numeric: tabular-nums; }
 .jr-month-day:hover { background: #eaeef4; }
 .jr-month-day[aria-current="date"] { box-shadow: inset 0 0 0 1px #c6cbd3; }
-.jr-month-day[aria-pressed="true"], .jr-month-day[aria-pressed="true"]:hover { background: #ffcb00; }
+.jr-month-day[aria-pressed="true"], .jr-month-day[aria-pressed="true"]:hover { background: var(--lime); }
 @media (max-width: 899.98px) { .jr-month-day { height: 40px; } }

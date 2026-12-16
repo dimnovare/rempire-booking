@@ -43,18 +43,57 @@ REMPIRE has three marks. Booking uses the first.
 |---|---|---|
 | ink | `#000` | page |
 | fg | `#fff` | text |
-| lime | `#e9fc53` | the current choice and the next step; rempire.ee's accent |
+| lime | `#e9fc53` | the current choice and the next step; rempire.ee's accent. Since 16.12.2026 also the admin's and the barber app's (see «Staff app» below) |
 | lines | `#262624`, `#3b3c36` | rules and outlines |
 
 Square edges, uppercase headings with wide letter-spacing, lime outlined
 tags, a 2 px lime rule on the left of quoted text. All from rempire.ee.
+
+## Staff app: REMPIRE's lime (the admin and the barber app, 16.12.2026)
+
+Dim, 16.12.2026: the admin and the barber app use REMPIRE's own lime where
+they used Altegio's yellow (`#ffcb00`, `#ffd940`, `#f5c400`, `#f2c30c`, the
+dark `#c99700`). Tokens in `src/app/admin/admin.css` (`:root`); the barber
+app reads the same ones.
+
+rempire.ee puts lime on black. The staff pages are light, and lime is almost
+as light as white (1.13:1), so lime stays a **fill** with dark words on it
+(`#2b3134` on lime is 11.6:1), and anything **thin** on a light page takes a
+dark lime of the same hue instead: a lime 1-2 px line, underline, focus ring,
+dot or small icon on white would vanish.
+
+| Token | Value | Use | Contrast |
+|---|---|---|---|
+| `--lime` | `#e9fc53` | fills: the main button, a chosen chip, day or segment, a switch that is on, the test-version line, the sidebar's bar and open group; lime words and icons on the dark frame | 1.13:1 on white, 13.85:1 on the frame `#22222e` |
+| `--on-lime` | `#2b3134` | words, ticks and a switch's knob on lime | 11.63:1 on lime |
+| `--lime-line` | `#7f8e00` | lines on a light page: outlines of a chosen card or row, underlines of a tab or today, focus rings, dashed special time, a lime fill's edge where the shape matters (switches, small dots, the star) | 3.64:1 on white, 3.45:1 on the page `#f7f9fc`, 3.21:1 against lime (WCAG: 3:1 for lines and controls) |
+| `--lime-ink` | `#5a6400` | words in the lime's hue on a light page («+15 €» of special time) | 6.45:1 on white, 5.68:1 on lime (4.5:1 for text) |
+| `--lime-bg` | `#f5fcc4` | a pale lime ground: notes, the chosen client, a preview | a tint, not a line |
+| `--lime-faint` | `#fafde3` | fainter still: ticked rows, today's column | a tint |
+| `--lime-glow` | lime at 60 % | the 3 px halo round a field being edited | — |
+
+- A switch that is on: lime track, a `--lime-line` edge, a **dark** knob (a
+  white knob is lost on lime).
+- «Счета» keeps its indigo: it sets every lime token to `#312e6b` (or its pale
+  violets), so `var(--lime-…)` inside it stays indigo.
+- Kept on purpose: **rating stars stay yellow** (Dim, 16.12.2026): the
+  reviews' stars in the admin (`.rv-stars`, `#ffcb00`) and on the client pages
+  (`--star` `#f8bc3a`). Also kept: the amber of warnings (unconfirmed, a
+  sending SMS, a full quota), Google's logo colours, the e-mails' amber. The
+  star that keeps a page among the favourites is not a rating: it is lime.
+- The sidebar's load rings: green, lime, red (the middle band is still
+  called «yellow» in the data, `src/lib/admin/month-load.ts`).
+- The client pages show lime in two places only: the test-version line
+  (`test-banner.tsx`) and the dot in the map pin (`osm-map.css`). TSX inline
+  styles write the hex out.
 
 ## Booking look (the client pages, 19.11.2026)
 
 Measured on the live Altegio widget at 375 px (`b353848.alteg.io`), then
 written as tokens in `src/app/globals.css`. The admin and the barber app
 have their own tokens, after Altegio's admin (`docs/reference-looks.md`):
-a dark frame, light pages, yellow for the main action.
+a dark frame, light pages, REMPIRE's lime for the main action (Altegio's
+yellow until 16.12.2026; see «Staff app» above).
 
 | Token | Value | Use |
 |---|---|---|

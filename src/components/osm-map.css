@@ -1,7 +1,7 @@
 /* The salon's pin on OpenStreetMap's tiles (osm-map.tsx). The pin is the
    board's (Contacts-Map, decision page round 11): a dark drop with a dot;
    a page sets its own colours through --osm-pin and --osm-dot. */
-.osm { position: relative; overflow: hidden; background: #eeefe9; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; --osm-pin: #22222e; --osm-dot: #ffcb00; }
+.osm { position: relative; overflow: hidden; background: #eeefe9; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; --osm-pin: #22222e; --osm-dot: #e9fc53; }
 .osm.is-edit { touch-action: none; cursor: grab; }
 .osm.is-edit:active, .osm.is-held { cursor: grabbing; }
 .osm-tiles { position: absolute; inset: 0; pointer-events: none; }

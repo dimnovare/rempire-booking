@@ -31,7 +31,7 @@ export type IconName = keyof typeof PATHS | "star" | "dots";
 export function Ic({ name, size = 18, className }: { name: IconName; size?: number; className?: string }) {
   if (name === "star")
     return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="#ffcb00" aria-hidden="true" className={className}>
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="#e9fc53" stroke="#7f8e00" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true" className={className}>
         <path d="M12 2.5l2.9 6.2 6.6.7-5 4.5 1.4 6.6L12 17.1l-5.9 3.4 1.4-6.6-5-4.5 6.6-.7z" />
       </svg>
     );
