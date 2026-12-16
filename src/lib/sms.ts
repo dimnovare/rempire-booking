@@ -261,7 +261,8 @@ export async function sendSms(to: string, text: string, env: Env = process.env, 
       } catch (e) {
         // refused as a WhatsApp-first request (a template not taken, say): once more as SMS only, whose answer counts
         if (!(e instanceof SmsRejected)) throw e;
-        console.error(`[sms] WhatsApp first was refused, sending SMS only: ${e.message}`);
+        // the status only: Messaggio's own words may quote the request, the booking code with it
+        console.error(`[sms] WhatsApp first was refused (${/answered (\d{3})/.exec(e.message)?.[1] ?? "refused"}), sending SMS only`);
       }
     }
     return { provider: "messaggio", ref: await sendViaMessaggio(phone, text, env, opts, null), segments };

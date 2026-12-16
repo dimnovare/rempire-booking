@@ -268,7 +268,8 @@ describe("WhatsApp first, SMS as the fallback", () => {
     expect(await sendSms(TO, CODE_TEXT, LIVE_WA, { secret: true, whatsapp: CODE })).toEqual({ provider: "messaggio", ref: "sms-only-id", segments: 1 });
     expect(calls).toHaveLength(2);
     expect(calls[1].init.body).toBe(smsOnly(CODE_TEXT));
-    expect(quiet).toHaveBeenCalledWith(expect.stringContaining("Invalid template"));
+    expect(quiet).toHaveBeenCalledWith(expect.stringContaining("refused (400)"));
+    expect(quiet).not.toHaveBeenCalledWith(expect.stringContaining("Invalid template"));
     vi.restoreAllMocks();
 
     // both refused: the SMS-only refusal is the answer, final
