@@ -69,7 +69,7 @@ export function ReceiverView({
 
   return (
     <>
-      <IvTop title={receiver.legalName} sub={receiver.active ? undefined : A.inv.off}>
+      <IvTop title={receiver.legalName} sub={receiver.active ? undefined : A.inv.off} back={{ href: `${INV_ROOT}/receivers`, label: A.inv.menu.receivers }}>
         <button type="button" className="iv-btn is-main" disabled={!canInvoice || busy} onClick={() => void invoice()}>
           <PlusIcon />
           {A.inv.newInvoice}

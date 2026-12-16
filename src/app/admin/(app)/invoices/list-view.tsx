@@ -6,6 +6,11 @@
  * status, period and dates); the count; one table whose every column sorts
  * and whose rows open the invoice; the foot with the rows a page.
  *
+ * A phone (round 21, board 7): «+» and «⋯» in the page's bar (IvTop), the
+ * search beside «Фильтры · N» (the status and the period, in a sheet), the
+ * status again as three chips with their counts, the invoices as cards.
+ * A wide screen keeps the toolbar in one row from 1200px.
+ *
  * The rows come whole with the page; filtering, sorting and paging are
  * src/lib/billing/list.ts, here in the browser. «Сводка» sums the rows that
  * the filters leave, and the export asks the server for the same question.
@@ -19,11 +24,14 @@ import { euroText } from "@/lib/money";
 import { NextIcon, PlusIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
+import { Sheet } from "../sheet";
 import { dmy, INV_ROOT, SortArrow, StatusTag, ToolIcon } from "./common";
 import { Dialog, downloadPost, Field, IvTop, MenuButton, Period, type PeriodValue } from "./ui";
 
 // «Референц-номер» after the number, as Isolta's list has «Референц-номер для оплаты»
 const COLS: { key: SortKey; num?: boolean }[] = [{ key: "status" }, { key: "receiver" }, { key: "number", num: true }, { key: "reference", num: true }, { key: "date" }, { key: "due" }, { key: "net", num: true }, { key: "gross", num: true }];
+/** a phone's status chips (the board): all, drafts, awaiting payment; the other statuses are in «Фильтры» */
+const CHIPS: readonly StatusFilter[] = ["", "draft", "unpaid"];
 
 export function InvoiceList({ rows, today, initial, canNew = true, embedded = false }: { rows: ListRow[]; today: string; initial: ListQuery; canNew?: boolean; embedded?: boolean }) {
   const A = useA();
@@ -37,6 +45,7 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
   const [size, setSize] = useState<number>(PAGE_SIZES[0]);
   const [summing, setSumming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [filtering, setFiltering] = useState(false);
 
   const asked = useMemo(() => ({ q, status, from: period.from, to: period.to, sort }), [q, status, period.from, period.to, sort]);
   const found = useMemo(() => sortRows(filterRows(rows, asked, today), asked.sort, today), [rows, asked, today]);
@@ -46,6 +55,42 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
     set(v);
     setPage(1);
   };
+  // the chips' counts: what each would show with the search and the dates as they are
+  const counts = useMemo(() => new Map(CHIPS.map((c) => [c, filterRows(rows, { ...asked, status: c }, today).length])), [rows, asked, today]);
+  // «Фильтры · N»: what the sheet holds that the chips do not show
+  const inSheet = (CHIPS.includes(status) ? 0 : 1) + (period.from || period.to ? 1 : 0);
+  const resetSheet = () => {
+    first(setStatus)("");
+    first(setPeriod)({ ...period, from: "", to: "" });
+  };
+  const statusField = (
+    <Field label={A.inv.statusLabel} className="f-sel">
+      <select value={status} onChange={(e) => first(setStatus)(e.target.value as StatusFilter)}>
+        {STATUS_FILTERS.map((s) => (
+          <option key={s} value={s}>
+            {A.inv.filters[s]}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+  const exportItem = (close: () => void) => (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={busy}
+      onClick={() => {
+        close();
+        void save();
+      }}
+    >
+      <ToolIcon name="sheet" />
+      <span>
+        {A.inv.exportXlsx}
+        <small>{A.inv.exportHint}</small>
+      </span>
+    </button>
+  );
 
   const save = async () => {
     setBusy(true);
@@ -59,20 +104,24 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
 
   const body = (
     <>
-      <div className="iv-tools">
+      <div className="iv-tools is-row">
         <Field label={A.inv.search} className="f-search">
           <input type="search" autoComplete="off" maxLength={120} aria-label={A.inv.search} value={q} onChange={(e) => first(setQ)(e.target.value)} />
         </Field>
-        <Field label={A.inv.statusLabel} className="f-sel">
-          <select value={status} onChange={(e) => first(setStatus)(e.target.value as StatusFilter)}>
-            {STATUS_FILTERS.map((s) => (
-              <option key={s} value={s}>
-                {A.inv.filters[s]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Period value={period} today={today} onChange={first(setPeriod)} />
+        <div className="iv-tools-wide only-wide">
+          {statusField}
+          <Period value={period} today={today} onChange={first(setPeriod)} />
+        </div>
+        <button type="button" className="iv-btn iv-fbtn only-narrow" aria-haspopup="dialog" onClick={() => setFiltering(true)}>
+          {A.inv.filterBtn(inSheet)}
+        </button>
+      </div>
+      <div className="iv-stchips only-narrow" role="group" aria-label={A.inv.statusLabel}>
+        {CHIPS.map((c) => (
+          <button key={c || "all"} type="button" className="iv-stchip" aria-pressed={status === c} onClick={() => status !== c && first(setStatus)(c)}>
+            {`${A.inv.chips[c]} · ${counts.get(c) ?? 0}`}
+          </button>
+        ))}
       </div>
 
       <p className="iv-count" role="status">
@@ -123,18 +172,19 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
             <Pager pg={pg} total={found.length} size={size} setSize={first(setSize)} setPage={setPage} />
           </div>
           <div className="only-narrow">
-            <ul className="iv-list">
+            <ul className="iv-cards">
               {pg.rows.map((r) => (
                 <li key={r.id}>
                   <Link href={`${INV_ROOT}/${r.id}`} prefetch={false}>
-                    <span className="txt">
-                      <b>{r.receiver}</b>
-                      <small>{[r.number, dmy(r.date), r.sub].filter(Boolean).join(", ")}</small>
-                      <span className="tags">
-                        <StatusTag A={A} status={r.status} />
-                      </span>
+                    <span className="iv-c1">
+                      <b>{r.number || r.sub}</b>
+                      <StatusTag A={A} status={r.status} />
                     </span>
-                    <span className="end">{euroText(r.grossCents)}</span>
+                    <span className="iv-c2">
+                      <span>{r.receiver}</span>
+                      <b>{euroText(r.grossCents)}</b>
+                    </span>
+                    {(r.due || r.date || (r.number && r.sub)) && <small>{[r.due ? `${C.due}: ${dmy(r.due)}` : r.date ? `${C.date}: ${dmy(r.date)}` : "", r.number ? r.sub : ""].filter(Boolean).join(" · ")}</small>}
                   </Link>
                 </li>
               ))}
@@ -144,13 +194,54 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
         </>
       )}
       {summing && <Summary rows={found} onClose={() => setSumming(false)} />}
+      {filtering && (
+        <Sheet
+          title={A.inv.filterBtn(0)}
+          onClose={() => setFiltering(false)}
+          bar={
+            <>
+              <button type="button" className="iv-btn" disabled={!inSheet && !status} onClick={resetSheet}>
+                {A.inv.resetFilters}
+              </button>
+              <button type="button" className="iv-btn is-main" onClick={() => setFiltering(false)}>
+                {A.inv.showN(found.length)}
+              </button>
+            </>
+          }
+        >
+          <div className="iv-fsheet">
+            {statusField}
+            <Period value={period} today={today} onChange={first(setPeriod)} />
+          </div>
+        </Sheet>
+      )}
     </>
   );
 
   if (embedded) return body;
   return (
     <>
-      <IvTop title={A.inv.title} star>
+      <IvTop
+        title={A.inv.title}
+        star
+        add={{ label: A.inv.newInvoice, disabled: !canNew, onClick: () => router.push(`${INV_ROOT}/new`) }}
+        more={(close) => (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                close();
+                setSumming(true);
+              }}
+            >
+              <ToolIcon name="eye" />
+              <span>{A.inv.summary}</span>
+            </button>
+            {exportItem(close)}
+          </>
+        )}
+      >
         <button type="button" className="iv-btn is-main" disabled={!canNew} onClick={() => router.push(`${INV_ROOT}/new`)}>
           <PlusIcon />
           {A.inv.newInvoice}
@@ -158,25 +249,7 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
         <button type="button" className="iv-btn is-long" onClick={() => setSumming(true)}>
           {A.inv.summary}
         </button>
-        <MenuButton label={A.inv.tools}>
-          {(close) => (
-            <button
-              type="button"
-              role="menuitem"
-              disabled={busy}
-              onClick={() => {
-                close();
-                void save();
-              }}
-            >
-              <ToolIcon name="sheet" />
-              <span>
-                {A.inv.exportXlsx}
-                <small>{A.inv.exportHint}</small>
-              </span>
-            </button>
-          )}
-        </MenuButton>
+        <MenuButton label={A.inv.tools}>{exportItem}</MenuButton>
       </IvTop>
       <div className="iv-body">
         {!canNew && (

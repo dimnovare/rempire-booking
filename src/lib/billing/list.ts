@@ -60,8 +60,12 @@ export function listStatus(inv: Pick<InvoiceLike, "status" | "kind" | "dueOn">, 
 
 /* ---------- the filter ---------- */
 
-/** The status select: all, drafts, issued and not due, overdue, paid, credited (a credit invoice goes with what it credits). */
-export const STATUS_FILTERS = ["", "draft", "issued", "overdue", "paid", "credited"] as const;
+/**
+ * The status select: all, drafts, awaiting payment (issued, due or not: a
+ * phone's third chip, round 21), issued and not due, overdue, paid, credited
+ * (a credit invoice goes with what it credits).
+ */
+export const STATUS_FILTERS = ["", "draft", "unpaid", "issued", "overdue", "paid", "credited"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 export const isStatusFilter = (v: unknown): v is StatusFilter => typeof v === "string" && (STATUS_FILTERS as readonly string[]).includes(v);
 
@@ -110,6 +114,7 @@ const dayOf = (r: Pick<ListRow, "date">, today: string) => r.date || today;
 export function matchesStatus(status: ListStatus, f: StatusFilter): boolean {
   if (!f) return true;
   if (f === "credited") return status === "credited" || status === "credit";
+  if (f === "unpaid") return status === "issued" || status === "overdue";
   return status === f;
 }
 

@@ -93,47 +93,72 @@ export function DraftView({ inv, lines, receivers, companies }: { inv: ViewInvoi
     ...(inv.period ? ([[A.inv.period, inv.period]] as [string, React.ReactNode][]) : []),
   ];
 
+  /** «Инструменты» (a phone: under «⋯», after «Заметка к счёту»): throw the draft away, or copy it */
+  const tools = (close: () => void) => (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        className="is-red"
+        onClick={() => {
+          close();
+          setAsking(true);
+        }}
+      >
+        <ToolIcon name="bin" />
+        <span>{A.inv.discard}</span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          close();
+          void copy();
+        }}
+      >
+        <ToolIcon name="copy" />
+        <span>
+          {A.inv.copy}
+          <small>{A.inv.copyHint}</small>
+        </span>
+      </button>
+    </>
+  );
+  /** «Посмотреть и отправить счёт»: the bar's first button; a phone's at the bottom */
+  const preview = (
+    <button type="button" className="iv-btn is-main" disabled={!lines.length || (adding && dirty)} onClick={() => setPreviewing(true)}>
+      {A.inv.preview}
+    </button>
+  );
+
   return (
     <>
-      <IvTop title={inv.upcoming ? A.inv.one(inv.upcoming) : A.inv.newInvoice}>
-        <button type="button" className="iv-btn is-main" disabled={!lines.length || (adding && dirty)} onClick={() => setPreviewing(true)}>
-          {A.inv.preview}
-        </button>
+      <IvTop
+        title={inv.upcoming ? A.inv.one(inv.upcoming) : A.inv.newInvoice}
+        back={{ href: INV_ROOT, label: A.inv.menu.list }}
+        dock={preview}
+        more={(close) => (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                close();
+                setNoting(true);
+              }}
+            >
+              <ToolIcon name="note" />
+              <span>{A.inv.note}</span>
+            </button>
+            {tools(close)}
+          </>
+        )}
+      >
+        {preview}
         <button type="button" className="iv-btn" onClick={() => setNoting(true)}>
           {A.inv.note}
         </button>
-        <MenuButton label={A.inv.tools}>
-          {(close) => (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                className="is-red"
-                onClick={() => {
-                  close();
-                  setAsking(true);
-                }}
-              >
-                <ToolIcon name="bin" />
-                <span>{A.inv.discard}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  close();
-                  void copy();
-                }}
-              >
-                <ToolIcon name="copy" />
-                <span>
-                  {A.inv.copy}
-                  <small>{A.inv.copyHint}</small>
-                </span>
-              </button>
-            </>
-          )}
-        </MenuButton>
+        <MenuButton label={A.inv.tools}>{tools}</MenuButton>
       </IvTop>
 
       <div className="iv-body is-doc">

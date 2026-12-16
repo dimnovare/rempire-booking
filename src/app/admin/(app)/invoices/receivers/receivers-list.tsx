@@ -41,7 +41,7 @@ export function ReceiversList({ rows, staff, issuers, defaultStaff, without, sta
 
   return (
     <>
-      <IvTop title={A.inv.receivers}>
+      <IvTop title={A.inv.receivers} add={{ label: A.inv.newReceiver, onClick: () => setAdding(true) }}>
         <button type="button" className="iv-btn is-main" onClick={() => setAdding(true)}>
           <PlusIcon />
           {A.inv.newReceiver}

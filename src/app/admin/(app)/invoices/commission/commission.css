@@ -17,4 +17,3 @@
 .cm-hist .cm-h { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--iv-line); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--iv-text); }
 /* the staff app's lime, as board 5 draws it: inside «Счета» --lime is the section's indigo (admin.css), so the values are written out */
 .iv-btn.cm-save { min-width: 120px; height: 46px; }
-.iv-foot a[aria-current="page"] { background: #252442; }
