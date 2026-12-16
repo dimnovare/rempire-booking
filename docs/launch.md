@@ -44,6 +44,14 @@ staging, and what each becomes at the move: `docs/move-log.md`.*
 | B7 | **Error page and monitoring:** a friendly error page with the salon's phone, an uptime check that alerts Dim, database backups | **Built 23.11:** the error pages and `/api/health`, `/api/health/cron`. Still: Renat is asked whether he wants the uptime check that mails him (his page, `alert`, 23.11); backups start with the live database, after Renat's OK on the tests (Dim, 23.11) | Today an error shows Next's bare page; nobody would know the booking is down |
 | B8 | **The full test pass** in `docs/test-plan.md`, all green, on the production build | Claude runs it; Dim and Renat do the real-phone part | «The booking can never go down» |
 
+**Decided 16.12.2026 (Dim):**
+- B5: the live database goes in the shop's Railway workspace «rempireshop's Projects» (where staging already is); hosting stays on the Vercel team «Rempire» (the shop's). Accounts are consolidated on the shop side.
+- Resend: the same booking account moves from staging to live at go-live (free plan, one domain: remove the staging domain, add rempire.ee). We start on the free cap of 100 e-mails a day.
+- Messaggio (B4): test first with our own connection on staging (`SMS_TEST_TO` = Dim's phone) before touching Altegio's setup; no support message for now. Read 16.12: one project «Rempire-YC» (API type `yclients-acc`, Altegio's), one SMS sender «REMPIRE» (active since 2020), no WhatsApp sender, balance about €35 on the «messaging-offer-yclients» contract.
+- B2: rempire.ee's Cloudflare zone is on Renat's account and Dim can open it (DNS read 16.12: apex and www on Cloudflare Pages, MX Zone.eu, `book.`, `staff.`, `send.` free). Renat has two Cloudflare accounts: ask him whether to keep both or move to one.
+- B7: when booking is down Renat wants a notification on his phone and an e-mail; the address is to be asked.
+- The salon e-mail in letters, `info@rempire.me` (copied from Altegio's letters, migration 050), does not exist: the domain is not registered. Ask Renat which address clients see and where their replies go (our letters set no Reply-To today).
+
 Not blocking the launch (they can follow):
 - A8 «Мои визиты» with an SMS code (the visit link in every letter and SMS
   already lets a client move or cancel).
