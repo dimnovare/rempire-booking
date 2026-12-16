@@ -24,6 +24,7 @@ import { EXTRA_MARK, extraBlock } from "@/lib/letter-kit";
 import { PrevIcon } from "../../../icons";
 import { useA } from "../../../lang";
 import { saveTypeAction } from "../actions";
+import { cap } from "../../../copy.shared";
 import { timingText } from "../words";
 import "../notifications.css";
 
@@ -161,6 +162,15 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
         {d.loginsOff && <span className="ntf-logins"> {`(${N.loginsOff})`}</span>}
       </p>
       {!d.may && <p className="adm-note">{N.readOnly}</p>}
+      {/* round 21 (board 10): an e-mail that needs the confirmation's address, with the confirmation off */}
+      {!d.confirmationSends && d.channels.some((c) => c.needsConfirmation) && (
+        <p className="adm-note ntf-held-note">
+          {N.heldNote}{" "}
+          <Link className="adm-link" href="/admin/notifications/confirmation" prefetch={false}>
+            {N.heldLink}
+          </Link>
+        </p>
+      )}
 
       <div className={`ntf-split${draft.on ? "" : " is-off"}`}>
         <div className="ntf-left">
@@ -227,6 +237,7 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
                     </label>
                   )}
                   {d.key === "reminder" && ch === "email" && <p className="adm-meta">{N.emailWithSms}</p>}
+                  {!d.confirmationSends && d.channels.some((c) => c.ch === ch && c.needsConfirmation) && <p className="adm-meta ntf-held">{cap(N.held)}</p>}
                   {ch === "email" && d.email && draft.email !== null && <EmailExtra text={draft.email} max={d.email.max} may={d.rights.email} set={(email) => set({ email })} />}
                 </section>
               ))}

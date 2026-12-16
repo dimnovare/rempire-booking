@@ -8,7 +8,9 @@
  *   kind      one type of message (MESSAGE_KINDS), or every type;
  *   status    one status as the report shows it: the outbox's own, and
  *             «opened» for a letter the reader opened (025);
- *   channel   SMS, e-mail or a notification (push);
+ *   channel   SMS, e-mail or a notification (push); or «whatsapp»: the SMS
+ *             that went WhatsApp first (round 21, board 9), told by the
+ *             row's payload (channels ["whatsapp", "sms"], src/lib/outbox.ts);
  *   q         the recipient: a part of the client's or the login's name,
  *             or a phone's digits or a part of an e-mail address (these
  *             two only for a login that sees them whole: message-log.ts).
@@ -29,6 +31,14 @@ export const MESSAGE_Q_MAX = 60;
 
 export const MESSAGE_CHANNELS = ["sms", "email", "push"] as const;
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
+
+/**
+ * What the channel filter offers, in the order of its chips: a row's own
+ * channel, and «whatsapp», the SMS rows Messaggio was asked to try by
+ * WhatsApp first (they are SMS rows too, so «SMS» lists them as well).
+ */
+export const MESSAGE_CHANNEL_FILTERS = ["sms", "whatsapp", "email", "push"] as const;
+export type MessageChannelFilter = (typeof MESSAGE_CHANNEL_FILTERS)[number];
 
 /** The outbox's statuses (004), and «opened»: a letter that was sent and then opened. */
 export const MESSAGE_STATUSES = ["queued", "sending", "sent", "opened", "failed", "cancelled", "skipped"] as const;
@@ -64,7 +74,7 @@ export type MessageFilter = {
   to: string | null;
   kind: string | null;
   status: MessageStatus | null;
-  channel: MessageChannel | null;
+  channel: MessageChannelFilter | null;
   q: string;
   page: number;
   size: number;
@@ -92,7 +102,7 @@ export function cleanMessages(raw: unknown): MessageFilter {
     to,
     kind: oneOf(MESSAGE_KINDS, f.kind),
     status: oneOf(MESSAGE_STATUSES, f.status),
-    channel: oneOf(MESSAGE_CHANNELS, f.channel),
+    channel: oneOf(MESSAGE_CHANNEL_FILTERS, f.channel),
     q: str(f.q).replace(/\s+/g, " ").slice(0, MESSAGE_Q_MAX),
     page: Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1,
     size: (MESSAGE_PAGE_SIZES as readonly number[]).includes(size) ? size : MESSAGE_PAGE_SIZE,

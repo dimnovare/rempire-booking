@@ -3,15 +3,25 @@
 /**
  * «Визиты» (dashboard/), as the tool's landing of «Отчёты» is laid out
  * (docs/altegio-pages.md, «D. Dashboards»), tightened and filled in as on
- * the canvas Dim approved in round 13: two panels side by side from
- * 1200px, one under the other from 900px, two tabs on a phone.
+ * the canvas Dim approved in round 13, and the day at a glance of round 21
+ * (board 4): today's numbers on top, the visits as a table (2fr) beside
+ * the feed (1fr) from 1400px, one under the other from 900px, two tabs on
+ * a phone.
  *
+ *   today      visits today, came, waiting, no-shows, booked online today;
+ *              a number tapped lists exactly its visits (tapped again, or
+ *              the switch, and the list is as before).
  *   «Визиты»   the switch «предстоящие (N)» / «прошедшие»; the visits by
  *              day, each day's heading with its whole count («12 визитов ·
- *              пришли 3»); a row of the timeline each: the time and the
- *              length, a dot of its status, «Client / phone» and the
- *              services, the status and the barber; the row opens the
- *              visit. «Подробнее» adds the next ones.
+ *              пришли 3»). From 900px a table: the time and the length,
+ *              the client and the phone, the services, the barber with his
+ *              initials, the status by shape and word («Ждём» outlined,
+ *              «Пришёл» filled dark, «Не пришёл» red words), the sum; in
+ *              today's group a lime «Сейчас HH:MM» line where the clock is.
+ *              A phone keeps a card a visit: the time and the length, a dot
+ *              of its status, «Client / phone» and the services, the status
+ *              and the barber. A row opens the visit. «Подробнее» adds the
+ *              next ones.
  *   «Лента активности по записям»
  *              «новые онлайн (N)», «Все», «Онлайн», «Офлайн»; the bookings
  *              something last happened to, by day: what happened (the tag),
@@ -28,12 +38,12 @@
  * the buttons only show where the login may, and the server asks again.
  * After any change both panels are asked again.
  */
-import { useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 // types only: the lib reads the database and stays on the server
-import type { DashMay, DashVisit, DashVisits, DashWhen, Feed, FeedEntry, FeedFilter, FeedLog } from "@/lib/admin/dashboards";
+import type { DashMay, DashPick, DashVisit, DashVisits, DashWhen, Feed, FeedEntry, FeedFilter, FeedLog } from "@/lib/admin/dashboards";
 import type { VisitForSheet } from "@/lib/admin/records";
 import { addDays } from "@/lib/tz";
-import { cap } from "../../copy.shared";
+import { cap, eur } from "../../copy.shared";
 import { BinIcon, TickIcon } from "../../icons";
 import { useA } from "../../lang";
 import { cancelVisit, setVisitStatus } from "../actions";
@@ -41,6 +51,7 @@ import { useFrame } from "../frame";
 import { Titled } from "../star";
 import { VisitWindow } from "../visit-window";
 import { feedAction, listVisitsAction, openVisitAction } from "./actions";
+import "./visits.css";
 
 export type VisitsViewProps = {
   tz: string;
@@ -68,6 +79,17 @@ const tagOf = (e: FeedEntry): Tag => (e.status === "cancelled" ? "cancel" : e.lo
 /** A barber's round: the first letter on one of five dark shades, the same one each time. */
 const SHADES = ["#4b4b5c", "#6a4c93", "#2f6f8f", "#8a5a2b", "#9b3d5d"];
 const shadeOf = (id: string) => SHADES[[...id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % SHADES.length];
+/** A barber's initials in the table: «Jevgeni Hair» JH, «Renat» R. */
+const initialsOf = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase())
+    .join("");
+
+/** Today's numbers, in the order on top of the page. */
+const PICKS: readonly DashPick[] = ["visits", "came", "waiting", "noShow", "online"];
 
 export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFeed, first: VISITS_FIRST, more: VISITS_MORE }: VisitsViewProps) {
   const A = useA();
@@ -75,6 +97,8 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
   const frame = useFrame();
   const [tab, setTab] = useState<"visits" | "feed">("visits");
   const [when, setWhen] = useState<DashWhen>("upcoming");
+  // one of today's numbers tapped: the list shows its visits
+  const [pick, setPick] = useState<DashPick | null>(null);
   const [visits, setVisits] = useState(firstVisits);
   const [vBusy, setVBusy] = useState(false);
   const [filter, setFilter] = useState<FeedFilter>("all");
@@ -86,6 +110,14 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
   const [acting, setActing] = useState<string | null>(null);
   // when the page was opened: ✓ is for a visit still ahead (the server asks again)
   const [now] = useState(() => Date.now());
+  // the clock of the «Сейчас» line: only after the page is in the browser, so the server's minute never differs from it
+  const [clock, setClock] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setClock(Date.now());
+    tick();
+    const t = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(t);
+  }, []);
   // the answers that came after a newer question are dropped
   const seq = useRef({ v: 0, f: 0 });
 
@@ -94,15 +126,15 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
   const [sent, setSent] = useState({ firstVisits, firstFeed });
   if (sent.firstVisits !== firstVisits || sent.firstFeed !== firstFeed) {
     setSent({ firstVisits, firstFeed });
-    if (when === "upcoming" && visits.rows.length <= VISITS_FIRST) setVisits(firstVisits);
+    if (when === "upcoming" && !pick && visits.rows.length <= VISITS_FIRST) setVisits(firstVisits);
     if (filter === "all" && feed.entries.length <= firstFeed.entries.length) setFeed(firstFeed);
   }
 
-  const loadVisits = async (w: DashWhen, offset: number, limit: number) => {
+  const loadVisits = async (w: DashWhen, p: DashPick | null, offset: number, limit: number) => {
     const n = ++seq.current.v;
     setVBusy(true);
     try {
-      const got = await listVisitsAction({ when: w, offset, limit });
+      const got = await listVisitsAction({ when: w, pick: p, offset, limit });
       if (n !== seq.current.v) return;
       setVisits((cur) => (offset ? { ...got, rows: [...cur.rows, ...got.rows], days: { ...cur.days, ...got.days } } : got));
     } catch {
@@ -124,7 +156,7 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
   };
   /** Something changed: both panels again, as long as they are now. */
   const again = () => {
-    void loadVisits(when, 0, Math.max(VISITS_FIRST, visits.rows.length));
+    void loadVisits(when, pick, 0, Math.max(VISITS_FIRST, visits.rows.length));
     void loadFeed(filter, 0);
   };
 
@@ -220,9 +252,16 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
   };
 
   const switchTo = (w: DashWhen) => {
-    if (w === when) return;
+    if (w === when && !pick) return;
     setWhen(w);
-    void loadVisits(w, 0, VISITS_FIRST);
+    setPick(null);
+    void loadVisits(w, null, 0, VISITS_FIRST);
+  };
+  /** A number on top tapped: its visits; tapped again, the list as the switch has it. */
+  const pickTo = (p: DashPick) => {
+    const next = p === pick ? null : p;
+    setPick(next);
+    void loadVisits(when, next, 0, VISITS_FIRST);
   };
   const filterTo = (f: FeedFilter) => {
     if (f === filter) return;
@@ -234,6 +273,17 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
   const mayCancel = (v: DashVisit) => v.status !== "cancelled" && (CAME.has(v.status) ? may.cancelCame : may.cancel);
   const mayConfirm = (v: DashVisit) => may.confirm && WAITS.has(v.status) && !v.confirmed && v.start > now;
 
+  const T = visits.today;
+  const days = byDay(visits.rows, (v) => v.start);
+  /** where the «Сейчас» line goes in today's group: before the first visit still to start; the end when none is */
+  const nowAt = (rows: DashVisit[]) => {
+    if (clock === null) return -1;
+    const i = rows.findIndex((v) => v.start > clock);
+    return i < 0 ? rows.length : i;
+  };
+  // the line only where the list runs forward in time: the visits ahead, or a number tapped
+  const lined = (key: string) => key === today && (pick !== null || when === "upcoming");
+
   return (
     <div className={`dsv is-tab-${tab}`}>
       <div className="adm-page-head dsv-head">
@@ -243,6 +293,15 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
           </Titled>
           <p className="cb-crumb only-wide">{D.crumb}</p>
         </div>
+      </div>
+
+      <div className="dsv-stats" role="group" aria-label={D.todayNums}>
+        {PICKS.map((p) => (
+          <button key={p} type="button" className={`dsv-stat is-${p}${T[p] > 0 ? " is-some" : ""}`} aria-pressed={pick === p} aria-controls="dsv-left" disabled={vBusy && pick !== p} onClick={() => pickTo(p)}>
+            <span>{D.stats[p]}</span>
+            <b className="num">{T[p]}</b>
+          </button>
+        ))}
       </div>
 
       <div className="dsv-tabs only-narrow" role="group" aria-label={D.tabs}>
@@ -257,61 +316,137 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
       <div className="dsv-cols">
         <section id="dsv-left" className={`dsv-panel dsv-left${vBusy ? " is-busy" : ""}`} aria-labelledby="dsv-visits" aria-busy={vBusy}>
           <div className="dsv-bar">
-            <h2 id="dsv-visits">{D.visitsTitle}</h2>
+            <h2 id="dsv-visits">{pick ? D.pickedList(D.stats[pick]) : D.visitsTitle}</h2>
             <div className="dsv-switch" role="group" aria-label={D.visitsTitle}>
-              <button type="button" aria-pressed={when === "upcoming"} onClick={() => switchTo("upcoming")}>
+              <button type="button" aria-pressed={!pick && when === "upcoming"} onClick={() => switchTo("upcoming")}>
                 {D.upcoming(visits.upcoming)}
               </button>
-              <button type="button" aria-pressed={when === "past"} onClick={() => switchTo("past")}>
+              <button type="button" aria-pressed={!pick && when === "past"} onClick={() => switchTo("past")}>
                 {D.past}
               </button>
             </div>
           </div>
           <div className="dsv-body">
             {visits.rows.length === 0 ? (
-              <p className="adm-meta">{when === "upcoming" ? D.noUpcoming : D.noPast}</p>
+              <p className="adm-meta">{pick ? D.noPicked : when === "upcoming" ? D.noUpcoming : D.noPast}</p>
             ) : (
-              byDay(visits.rows, (v) => v.start).map((day) => (
-                <div key={day.key} className="dsv-day">
-                  <div className="dsv-day-head">
-                    <h3>{dayOf(day.key, day.first)}</h3>
-                    <span>{sumOf(day.key)}</span>
-                  </div>
-                  <ul className="dsv-rows">
-                    {day.rows.map((v) => {
-                      const mark = markOf(v);
-                      const svc = services(v);
-                      return (
-                        <li key={v.id}>
-                          <button type="button" className={`dsv-row is-${mark}`} disabled={opening === v.id} aria-label={`${D.openVisit(v.clientName, at(v.start))}, ${D.pill[mark]}`} onClick={() => void open(v.id)}>
-                            <span className="dsv-time">
-                              <b className="num">{hm.format(v.start)}</b>
-                              <small>{length(v)}</small>
-                            </span>
-                            <span className="dsv-dot" aria-hidden="true" />
-                            <span className="dsv-who">
-                              <span className="dsv-name">{v.clientName}</span>
-                              {v.clientPhone && <span className="dsv-tel num only-wide">{` / ${v.clientPhone}`}</span>}
-                            </span>
-                            {svc && <span className="dsv-svcs">{svc}</span>}
-                            <span className={`dsv-pill is-${mark}`}>{D.pill[mark]}</span>
-                            <span className="dsv-staff">
-                              <span className="dsv-ava" style={{ background: shadeOf(v.staffId) }} aria-hidden="true">
-                                {v.staffName.trim().charAt(0).toUpperCase()}
-                              </span>
-                              {v.staffName}
-                              {v.clientPhone && <span className="num only-narrow">{`· ${v.clientPhone}`}</span>}
-                            </span>
-                          </button>
-                        </li>
+              <>
+                {/* from 900px: a table, a body a day */}
+                <table className="dsv-table only-wide">
+                  <thead>
+                    <tr>
+                      <th scope="col" className="c-time">{D.cols.time}</th>
+                      <th scope="col" className="c-client">{D.cols.client}</th>
+                      <th scope="col" className="c-svc">{D.cols.service}</th>
+                      <th scope="col" className="c-staff">{D.cols.staff}</th>
+                      <th scope="col" className="c-st">{D.cols.status}</th>
+                      <th scope="col" className="c-sum">{D.cols.sum}</th>
+                    </tr>
+                  </thead>
+                  {days.map((day) => {
+                    const line = lined(day.key) ? nowAt(day.rows) : -1;
+                    const nowRow =
+                      clock === null ? null : (
+                        <tr className="dsv-now">
+                          <td colSpan={6}>
+                            <div>
+                              <span>{D.nowAt(hm.format(clock))}</span>
+                            </div>
+                          </td>
+                        </tr>
                       );
-                    })}
-                  </ul>
+                    return (
+                      <tbody key={day.key}>
+                        <tr className="dsv-tday">
+                          <th colSpan={6} scope="colgroup">
+                            <h3>{dayOf(day.key, day.first)}</h3>
+                            <span>{sumOf(day.key)}</span>
+                          </th>
+                        </tr>
+                        {day.rows.map((v, i) => {
+                          const mark = markOf(v);
+                          const svc = services(v);
+                          return (
+                            <Fragment key={v.id}>
+                              {i === line && nowRow}
+                              <tr className={`dsv-tr is-${mark}${opening === v.id ? " is-opening" : ""}`} data-id={v.id} onClick={() => void open(v.id)}>
+                              <td className="c-time">
+                                <b className="num">{hm.format(v.start)}</b>
+                                <small>{length(v)}</small>
+                              </td>
+                              <td className="c-client">
+                                {/* the row opens the visit; this button is its way in from the keyboard (its click is the row's) */}
+                                <button type="button" className="dsv-tname" disabled={opening === v.id} aria-label={`${D.openVisit(v.clientName, at(v.start))}, ${D.pill[mark]}`}>
+                                  {v.clientName}
+                                </button>
+                                {v.clientPhone && <small className="num">{v.clientPhone}</small>}
+                              </td>
+                              <td className="c-svc" title={svc || undefined}>
+                                {svc || "—"}
+                              </td>
+                              <td className="c-staff">
+                                <span className="dsv-ini" aria-hidden="true">
+                                  {initialsOf(v.staffName)}
+                                </span>
+                                <span className="dsv-tstaff">{v.staffName}</span>
+                              </td>
+                              <td className="c-st">
+                                <span className={`dsv-st is-${mark}`}>{D.pill[mark]}</span>
+                              </td>
+                              <td className="c-sum num">{eur(v.totalCents)}</td>
+                              </tr>
+                            </Fragment>
+                          );
+                        })}
+                        {line === day.rows.length && nowRow}
+                      </tbody>
+                    );
+                  })}
+                </table>
+                {/* a phone: a card line a visit, as before */}
+                <div className="only-narrow">
+                  {days.map((day) => (
+                    <div key={day.key} className="dsv-day">
+                      <div className="dsv-day-head">
+                        <h3>{dayOf(day.key, day.first)}</h3>
+                        <span>{sumOf(day.key)}</span>
+                      </div>
+                      <ul className="dsv-rows">
+                        {day.rows.map((v) => {
+                          const mark = markOf(v);
+                          const svc = services(v);
+                          return (
+                            <li key={v.id}>
+                              <button type="button" className={`dsv-row is-${mark}`} disabled={opening === v.id} aria-label={`${D.openVisit(v.clientName, at(v.start))}, ${D.pill[mark]}`} onClick={() => void open(v.id)}>
+                                <span className="dsv-time">
+                                  <b className="num">{hm.format(v.start)}</b>
+                                  <small>{length(v)}</small>
+                                </span>
+                                <span className="dsv-dot" aria-hidden="true" />
+                                <span className="dsv-who">
+                                  <span className="dsv-name">{v.clientName}</span>
+                                </span>
+                                {svc && <span className="dsv-svcs">{svc}</span>}
+                                <span className={`dsv-pill is-${mark}`}>{D.pill[mark]}</span>
+                                <span className="dsv-staff">
+                                  <span className="dsv-ava" style={{ background: shadeOf(v.staffId) }} aria-hidden="true">
+                                    {v.staffName.trim().charAt(0).toUpperCase()}
+                                  </span>
+                                  {v.staffName}
+                                  {v.clientPhone && <span className="num">{`· ${v.clientPhone}`}</span>}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ))}
                 </div>
-              ))
+              </>
             )}
             {visits.more && (
-              <button type="button" className="dsv-more" disabled={vBusy} onClick={() => void loadVisits(when, visits.rows.length, VISITS_MORE)}>
+              <button type="button" className="dsv-more" disabled={vBusy} onClick={() => void loadVisits(when, pick, visits.rows.length, VISITS_MORE)}>
                 {D.more}
               </button>
             )}

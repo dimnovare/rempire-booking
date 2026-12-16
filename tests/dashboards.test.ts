@@ -6,7 +6,9 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  CHANGE_MIN_VISITS,
   changePct,
+  changesShown,
   cleanPeriod,
   dashVisitForSheet,
   kpiClients,
@@ -17,6 +19,7 @@ import {
   periodDays,
   previousPeriod,
 } from "@/lib/admin/dashboards";
+import { phoneKpi } from "@/lib/admin/phone-kpi";
 import type { Holder } from "@/lib/auth/rights";
 import { legacyHolder } from "@/lib/auth/rights-store";
 import { closeDb, query } from "@/lib/db";
@@ -192,6 +195,28 @@ describe("«Посещаемость»", () => {
   });
 });
 
+describe("the change against a period with too few visits (round 21)", () => {
+  it(`is hidden when the period before had fewer than ${CHANGE_MIN_VISITS} visits: no «↑ 9502 %»`, async () => {
+    expect(changesShown(0)).toBe(false);
+    expect(changesShown(CHANGE_MIN_VISITS - 1)).toBe(false);
+    expect(changesShown(CHANGE_MIN_VISITS)).toBe(true);
+    await fixture();
+    // the fixture's period before has 2 visits: each figure keeps its change, the pages show none
+    const few = await report();
+    expect(few.attendance.visits).toEqual({ cur: 3, prev: 2, change: 50 });
+    expect(few.compared).toBe(false);
+    const range = { per: "range", at: "2026-10-22", to: "2026-11-20" };
+    expect((await phoneKpi(query, demo.business, range, undefined, NOW))!.compared).toBe(false);
+    // eight more visits the client came to in the period before: ten, a base to compare with
+    const g = await client("Тест База");
+    for (let d = 1; d <= 8; d++) await visit(jev, g, `2026-10-0${d}`, "10:00", 30, "done", 1500);
+    const enough = await report();
+    expect(enough.attendance.visits.prev).toBe(CHANGE_MIN_VISITS);
+    expect(enough.compared).toBe(true);
+    expect((await phoneKpi(query, demo.business, range, undefined, NOW))!.compared).toBe(true);
+  });
+});
+
 describe("«Продажи»", () => {
   it("services are the visits the client came to; goods the sales not taken back", async () => {
     await fixture();
@@ -333,6 +358,37 @@ describe("«Визиты»: the visits ahead and behind", () => {
     expect(page.days).toEqual({ "2026-11-20": { visits: 3, came: 2, noShow: 0 } });
   });
 
+  it("today's numbers on top (round 21); a number tapped lists exactly its visits, the soonest first", async () => {
+    const g = await client("Тест Сегодня");
+    const now = at("2026-11-20", "12:00");
+    const came = await visit(val, g, "2026-11-20", "10:00", 60, "done", 3500);
+    const no = await visit(jev, g, "2026-11-20", "11:00", 30, "no_show", 3000);
+    const next = await visit(val, g, "2026-11-20", "14:00", 45, "booked", 4000);
+    const late = await visit(jev, g, "2026-11-20", "16:00", 30, "pending", 2800, "online");
+    await visit(val, g, "2026-11-20", "17:00", 30, "cancelled", 2000);
+    // made online today for another day; one made online yesterday is not today's
+    const ahead = await visit(val, g, "2026-11-27", "10:00", 30, "booked", 2500, "online");
+    const old = await visit(jev, g, "2026-11-26", "10:00", 30, "booked", 2500, "online");
+    await query("update appointments set created_at = $2 where id = any($1::uuid[])", [[late, ahead], new Date(at("2026-11-20", "09:30"))]);
+    await query("update appointments set created_at = $2 where id = $1", [old, new Date(at("2026-11-19", "20:00"))]);
+    const r = await listDashVisits(query, demo.business, {}, undefined, now);
+    expect(r.today).toEqual({ visits: 4, came: 1, waiting: 2, noShow: 1, online: 2 });
+    // each row has its sum, as booked
+    expect(r.rows.find((v) => v.id === next)?.totalCents).toBe(4000);
+    const ids = async (pick: string) => (await listDashVisits(query, demo.business, { pick }, undefined, now)).rows.map((v) => v.id);
+    expect(await ids("visits")).toEqual([came, no, next, late]);
+    expect(await ids("came")).toEqual([came]);
+    expect(await ids("waiting")).toEqual([next, late]);
+    expect(await ids("noShow")).toEqual([no]);
+    expect(await ids("online")).toEqual([late, ahead]);
+    // an unknown number is no number: the visits ahead, as before
+    expect(await ids("nope")).toEqual([next, late, old, ahead]);
+    // a login that sees one barber counts his only
+    const desk = legacyHolder("admin", "desk-login");
+    const onlyJev: Holder = { ...desk, rights: { ...desk.rights, values: { ...desk.rights.values, "journal.staff": [jev] } } };
+    expect((await listDashVisits(query, demo.business, {}, onlyJev, now)).today).toEqual({ visits: 2, came: 0, waiting: 1, noShow: 1, online: 1 });
+  });
+
   it("a day's count is in the login's scope: only its barbers' visits", async () => {
     const g = await client("Тест Девять-два");
     await visit(jev, g, "2026-11-21", "10:00", 30, "booked", 2000);
@@ -353,7 +409,7 @@ describe("«Визиты»: the visits ahead and behind", () => {
     const masked: Holder = { ...desk, rights: { ...desk.rights, on: new Set([...desk.rights.on].filter((k) => k !== "reports.visits.phones")) } };
     expect((await listDashVisits(query, demo.business, {}, masked, NOW)).rows[0].clientPhone).toContain("•");
     const none: Holder = { ...desk, rights: { ...desk.rights, on: new Set([...desk.rights.on].filter((k) => k !== "reports.visits")) } };
-    expect(await listDashVisits(query, demo.business, {}, none, NOW)).toEqual({ rows: [], more: false, upcoming: 0, days: {} });
+    expect(await listDashVisits(query, demo.business, {}, none, NOW)).toEqual({ rows: [], more: false, upcoming: 0, days: {}, today: { visits: 0, came: 0, waiting: 0, noShow: 0, online: 0 } });
     expect((await listFeed(query, demo.business, {}, none, NOW)).entries).toEqual([]);
   });
 

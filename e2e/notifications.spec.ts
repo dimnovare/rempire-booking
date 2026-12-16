@@ -69,9 +69,16 @@ test.describe("«Уведомления» on a phone", () => {
     await shot(page, "list");
 
     await page.getByRole("tab", { name: N.tabs.channels }).click();
-    await expect(page.locator(".ntf-tr-card h2")).toHaveText([N.ch.sms, N.ch.email, N.ch.push]);
+    await expect(page.locator(".ntf-tr-card h2")).toHaveText([N.ch.sms, N.ch.whatsapp, N.ch.email, N.ch.push]);
     // the e2e server prints SMS and letters to its log
     await expect(page.locator(".ntf-tr-card .ntf-state").first()).toHaveText(N.tr.state.console);
+    // no Messaggio here: no WhatsApp, everything by SMS (round 21)
+    const wa = page.locator(".ntf-tr-card").nth(1);
+    await expect(wa.locator(".ntf-state")).toHaveText(N.tr.waOff);
+    await expect(wa).toContainText(N.tr.waNone);
+    // push says how many of the team's phones take it
+    const phones = await page.locator(".ntf-tr-card").nth(3).locator(".ntf-from").innerText();
+    expect(Array.from({ length: 100 }, (_, n) => N.tr.phones(n))).toContain(phones);
     await expectNoSideScroll(page);
     await shot(page, "channels");
   });

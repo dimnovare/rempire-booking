@@ -29,7 +29,7 @@ import { birthdayLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter 
 import { clientReminderText } from "../outbox";
 import { pushConfigured } from "../push";
 import { clientPushText, pushText, type PushText } from "../push-kinds";
-import { smsTransport } from "../sms";
+import { smsTransport, whatsappKinds, type WhatsAppKind } from "../sms";
 import { testRun } from "../test-run";
 import { addDays, todayIn, zonedToUtc } from "../tz";
 import type { VisitView } from "../visits";
@@ -50,9 +50,11 @@ import {
   hasEmailText,
   isDelayType,
   isTypeKey,
+  needsConfirmation,
   offForLogins,
   optionsWith,
   readNotify,
+  sends,
   smsTemplate,
   timing,
   typeDef,
@@ -173,7 +175,12 @@ export async function saveType(business: Pick<Business, "id">, user: Holder & { 
 
 /* ---------- what the pages show ---------- */
 
-export type ChannelRow = { ch: NChannel; on: boolean; timing: Timing };
+/**
+ * `needsConfirmation`: this e-mail goes only to an address a confirmation
+ * letter was sent to (notifications.ts), so with «Подтверждение» off it is
+ * not sent, its switch on or not (round 21, board 10).
+ */
+export type ChannelRow = { ch: NChannel; on: boolean; timing: Timing; needsConfirmation: boolean };
 
 export type TypeRow = {
   key: TypeKey;
@@ -184,6 +191,8 @@ export type TypeRow = {
   may: boolean;
   /** a staff push each login has off until he switches it on («Ещё» → «Уведомления») */
   loginsOff: boolean;
+  /** the salon sends the confirmation letter: without it the e-mails of needsConfirmation do not go */
+  confirmationSends: boolean;
 };
 
 function rowOf(ns: NotifySettings, may: NotifyMay, key: TypeKey): TypeRow {
@@ -193,9 +202,15 @@ function rowOf(ns: NotifySettings, may: NotifyMay, key: TypeKey): TypeRow {
     audience: def.audience,
     on: typeOn(ns, key),
     // the reminder by push goes only when the salon offers it (client_reminder not «SMS only»)
-    channels: def.channels.map((ch) => ({ ch, on: channelOn(ns, key, ch) && !(key === "reminder" && ch === "push" && ns.base.client_reminder === "sms"), timing: timing(ns, key, ch) })),
+    channels: def.channels.map((ch) => ({
+      ch,
+      on: channelOn(ns, key, ch) && !(key === "reminder" && ch === "push" && ns.base.client_reminder === "sms"),
+      timing: timing(ns, key, ch),
+      needsConfirmation: needsConfirmation(key, ch),
+    })),
     may: mayType(may, key),
     loginsOff: offForLogins(key),
+    confirmationSends: sends(ns, "confirmation", "email"),
   };
 }
 
@@ -209,25 +224,48 @@ export function typeRows(ns: NotifySettings, may: NotifyMay): TypeRow[] {
   return TYPES.map((t) => rowOf(ns, may, t.key));
 }
 
-export type Transport = { ch: NChannel; state: "live" | "console" | "off"; from: string };
+/**
+ * `whatsapp` (round 21, board 10): the SMS Messaggio tries by WhatsApp
+ * first; `kinds` which of them do. `phones`: push, the team's phones
+ * that take it now.
+ */
+export type Transport = { ch: NChannel | "whatsapp"; state: "live" | "console" | "off"; from: string; kinds?: WhatsAppKind[]; phones?: number };
 
 /**
  * «Каналы отправки»: how each channel goes from this deployment, by its env
  * (the names only are in the code: MESSAGGIO_LOGIN and MESSAGGIO_SENDER,
+ * MESSAGGIO_WA_FROM and the MESSAGGIO_WA_TEMPLATE_* of src/lib/sms.ts,
  * RESEND_API_KEY and EMAIL_FROM, VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY).
  * `from` is what a client sees as the sender; no key is ever shown.
+ * WhatsApp says only whether it goes, and for what. `pushPhones`, when
+ * given, is how many of the team's phones take push (pushPhones below).
  */
-export function transports(env: Env = process.env): { list: Transport[]; testRun: boolean } {
+export function transports(env: Env = process.env, pushPhones?: number): { list: Transport[]; testRun: boolean } {
   const sms = smsTransport(env);
   const email = emailTransport(env);
+  const wa = whatsappKinds(env);
+  const push: Transport = { ch: "push", state: pushConfigured(env) ? "live" : "off", from: "" };
+  if (pushPhones !== undefined) push.phones = pushPhones;
   return {
     list: [
       { ch: "sms", state: sms === "messaggio" ? "live" : sms === "console" ? "console" : "off", from: sms === "messaggio" ? String(env.MESSAGGIO_SENDER ?? "").trim() : "" },
+      { ch: "whatsapp", state: wa.length ? "live" : "off", from: "", kinds: wa },
       { ch: "email", state: email === "resend" ? "live" : email === "console" ? "console" : "off", from: email === "resend" ? String(env.EMAIL_FROM ?? "").trim() : "" },
-      { ch: "push", state: pushConfigured(env) ? "live" : "off", from: "" },
+      push,
     ],
     testRun: testRun(env),
   };
+}
+
+/** How many of the salon's team phones take push now: live subscriptions of its active logins. */
+export async function pushPhones(q: Querier, businessId: string): Promise<number> {
+  const [r] = await q<{ n: number }>(
+    `select count(*)::int as n
+       from push_subscriptions p join users u on u.id = p.user_id
+      where u.business_id = $1 and u.active and p.retired_at is null`,
+    [businessId],
+  );
+  return Number(r?.n ?? 0);
 }
 
 export type TypeDetail = TypeRow & {

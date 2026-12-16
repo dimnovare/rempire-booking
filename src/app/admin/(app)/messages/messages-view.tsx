@@ -8,20 +8,26 @@
  *
  * **From 900px:** the title with its star and the breadcrumb «Отчёты»; the
  * filters (the day it was queued, the type, the status, the channel, a
- * search by the recipient, the page size and the lime «Показать»);
- * «Найдено N»; the table: the date, the contact (the client's card when
- * he is known, the phone or e-mail under the name), what it said, its type,
- * its status with the time of it, its channel with the service that carried
- * it.
+ * search by the recipient, the page size and the lime «Показать»); the
+ * channel as chips with their counts, applied at once: «Все», «SMS»,
+ * «WhatsApp» (the SMS that went WhatsApp first), «E-mail», «Push» (round
+ * 21, board 9); «Найдено N»; the table across the page: the date, the
+ * contact (the client's card when he is known, the phone or e-mail under
+ * the name), what it said, its type, its status with the time of it, its
+ * channel with the service that carried it: «WhatsApp → SMS» for a message
+ * Messaggio was asked to try by WhatsApp first. A row opens nothing; a line
+ * under the table says what that route means, and that which of the two
+ * delivered is not known yet (no delivery report from Messaggio).
  *
- * **A phone:** a card per message, the filters in a sheet.
+ * **A phone:** a card per message, the filters in a sheet (the channel,
+ * WhatsApp too, as a list there).
  *
  * The filters are a draft until «Показать»; every question after the
  * page's own first is asked by an action.
  */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { MESSAGE_CHANNELS, MESSAGE_KIND_GROUPS, MESSAGE_PAGE_SIZES, MESSAGE_Q_MAX, MESSAGE_STATUSES, type MessageQuery } from "@/lib/admin/message-filter";
+import { MESSAGE_CHANNEL_FILTERS, MESSAGE_KIND_GROUPS, MESSAGE_PAGE_SIZES, MESSAGE_Q_MAX, MESSAGE_STATUSES, type MessageQuery } from "@/lib/admin/message-filter";
 import type { MessageList, MessageRow, MessagesMay } from "@/lib/admin/message-log";
 import { FunnelIcon, NextIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
@@ -29,6 +35,7 @@ import { Pager } from "../clients/base-actions";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { listMessagesAction } from "./actions";
+import "./messages.css";
 
 type Asked = Required<MessageQuery>;
 
@@ -96,13 +103,19 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
     window.scrollTo({ top: 0 });
   };
   const set = (patch: Partial<Asked>) => setDraft((cur) => ({ ...cur, ...patch }));
+  /** A channel chip: applied at once, to the question as it was last asked (as the page size is). */
+  const pickChannel = (channel: string) => {
+    set({ channel });
+    setAsked({ ...asked, channel, page: 1 });
+  };
 
   const when = new Intl.DateTimeFormat(A.intl, { timeZone: tz, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const short = new Intl.DateTimeFormat(A.intl, { timeZone: tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const kindOf = (m: MessageRow) => V.kinds[m.kind] ?? m.kind;
   const statusOf = (m: MessageRow) => V.statuses[m.status] ?? m.status;
   const statusTime = (m: MessageRow) => (m.statusAt == null ? "" : m.status === "queued" || m.status === "sending" ? V.due(short.format(m.statusAt)) : short.format(m.statusAt));
-  const channelOf = (m: MessageRow) => V.channels[m.channel] ?? m.channel;
+  // WhatsApp first: the route, not the row's channel alone
+  const channelOf = (m: MessageRow) => (m.route ? V.waFirst : (V.channels[m.channel] ?? m.channel));
   const carrier = (m: MessageRow) => [m.provider ? (V.providers[m.provider] ?? m.provider) : "", m.channel === "sms" && m.segments && m.segments > 1 ? V.parts(m.segments) : ""].filter(Boolean).join(" · ");
   const nameOf = (m: MessageRow) => m.name || (m.toStaff ? V.someLogin : V.noName);
 
@@ -135,7 +148,7 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
   const channelPick = (
     <select aria-label={V.channel} value={draft.channel} onChange={(e) => set({ channel: e.target.value })}>
       <option value="">{V.allChannels}</option>
-      {MESSAGE_CHANNELS.map((k) => (
+      {MESSAGE_CHANNEL_FILTERS.map((k) => (
         <option key={k} value={k}>
           {V.channels[k]}
         </option>
@@ -212,10 +225,9 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
             {dateField("to")}
           </label>
         </div>
-        <div className="rc-grid">
+        <div className="rc-grid msg-grid">
           {kindPick}
           {statusPick}
-          {channelPick}
           {searchField}
         </div>
         <div className="rc-run">
@@ -294,6 +306,15 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
         </div>
       )}
 
+      <div className="msg-chips only-wide" role="group" aria-label={V.channel}>
+        {(["", ...MESSAGE_CHANNEL_FILTERS] as const).map((k) => (
+          <button key={k || "all"} type="button" className="msg-chip" aria-pressed={asked.channel === k} onClick={() => pickChannel(k)}>
+            {k ? V.channels[k] : V.chipAll}
+            <span className="num">{data.counts[k || "all"]}</span>
+          </button>
+        ))}
+      </div>
+
       <p className={`rc-found${failed ? " is-bad" : ""}`} role="status">
         {failed ? (
           A.error
@@ -337,8 +358,8 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
                       <span className={`msg-st is-${m.status}`}>{statusOf(m)}</span>
                       {statusTime(m) && <small>{statusTime(m)}</small>}
                     </td>
-                    <td data-col="channel">
-                      <span>{channelOf(m)}</span>
+                    <td data-col="channel" title={m.route ? V.waRoute : undefined}>
+                      <span className={m.route ? "msg-route" : undefined}>{channelOf(m)}</span>
                       {carrier(m) && <small>{carrier(m)}</small>}
                     </td>
                   </tr>
@@ -365,6 +386,7 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
               </li>
             ))}
           </ul>
+          {(asked.channel === "whatsapp" || data.rows.some((m) => m.route)) && <p className="adm-meta msg-wa-note">{V.waNote}</p>}
         </div>
       )}
 

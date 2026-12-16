@@ -11,10 +11,10 @@ import type { VisitForSheet } from "@/lib/admin/records";
 import { requireAdmin } from "@/lib/auth/current";
 import { query } from "@/lib/db";
 
-/** «предстоящие» / «прошедшие», and «Подробнее» (an offset and a page size). */
-export async function listVisitsAction(raw: { when?: string; offset?: number; limit?: number }): Promise<DashVisits> {
+/** «предстоящие» / «прошедшие», or one of today's numbers (pick), and «Подробнее» (an offset and a page size). */
+export async function listVisitsAction(raw: { when?: string; pick?: string | null; offset?: number; limit?: number }): Promise<DashVisits> {
   const { user, business } = await requireAdmin();
-  return listDashVisits(query, business, { when: raw?.when, offset: raw?.offset, limit: raw?.limit }, user);
+  return listDashVisits(query, business, { when: raw?.when, pick: raw?.pick, offset: raw?.offset, limit: raw?.limit }, user);
 }
 
 /** «Лента активности по записям»: a filter, and its next page. */

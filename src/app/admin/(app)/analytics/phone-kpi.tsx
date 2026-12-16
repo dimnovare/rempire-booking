@@ -88,7 +88,8 @@ export function PhoneKpiView({ initial, staff, today }: { initial: PhoneKpi; sta
     data.per === "day" ? K.revenueDay(fmt(A.intl, P.from, { day: "numeric", month: "long" })) : data.per === "week" ? K.revenueWeek : data.per === "month" ? K.revenueMonth(monthName) : K.revenueRange;
   const vs =
     data.per === "day" ? K.vsDay(fmt(A.intl, data.prev.from, { day: "numeric", month: "long" })) : data.per === "week" ? K.vsWeek : data.per === "month" ? K.vsMonth(Number(data.prev.from.slice(5, 7)) - 1) : K.vsRange;
-  const change = data.revenue.change;
+  // too few visits before: no change shown at all («↑ 9502 %» means nothing)
+  const change = data.compared ? data.revenue.change : null;
   const days = Array.from({ length: 7 }, (_, i) => fmt(A.intl, addDay(MONDAY, i), { weekday: "short" }).replace(".", ""));
   const top = Math.max(1, ...data.bars.map((b) => b.cents));
   const who = q.staffId ? (staff.find((s) => s.id === q.staffId)?.name ?? K.allStaff) : K.allStaff;

@@ -957,7 +957,12 @@ export const ru = {
     statuses: { queued: "В очереди", sending: "Отправляется", sent: "Отправлено", opened: "Открыто", failed: "Не доставлено", cancelled: "Отменено", skipped: "Не отправлено" } as Record<string, string>,
     channel: "Канал",
     allChannels: "Все каналы",
-    channels: { sms: "SMS", email: "E-mail", push: "Push" } as Record<string, string>,
+    channels: { sms: "SMS", whatsapp: "WhatsApp", email: "E-mail", push: "Push" } as Record<string, string>,
+    // round 21 (board 9): WhatsApp first is an SMS row whose payload says so
+    waFirst: "WhatsApp → SMS",
+    waRoute: "Сначала WhatsApp; если не дошло — SMS",
+    waNote: "«WhatsApp → SMS»: Messaggio сначала пробует WhatsApp, а если не дошло — отправляет SMS. Каким из двух сообщение дошло, пока не видно: Messaggio ещё не присылает нам отчёт о доставке.",
+    chipAll: "Все",
     // the service that carried it; «console» is a test server that sends nothing
     providers: { resend: "Resend", messaggio: "Messaggio", webpush: "Web Push", console: "Тест, без отправки" } as Record<string, string>,
     parts: (n: number) => `${n} ${plural(n, "часть", "части", "частей")}`,
@@ -1447,7 +1452,7 @@ export const ru = {
     tabs: { types: "Типы уведомлений", channels: "Каналы отправки" },
     groups: { client: "Клиенту", salon: "Администратору", staff: "Сотруднику" } as Record<string, string>,
     count: (on: number, all: number) => `включено ${on} из ${all}`,
-    ch: { sms: "SMS", email: "E-mail", push: "Push" } as Record<string, string>,
+    ch: { sms: "SMS", whatsapp: "WhatsApp", email: "E-mail", push: "Push" } as Record<string, string>,
     chLow: { sms: "SMS", email: "e-mail", push: "push" } as Record<string, string>,
     types: {
       reminder: "Напоминание о визите",
@@ -1510,6 +1515,12 @@ export const ru = {
       off: "выключено",
     },
     loginsOff: "у каждого выключено, пока он сам не включит",
+    // round 21 (board 10): with «Подтверждение» off these e-mails have no address to go to
+    held: "не уходит: выключено подтверждение",
+    heldMail: "e-mail не уходит без подтверждения",
+    heldChip: "Не уходит: выключено письмо-подтверждение",
+    heldNote: "E-mail этого уведомления уходит только на адрес, на который ушло письмо-подтверждение записи. Это письмо («Запись создана») выключено, поэтому e-mail сейчас не уходит, даже если он включён здесь.",
+    heldLink: "Открыть «Запись создана»",
     foot: [
       "SMS уходят на английском, одной частью (до 160 символов). Письма и push — на языке записи или сотрудника.",
       "Одному клиенту любой тип можно отключить в его карточке, вкладка «Уведомления».",
@@ -1584,10 +1595,17 @@ export const ru = {
         sms: "SMS клиентам: напоминания, поздравления, приглашения.",
         email: "Письма клиентам: подтверждения, переносы, отмены, напоминания.",
         push: "Push на телефоны: клиентам, администратору и барберам.",
+        whatsapp: "Код записи и напоминание о визите: сначала WhatsApp, а если не дошло — SMS.",
       } as Record<string, string>,
       from: { sms: "Отправитель", email: "Адрес отправителя" } as Record<string, string>,
       test: "Тестовый запуск: SMS уходят только на тестовые номера, письма — в тестовый ящик.",
       setup: "Подключение настраивается на сервере, не здесь.",
+      // round 21 (board 10): WhatsApp says whether it goes and for what; push how many phones take it
+      waOff: "Не подключён",
+      waNone: "Всё уходит по SMS.",
+      waKinds: (list: string) => `Сначала WhatsApp: ${list}.`,
+      waKind: { code: "код записи", reminder: "напоминание о визите" } as Record<string, string>,
+      phones: (n: number) => (n ? `Подключено телефонов сотрудников: ${n}` : "Пока ни один телефон сотрудника не подключён."),
       log: "Что ушло и что нет — в отчёте «Сообщения».",
     },
   },
@@ -1680,6 +1698,8 @@ export const ru = {
     apply: "Применить",
     noBase: "В прошлом периоде был 0: сравнивать не с чем.",
     prevWas: (v: string) => `Прошлый период: ${v}`,
+    // round 21: too few visits before, so no change is shown
+    fewBefore: (n: number) => `Изменения к прошлому периоду не показаны: в нём меньше ${n} визитов.`,
     sales: "Продажи",
     total: "Итого",
     services: "Услуги",
@@ -1744,6 +1764,14 @@ export const ru = {
     cameN: (n: number) => `${plural(n, "пришёл", "пришли", "пришли")} ${n}`,
     noShowN: (n: number) => `не ${plural(n, "пришёл", "пришли", "пришли")} ${n}`,
     pill: { wait: "Ждём", confirmed: "Подтверждена", came: "Пришёл", noShow: "Не пришёл" } as Record<string, string>,
+    // round 21 (board 4): today's numbers on top; a number tapped lists its visits
+    todayNums: "Сегодня",
+    stats: { visits: "Визитов сегодня", came: "Пришли", waiting: "Ждём", noShow: "Не пришли", online: "Записались онлайн сегодня" } as Record<string, string>,
+    pickedList: (what: string) => `Визиты: ${what.charAt(0).toLowerCase()}${what.slice(1)}`,
+    noPicked: "Таких визитов сегодня нет.",
+    // the table from 900px
+    cols: { time: "Время", client: "Клиент", service: "Услуга", staff: "Барбер", status: "Статус", sum: "Сумма" },
+    nowAt: (t: string) => `Сейчас ${t}`,
     // a phone: the two panels as two tabs
     tabs: "Что показать",
     tabVisits: (n: number) => `Визиты (${n})`,

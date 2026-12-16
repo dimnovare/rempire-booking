@@ -4,7 +4,8 @@
  * «Основные показатели» (analytics/), laid out as the tool's page measures
  * (docs/altegio-pages.md, «D. Dashboards»): the title with its star and the
  * breadcrumb «Отчёты»; «Период» with the date range, «Выбрано N дней» and
- * «Фильтры»; then one 800px column of three cards 24px apart:
+ * «Фильтры»; then the three cards, side by side from 1400px, two a row
+ * from 1100px, one under the other below (round 21, board 3):
  *
  *   «Продажи»        Итого · Услуги · Товары, the line chart, then the three
  *                    averages and the footnote;
@@ -17,7 +18,10 @@
  *
  * A card: its name and an (i) that says how we count it, the value, the
  * change against the period before (red down, grey none, green up; «—»
- * when the period before had nothing), a line under it.
+ * when the period before had nothing), a line under it. With fewer than
+ * CHANGE_MIN_VISITS visits in the period before no change is shown at all,
+ * and a line under «Период» says why. The charts are quiet: dark for the
+ * main series, grey for the others, lime only for the working time.
  *
  * The period and the barber are the page's address: a new one is a new page
  * from the server. «Посмотреть клиентов» asks an action for the names and
@@ -26,7 +30,7 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useTransition } from "react";
 import type { Figure, KpiClientKind, KpiClients, KpiReport } from "@/lib/admin/dashboards";
 import { addMonths } from "@/lib/admin/record-filter";
 import { addDays } from "@/lib/tz";
@@ -39,6 +43,7 @@ import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { kpiClientsAction } from "./actions";
 import { LineChart, StackedBars } from "./charts";
+import "./analytics.css";
 
 type Option = { id: string; name: string; active: boolean };
 
@@ -50,23 +55,30 @@ export type KpiViewProps = {
   staff: Option[];
   /** a name in «Посмотреть клиентов» opens the client's card */
   cards: boolean;
+  /** dashboards.ts CHANGE_MIN_VISITS: the line that says why no change is shown */
+  minVisits: number;
 };
 
-/** The tool's chart colours (docs/altegio-pages.md, «Charts»). */
+/**
+ * Quiet charts (round 21, board 3): the main series dark, the others grey,
+ * lime only for the working time (the salon's lime, docs/brand.md).
+ */
 const C = {
-  total: "#6644e0",
-  services: "#df7800",
-  goods: "#72bef4",
-  fresh: "rgba(114, 189, 243, .85)",
-  regular: "rgba(102, 68, 224, .85)",
-  /* the salon's lime (docs/brand.md), not the tool's yellow */
-  busy: "#e9fc53",
-  noShow: "#72bef4",
+  total: "var(--fg)",
+  services: "var(--dim)",
+  goods: "var(--dim)",
+  fresh: "var(--fg)",
+  regular: "var(--line-2)",
+  busy: "var(--lime)",
+  noShow: "var(--fg)",
 };
 
 const noon = (date: string) => new Date(`${date}T12:00:00Z`);
 
-export function KpiView({ report, days, today, staff, cards }: KpiViewProps) {
+/** The report's changes are shown (KpiReport.compared): false hides every one of them. */
+const Compared = createContext(true);
+
+export function KpiView({ report, days, today, staff, cards, minVisits }: KpiViewProps) {
   const A = useA();
   const D = A.dash;
   const router = useRouter();
@@ -119,89 +131,94 @@ export function KpiView({ report, days, today, staff, cards }: KpiViewProps) {
         <span className="dsk-label">{D.picked(days)}</span>
         <FiltersPicker staff={staff} picked={report.staffId} onPick={(id) => go(report.period.from, report.period.to, id)} />
       </div>
+      {!report.compared && <p className="dsk-few">{D.fewBefore(minVisits)}</p>}
 
-      <section className="dsk-card" aria-labelledby="dsk-sales">
-        <h2 id="dsk-sales">{D.sales}</h2>
-        <div className="dsk-kpis">
-          <Kpi label={D.total} hint={D.hints.total} fig={S.total} value={f.eur} sub={D.ops(S.totalOps.cur)} />
-          <Kpi label={D.services} hint={D.hints.services} fig={S.services} value={f.eur} sub={D.ops(S.servicesOps.cur)} />
-          <Kpi label={D.goods} hint={D.hints.goods} fig={S.goods} value={f.eur} sub={D.ops(S.goodsOps.cur)} />
-        </div>
-        <LineChart
-          dates={dates}
-          dayLabel={f.short}
-          dayTitle={f.long}
-          format={f.eur}
-          label={D.sales}
-          minTop={10_000}
-          series={[
-            { key: "total", label: D.legend.total, color: C.total, values: S.days.map((d) => d.servicesCents + d.goodsCents) },
-            { key: "services", label: D.legend.services, color: C.services, values: S.days.map((d) => d.servicesCents) },
-            { key: "goods", label: D.legend.goods, color: C.goods, values: S.days.map((d) => d.goodsCents) },
-          ]}
-        />
-        <div className="dsk-kpis">
-          <Kpi label={D.avgVisit} hint={D.hints.avgVisit} fig={S.avgVisit} value={f.eur} />
-          <Kpi label={D.avgService} hint={D.hints.avgService} fig={S.avgService} value={f.eur} />
-          <Kpi label={D.avgGoods} hint={D.hints.avgGoods} fig={S.avgGoods} value={f.eur} />
-        </div>
-        <p className="dsk-foot">{D.salesNote}</p>
-      </section>
+      <Compared.Provider value={report.compared}>
+      <div className="dsk-cols">
+        <section className="dsk-card" aria-labelledby="dsk-sales">
+          <h2 id="dsk-sales">{D.sales}</h2>
+          <div className="dsk-kpis">
+            <Kpi label={D.total} hint={D.hints.total} fig={S.total} value={f.eur} sub={D.ops(S.totalOps.cur)} />
+            <Kpi label={D.services} hint={D.hints.services} fig={S.services} value={f.eur} sub={D.ops(S.servicesOps.cur)} />
+            <Kpi label={D.goods} hint={D.hints.goods} fig={S.goods} value={f.eur} sub={D.ops(S.goodsOps.cur)} />
+          </div>
+          <LineChart
+            dates={dates}
+            dayLabel={f.short}
+            dayTitle={f.long}
+            format={f.eur}
+            label={D.sales}
+            minTop={10_000}
+            series={[
+              { key: "total", label: D.legend.total, color: C.total, values: S.days.map((d) => d.servicesCents + d.goodsCents) },
+              { key: "services", label: D.legend.services, color: C.services, values: S.days.map((d) => d.servicesCents) },
+              { key: "goods", label: D.legend.goods, color: C.goods, dash: true, values: S.days.map((d) => d.goodsCents) },
+            ]}
+          />
+          <div className="dsk-kpis">
+            <Kpi label={D.avgVisit} hint={D.hints.avgVisit} fig={S.avgVisit} value={f.eur} />
+            <Kpi label={D.avgService} hint={D.hints.avgService} fig={S.avgService} value={f.eur} />
+            <Kpi label={D.avgGoods} hint={D.hints.avgGoods} fig={S.avgGoods} value={f.eur} />
+          </div>
+          <p className="dsk-foot">{D.salesNote}</p>
+        </section>
 
-      <section className="dsk-card" aria-labelledby="dsk-visits">
-        <div className="dsk-card-head">
-          <h2 id="dsk-visits">{D.attendance}</h2>
-          <Hint text={D.hints.attendance} />
-        </div>
-        <div className="dsk-kpis">
-          <Kpi label={D.clients} hint={D.hints.clients} fig={V.clients} value={f.num} see={() => setList("clients")} />
-          <Kpi label={D.visits} hint={D.hints.visits} fig={V.visits} value={f.num} />
-          <Kpi label={D.records} hint={D.hints.records} fig={V.records} value={f.num} />
-        </div>
-        <StackedBars
-          dates={dates}
-          dayLabel={f.short}
-          dayTitle={f.long}
-          format={f.num}
-          total={f.num}
-          label={D.attendance}
-          minTop={4}
-          series={[
-            { key: "fresh", label: D.legend.fresh, color: C.fresh, values: V.days.map((d) => d.fresh) },
-            { key: "regular", label: D.legend.regular, color: C.regular, values: V.days.map((d) => d.regular) },
-          ]}
-        />
-        <div className="dsk-kpis">
-          <Kpi label={D.fresh} hint={D.hints.fresh} fig={V.fresh} value={f.num} see={() => setList("fresh")} />
-          <Kpi label={D.regular} hint={D.hints.regular} fig={V.regular} value={f.num} see={() => setList("regular")} />
-          <Kpi label={D.lost} hint={D.hints.lost} fig={V.lost} value={f.num} see={() => setList("lost")} />
-        </div>
-      </section>
+        <section className="dsk-card" aria-labelledby="dsk-visits">
+          <div className="dsk-card-head">
+            <h2 id="dsk-visits">{D.attendance}</h2>
+            <Hint text={D.hints.attendance} />
+          </div>
+          <div className="dsk-kpis">
+            <Kpi label={D.clients} hint={D.hints.clients} fig={V.clients} value={f.num} see={() => setList("clients")} />
+            <Kpi label={D.visits} hint={D.hints.visits} fig={V.visits} value={f.num} />
+            <Kpi label={D.records} hint={D.hints.records} fig={V.records} value={f.num} />
+          </div>
+          <StackedBars
+            dates={dates}
+            dayLabel={f.short}
+            dayTitle={f.long}
+            format={f.num}
+            total={f.num}
+            label={D.attendance}
+            minTop={4}
+            series={[
+              { key: "fresh", label: D.legend.fresh, color: C.fresh, values: V.days.map((d) => d.fresh) },
+              { key: "regular", label: D.legend.regular, color: C.regular, values: V.days.map((d) => d.regular) },
+            ]}
+          />
+          <div className="dsk-kpis">
+            <Kpi label={D.fresh} hint={D.hints.fresh} fig={V.fresh} value={f.num} see={() => setList("fresh")} />
+            <Kpi label={D.regular} hint={D.hints.regular} fig={V.regular} value={f.num} see={() => setList("regular")} />
+            <Kpi label={D.lost} hint={D.hints.lost} fig={V.lost} value={f.num} see={() => setList("lost")} />
+          </div>
+        </section>
 
-      <section className="dsk-card" aria-labelledby="dsk-fill">
-        <h2 id="dsk-fill">{D.fill}</h2>
-        <div className="dsk-kpis">
-          <Kpi label={D.done} hint={D.hints.done} fig={F.done} value={f.num} sub={share(F.done.cur)} />
-          <Kpi label={D.open} hint={D.hints.open} fig={F.open} value={f.num} sub={share(F.open.cur)} />
-          <Kpi label={D.cancelled} hint={D.hints.cancelled} fig={F.cancelled} value={f.num} sub={share(F.cancelled.cur)} />
-        </div>
-        <StackedBars
-          dates={dates}
-          dayLabel={f.short}
-          dayTitle={f.long}
-          format={f.pct}
-          total={(n) => f.pct(Math.round(n))}
-          label={D.fill}
-          minTop={10}
-          series={[
-            { key: "busy", label: D.legend.busy, color: C.busy, values: F.days.map((d) => d.busyPct ?? 0) },
-            { key: "noShow", label: D.legend.noShow, color: C.noShow, values: F.days.map((d) => d.noShowPct ?? 0) },
-          ]}
-        />
-        <div className="dsk-kpis">
-          <Kpi label={D.avgFill} hint={D.hints.avgFill} fig={F.avg} value={f.pct} sub={D.perDay} />
-        </div>
-      </section>
+        <section className="dsk-card" aria-labelledby="dsk-fill">
+          <h2 id="dsk-fill">{D.fill}</h2>
+          <div className="dsk-kpis">
+            <Kpi label={D.done} hint={D.hints.done} fig={F.done} value={f.num} sub={share(F.done.cur)} />
+            <Kpi label={D.open} hint={D.hints.open} fig={F.open} value={f.num} sub={share(F.open.cur)} />
+            <Kpi label={D.cancelled} hint={D.hints.cancelled} fig={F.cancelled} value={f.num} sub={share(F.cancelled.cur)} />
+          </div>
+          <StackedBars
+            dates={dates}
+            dayLabel={f.short}
+            dayTitle={f.long}
+            format={f.pct}
+            total={(n) => f.pct(Math.round(n))}
+            label={D.fill}
+            minTop={10}
+            series={[
+              { key: "busy", label: D.legend.busy, color: C.busy, values: F.days.map((d) => d.busyPct ?? 0) },
+              { key: "noShow", label: D.legend.noShow, color: C.noShow, values: F.days.map((d) => d.noShowPct ?? 0) },
+            ]}
+          />
+          <div className="dsk-kpis">
+            <Kpi label={D.avgFill} hint={D.hints.avgFill} fig={F.avg} value={f.pct} sub={D.perDay} />
+          </div>
+        </section>
+      </div>
+      </Compared.Provider>
 
       {list && <ClientsSheet kind={list} report={report} cards={cards} format={f.dmy} onClose={() => setList(null)} />}
     </div>
@@ -235,6 +252,7 @@ export function Change({ fig, value }: { fig: Figure; value: (n: number) => stri
 
 function Kpi({ label, hint, fig, value, sub, see }: { label: string; hint: string; fig: Figure; value: (n: number) => string; sub?: string; see?: () => void }) {
   const D = useA().dash;
+  const compared = useContext(Compared);
   return (
     <div className="dsk-kpi">
       <div className="dsk-kpi-top">
@@ -243,7 +261,7 @@ function Kpi({ label, hint, fig, value, sub, see }: { label: string; hint: strin
       </div>
       <div className="dsk-kpi-val">
         <b className="num">{value(fig.cur)}</b>
-        <Change fig={fig} value={value} />
+        {compared && <Change fig={fig} value={value} />}
       </div>
       {sub && <small>{sub}</small>}
       {see && (

@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { cleanMessages, defaultMessages, messageQuestion, MESSAGE_Q_MAX } from "@/lib/admin/message-filter";
-import { listMessageLog, messageContent, messagesMay, type ContentInput } from "@/lib/admin/message-log";
+import { listMessageLog, messageContent, messagesMay, routeOf, type ContentInput } from "@/lib/admin/message-log";
 import { maskEmail, maskPhone, type Holder } from "@/lib/auth/rights";
 import { legacyHolder } from "@/lib/auth/rights-store";
 import { closeDb, query } from "@/lib/db";
@@ -273,6 +273,28 @@ describe("the filters and the pages", () => {
     expect((await list({ status: "failed" })).rows.map((m) => m.content)).toEqual(["Ждём вас"]);
     expect((await list({ status: "skipped", channel: "push" })).total).toBe(1);
     expect((await list({ kind: "reminder", channel: "email" })).total).toBe(0);
+  });
+
+  it("WhatsApp first (round 21): the row's route, a chip of its own, every chip counted", async () => {
+    const wa = await add({ kind: "reminder", visit: valVisit, at: "2026-11-10T10:00:00Z", provider: "messaggio", payload: { channels: ["whatsapp", "sms"] } });
+    const sms = await add({ kind: "reminder", visit: jevVisit, at: "2026-11-10T11:00:00Z", provider: "messaggio" });
+    await add({ kind: "confirmation", channel: "email", visit: valVisit, at: "2026-11-10T12:00:00Z" });
+    const r = await list();
+    expect(r.rows.find((m) => m.id === wa)?.route).toEqual(["whatsapp", "sms"]);
+    expect(r.rows.find((m) => m.id === sms)?.route).toBeNull();
+    // a WhatsApp-first message is an SMS row too: «SMS» counts it, «WhatsApp» counts it alone
+    expect(r.counts).toEqual({ all: 3, sms: 2, whatsapp: 1, email: 1, push: 0 });
+    const only = await list({ channel: "whatsapp" });
+    expect(only.rows.map((m) => m.id)).toEqual([wa]);
+    expect(only.total).toBe(1);
+    // the chips count the question as asked but its channel
+    expect(only.counts).toEqual(r.counts);
+    expect((await list({ kind: "confirmation" })).counts).toEqual({ all: 1, sms: 0, whatsapp: 0, email: 1, push: 0 });
+    expect((await list({ kind: "birthday" })).counts).toEqual({ all: 0, sms: 0, whatsapp: 0, email: 0, push: 0 });
+    expect(cleanMessages({ channel: "whatsapp" }).channel).toBe("whatsapp");
+    expect(routeOf({ channels: ["whatsapp", "sms"] })).toEqual(["whatsapp", "sms"]);
+    expect(routeOf({ channels: ["sms"] })).toBeNull();
+    expect(routeOf(null)).toBeNull();
   });
 
   it("by the salon's days, not UTC's", async () => {

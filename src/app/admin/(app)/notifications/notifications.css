@@ -47,7 +47,9 @@
 .ntf-tr-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .ntf-tr-card { gap: 8px; }
 .ntf-tr-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ntf-tr-head h2 { font: 500 16px/20px var(--body); }
+.ntf-tr-head h2 { font: 500 16px/20px var(--body); white-space: nowrap; }
+/* a long state wraps in its pill on a phone rather than break the channel's name («E-/mail») */
+.ntf-tr-head .ntf-state { min-width: 0; height: auto; min-height: 24px; padding: 4px 8px; line-height: 16px; white-space: normal; text-align: right; }
 .ntf-state { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 12px; font: 500 12px/1 var(--body); white-space: nowrap; }
 .ntf-state.is-live { background: #e3f4ec; color: #17845a; }
 .ntf-state.is-console { background: #fff4d6; color: #8a6100; }
@@ -95,6 +97,11 @@
 .ntf-meter-bar i { position: absolute; inset: 0 auto 0 0; background: #2fb344; }
 .ntf-meter-bar.is-many i { background: #f59f00; }
 .ntf-warn { color: #8a6100; }
+/* round 21 (board 10): an e-mail that does not go, as «Запись создана» (the confirmation) is off */
+.ntf-held { color: var(--warn); }
+.ntf-row.is-off .ntf-name small .ntf-held { color: inherit; }
+.ntf-chip.is-held { text-decoration: line-through; }
+.ntf-held-note { border-color: var(--warn); }
 
 /* the letter's own text («Дополнительная информация в Email»), folded under the e-mail's card */
 .ntf-extra { border-top: 1px solid #e9ecf2; }

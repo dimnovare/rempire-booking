@@ -7,7 +7,9 @@
  * console transports.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { notifyMay, loadSample, previews, saveType, transports, typeDetail, typeRows } from "@/lib/admin/notification-store";
+import { lineOf } from "@/app/admin/(app)/notifications/words";
+import { ru as copyRu } from "@/app/admin/copy.ru";
+import { notifyMay, loadSample, previews, pushPhones, saveType, transports, typeDetail, typeRows } from "@/lib/admin/notification-store";
 import { checkTemplate, DEFAULT_SMS, renderSms, smsCount, smsWords, standardSms, tokensIn } from "@/lib/admin/notification-text";
 import {
   applyChange,
@@ -18,6 +20,7 @@ import {
   EMAIL_TEXT_MAX,
   EMAIL_TEXT_TYPES,
   emailText,
+  heldByConfirmation,
   NOTIFY_DEFAULTS,
   OFF_BY_DEFAULT,
   noShowDelay,
@@ -569,6 +572,7 @@ describe("what the pages show", () => {
   it("how each channel goes from here: by the env, never a key", () => {
     expect(transports({ NODE_ENV: "production" }).list).toEqual([
       { ch: "sms", state: "off", from: "" },
+      { ch: "whatsapp", state: "off", from: "", kinds: [] },
       { ch: "email", state: "off", from: "" },
       { ch: "push", state: "off", from: "" },
     ]);
@@ -576,6 +580,7 @@ describe("what the pages show", () => {
     expect(live).toEqual({
       list: [
         { ch: "sms", state: "live", from: "REMPIRE" },
+        { ch: "whatsapp", state: "off", from: "", kinds: [] },
         { ch: "email", state: "live", from: "hello@example.test" },
         { ch: "push", state: "live", from: "" },
       ],
@@ -583,6 +588,73 @@ describe("what the pages show", () => {
     });
     expect(JSON.stringify(live)).not.toContain("test-login");
     expect(JSON.stringify(live)).not.toContain("test-key");
-    expect(transports({ NODE_ENV: "development" }).list.map((t) => t.state)).toEqual(["console", "console", "off"]);
+    expect(transports({ NODE_ENV: "development" }).list.map((t) => t.state)).toEqual(["console", "off", "console", "off"]);
+  });
+
+  it("WhatsApp (round 21): «Работает» only with Messaggio, its sender and a template; which messages; never a value", () => {
+    const wa = (env: Record<string, string>) => transports({ NODE_ENV: "production", MESSAGGIO_LOGIN: "test-login", MESSAGGIO_SENDER: "REMPIRE", ...env }).list.find((t) => t.ch === "whatsapp");
+    expect(wa({})).toEqual({ ch: "whatsapp", state: "off", from: "", kinds: [] });
+    // a sender with no template sends nothing by WhatsApp
+    expect(wa({ MESSAGGIO_WA_FROM: "wa-sender-test" })?.state).toBe("off");
+    expect(wa({ MESSAGGIO_WA_FROM: "wa-sender-test", MESSAGGIO_WA_TEMPLATE_REMINDER: "tpl-reminder" })).toEqual({ ch: "whatsapp", state: "live", from: "", kinds: ["reminder"] });
+    const both = wa({ MESSAGGIO_WA_FROM: "wa-sender-test", MESSAGGIO_WA_TEMPLATE_CODE: "tpl-code", MESSAGGIO_WA_TEMPLATE_REMINDER: "tpl-reminder" });
+    expect(both?.kinds).toEqual(["code", "reminder"]);
+    expect(JSON.stringify(both)).not.toMatch(/wa-sender-test|tpl-/);
+    // SMS to the console: no WhatsApp either
+    expect(transports({ NODE_ENV: "production", SMS_TRANSPORT: "console", MESSAGGIO_WA_FROM: "wa-sender-test", MESSAGGIO_WA_TEMPLATE_CODE: "tpl-code" }).list[1].state).toBe("off");
+    // push: how many of the team's phones take it, when the page counted them
+    expect(transports({ NODE_ENV: "production" }, 3).list.find((t) => t.ch === "push")).toEqual({ ch: "push", state: "off", from: "", phones: 3 });
+  });
+
+  it("push counts the team's live phones only: not a retired one, not a switched-off login's", async () => {
+    const was = await pushPhones(query, demo.business.id);
+    await saveSubscription(query, owner, { endpoint: "https://push.example.test/count-owner", p256dh: "p256", auth: "auth", label: "test" });
+    await saveSubscription(query, desk, { endpoint: "https://push.example.test/count-desk", p256dh: "p256", auth: "auth", label: "test" });
+    expect(await pushPhones(query, demo.business.id)).toBe(was + 2);
+    await query("update push_subscriptions set retired_at = now(), retired_reason = 'user' where endpoint = $1", ["https://push.example.test/count-desk"]);
+    expect(await pushPhones(query, demo.business.id)).toBe(was + 1);
+    await query("update users set active = false where id = $1", [owner]);
+    try {
+      expect(await pushPhones(query, demo.business.id)).toBe(was);
+    } finally {
+      await query("update users set active = true where id = $1", [owner]);
+    }
+  });
+
+  it("«Запись создана» off: the e-mails that need its address say they do not go (round 21)", () => {
+    const all = { open: true, sms: true, email: true, push: true, system: true };
+    const on = readNotify({});
+    const off = readNotify({ notifications: { off: ["confirmation"] } });
+    const held = (ns: typeof on) => TYPES.flatMap((t) => t.channels.filter((ch) => heldByConfirmation(ns, t.key, ch)).map((ch) => `${t.key}.${ch}`));
+    expect(held(on)).toEqual([]);
+    // the review request falls back to the card's address: it still goes
+    expect(held(off)).toEqual(["reminder.email", "moved.email", "cancelled.email", "no_show.email"]);
+    // the confirmation's own e-mail switched off is the same
+    expect(held(readNotify({ notifications: { off: ["confirmation.email"] } }))).toHaveLength(4);
+    // an e-mail switched off by itself is off, not held
+    expect(heldByConfirmation(readNotify({ notifications: { off: ["confirmation", "moved.email"] } }), "moved", "email")).toBe(false);
+    // the e-mail reminder is off unless switched on (email_reminder_on): on, it is held too
+    expect(heldByConfirmation(readNotify({ email_reminder_on: false, notifications: { off: ["confirmation"] } }), "reminder", "email")).toBe(false);
+
+    const rows = typeRows(off, all);
+    expect(rows.every((r) => r.confirmationSends === false)).toBe(true);
+    expect(typeRows(on, all).every((r) => r.confirmationSends)).toBe(true);
+    const row = (k: string) => rows.find((r) => r.key === k)!;
+    expect(row("moved").channels).toMatchObject([{ ch: "email", needsConfirmation: true }]);
+    expect(row("review_request").channels.every((c) => !c.needsConfirmation)).toBe(true);
+    expect(typeDetail(off, all, "cancelled").confirmationSends).toBe(false);
+
+    // the list's line: nothing else goes, or the rest and the e-mail that does not
+    const N = copyRu.notif;
+    expect(lineOf(N, "moved", row("moved").channels, false)).toEqual({ text: "не уходит: выключено подтверждение", held: true });
+    expect(lineOf(N, "cancelled", row("cancelled").channels, false).text).toBe("не уходит: выключено подтверждение");
+    expect(lineOf(N, "no_show", row("no_show").channels, false)).toEqual({ text: "через 2 минуты после отметки «Не пришёл» · e-mail не уходит без подтверждения", held: true });
+    const reminder = lineOf(N, "reminder", row("reminder").channels, false);
+    expect(reminder.held).toBe(true);
+    expect(reminder.text).toMatch(/^SMS за 2 часа.* · e-mail не уходит без подтверждения$/);
+    expect(reminder.text).not.toMatch(/^.*e-mail за/);
+    // the confirmation sending (or tapped back on): the line as always
+    expect(lineOf(N, "moved", row("moved").channels, true).held).toBe(false);
+    expect(lineOf(N, "review_request", row("review_request").channels, false).held).toBe(false);
   });
 });

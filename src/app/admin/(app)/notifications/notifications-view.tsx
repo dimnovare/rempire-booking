@@ -5,8 +5,11 @@
  * «Администратору», «Сотруднику» (from 1100px the client's on the left,
  * the other two on the right, as the board), each type a row: its switch,
  * its name with when it goes, its channels, and its own page. A switch
- * saves by itself (autosave.tsx). «Каналы отправки» says how each channel
- * goes from here.
+ * saves by itself (autosave.tsx). With «Запись создана» (the confirmation
+ * letter) off, the e-mails that go only to its address say they do not go
+ * (round 21, board 10), as its switch is tapped. «Каналы отправки» says how
+ * each channel goes from here: WhatsApp first for the SMS that may, and how
+ * many of the team's phones take push.
  */
 import Link from "next/link";
 import { useState } from "react";
@@ -17,7 +20,7 @@ import { useA } from "../../lang";
 import { useAutoSave } from "../autosave";
 import { Titled } from "../star";
 import { saveTypeAction } from "./actions";
-import { summary } from "./words";
+import { lineOf } from "./words";
 import "./notifications.css";
 
 type Props = { rows: TypeRow[]; transports: { list: Transport[]; testRun: boolean }; messages: boolean };
@@ -81,6 +84,9 @@ function Group({ audience, rows }: { audience: Audience; rows: TypeRow[] }) {
   // the count follows the switches as they are tapped
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(rows.map((r) => [r.key, r.on])));
   const n = rows.filter((r) => on[r.key] ?? r.on).length;
+  // the confirmation letter as its switch is now: the client's e-mails that need its address follow it
+  const conf = rows.find((r) => r.key === "confirmation");
+  const confirmationSends = conf ? (on[conf.key] ?? conf.on) && conf.channels.every((c) => c.on) : (rows[0]?.confirmationSends ?? true);
   const id = `ntf-g-${audience}`;
   return (
     <section className="adm-card ntf-group" aria-labelledby={`${id}-h`}>
@@ -99,7 +105,7 @@ function Group({ audience, rows }: { audience: Audience; rows: TypeRow[] }) {
       {open && (
         <ul className="ntf-list" id={id}>
           {rows.map((r) => (
-            <Row key={r.key} row={r} onChange={(v) => setOn((o) => ({ ...o, [r.key]: v }))} />
+            <Row key={r.key} row={r} confirmationSends={confirmationSends} onChange={(v) => setOn((o) => ({ ...o, [r.key]: v }))} />
           ))}
         </ul>
       )}
@@ -107,7 +113,7 @@ function Group({ audience, rows }: { audience: Audience; rows: TypeRow[] }) {
   );
 }
 
-function Row({ row, onChange }: { row: TypeRow; onChange: (on: boolean) => void }) {
+function Row({ row, confirmationSends, onChange }: { row: TypeRow; confirmationSends: boolean; onChange: (on: boolean) => void }) {
   const A = useA();
   const N = A.notif;
   const name = N.types[row.key];
@@ -117,6 +123,8 @@ function Row({ row, onChange }: { row: TypeRow; onChange: (on: boolean) => void 
     onChange(v);
   };
   const auto = useAutoSave(on, set, (v) => saveTypeAction(row.key, { on: v }), { label: name });
+  // a type switched off is off as a whole: what it would keep back is no news
+  const line = lineOf(N, row.key, row.channels, !on || confirmationSends);
   return (
     <li className={`ntf-row${on ? "" : " is-off"}`}>
       <input
@@ -139,17 +147,22 @@ function Row({ row, onChange }: { row: TypeRow; onChange: (on: boolean) => void 
               <span className="ntf-bad">{auto.phase === "bad" ? auto.text : A.auto.failed}</span>
             ) : auto.phase === "saved" ? (
               <span className="ntf-ok">{A.saved}</span>
+            ) : line.held ? (
+              <span className="ntf-held">{line.text}</span>
             ) : (
-              summary(N, row.key, row.channels)
+              line.text
             )}
           </small>
         </span>
         <span className="ntf-chips">
-          {row.channels.map((c) => (
-            <span key={c.ch} className={`ntf-chip${c.on ? "" : " is-off"}`}>
-              {N.ch[c.ch]}
-            </span>
-          ))}
+          {row.channels.map((c) => {
+            const held = on && c.on && c.needsConfirmation && !confirmationSends;
+            return (
+              <span key={c.ch} className={`ntf-chip${c.on && !held ? "" : " is-off"}${held ? " is-held" : ""}`} title={held ? N.heldChip : undefined}>
+                {N.ch[c.ch]}
+              </span>
+            );
+          })}
         </span>
         <NextIcon size={16} />
       </Link>
@@ -168,9 +181,13 @@ function Channels({ transports, messages }: { transports: Props["transports"]; m
           <li key={t.ch} className="adm-card ntf-tr-card">
             <div className="ntf-tr-head">
               <h2>{N.ch[t.ch]}</h2>
-              <span className={`ntf-state is-${t.state}`}>{N.tr.state[t.state]}</span>
+              <span className={`ntf-state is-${t.state}`}>{t.ch === "whatsapp" && t.state === "off" ? N.tr.waOff : N.tr.state[t.state]}</span>
             </div>
             <p className="adm-meta">{N.tr.what[t.ch]}</p>
+            {t.ch === "whatsapp" && (
+              <p className="ntf-from">{t.kinds?.length ? N.tr.waKinds(t.kinds.map((k) => N.tr.waKind[k]).join(", ")) : N.tr.waNone}</p>
+            )}
+            {t.phones !== undefined && <p className="ntf-from">{N.tr.phones(t.phones)}</p>}
             {t.from && (
               <p className="ntf-from">
                 <span>{N.tr.from[t.ch]}</span> <b>{t.from}</b>
