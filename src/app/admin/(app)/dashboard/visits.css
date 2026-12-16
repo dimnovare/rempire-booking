@@ -23,6 +23,10 @@
 
 @media (max-width: 899px) {
   .dsv.is-tab-feed .dsv-stats { display: none; }
+  /* a phone: the numbers as a short wrap of pills, the label and its number on one line */
+  .dsv-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dsv-stat { flex: 1 1 auto; flex-direction: row; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; }
+  .dsv-stat > span { overflow-wrap: normal; white-space: nowrap; }
 }
 
 @media (min-width: 900px) {
