@@ -47,9 +47,12 @@
  *
  * A message written by hand on a client's card is a row of kind «manual»
  * with its text in the payload and the client in client_id
- * (src/lib/admin/client-card.ts queues it). By SMS or e-mail it goes like
- * any other row; as a notification it goes to the phones turned on for the
- * visit named in the row, the client's next one.
+ * (src/lib/admin/client-card.ts queues it). By SMS it goes as its words;
+ * by e-mail inside the frame of the other letters (letters.ts
+ * messageLetter: REMPIRE on top, the booking button, the salon's footer;
+ * Dim, 16.12.2026), its text part still the words alone; as a notification
+ * it goes to the phones turned on for the visit named in the row, the
+ * client's next one.
  *
  * A mass message from the client base is a row of kind «mass» per client
  * and channel (src/lib/admin/client-bulk.ts queues them): the same words in
@@ -124,7 +127,7 @@ import { sendPushToClient } from "./client-push";
 import { query, type Querier } from "./db";
 import { emailTransport, sendEmail, type LetterBody } from "./email";
 import { holidayNotices } from "./holidays";
-import { birthdayLetter, confirmationLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter } from "./letters";
+import { birthdayLetter, confirmationLetter, messageLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter } from "./letters";
 import { pushConfigured, sendPushToUser, type PushSendResult } from "./push";
 import { DEFAULT_ON, clientPushText, pushText, type PushText } from "./push-kinds";
 import { siteUrl } from "./site";
@@ -740,7 +743,7 @@ async function composeClientMessage(q: Querier, row: OutboxRow, now: number, env
     const p = row.payload as { date?: string; tz?: string; business?: string };
     if (!p.date || localParts(now, p.tz || business.timezone).date !== p.date) return { skip: "not the day any more" };
     if (row.channel === "email") {
-      const [loc] = await q<{ address: string; website: string }>("select address, website from locations where business_id = $1 and active order by sort, name limit 1", [business.id]);
+      const loc = await salonPlace(q, business.id);
       const letter = birthdayLetter({ locale: row.locale, origin, business, address: loc?.address, website: loc?.website, extra: emailText(ns, "birthday") });
       return { subject: letter.subject, body: letter };
     }
@@ -800,6 +803,38 @@ async function composeClientMessage(q: Querier, row: OutboxRow, now: number, env
   return ourSms(q, ns, row, { ...seen, staff: v.staffName, client: nameOnly(v.clientName) }, book);
 }
 
+/** The salon's first open place: the address and the site a letter about no visit shows. */
+async function salonPlace(q: Querier, businessId: string): Promise<{ address: string; website: string } | undefined> {
+  const [loc] = await q<{ address: string; website: string }>("select address, website from locations where business_id = $1 and active order by sort, name limit 1", [businessId]);
+  return loc;
+}
+
+/**
+ * A message written by hand on a client's card or to many clients, as a
+ * letter: the salon's words in the frame of the other letters
+ * (letters.ts messageLetter), the text part the words alone. Its subject is
+ * the sender's own when he gave one; the card and the mass message put the
+ * salon's name there, which is no subject of his: «Сообщение от REMPIRE».
+ */
+async function composeWritten(q: Querier, row: OutboxRow, env: Env, ctx: Ctx): Promise<Composed> {
+  const words = messageText(row);
+  if (!words) return { skip: "no text" };
+  const name = await ctx.name(row.business_id);
+  const p = row.payload as { subject?: unknown };
+  const given = typeof p.subject === "string" ? p.subject.trim() : "";
+  const loc = await salonPlace(q, row.business_id);
+  const letter = messageLetter({
+    locale: row.locale,
+    origin: siteUrl(env).origin,
+    text: words,
+    subject: given && given !== name.trim() ? given : null,
+    business: { name },
+    address: loc?.address,
+    website: loc?.website,
+  });
+  return { subject: letter.subject, body: letter };
+}
+
 /** What a claimed row sends, built now; or why it is not sent at all. */
 async function compose(q: Querier, row: OutboxRow, now: number, env: Env, ctx: Ctx): Promise<Composed> {
   // «Уведомления»: a type or a channel switched off since this row was queued
@@ -807,6 +842,7 @@ async function compose(q: Querier, row: OutboxRow, now: number, env: Env, ctx: C
   if (!sendsKind(ns, row.kind, row.channel)) return { skip: "switched off" };
   if (row.kind === "birthday" || row.kind === "no_show" || row.kind === "review_request") return composeClientMessage(q, row, now, env, ns);
   if (row.channel === "push") return composePush(q, row, now);
+  if ((row.kind === "manual" || row.kind === "mass") && row.channel === "email") return composeWritten(q, row, env, ctx);
   const p = row.payload as { startsAt?: string; subject?: string };
   if (row.kind === "reminder_email" && row.channel === "email") {
     // planned by planEmailReminders; built from the visit as it is now, with a change link of its own

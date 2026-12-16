@@ -710,7 +710,12 @@ describe("messages: what we sent him, and one written by hand", () => {
     const out = await runOutbox(query, NOW + 60_000, PROD);
     expect(out).toMatchObject({ sent: 1, failed: 0, retry: 0 });
     expect(sentSms).toHaveLength(0);
-    expect(sentToConsole).toMatchObject([{ to: "anna@example.test", subject: demo.business.name, text: "Ждём вас в субботу!" }]);
+    // the words in the letters' frame (Dim, 16.12.2026); the text part the words alone
+    expect(sentToConsole).toMatchObject([{ to: "anna@example.test", subject: "Сообщение от REMPIRE", text: "Ждём вас в субботу!" }]);
+    expect(sentToConsole[0].html).toContain("/brand/rempire-logo-mail.png");
+    expect(sentToConsole[0].html).toContain(">Сообщение от REMPIRE</h1>");
+    expect(sentToConsole[0].html).toContain(">Ждём вас в субботу!</p>");
+    expect(sentToConsole[0].html).toContain(">Письмо пришло, потому что вы клиент REMPIRE.</td>");
     const after = await listMessages(query, demo.business.id, id);
     expect(Object.fromEntries(after.map((m) => [m.channel, m.status]))).toEqual({ sms: "queued", email: "sent" });
     // the sent one says when it went
@@ -726,7 +731,26 @@ describe("messages: what we sent him, and one written by hand", () => {
     await runOutbox(query, NOW + 60_000, { NODE_ENV: "production", VITEST: "true", EMAIL_TRANSPORT: "console" });
     expect(sentToConsole).toHaveLength(1);
     expect(sentToConsole[0].to).toBe(TEST_INBOX);
-    expect(sentToConsole[0].subject).toContain("anna@example.test");
+    expect(sentToConsole[0].subject).toBe("[ТЕСТ → anna@example.test] Сообщение от REMPIRE");
+    // who it was for, on top of the letter and of its text part; the words under it
+    expect(sentToConsole[0].text).toBe("Тестовая версия: это письмо было для anna@example.test. Оно пришло сюда, а не к нему.\n\nПроверка");
+    expect(sentToConsole[0].html).toMatch(/<body [^>]*><div style="background:#fff3c4;[^"]*">Тестовая версия: это письмо было для anna@example.test\./);
+    expect(sentToConsole[0].html).toContain(">Проверка</p>");
+    // «Сообщения» and the card still show the words
+    expect((await listMessages(query, demo.business.id, id)).map((m) => [m.channel, m.status, m.text])).toEqual([["email", "sent", "Проверка"]]);
+  });
+
+  it("a letter keeps a subject the sender gave; in the client's language without one", async () => {
+    const id = await add({ name: "Anna Näidis", email: "anna@example.test", locale: "et" });
+    await queueClientMessage(demo.business, id, { text: "Tere!", channels: ["email"] }, ACTOR, NOW, PROD);
+    await runOutbox(query, NOW + 60_000, PROD);
+    expect(sentToConsole.map((l) => l.subject)).toEqual(["Sõnum REMPIRE'ilt"]);
+    await queueClientMessage(demo.business, id, { text: "Tere jälle!", channels: ["email"] }, ACTOR, NOW + 120_000, PROD);
+    await query(`update notifications set payload = payload || '{"subject":"Pühade lahtiolekuajad"}'::jsonb where status = 'queued' and kind = 'manual'`);
+    await runOutbox(query, NOW + 180_000, PROD);
+    expect(sentToConsole.map((l) => l.subject)).toEqual(["Sõnum REMPIRE'ilt", "Pühade lahtiolekuajad"]);
+    expect(sentToConsole[1].html).toContain("<title>Pühade lahtiolekuajad</title>");
+    expect(sentToConsole[1].html).toContain(">Sõnum REMPIRE&#39;ilt</h1>");
   });
 
   it("goes only by a channel he has an address for and accepts; one that cannot refuses the whole message", async () => {
