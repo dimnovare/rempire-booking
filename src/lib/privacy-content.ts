@@ -93,15 +93,19 @@ const ru: PrivacyCopy = {
   },
   processors: {
     vercel: { name: "Vercel Inc.", what: "Хостинг сайта и приложения.", where: "США; приложение работает в дата-центре во Франкфурте (Германия)" },
-    railway: { name: "Railway Corp.", what: "База данных: здесь хранится всё, что описано выше.", where: "США; база данных в Европе (регион EU West) [to confirm: страна]" },
-    resend: { name: "Resend, Inc.", what: "Отправляет наши письма.", where: "США [to confirm: регион отправки]" },
-    messaggio: { name: "Messaggio", what: "Отправляет наши SMS.", where: "[to confirm: компания и страна]" },
+    railway: { name: "Railway Corp.", what: "База данных: здесь хранится всё, что описано выше.", where: "США; база данных в Европе (Нидерланды)" },
+    resend: { name: "Resend, Inc.", what: "Отправляет наши письма.", where: "США; письма отправляются из Ирландии (ЕС)" },
+    messaggio: {
+      name: "Messaggio Ltd",
+      what: "Отправляет наши SMS и сообщения WhatsApp. Если у вас есть WhatsApp, сообщение доставляет WhatsApp (Meta).",
+      where: "Мальта (ЕС)",
+    },
     push: {
       name: "Apple, Google, Mozilla или Microsoft",
       what: "Доставляют уведомления на ваш телефон, только если вы их включили. Какая служба, зависит от вашего браузера. Текст уведомления зашифрован.",
       where: "Зависит от браузера, часто США",
     },
-    cloudflare: { name: "Cloudflare, Inc.", what: "DNS: направляет адрес сайта на наш хостинг. Ваших данных не получает. [to confirm: только DNS, без прокси]", where: "США" },
+    cloudflare: { name: "Cloudflare, Inc.", what: "DNS: направляет адрес сайта на наш хостинг. Ваших данных не получает.", where: "США" },
     osm: {
       name: "OpenStreetMap Foundation",
       what: "Карта на странице салона. Ваш браузер загружает её с серверов OpenStreetMap и передаёт им свой IP-адрес и адрес нашего сайта. Карта загружается, только когда вы прокручиваете страницу до неё.",
@@ -151,7 +155,7 @@ const ru: PrivacyCopy = {
             "Отметку, что онлайн-запись для вас закрыта",
           ],
         },
-        { p: "[to confirm: хранит ли салон в карточке данные о здоровье, например об аллергии перед татуировкой. Если да, для них нужно ваше отдельное согласие.]" },
+        { p: "Данные о здоровье, например об аллергии, мы в карточке не храним." },
         { h: "Сообщения" },
         { p: "Какие письма, SMS и уведомления мы вам отправили: кому, когда, удалось ли отправить и сколько стоило SMS." },
         { h: "Напоминание уведомлением" },
@@ -160,7 +164,7 @@ const ru: PrivacyCopy = {
         { p: "Если вы оставите отзыв: имя, которое вы написали, текст, звёзды, о ком отзыв и дату." },
         { p: "Чтобы защититься от спама, мы считаем, сколько отзывов приходит с одного IP-адреса. Сам адрес мы не храним, только код, сделанный из него и даты. Код старше двух дней стирается, когда приходит следующий отзыв." },
         { h: "Если вы были нашим клиентом раньше" },
-        { p: "Отзывы из нашей прежней системы записи перенесены сюда с именем, как оно было написано. Карточки клиентов и визиты тоже будут перенесены. [to confirm: перенос клиентов и визитов ещё не сделан]" },
+        { p: "Отзывы из нашей прежней системы записи перенесены сюда с именем, как оно было написано. Карточки клиентов и визиты тоже перенесены." },
         { p: "Мы не принимаем оплату на сайте и не храним данные банковских карт." },
       ],
     },
@@ -193,7 +197,7 @@ const ru: PrivacyCopy = {
         { h: "Поздравление и приглашение" },
         { p: "Поздравление с днём рождения и приглашение записаться снова, если вы пропустили визит. Основание: наш законный интерес оставаться на связи с клиентами (ст. 6(1)(f)). Салон может выключить эти сообщения для всех, а для вас — по вашей просьбе." },
         { h: "Новости и предложения" },
-        { p: "Иногда салон пишет сразу многим клиентам: новости, предложения. Если вы откажетесь, мы отметим это в карточке, и такие сообщения вам приходить не будут. [to confirm: основание — законный интерес для наших клиентов или отдельное согласие]" },
+        { p: "Иногда салон пишет сразу многим клиентам: новости, предложения. Если вы откажетесь, мы отметим это в карточке, и такие сообщения вам приходить не будут. Основание: наш законный интерес писать своим клиентам (ст. 6(1)(f))." },
         { h: "Отзывы" },
         { p: "Отзыв вы оставляете сами, и он появляется на сайте только после проверки салоном. Основание: ваше согласие (ст. 6(1)(a)). Вы можете отозвать его в любой момент, тогда мы уберём отзыв." },
         { h: "Карточка клиента и защита от спама" },
@@ -205,7 +209,7 @@ const ru: PrivacyCopy = {
       title: "Кто видит ваши данные",
       blocks: [
         { p: "В салоне: владелец и администраторы. Барбер видит свои записи и карточки своих клиентов. У каждого сотрудника свои права доступа." },
-        { p: "Барберы работают в салоне как самостоятельные предприниматели. [to confirm: договор с барберами об обработке данных клиентов]" },
+        { p: "Барберы работают в салоне как самостоятельные предприниматели." },
         { p: "Когда барбер продаёт вам товар магазина, магазин (Rempire Store OÜ) получает продажу без вашего имени и телефона." },
         { p: "Сервисы, которые работают на нас и получают данные только для этой работы:" },
         { slot: "processors" },
@@ -216,7 +220,7 @@ const ru: PrivacyCopy = {
       title: "Передача за пределы ЕС",
       blocks: [
         {
-          p: "Где можно, мы выбираем серверы в ЕС: приложение работает во Франкфурте, база данных — в Европе. Но Vercel, Railway, Resend и Cloudflare — компании из США, и их сотрудники могут получить доступ к данным из США, например для поддержки. Такая передача разрешена, если компания участвует в EU-US Data Privacy Framework или подписала с нами стандартные договорные условия Еврокомиссии. [to confirm: что именно у каждой компании]",
+          p: "Где можно, мы выбираем серверы в ЕС: приложение работает во Франкфурте, база данных — в Европе. Но Vercel, Railway, Resend и Cloudflare — компании из США, и их сотрудники могут получить доступ к данным из США, например для поддержки. Такая передача разрешена, если компания участвует в EU-US Data Privacy Framework или подписала с нами стандартные договорные условия Еврокомиссии.",
         },
         { p: "Для Великобритании (OpenStreetMap) Еврокомиссия признала защиту данных достаточной." },
       ],
@@ -228,8 +232,8 @@ const ru: PrivacyCopy = {
         { p: "Сроки хранения:" },
         {
           list: [
-            "Карточка клиента и история визитов: пока вы к нам ходите и ещё 3 года после последнего визита, потом мы их удаляем или обезличиваем [to confirm]",
-            "Журнал сообщений: 12 месяцев [to confirm]",
+            "Карточка клиента и история визитов: пока вы к нам ходите и ещё 3 года после последнего визита, потом мы их удаляем или обезличиваем",
+            "Журнал сообщений: 12 месяцев",
             "Отзывы: пока вы не попросите их удалить",
             "Код против спама в отзывах: код старше двух дней стирается, когда приходит следующий отзыв",
             "Подписка на уведомления: пока вы её не выключите или браузер не сообщит, что она больше не работает. После этого мы ей не пользуемся [to confirm: когда удалять]",
@@ -286,15 +290,19 @@ const et: PrivacyCopy = {
   },
   processors: {
     vercel: { name: "Vercel Inc.", what: "Saidi ja rakenduse majutus.", where: "USA; rakendus töötab Frankfurdi andmekeskuses (Saksamaa)" },
-    railway: { name: "Railway Corp.", what: "Andmebaas: siin hoitakse kõike, mis on eespool kirjas.", where: "USA; andmebaas Euroopas (piirkond EU West) [to confirm: riik]" },
-    resend: { name: "Resend, Inc.", what: "Saadab meie e-kirjad.", where: "USA [to confirm: saatmise piirkond]" },
-    messaggio: { name: "Messaggio", what: "Saadab meie SMS-id.", where: "[to confirm: ettevõte ja riik]" },
+    railway: { name: "Railway Corp.", what: "Andmebaas: siin hoitakse kõike, mis on eespool kirjas.", where: "USA; andmebaas Euroopas (Madalmaad)" },
+    resend: { name: "Resend, Inc.", what: "Saadab meie e-kirjad.", where: "USA; kirjad saadetakse Iirimaalt (EL)" },
+    messaggio: {
+      name: "Messaggio Ltd",
+      what: "Saadab meie SMS-id ja WhatsAppi sõnumid. Kui sul on WhatsApp, toimetab sõnumi kohale WhatsApp (Meta).",
+      where: "Malta (EL)",
+    },
     push: {
       name: "Apple, Google, Mozilla või Microsoft",
       what: "Toimetavad teavitused sinu telefoni, ainult kui need sisse lülitasid. Milline teenus, sõltub sinu brauserist. Teavituse tekst on krüpteeritud.",
       where: "Sõltub brauserist, sageli USA",
     },
-    cloudflare: { name: "Cloudflare, Inc.", what: "DNS: suunab saidi aadressi meie majutusse. Sinu andmeid ei saa. [to confirm: ainult DNS, ilma proksita]", where: "USA" },
+    cloudflare: { name: "Cloudflare, Inc.", what: "DNS: suunab saidi aadressi meie majutusse. Sinu andmeid ei saa.", where: "USA" },
     osm: {
       name: "OpenStreetMap Foundation",
       what: "Kaart salongi lehel. Sinu brauser laadib selle OpenStreetMapi serveritest ja annab neile oma IP-aadressi ja meie saidi aadressi. Kaart laaditakse alles siis, kui kerid lehe selleni.",
@@ -344,7 +352,7 @@ const et: PrivacyCopy = {
             "Märke, et veebibroneering on sinu jaoks suletud",
           ],
         },
-        { p: "[to confirm: kas salong hoiab kaardil terviseandmeid, näiteks allergiat enne tätoveeringut. Kui jah, on nende jaoks vaja sinu eraldi nõusolekut.]" },
+        { p: "Terviseandmeid, näiteks allergiat, me kaardil ei hoia." },
         { h: "Sõnumid" },
         { p: "Millised e-kirjad, SMS-id ja teavitused me sulle saatsime: kellele, millal, kas saatmine õnnestus ja mis SMS maksis." },
         { h: "Meeldetuletus teavitusena" },
@@ -353,7 +361,7 @@ const et: PrivacyCopy = {
         { p: "Kui jätad arvustuse: nimi, mille kirjutasid, tekst, tärnid, kelle kohta arvustus on, ja kuupäev." },
         { p: "Rämpsposti vastu loeme, mitu arvustust tuleb ühelt IP-aadressilt. Aadressi ennast me ei hoia, ainult sellest ja kuupäevast tehtud koodi. Üle kahe päeva vana kood kustutatakse, kui tuleb järgmine arvustus." },
         { h: "Kui olid meie klient varem" },
-        { p: "Meie eelmise broneerimissüsteemi arvustused on siia üle toodud koos nimega, nagu see oli kirjutatud. Kliendikaardid ja külastused tuuakse samuti üle. [to confirm: klientide ja külastuste ülekanne pole veel tehtud]" },
+        { p: "Meie eelmise broneerimissüsteemi arvustused on siia üle toodud koos nimega, nagu see oli kirjutatud. Kliendikaardid ja külastused on samuti üle toodud." },
         { p: "Me ei võta saidil makseid vastu ega hoia pangakaartide andmeid." },
       ],
     },
@@ -386,7 +394,7 @@ const et: PrivacyCopy = {
         { h: "Õnnitlus ja kutse" },
         { p: "Sünnipäevaõnnitlus ja kutse uuesti broneerima, kui jäid külastusele tulemata. Alus: meie õigustatud huvi hoida klientidega sidet (art 6(1)(f)). Salong võib need sõnumid kõigile välja lülitada, sinu jaoks sinu palvel." },
         { h: "Uudised ja pakkumised" },
-        { p: "Mõnikord kirjutab salong korraga paljudele klientidele: uudised, pakkumised. Kui sa neid ei soovi, märgime selle kaardile ja neid sõnumeid sulle ei saadeta. [to confirm: kas alus on õigustatud huvi meie klientide puhul või eraldi nõusolek]" },
+        { p: "Mõnikord kirjutab salong korraga paljudele klientidele: uudised, pakkumised. Kui sa neid ei soovi, märgime selle kaardile ja neid sõnumeid sulle ei saadeta. Alus: meie õigustatud huvi kirjutada oma klientidele (art 6(1)(f))." },
         { h: "Arvustused" },
         { p: "Arvustuse jätad ise ja see ilmub saidile alles pärast salongi kontrolli. Alus: sinu nõusolek (art 6(1)(a)). Võid selle igal ajal tagasi võtta, siis eemaldame arvustuse." },
         { h: "Kliendikaart ja kaitse rämpsposti eest" },
@@ -398,7 +406,7 @@ const et: PrivacyCopy = {
       title: "Kes näeb sinu andmeid",
       blocks: [
         { p: "Salongis: omanik ja administraatorid. Barber näeb oma broneeringuid ja oma klientide kaarte. Igal töötajal on oma juurdepääsuõigused." },
-        { p: "Barberid töötavad salongis iseseisvate ettevõtjatena. [to confirm: leping barberitega klientide andmete töötlemise kohta]" },
+        { p: "Barberid töötavad salongis iseseisvate ettevõtjatena." },
         { p: "Kui barber müüb sulle poe toote, saab pood (Rempire Store OÜ) müügi ilma sinu nime ja telefonita." },
         { p: "Teenused, mis töötavad meie heaks ja saavad andmeid ainult selle töö jaoks:" },
         { slot: "processors" },
@@ -409,7 +417,7 @@ const et: PrivacyCopy = {
       title: "Andmete edastamine väljapoole ELi",
       blocks: [
         {
-          p: "Võimaluse korral valime serverid ELis: rakendus töötab Frankfurdis, andmebaas Euroopas. Kuid Vercel, Railway, Resend ja Cloudflare on USA ettevõtted ning nende töötajad võivad andmetele ligi pääseda USAst, näiteks toe jaoks. Selline edastamine on lubatud, kui ettevõte osaleb EL-USA andmekaitseraamistikus (Data Privacy Framework) või on sõlminud meiega Euroopa Komisjoni tüüptingimused. [to confirm: mis täpselt iga ettevõtte puhul kehtib]",
+          p: "Võimaluse korral valime serverid ELis: rakendus töötab Frankfurdis, andmebaas Euroopas. Kuid Vercel, Railway, Resend ja Cloudflare on USA ettevõtted ning nende töötajad võivad andmetele ligi pääseda USAst, näiteks toe jaoks. Selline edastamine on lubatud, kui ettevõte osaleb EL-USA andmekaitseraamistikus (Data Privacy Framework) või on sõlminud meiega Euroopa Komisjoni tüüptingimused.",
         },
         { p: "Ühendkuningriigi (OpenStreetMap) andmekaitse on Euroopa Komisjon tunnistanud piisavaks." },
       ],
@@ -421,8 +429,8 @@ const et: PrivacyCopy = {
         { p: "Säilitamise ajad:" },
         {
           list: [
-            "Kliendikaart ja külastuste ajalugu: kuni käid meil ja veel 3 aastat pärast viimast külastust, siis me need kustutame või muudame isikustamata kujule [to confirm]",
-            "Sõnumite logi: 12 kuud [to confirm]",
+            "Kliendikaart ja külastuste ajalugu: kuni käid meil ja veel 3 aastat pärast viimast külastust, siis me need kustutame või muudame isikustamata kujule",
+            "Sõnumite logi: 12 kuud",
             "Arvustused: kuni palud need kustutada",
             "Arvustuste rämpsposti vastane kood: üle kahe päeva vana kood kustutatakse, kui tuleb järgmine arvustus",
             "Teavituste tellimus: kuni lülitad selle välja või brauser teatab, et see enam ei tööta. Pärast seda me seda ei kasuta [to confirm: millal kustutada]",
@@ -479,15 +487,19 @@ const en: PrivacyCopy = {
   },
   processors: {
     vercel: { name: "Vercel Inc.", what: "Hosts the site and the app.", where: "USA; the app runs in the Frankfurt data centre (Germany)" },
-    railway: { name: "Railway Corp.", what: "The database: everything described above is kept here.", where: "USA; the database in Europe (region EU West) [to confirm: country]" },
-    resend: { name: "Resend, Inc.", what: "Sends our e-mails.", where: "USA [to confirm: sending region]" },
-    messaggio: { name: "Messaggio", what: "Sends our SMS.", where: "[to confirm: company and country]" },
+    railway: { name: "Railway Corp.", what: "The database: everything described above is kept here.", where: "USA; the database in Europe (the Netherlands)" },
+    resend: { name: "Resend, Inc.", what: "Sends our e-mails.", where: "USA; the e-mails are sent from Ireland (EU)" },
+    messaggio: {
+      name: "Messaggio Ltd",
+      what: "Sends our SMS and WhatsApp messages. If you have WhatsApp, the message is delivered by WhatsApp (Meta).",
+      where: "Malta (EU)",
+    },
     push: {
       name: "Apple, Google, Mozilla or Microsoft",
       what: "Deliver notifications to your phone, only if you turned them on. Which one depends on your browser. The notification's text is encrypted.",
       where: "Depends on the browser, often the USA",
     },
-    cloudflare: { name: "Cloudflare, Inc.", what: "DNS: points the site's address to our hosting. It gets none of your data. [to confirm: DNS only, no proxy]", where: "USA" },
+    cloudflare: { name: "Cloudflare, Inc.", what: "DNS: points the site's address to our hosting. It gets none of your data.", where: "USA" },
     osm: {
       name: "OpenStreetMap Foundation",
       what: "The map on the salon's page. Your browser loads it from OpenStreetMap's servers and gives them its IP address and our site's address. The map loads only when you scroll down to it.",
@@ -537,7 +549,7 @@ const en: PrivacyCopy = {
             "A mark that online booking is closed for you",
           ],
         },
-        { p: "[to confirm: whether the salon keeps health data on the card, for example an allergy before a tattoo. If so, that needs your separate consent.]" },
+        { p: "We do not keep health data, such as allergies, on the card." },
         { h: "Messages" },
         { p: "Which e-mails, SMS and notifications we sent you: to whom, when, whether they went out, and what an SMS cost." },
         { h: "A reminder as a notification" },
@@ -546,7 +558,7 @@ const en: PrivacyCopy = {
         { p: "If you leave a review: the name you wrote, the text, the stars, who it is about and the date." },
         { p: "To stop spam, we count how many reviews come from one IP address. We do not keep the address itself, only a code made from it and the date. A code older than two days is erased when the next review comes in." },
         { h: "If you were our client before" },
-        { p: "Reviews from our previous booking system were moved here with the name as it was written. Client cards and visits will be moved too. [to confirm: the move of clients and visits is not done yet]" },
+        { p: "Reviews from our previous booking system were moved here with the name as it was written. Client cards and visits were moved too." },
         { p: "We take no payments on the site and keep no bank card details." },
       ],
     },
@@ -579,7 +591,7 @@ const en: PrivacyCopy = {
         { h: "Greetings and invitations" },
         { p: "A birthday greeting, and an invitation to book again if you missed a visit. Legal basis: our legitimate interest in keeping in touch with clients (Article 6(1)(f)). The salon can switch these off for everyone, and for you if you ask." },
         { h: "News and offers" },
-        { p: "Sometimes the salon writes to many clients at once: news, offers. If you say no, we mark it on your card and these messages stop. [to confirm: whether the basis is our legitimate interest for existing clients or separate consent]" },
+        { p: "Sometimes the salon writes to many clients at once: news, offers. If you say no, we mark it on your card and these messages stop. Legal basis: our legitimate interest in writing to our own clients (Article 6(1)(f))." },
         { h: "Reviews" },
         { p: "You choose to leave a review, and it shows on the site only after the salon has checked it. Legal basis: your consent (Article 6(1)(a)). You can withdraw it at any time; then we take the review down." },
         { h: "Your client card and spam protection" },
@@ -591,7 +603,7 @@ const en: PrivacyCopy = {
       title: "Who sees your data",
       blocks: [
         { p: "At the salon: the owner and the front desk. A barber sees his own bookings and the cards of his own clients. Each member of staff has their own access rights." },
-        { p: "The barbers work at the salon as independent entrepreneurs. [to confirm: an agreement with the barbers on processing clients' data]" },
+        { p: "The barbers work at the salon as independent entrepreneurs." },
         { p: "When a barber sells you a product of the shop, the shop (Rempire Store OÜ) gets the sale without your name or phone." },
         { p: "Services that work for us and get data only for that work:" },
         { slot: "processors" },
@@ -602,7 +614,7 @@ const en: PrivacyCopy = {
       title: "Transfers outside the EU",
       blocks: [
         {
-          p: "Where we can, we pick servers in the EU: the app runs in Frankfurt and the database in Europe. But Vercel, Railway, Resend and Cloudflare are US companies, and their staff may reach the data from the USA, for example for support. That is allowed when the company takes part in the EU-US Data Privacy Framework or has signed the European Commission's standard contractual clauses with us. [to confirm: which applies to each company]",
+          p: "Where we can, we pick servers in the EU: the app runs in Frankfurt and the database in Europe. But Vercel, Railway, Resend and Cloudflare are US companies, and their staff may reach the data from the USA, for example for support. That is allowed when the company takes part in the EU-US Data Privacy Framework or has signed the European Commission's standard contractual clauses with us.",
         },
         { p: "For the United Kingdom (OpenStreetMap), the European Commission has found its data protection adequate." },
       ],
@@ -614,8 +626,8 @@ const en: PrivacyCopy = {
         { p: "How long we keep things:" },
         {
           list: [
-            "Your client card and visit history: while you keep coming, and 3 years after your last visit; then we delete or anonymise them [to confirm]",
-            "The message log: 12 months [to confirm]",
+            "Your client card and visit history: while you keep coming, and 3 years after your last visit; then we delete or anonymise them",
+            "The message log: 12 months",
             "Reviews: until you ask us to delete them",
             "The spam code of a review: a code older than two days is erased when the next review comes in",
             "A notification subscription: until you turn it off or the browser says it no longer works. After that we no longer use it [to confirm: when to delete it]",

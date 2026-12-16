@@ -35,12 +35,12 @@ staging, and what each becomes at the move: `docs/move-log.md`.*
 
 | # | What | Who | Why it blocks |
 |---|---|---|---|
-| B1 | **Altegio import (A7):** clients with phones, future visits. Staff, services, prices and hours are already in from Altegio's public widget. **The importer is built (12.12)** (below, «Altegio import»). Still: the dress rehearsal on the real exports (step 6) | Renat forwards the exports; the import is run against production the way the setup copy is (below) | Without the future visits, barbers lose every booking made in Altegio |
+| B1 | **Altegio import (A7):** clients with phones, future visits. Staff, services, prices and hours are already in from Altegio's public widget. **The importer is built (12.12)** (below, «Altegio import»). Still: the dress rehearsal on the real exports (step 6). Clients whose last visit is over 3 years ago are not imported (or imported anonymised), as the privacy page promises; the importer has no such filter yet | Renat forwards the exports; the import is run against production the way the setup copy is (below) | Without the future visits, barbers lose every booking made in Altegio |
 | B2 | **rempire.ee DNS:** who holds the Cloudflare zone, and access for one DNS change per host | Renat (or whoever runs rempire.ee) | No address, no Resend domain on rempire.ee, no Google publish |
 | B3 | **Two addresses:** `book.rempire.ee` for clients, `staff.rempire.ee` for staff (round 13). **Built 25.11** (below, «Two addresses»): on staging's trial addresses since 25.11 (`book-rempire.`, `staff-rempire.diipsolutions.eu`). **The two apps on one Android phone: done 12.12.2026** (Dim: «REMPIRE» from `book-rempire.` and «REMPIRE Team» from `staff-rempire.` installed side by side and working). Still: the rempire.ee DNS (B2) | Dim: two DNS records, two Vercel domains, two env vars, one Google redirect URI (below) | On Android only one of the two apps installs while they share an address (`docs/apps.md`). Renat's iPhone holds both, so his test does not need it |
 | B4 | **Messaggio:** project login and the sender code «REMPIRE» | Renat → Dim puts them into Vercel | No SMS reminders. A new sender name takes 1–5 working days |
 | B5 | **Production database** on Railway, empty, its own URL and CA | Waits for Renat's answer on which side the accounts go (`payer.side`): the shop's Railway or another. Two databases, one for staging and one live: the same app and setup, but live clients never mix with test data and a change is tried on staging first. Reusing today's database as the live one works too; staging then gets a new empty one (Dim, 23.11: asked) | Staging's database holds demo data |
-| B6 | **Privacy policy** page in RU, ET, EN | **Drafted 23.11:** `/ru/privacy`, text in `src/lib/privacy-content.ts` with 16 «[to confirm]» marks. Still: Renat reads it and answers what only the salon knows (his page, `privacy`, 23.11); the server regions are ours to check. The erasure request is built: «Обезличить» on the client's card (23.11) | Google needs it to publish the login; we hold clients' phones and e-mails (GDPR) |
+| B6 | **Privacy policy** page in RU, ET, EN | **Drafted 23.11:** `/ru/privacy`, text in `src/lib/privacy-content.ts`. **Marks resolved 16.12 (Dim):** processors' countries (Railway: the Netherlands; Resend: sent from Ireland; Messaggio Ltd: Malta, SMS and WhatsApp), Cloudflare DNS only, no health data on the card, clients and visits moved at launch, legitimate interest for mass messages, 3 years / 12 months retention. Left, 4 marks per language: the launch date, the salon phone fallback, the salon e-mail (Renat), when to delete a retired push subscription. The rempire.ee sending domain in Resend must use region Ireland (eu-west-1), as the privacy page says. The erasure request is built: «Обезличить» on the client's card (23.11) | Google needs it to publish the login; we hold clients' phones and e-mails (GDPR) |
 | B7 | **Error page and monitoring:** a friendly error page with the salon's phone, an uptime check that alerts Dim, database backups | **Built 23.11:** the error pages and `/api/health`, `/api/health/cron`. Still: Renat is asked whether he wants the uptime check that mails him (his page, `alert`, 23.11); backups start with the live database, after Renat's OK on the tests (Dim, 23.11) | Today an error shows Next's bare page; nobody would know the booking is down |
 | B8 | **The full test pass** in `docs/test-plan.md`, all green, on the production build | Claude runs it; Dim and Renat do the real-phone part | «The booking can never go down» |
 
@@ -62,6 +62,9 @@ Not blocking the launch (they can follow):
   (`docs/move-log.md`, S1). Renat fills «Закупка без НДС» in the shop's
   «Склад» before then, for «Себе» sales.
 - Isolta's invoice history (the import is built; needs Isolta's export).
+- A cleanup job for what the privacy page promises: the message log after
+  12 months, client cards 3 years after the last visit (deleted or
+  anonymised). Due before January 2028.
 
 ## Two addresses (B3, built 25.11.2026)
 
@@ -353,7 +356,8 @@ without it the report is counts, barbers, starts and row numbers of the file.
    CI on a branch: production `DOMAIN`, no `SEED_*`, `DB_DRIVER` unset.
 2. DNS for both hosts; Vercel domains; `SITE_URL` (client) and
    `STAFF_URL` (staff), «Two addresses» above.
-3. Resend: the rempire.ee sending domain, `EMAIL_FROM`, webhook.
+3. Resend: the rempire.ee sending domain, `EMAIL_FROM`, webhook. The
+   domain's region must be Ireland (eu-west-1), as the privacy page says.
 4. Google: the redirect URI on the staff host, privacy policy, publish.
 5. Deploy production **with `ALLOW_INDEXING` still unset**: the test run
    stays on, so nothing reaches a real client. Its build migrates the empty
