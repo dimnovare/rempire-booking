@@ -52,6 +52,8 @@ staging, and what each becomes at the move: `docs/move-log.md`.*
 - B7: when booking is down Renat wants a notification on his phone and an e-mail; the address is to be asked.
 - The salon e-mail in letters, `info@rempire.me` (copied from Altegio's letters, migration 050), does not exist: the domain is not registered. Ask Renat which address clients see and where their replies go (our letters set no Reply-To today).
 
+**Renat's answers on his questions page (set 4.2, read 16.12.2026; the page is in the staging database):** Altegio and Isolta: renew for 1–2 months. Booking on rempire.ee. Google Maps access: yes. Altegio exports: «Сделаю». Accounts' side: «Обсудим» (Dim since decided: the shop's side). Uptime alert: «Да, пусть пишет мне». Privacy (health data, retention): «Не знаю», salon e-mail left empty. Visit payments: only for barbers who want it. Review request after the visit: no. Barbers' invoice payments: seen in the bank, enough. Isolta drafts: not needed. Accountant: takes nothing from Isolta or Altegio. His note on «Уже решено»: he changes prices, services and service times for the barbers (barbers change only their own schedule, holidays and days off).
+
 Not blocking the launch (they can follow):
 - A8 «Мои визиты» with an SMS code (the visit link in every letter and SMS
   already lets a client move or cancel).

@@ -52,7 +52,7 @@ Renat's last Isolta invoice (asked on his page, `switch.isolta`).
 | **Google Business Profile** | Altegio's «Записаться» on Google Maps is on today; ours replaces it | rempireshopinfo@gmail.com | — | free | not yet | Set the booking link to the client host. How Altegio's button is wired is not known | new row |
 | **OpenStreetMap** (tiles and Nominatim) | Map on the salon page; «Найти» in «Настройки → Контакты» (`src/lib/geocode.ts`) | no account; its usage policy kept (1 request a second, own User-Agent) | `GEOCODER` (`fake` in e2e only) | free | built | nothing | new row |
 | **rempire.ee website** | Its «book» buttons go to Altegio | **unknown who runs it** | GA4 and GTM live on that site only; booking has no analytics | ? | — | Point the buttons at the client host | — |
-| **Renat's questions page** `/ru/q/<token>` | Renat's answers, autosaved | token only with Dim; stored in the staging database | — | — | live on staging; set 3 (10 questions, 20.11) **not answered yet** | Save the answers before staging is ever torn down | new row |
+| **Renat's questions page** `/ru/q/<token>` | Renat's answers, autosaved | token only with Dim; stored in the staging database | — | — | live on staging; set 4.2 (13 questions, 23.11) **answered**, read into `docs/launch.md` on 16.12 | Save the answers before staging is ever torn down | new row |
 | **Telegram** | **Not used.** Renat (18.11): barber notifications in the app. Never touch `@rempireshop_bot` | — | — | — | — | — | dropped |
 | Montonio | Not used: no deposits (decision 15) | Renat | — | — | — | — | — |
 
