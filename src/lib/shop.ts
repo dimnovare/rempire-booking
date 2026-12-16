@@ -6,7 +6,9 @@
  *   GET  /api/partner/products/lookup?barcode=… | ?q=…&limit=… | ?id=…&variant=…
  *   GET  /api/partner/products/list?offset=…&limit=…&brand=…&stock=in|out&lang=…
  *        the whole list a page at a time (Dim, 26.11.2026); a shop that does
- *        not have this route yet answers 404, which is «not_supported» here
+ *        not have this route yet answers 404, which is «not_supported» here.
+ *        «Каталог товаров» takes all of it at once (listAllProducts) and
+ *        keeps it five minutes (round 21)
  *   POST /api/partner/products/identify   {image: "data:image/jpeg;base64,…"}
  *   POST /api/partner/barber-sales        {ref, barber: {ref, name}, mode, items}
  *
@@ -330,6 +332,34 @@ export async function listProducts(query: ListQuery = {}, env: Env = process.env
     ? [...new Set(body.brands.filter((b): b is string => typeof b === "string").map((b) => b.trim().slice(0, 80)).filter(Boolean))].slice(0, 1000)
     : [];
   return { items: got, total, brands };
+}
+
+/** The tag of the shop's whole list in the cache (src/lib/admin/catalogue.ts); dropped when a sale reaches the shop. */
+export const SHOP_LIST_TAG = "shop-products";
+/** The most calls one whole list takes: LIST_MOST rows each, 1 000 rows (the shop lists about 350 today). */
+export const LIST_CALLS_MOST = 10;
+
+/**
+ * The shop's whole list, unfiltered, in its order (round 21): the first
+ * LIST_MOST rows, then the rest all at once, about four calls today.
+ * «Каталог товаров» keeps it and pages, filters and counts it itself.
+ * `cut`: the shop has more than LIST_CALLS_MOST calls hold, and the list
+ * stops there. A row that moved between two calls is listed once.
+ */
+export async function listAllProducts(lang = "ru", env: Env = process.env): Promise<ProductList & { cut: boolean }> {
+  const first = await listProducts({ offset: 0, limit: LIST_MOST, lang }, env);
+  const calls = Math.min(Math.max(1, Math.ceil(first.total / LIST_MOST)), LIST_CALLS_MOST);
+  const rest = await Promise.all(Array.from({ length: calls - 1 }, (_, i) => listProducts({ offset: (i + 1) * LIST_MOST, limit: LIST_MOST, lang }, env)));
+  const seen = new Set<string>();
+  const items = [first, ...rest]
+    .flatMap((page) => page.items)
+    .filter((p) => {
+      const key = `${p.productId}\u0000${p.variant}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  return { items, total: items.length, brands: first.brands, cut: first.total > calls * LIST_MOST };
 }
 
 /** Up to three products that look like the photo (C7); the shop's own AI key, never ours. */

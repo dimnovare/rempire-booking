@@ -10,10 +10,12 @@
  * card: its price, stock, barcode, the barber's share of a sale, and who
  * sold it this month.
  *
- * The list comes through the shop link's list call (src/lib/shop.ts). A
- * shop that does not have it yet (not_supported) leaves the page as it was:
- * a search only. With no shop connected these are the demo products, and
- * the page says so.
+ * The list comes through the shop link's list call (src/lib/shop.ts), kept
+ * five minutes (src/lib/admin/catalogue.ts). It streams in (round 21): the
+ * head, the search and the filters show at once, the list follows in its
+ * own Suspense (catalogue-view.tsx). A shop that does not have the call yet
+ * (not_supported) leaves the page as it was: a search only. With no shop
+ * connected these are the demo products, and the page says so.
  */
 import { Suspense } from "react";
 import { catalogueList } from "@/lib/admin/catalogue";
@@ -38,7 +40,8 @@ async function Loaded() {
   const A = await getA();
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
   const { business } = await requireAdmin();
-  const first = await catalogueList(business, 1, null, await adminLang());
+  // not awaited: the page shows without it, and the list takes its place when it comes
+  const first = catalogueList(business, 1, null, await adminLang());
   return (
     <>
       <Title text={A.catalogue.title} />
