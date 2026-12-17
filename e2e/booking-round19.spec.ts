@@ -1,10 +1,10 @@
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { COPY } from "../src/lib/i18n";
-import { zonedToUtc } from "../src/lib/tz";
+import { localParts, zonedToUtc } from "../src/lib/tz";
 import { addDays, DEMO, demoHours } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, tallinnDate, test, toast } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, tallinnDate, test, toast, TZ } from "./helpers";
 
 /**
  * The booking form after Dim's round 19 (12.12.2026, docs/client-flow.md):
@@ -12,7 +12,10 @@ import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, logMark, pass
  * first, the «i» on every row opening the barber's own page, the pencils
  * of the details step changing one thing and coming straight back, the
  * barbers to choose from behind the barber's pencil, and the reminder as a
- * short list.
+ * short list. Board 19 (Dim, 17.12.2026) at the end: the reminder as a
+ * field (the page's own list on a computer, the OS one on a phone) with its
+ * line, one «Итого» in the bar, the bar away while a phone types, the whole
+ * consent row as the tick's target.
  *
  * Fake clients only. Days two weeks and more ahead, so the visits the other
  * specs make stand in nobody's way; the one visit booked here (Milena's,
@@ -45,6 +48,8 @@ const details = (page: Page) => page.getByRole("heading", { level: 1, name: c.vi
 /** On the details: who, and from when to when. */
 const who = (page: Page) => page.locator(".sum-row").nth(0).locator(".cell-txt > span").first();
 const when = (page: Page) => page.locator(".sum-row").nth(1).locator(".cell-txt > span").nth(1);
+/** The reminder on a phone: the native list, named by its label (board 19). */
+const remindList = (page: Page) => page.getByRole("combobox", { name: c.reminder });
 
 /** The first day from `from` on that these demo barbers work and those do not (tools/demo-structure.mjs). */
 function dayWhere(from: string, on: string[], off: string[] = []): string {
@@ -90,7 +95,7 @@ async function fillForm(page: Page, phone: string) {
   await page.locator("#f-phone").fill(phone);
   await page.locator("#f-email").fill(FORM.email);
   await page.locator("#f-comment").fill(FORM.comment);
-  await page.locator("#f-remind").selectOption("1440");
+  await remindList(page).selectOption("1440");
   await page.locator("#f-consent").click();
   await expect(page.locator("#f-consent")).toHaveAttribute("aria-checked", "true");
 }
@@ -100,7 +105,7 @@ async function formKept(page: Page, phone: string) {
   await expect(page.locator("#f-phone")).toHaveValue(phone);
   await expect(page.locator("#f-email")).toHaveValue(FORM.email);
   await expect(page.locator("#f-comment")).toHaveValue(FORM.comment);
-  await expect(page.locator("#f-remind")).toHaveValue("1440");
+  await expect(remindList(page)).toHaveValue("1440");
   await expect(page.locator("#f-consent")).toHaveAttribute("aria-checked", "true");
 }
 
@@ -382,7 +387,8 @@ test.describe("the booking form, round 19", () => {
     await expect(details(page)).toBeVisible();
     await expect(who(page)).toHaveText(name);
     expect((await when(page).innerText()).slice(0, 5)).toBe(t0.slice(0, 5));
-    await expect(page.locator(".sum-total")).toContainText(price);
+    // the step's one «Итого», in the bar beside «Записаться» (board 19)
+    await expect(page.locator(".pay-sum")).toContainText(price);
     await formKept(page, phone);
 
     // the pencil again: he is the one ticked; «Назад» leaves him
@@ -410,8 +416,8 @@ test.describe("the booking form, round 19", () => {
     const day = dayWhere(tallinnDate(16), ["milena"]);
     await toDetails(page, { b: "milena", services: [CLIP], date: day });
     // an hour, two, three, the day before, none; the salon's two hours to start with
-    const list = page.locator("#f-remind");
-    await expect(list.locator("option")).toHaveText([c.remindAt(60), c.remindAt(120), c.remindAt(180), c.remindAt(1440), c.remindNone]);
+    const list = remindList(page);
+    await expect(list.getByRole("option")).toHaveText([c.remindAt(60), c.remindAt(120), c.remindAt(180), c.remindAt(1440), c.remindNone]);
     await expect(list).toHaveValue("120");
     await expect(list.locator("option:checked")).toHaveText("За 2 часа до визита");
     await fillForm(page, phone);
@@ -458,13 +464,13 @@ test.describe("the booking form, round 19", () => {
     const start = zonedToUtc(day, (await when(page).innerText()).slice(0, 5), "Europe/Tallinn");
     await page.clock.setFixedTime(start - 100 * 60_000);
     await page.locator("#f-comment").fill("E2E: the reminder soon");
-    const list = page.locator("#f-remind");
-    await expect(list.locator("option")).toHaveText([c.remindAt(60), c.remindNone]);
+    const list = remindList(page);
+    await expect(list.getByRole("option")).toHaveText([c.remindAt(60), c.remindNone]);
     await expect(list).toHaveValue("60");
     // an hour before: none is ahead any more, so no row; the salon's own lead goes, its SMS at once
     await page.clock.setFixedTime(start - 60 * 60_000);
     await page.locator("#f-comment").fill("E2E: the reminder now");
-    await expect(page.locator("#f-remind")).toHaveCount(0);
+    await expect(remindList(page)).toHaveCount(0);
     await shot(page, "6-no-reminder");
     const from = logMark();
     await page.getByRole("button", { name: c.book, exact: true }).click();
@@ -590,5 +596,217 @@ test.describe("the booking form, round 19: with the owner's hand", () => {
     await page.goto("/ru");
     await hydrated(page);
     await expect(page.getByRole("radio", { name: c.anyBarber })).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+/** The line under the reminder for a visit at `start`, seen at `now` (board 19): by SMS, as the e2e server has no WhatsApp. */
+function remindLine(start: number, min: number, now: number): string {
+  const at = start - min * 60_000;
+  const day = localParts(at, TZ).date;
+  const today = localParts(now, TZ).date;
+  const rel = day === today ? c.today : day === addDays(today, 1) ? c.tomorrow : "";
+  const date = rel || new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+  return c.remindLine(false, date, localParts(at, TZ).time, rel !== "");
+}
+/** The line itself. */
+const remindHint = (page: Page) => page.locator(".rmd .hint");
+/** The consent's tick, named by its words. */
+const tick = (page: Page) => page.getByRole("checkbox", { name: c.consent[0].trim() });
+/**
+ * «Записаться», stopped before the server: what the page sent. The stand-in answers 503, so nothing is
+ * booked and the step stays, with its «try again» line.
+ */
+async function sentBooking(page: Page): Promise<Record<string, unknown>> {
+  const sent: Record<string, unknown>[] = [];
+  await page.route(
+    "**/api/bookings",
+    async (r) => {
+      sent.push(r.request().postDataJSON());
+      await r.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+    },
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: c.book, exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: c.errGeneric })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  return sent[0];
+}
+
+test.describe("the details step, board 19", () => {
+  test("the reminder on a phone: the OS list in the field's box; «За день» only a day or more ahead; the line says when, or that none comes; the lead is sent", async ({ page }, info) => {
+    const day = dayWhere(tallinnDate(info.project.name === "iphone" ? 17 : 15), ["milena"]);
+    await toDetails(page, { b: "milena", services: [CLIP], date: day });
+    const list = remindList(page);
+    // the native list, dressed as the step's other fields: its label above, a 50 px rounded box
+    const look = await list.evaluate((el) => ({ h: el.getBoundingClientRect().height, r: getComputedStyle(el).borderTopLeftRadius }));
+    expect(look.h).toBeGreaterThanOrEqual(44);
+    expect(look.r).toBe("12px");
+    const start = zonedToUtc(day, (await when(page).innerText()).slice(0, 5), TZ);
+
+    // a day and an hour ahead: «the day before» is offered; the salon's two hours picked, its line under it
+    let now = start - 25 * 3600_000;
+    await page.clock.setFixedTime(now);
+    await page.locator("#f-comment").fill("E2E: board 19, a day ahead");
+    await expect(list.getByRole("option")).toHaveText([c.remindAt(60), c.remindAt(120), c.remindAt(180), c.remindAt(1440), c.remindNone]);
+    await expect(list).toHaveValue("120");
+    await expect(remindHint(page)).toHaveText(remindLine(start, 120, now));
+    await list.selectOption("1440");
+    await expect(remindHint(page)).toHaveText(remindLine(start, 1440, now));
+    await shot(page, "b19-phone-day-ahead");
+
+    // less than a day ahead: no «day before» any more
+    now = start - 23 * 3600_000;
+    await page.clock.setFixedTime(now);
+    await page.locator("#f-comment").fill("E2E: board 19, less than a day");
+    await expect(list.getByRole("option")).toHaveText([c.remindAt(60), c.remindAt(120), c.remindAt(180), c.remindNone]);
+    // «Не напоминать»: the line says none comes
+    await list.selectOption("off");
+    await expect(remindHint(page)).toHaveText(c.remindOff);
+    await list.selectOption("60");
+    await expect(remindHint(page)).toHaveText(remindLine(start, 60, now));
+
+    // «Записаться» sends the lead picked, as before
+    await page.locator("#f-name").fill("Board Nineteen Phone");
+    await page.locator("#f-phone").fill(`+372 5555 049${info.project.name === "iphone" ? "2" : "1"}`);
+    await tick(page).click();
+    const body = await sentBooking(page);
+    expect(body.reminderMin).toBe(60);
+  });
+
+  test("one «Итого», in the bar at the screen's bottom; the bar steps away while a field has the keyboard; the whole consent row ticks the box", async ({ page }, info) => {
+    const day = dayWhere(tallinnDate(info.project.name === "iphone" ? 18 : 16), ["milena"]);
+    await toDetails(page, { b: "milena", services: [CLIP], date: day });
+    const bar = page.locator(".pay");
+    // one «Итого» on the step, the bar's, beside «Записаться»: none in the services' card, no card of its own
+    await expect(page.getByText(c.total, { exact: true })).toHaveCount(1);
+    await expect(bar.getByText(c.total, { exact: true })).toBeVisible();
+    await expect(bar.getByRole("button", { name: c.book, exact: true })).toBeVisible();
+    await expect(page.locator(".sum-total")).toHaveCount(0);
+    // at the screen's bottom, rounded on top as the services' basket
+    const vh = page.viewportSize()!.height;
+    const panel = page.locator(".pay-in");
+    const pb = (await panel.boundingBox())!;
+    expect(Math.abs(pb.y + pb.height - vh)).toBeLessThanOrEqual(1);
+    expect(await panel.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
+    await expectNoSideScroll(page);
+
+    // a field with the keyboard: the bar steps away, so it never covers the field
+    for (const id of ["#f-phone", "#f-comment"]) {
+      await page.locator(id).click();
+      await expect(page.locator(id)).toBeFocused();
+      await expect(bar).toBeHidden();
+    }
+    await shot(page, "b19-phone-typing");
+
+    // the consent: after a hairline, one row of 48 px or more; a press anywhere in it ticks the box
+    const row = page.locator(".ag");
+    const rb = (await row.boundingBox())!;
+    expect(rb.height).toBeGreaterThanOrEqual(48);
+    await expect(tick(page)).toHaveAttribute("aria-checked", "false");
+    // the row's far end, above the words: neither the box nor the words, still the row
+    await row.click({ position: { x: rb.width - 4, y: 4 } });
+    await expect(tick(page)).toHaveAttribute("aria-checked", "true");
+    // the keyboard gone, the bar is back
+    await expect(bar).toBeVisible();
+    // the words untick it, the box ticks it again
+    await page.locator("#f-consent-words").click({ position: { x: 4, y: 4 } });
+    await expect(tick(page)).toHaveAttribute("aria-checked", "false");
+    await tick(page).click();
+    await expect(tick(page)).toHaveAttribute("aria-checked", "true");
+    // the policy's link only opens the policy, in a new tab
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), row.getByRole("link", { name: c.consent[1] }).click()]);
+    await tab.close();
+    await expect(tick(page)).toHaveAttribute("aria-checked", "true");
+    await shot(page, "b19-phone-end");
+  });
+});
+
+test.describe("the details step, board 19, on a computer", () => {
+  test.use({ viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false });
+
+  test("the reminder opens the page's own list: rounded, the lead ticked, arrows, Enter, Space, Esc, type-ahead, a click elsewhere; «За 1 час» is sent as 60", async ({ page }, info) => {
+    const day = dayWhere(tallinnDate(info.project.name === "iphone" ? 19 : 17), ["milena"]);
+    await toDetails(page, { b: "milena", services: [CLIP], date: day });
+    const trigger = page.getByRole("button", { name: new RegExp(`^${c.reminder}`) });
+    const list = page.getByRole("listbox", { name: c.reminder });
+    // no OS list here: a box that opens a list of the page's own
+    await expect(remindList(page)).toHaveCount(0);
+    await expect(trigger).toHaveAttribute("aria-haspopup", "listbox");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toContainText(c.remindAt(120));
+    // the field's box; focused, the inputs' rounded ring, never the square outline
+    await trigger.focus();
+    const look = await trigger.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { h: el.getBoundingClientRect().height, r: s.borderTopLeftRadius, outline: s.outlineStyle, ring: s.boxShadow };
+    });
+    expect(look).toMatchObject({ h: 50, r: "12px", outline: "none" });
+    expect(look.ring).not.toBe("none");
+
+    // a click opens it: every lead a visit days ahead allows, the salon's own ticked; a rounded panel
+    await trigger.click();
+    await expect(list).toBeVisible();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(list.getByRole("option")).toHaveText([c.remindAt(60), c.remindAt(120), c.remindAt(180), c.remindAt(1440), c.remindNone]);
+    await expect(list.getByRole("option", { selected: true })).toHaveText(c.remindAt(120));
+    const panel = await list.evaluate((el) => ({ r: getComputedStyle(el).borderTopLeftRadius, outline: getComputedStyle(el).outlineStyle, row: getComputedStyle(el.querySelector("[role=option]")!).borderTopLeftRadius }));
+    expect(panel).toEqual({ r: "16px", outline: "none", row: "10px" });
+    // (the window alone: a full-page picture resizes it, and the list closes as the focus leaves it)
+    await test.info().attach("r19-b19-desk-open", { body: await page.screenshot(), contentType: "image/png" });
+    await expect(list).toBeVisible();
+    // Esc: closed, nothing changed, the focus back on the box
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toContainText(c.remindAt(120));
+    // ↓ opens it on the chosen lead; ↓ moves; Enter picks and closes
+    await page.keyboard.press("ArrowDown");
+    await expect(list).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(list).toHaveCount(0);
+    await expect(trigger).toContainText(c.remindAt(180));
+    // ↓ ↑ ↑ and Space: one hour; the list stays closed
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press(" ");
+    await expect(trigger).toContainText(c.remindAt(60));
+    await expect(list).toHaveCount(0);
+    // type-ahead: «н» is «Не напоминать»; the line says none comes (a Russian layout's key: Playwright types
+    // letters off the US layout as text alone, with no keydown, so the key is dispatched as one)
+    await trigger.dispatchEvent("keydown", { key: "н" });
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(trigger).toContainText(c.remindNone);
+    await expect(remindHint(page)).toHaveText(c.remindOff);
+    // a click elsewhere closes it, nothing changed
+    await trigger.click();
+    await expect(list).toBeVisible();
+    await page.mouse.click(40, 400);
+    await expect(list).toHaveCount(0);
+    await expect(trigger).toContainText(c.remindNone);
+
+    // «За 1 час» with the mouse: the line says when the SMS comes
+    await trigger.click();
+    await list.getByRole("option", { name: c.remindAt(60), exact: true }).click();
+    await expect(list).toHaveCount(0);
+    await expect(trigger).toContainText(c.remindAt(60));
+    const start = zonedToUtc(day, (await when(page).innerText()).slice(0, 5), TZ);
+    await expect(remindHint(page)).toHaveText(remindLine(start, 60, Date.now()));
+
+    // the bar: one «Итого», and on a computer it stays while a field has the focus
+    const bar = page.locator(".pay");
+    await expect(page.getByText(c.total, { exact: true })).toHaveCount(1);
+    await page.locator("#f-name").fill("Board Nineteen Desk");
+    await expect(page.locator("#f-name")).toBeFocused();
+    await expect(bar).toBeVisible();
+    await page.locator("#f-phone").fill(`+372 5555 049${info.project.name === "iphone" ? "4" : "3"}`);
+    await tick(page).click();
+    await expectNoSideScroll(page);
+    await shot(page, "b19-desk");
+    // «Записаться» sends 60
+    const body = await sentBooking(page);
+    expect(body.reminderMin).toBe(60);
   });
 });

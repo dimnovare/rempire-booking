@@ -69,8 +69,8 @@ async function bookMilena(page: Page, phone: string, dayIndex = 3, snap: (name: 
   await page.locator("#f-consent").click();
   await expect(page.locator("#f-consent")).toHaveAttribute("aria-checked", "true");
   await snap("4-details");
-  // the «Записаться» panel: rounded on top, as the services bar (round 20)
-  expect(await page.locator(".foot").evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
+  // the «Записаться» bar with the step's one «Итого»: rounded on top, as the services bar (round 20, board 19)
+  expect(await page.locator(".pay-in").evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
   if (tooManyFirst) {
     // many bookings from this address lately (src/lib/booking-limit.ts): «call the salon», with the call
     await page.route("**/api/bookings", (r) => r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "too_many" }) }), { times: 1 });
