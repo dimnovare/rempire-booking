@@ -47,6 +47,20 @@ describe("the reminder's time", () => {
     expect(COPY.ru.smsAt(120)).toBe("Напомним по SMS за 2 часа.");
   });
 
+  it("the line under the reminder (board 19): by SMS, or WhatsApp first with the SMS after it; today, tomorrow or a date; none", () => {
+    expect(COPY.ru.remindLine(false, COPY.ru.today, "18:00", true)).toBe("Придёт по SMS сегодня в 18:00.");
+    expect(COPY.ru.remindLine(true, COPY.ru.tomorrow, "18:00", true)).toBe("Придёт в WhatsApp (или по SMS) завтра в 18:00.");
+    expect(COPY.ru.remindLine(false, "21 декабря", "9:00", false)).toBe("Придёт по SMS 21 декабря в 9:00.");
+    expect(COPY.et.remindLine(false, COPY.et.today, "18:00", true)).toBe("Tuleb SMS-iga täna kell 18:00.");
+    expect(COPY.et.remindLine(true, "21.12", "18:00", false)).toBe("Tuleb WhatsAppi (või SMS-iga) 21.12 kell 18:00.");
+    expect(COPY.en.remindLine(false, COPY.en.tomorrow, "18:00", true)).toBe("Arrives by SMS tomorrow at 18:00.");
+    expect(COPY.en.remindLine(true, "21 December", "18:00", false)).toBe("Arrives on WhatsApp (or by SMS) on 21 December at 18:00.");
+    for (const l of LOCALES) {
+      for (const k of ["remindOff", "extraName", "extraWhy", "reminder", "remindNone"] as const) expect(COPY[l][k], `${l}.${k}`).toBeTruthy();
+    }
+    expect(COPY.ru.remindOff).toBe("Напоминание не придёт.");
+  });
+
   it("every language has every word of the new path", () => {
     for (const l of LOCALES) {
       const c = COPY[l];
