@@ -100,6 +100,37 @@ test.describe("«Найти раздел» in the sidebar", () => {
     await page.waitForURL((u) => u.pathname === "/admin/reviews");
   });
 
+  test("in «Счета»'s own sidebar too: Ctrl+K and «клиенты» open «Клиенты»; «Показать все разделы» goes back to the salon's menu", async ({ page }, info) => {
+    test.skip(info.project.name !== "android", "one wide run is enough");
+    await page.goto("/admin/invoices");
+    await hydrated(page);
+    // under the section's head, its pages under it
+    const side = page.locator(".sb.iv-side");
+    const [head, box] = [(await side.locator(".iv-brand").boundingBox())!, (await side.locator(".sf").boundingBox())!];
+    expect(Math.round(box.y - (head.y + head.height))).toBe(0);
+    await expect(side.getByRole("combobox", { name: M.find })).toBeVisible();
+    await away(page);
+    await page.keyboard.press("Control+k");
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type("клиенты");
+    await expect(options(page).first().locator(".sf-name")).toHaveText(A.nav.clients);
+    await expect(options(page).first()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await page.waitForURL((u) => u.pathname === "/admin/clients");
+
+    // «/» on another page of the section; nothing found: «Показать все разделы» is the salon's sidebar with every section
+    await page.goto("/admin/invoices/desk");
+    await hydrated(page);
+    await away(page);
+    await page.keyboard.press("/");
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type("zzz");
+    await expect(options(page)).toHaveCount(4);
+    await pop(page).getByRole("button", { name: M.findAll }).click();
+    await page.waitForURL((u) => u.pathname === "/admin");
+    await expect(page.locator(".sb.is-menu")).toBeVisible();
+  });
+
   test("a «Ресепшн» login, with no right to «Счета», never sees it, whatever is typed", async ({ page, browser }, info) => {
     test.skip(info.project.name !== "android", "one wide run is enough");
     const email = `side-find-${info.project.name}@example.test`;

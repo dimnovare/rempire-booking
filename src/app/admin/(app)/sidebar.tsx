@@ -24,7 +24,7 @@
  * (invoices/side.tsx), with «В салон» as the way back here.
  */
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { TowerMark } from "@/components/brand";
 // the test line's own sheet: the row at the foot opens it
@@ -82,8 +82,16 @@ export type SidebarProps = {
 
 export function Sidebar(props: SidebarProps) {
   const path = usePathname();
-  // «Счета» wears its own frame: its sidebar in place of the salon's
-  if (inInvoices(path)) return <InvoiceSide path={path} demo={props.demo} owner={props.user.owner} />;
+  const router = useRouter();
+  // «Счета» wears its own frame: its sidebar in place of the salon's, with the same «Найти раздел»;
+  // its «Показать все разделы» goes back to the salon, the sidebar's menu of every section open
+  if (inInvoices(path)) {
+    const toMenu = () => {
+      keep(MODE_KEY, "menu");
+      router.push("/admin");
+    };
+    return <InvoiceSide path={path} demo={props.demo} owner={props.user.owner} find={props.find} onAll={toMenu} />;
+  }
   return <SalonSidebar {...props} />;
 }
 

@@ -53,3 +53,12 @@
 .sf-none span { color: var(--mute); font-size: 13px; line-height: 18px; }
 .sf-all { align-self: center; min-height: 36px; margin-top: 4px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); color: var(--fg); font: 500 13px/18px var(--body); cursor: pointer; }
 .sf-all:hover { background: var(--ink); }
+
+/* in «Счета»'s own indigo sidebar (invoices/side.tsx): the field on the section's dark indigo, its lines
+   the section's; the answer's lime is the section's indigo there already (admin.css, :root:has(.iv-side)) */
+.iv-side .sf { border-bottom-color: var(--chrome-line); }
+.iv-side .sf-field { background: var(--iv-dark); box-shadow: inset 0 0 0 1px var(--chrome-line); color: var(--chrome-mute); }
+.iv-side .sf-field:focus-within { box-shadow: inset 0 0 0 2px var(--chrome-mute); }
+.iv-side .sf-field input::placeholder { color: var(--chrome-mute); }
+.iv-side .sf-kbd { box-shadow: inset 0 0 0 1px var(--chrome-line); color: var(--chrome-mute); }
+.iv-side .sf-x { background: var(--chrome-line); color: var(--raise); }
