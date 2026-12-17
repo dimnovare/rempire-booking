@@ -40,7 +40,7 @@ describe("a row's sums and a barber's numbers", () => {
     expect(sumUp(one, [effective(one, NIL), effective(one, NIL)])).toEqual({ price: { kind: "one", cents: 4000 }, time: { kind: "one", min: 60 }, nobody: false });
     expect(sumUp(base, [effective(base, NIL)]).price).toEqual({ kind: "range", from: 3000, to: 3500 });
     const mixed = sumUp(base, [effective(base, NIL), effective(base, { priceCents: 3500, priceMaxCents: null, durationMin: 45 })]);
-    expect(mixed.price).toEqual({ kind: "from", from: 3000 });
+    expect(mixed.price).toEqual({ kind: "from", from: 3000, to: 3500 });
     expect(mixed.time).toEqual({ kind: "each", from: 30, to: 45 });
     // nobody does it: the base's own, and the row says so
     expect(sumUp(one, [])).toEqual({ price: { kind: "one", cents: 4000 }, time: { kind: "one", min: 60 }, nobody: true });
@@ -102,7 +102,7 @@ describe("«Услуги» on the demo", () => {
     // Renat cuts in 45 minutes, the others in 60
     expect(sum(clip)).toMatchObject({ price: { kind: "one", cents: 4000 }, time: { kind: "each", from: 45, to: 60 } });
     // Renat's 35 € and Valentin's 30–35 €
-    expect(sum(await svc("grey")).price).toEqual({ kind: "from", from: 3000 });
+    expect(sum(await svc("grey")).price).toEqual({ kind: "from", from: 3000, to: 3500 });
     expect(sum(await svc("buzz"))).toMatchObject({ price: { kind: "one", cents: 3500 }, time: { kind: "one", min: 45 } });
   });
 
@@ -130,8 +130,8 @@ describe("«Услуги» on the demo", () => {
     expect(await rowOf("cutbeard", "jevgeni")).toMatchObject({ price_cents: 6000, duration_min: 90, active: true });
     const logged = await query<{ entity_id: string }>("select entity_id from audit where entity = 'staff' and action = 'offers' and actor = $1", [ACTOR]);
     expect(logged.map((x) => x.entity_id).sort()).toEqual([demo.staff.milena, demo.staff.slava, demo.staff.valentin].sort());
-    // the row now: «от 60 €», «Индивидуально»; the client flow reads the same
-    expect(sum(await svc("cutbeard"))).toMatchObject({ price: { kind: "from", from: 6000 }, time: { kind: "each", from: 75, to: 90 } });
+    // the row now: «60–65 €», «75–90 мин»; the client flow reads the same
+    expect(sum(await svc("cutbeard"))).toMatchObject({ price: { kind: "from", from: 6000, to: 6500 }, time: { kind: "each", from: 75, to: 90 } });
     expect(await quote("cutbeard", "milena")).toMatchObject({ priceCents: 6500, durationMin: 75 });
     expect(await quote("cutbeard", "slava")).toBeUndefined();
 

@@ -8,7 +8,6 @@
 .sv-page { gap: 14px; }
 .sv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .sv-titles { min-width: 0; }
-.sv-crumb { margin: 2px 0 0; color: #9aa3b1; font-size: 12px; line-height: 16px; }
 .sv-searchrow { display: flex; flex-wrap: wrap; gap: 8px; }
 .sv-search { position: relative; flex: 1 1 240px; display: flex; align-items: center; min-width: 0; }
 .sv-search > svg { position: absolute; left: 12px; color: #9aa3b1; pointer-events: none; }
@@ -167,7 +166,7 @@
   :where(.adm) input.sv-gname-in { height: 32px; min-height: 32px; font-size: 14px; }
 
   /* the table: Название · Онлайн-запись · Цена · Длительность · Сотрудники · the pencil */
-  .sv-cols, .sv-row { display: grid; grid-template-columns: minmax(200px, 1fr) 140px 130px 150px 140px 48px; align-items: center; gap: 0; padding: 0 8px; }
+  .sv-cols, .sv-row { display: grid; grid-template-columns: minmax(200px, 1fr) 150px 130px 150px 140px 48px; align-items: center; gap: 0; padding: 0 8px; }
   .sv-cols { height: 36px; border-bottom: 1px solid #eef0f4; color: #71757f; font-size: 12px; line-height: 16px; font-weight: 500; }
   .sv-row { height: 52px; min-height: 52px; }
   .sv-row:hover { background: #f7f9fc; }
@@ -218,5 +217,52 @@
 
 /* a laptop beside the sidebar: the table's columns give way before it scrolls inside its card */
 @container (max-width: 860px) {
-  .sv-cols, .sv-row { grid-template-columns: minmax(160px, 1fr) 124px 104px 132px 120px 40px; }
+  .sv-cols, .sv-row { grid-template-columns: minmax(152px, 1fr) 132px 104px 132px 120px 40px; }
+}
+
+/* ---------- round 22 (the board «Услуги»): one title with its count; the base price with the barbers' range
+   under it, the barbers' time range where it said «Индивидуально»; the barbers as faces with «4 из 5»; the
+   switch without «Вкл»; a service beside the table in the admin's side panel (panel.tsx, sheet.tsx) ---------- */
+.sv-titles .adm-titled { gap: 8px; }
+.sv-count { color: var(--mute); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.sv-sub { display: block; color: var(--mute); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv-faces { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.sv-facerow { display: inline-flex; flex: none; }
+.sv-face { flex: none; width: 24px; height: 24px; display: grid; place-items: center; overflow: hidden; border: 2px solid var(--raise); border-radius: 50%; background: var(--raise-2); color: var(--fg); font: 600 10px/1 var(--body); }
+.sv-face + .sv-face { margin-left: -8px; }
+.sv-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; display: block; }
+.sv-nofm { color: var(--mute); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.sv-c-staff .sv-nobody { color: var(--warn); }
+
+/* the side panel's content */
+.sv-pane { display: flex; flex-direction: column; gap: 14px; color: var(--fg); font-size: 14px; line-height: 20px; }
+.sv-pane :is(h3, p, dl, dd) { margin: 0; }
+.sv-pmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--mute); font-size: 13px; line-height: 18px; }
+.sv-ptiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sv-ptiles > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.sv-ptiles dt { color: var(--mute); font-size: 12px; line-height: 16px; }
+.sv-ptiles dd { font: 600 17px/22px var(--body); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv-ptiles dd.sv-pbase { color: var(--mute); font: 400 12px/16px var(--body); }
+.sv-phead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sv-phead h3 { font: 600 14px/18px var(--body); }
+.sv-phead > span { color: var(--mute); font-size: 13px; line-height: 18px; white-space: nowrap; }
+.sv-plist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; }
+.sv-plist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.sv-plist li:first-child { border-top: 0; }
+.sv-plist .sv-face { grid-row: span 2; width: 32px; height: 32px; border: 0; font-size: 12px; }
+.sv-pwho { grid-row: span 2; min-width: 0; display: flex; flex-direction: column; }
+.sv-pwho b { font-size: 14px; line-height: 18px; font-weight: 500; overflow-wrap: anywhere; }
+.sv-pwho small { color: var(--mute); font-size: 12px; line-height: 16px; }
+.sv-pnum { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 13px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sv-pane .sv-nobody { color: var(--warn); }
+.sv-pnot { color: var(--mute); font-size: 13px; line-height: 18px; }
+
+@media (min-width: 900px) {
+  /* the panel takes the page's right side: the table gives way beside it instead of going under it */
+  .adm-page.adm-wide.sv-page.has-panel { padding-right: calc(var(--panel-w) + 24px); }
+  .sv-c-price, .sv-c-time { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: 0; padding-right: 8px; }
+  .sv-c-time.is-each > span { color: var(--fg); }
+  /* «только в салоне» beside a switch that is off, in grey */
+  .sv-onl > span { font-size: 12px; line-height: 16px; white-space: nowrap; }
+  .sv-pedit { width: 100%; }
 }

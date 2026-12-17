@@ -6,10 +6,14 @@ import { effective, sumUp, type Base, type PriceSum, type TimeSum } from "@/lib/
 import type { BoardBarber, BoardService } from "@/lib/admin/services";
 import { eur, type Copy } from "../../copy";
 
-/** «35 €», «30–35 €», «от 35 €». */
-export const priceText = (A: Copy, p: PriceSum) => (p.kind === "one" ? eur(p.cents) : p.kind === "range" ? `${eur(p.from).replace(" €", "")}–${eur(p.to)}` : A.services.from(eur(p.from)));
-/** «45 мин», «1 ч», «Индивидуально». */
-export const timeText = (A: Copy, t: TimeSum) => (t.kind === "one" ? A.mins(t.min) : A.services.each);
+/** «30–35 €»; one price when both ends are the same. */
+const eurRange = (from: number, to: number) => (to > from ? `${eur(from).replace(" €", "")}–${eur(to)}` : eur(from));
+/** «35 €», «30–35 €»; the barbers' when they differ, lowest to highest: «35–45 €». */
+export const priceText = (_A: Copy, p: PriceSum) => (p.kind === "one" ? eur(p.cents) : eurRange(p.from, p.to));
+/** «45 мин», «1 ч»; the barbers' when they differ, shortest to longest: «45–60 мин». */
+export const timeText = (A: Copy, t: TimeSum) => (t.kind === "one" ? A.mins(t.min) : A.services.minRange(t.from, t.to));
+/** The service's own price, what the table's price in place changes: «40 €», «30–35 €». */
+export const basePriceText = (A: Copy, b: Base) => priceText(A, sumUp(b, []).price);
 
 /** A typed sum of euros («35», «35,5», «35.50») in cents; null when it is not one. */
 export function toCents(s: string): number | null {

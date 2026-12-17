@@ -29,9 +29,13 @@ export function effective(base: Base, o: Stored): Eff {
   return { priceCents: o.priceCents, priceMaxCents: o.priceMaxCents != null && o.priceMaxCents > o.priceCents ? o.priceMaxCents : null, durationMin };
 }
 
-/** The table's «Цена»: one price, the base's range, or «от» the lowest when the barbers' differ. */
-export type PriceSum = { kind: "one"; cents: number } | { kind: "range"; from: number; to: number } | { kind: "from"; from: number };
-/** The table's «Длительность»: one time, or «Индивидуально» when the barbers' differ. */
+/**
+ * The table's «Цена»: one price, the base's range, or, when the barbers'
+ * differ, theirs from the lowest to the highest («35–45 €»; round 22: it
+ * said «от 35 €» before).
+ */
+export type PriceSum = { kind: "one"; cents: number } | { kind: "range"; from: number; to: number } | { kind: "from"; from: number; to: number };
+/** The table's «Длительность»: one time, or the barbers' from the shortest to the longest when they differ («45–60 мин»; it said «Индивидуально»). */
 export type TimeSum = { kind: "one"; min: number } | { kind: "each"; from: number; to: number };
 
 /**
@@ -43,7 +47,7 @@ export function sumUp(base: Base, offered: readonly Eff[]): { price: PriceSum; t
   const first = list[0];
   const samePrice = list.every((e) => e.priceCents === first.priceCents && (e.priceMaxCents ?? null) === (first.priceMaxCents ?? null));
   const price: PriceSum = !samePrice
-    ? { kind: "from", from: Math.min(...list.map((e) => e.priceCents)) }
+    ? { kind: "from", from: Math.min(...list.map((e) => e.priceCents)), to: Math.max(...list.map((e) => e.priceMaxCents ?? e.priceCents)) }
     : first.priceMaxCents != null && first.priceMaxCents > first.priceCents
       ? { kind: "range", from: first.priceCents, to: first.priceMaxCents }
       : { kind: "one", cents: first.priceCents };

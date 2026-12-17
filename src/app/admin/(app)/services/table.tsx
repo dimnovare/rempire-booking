@@ -4,22 +4,29 @@
  * «Услуги» as the table of the admin we follow (Dim, decisions round 11;
  * the board «Услуги, таблица»).
  *
- * - **Head:** the title with its star and the breadcrumb; one search field
- *   «Название услуги» across the page and the lime «Добавить услугу».
+ * - **Head:** «Услуги» with its star and how many there are (round 22:
+ *   one title, no breadcrumb); one search field «Название услуги» across
+ *   the page and the lime «Добавить услугу».
  * - **Categories:** a grey 56px head each («Барберинг · 6 услуг»), a pencil
  *   that renames it in place and a chevron that folds it; what is folded is
  *   kept for the browser tab. Services without one stand under «Без
  *   категории». A search unfolds everything and leaves out what does not
  *   match.
  * - **A row (52px):** Название · Онлайн-запись (a switch that writes at
- *   once) · Цена (a click edits the base price in place; «от 35 €» when the
- *   barbers' prices differ) · Длительность («Индивидуально» when their
- *   times differ) · Сотрудники (a dark tile with the initial for each who
- *   does it, «+1» past four) · a pencil. A click on the row opens the
- *   service's window (window.tsx), and the open row is outlined in lime.
+ *   once; «только в салоне» beside it when off) · Цена (the base price; a
+ *   click edits it in place; «у барберов 35–45 €» under it when theirs
+ *   differ) · Длительность (the barbers' range, «45–60 мин», with «у
+ *   каждого своя» under it, where it said «Индивидуально») · Сотрудники
+ *   (up to four faces, a photo or the initial, and «4 из 5»; «Не
+ *   назначены» in red when nobody does it) · a pencil. Round 22, the board
+ *   «Услуги».
+ * - **A click on the row** shows the service in the side panel beside the
+ *   table (panel.tsx): who does it, each with his own price and time. The
+ *   pencil, and «Изменить услугу» in the panel, open its full window
+ *   (window.tsx), as «?open=<id>» does. The row shown is outlined in lime.
  * - **A phone:** the same groups; a row is the name with its price and
- *   time under it and the switch; a tap opens the window as a full-screen
- *   sheet.
+ *   time under it and the switch; a tap opens the panel as a sheet from the
+ *   bottom, its button the window as a full-screen sheet.
  *
  * Not here: drag to reorder (the list had no ordering before; the order is
  * the services' own), «Операции с Excel» (there is no export of services),
@@ -32,7 +39,8 @@ import { CaretIcon, PencilIcon, PlusIcon, SearchIcon } from "../../icons";
 import { Titled } from "../star";
 import { useTabState } from "../tab-state";
 import { renameCategoryAction, setOnlineAction, setPriceAction } from "./actions";
-import { fromCents, initial, matches, priceText, rowSum, timeText, toCents } from "./labels";
+import { baseOf, basePriceText, fromCents, matches, priceText, rowSum, timeText, toCents } from "./labels";
+import { Face, ServicePanel } from "./panel";
 import { ServiceWindow, type May } from "./window";
 import "./services.css";
 
@@ -44,7 +52,9 @@ export function ServicesTable({ board, initialOpen, may }: { board: ServicesBoar
   const A = useA();
   const S = A.services;
   const [q, setQ] = useState("");
+  // the full window (a service, NEW, or none) and the service shown in the side panel
   const [open, setOpen] = useState<string | null>(initialOpen);
+  const [panel, setPanel] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [foldedRaw, setFolded] = useTabState(FOLD_KEY, "");
   const folded = useMemo(() => new Set(foldedRaw.split(",").filter(Boolean)), [foldedRaw]);
@@ -70,6 +80,13 @@ export function ServicesTable({ board, initialOpen, may }: { board: ServicesBoar
   }, [board, q, A, S]);
 
   const current = open && open !== NEW ? board.services.find((s) => s.id === open) : undefined;
+  // the panel steps aside while the full window is open, and comes back after it
+  const beside = open === null && panel ? board.services.find((s) => s.id === panel) : undefined;
+  /** The full window; the panel, if it is open, follows to the same service. */
+  const edit = (id: string) => {
+    if (panel !== null && id !== NEW) setPanel(id);
+    setOpen(id);
+  };
   const fold = (key: string, on: boolean) => {
     const next = new Set(folded);
     if (on) next.add(key);
@@ -86,13 +103,13 @@ export function ServicesTable({ board, initialOpen, may }: { board: ServicesBoar
   };
 
   return (
-    <main className="adm-page adm-wide sv-page">
+    <main className={`adm-page adm-wide sv-page${beside ? " has-panel" : ""}`}>
       <div className="sv-head">
         <div className="sv-titles">
           <Titled page="services">
             <h1 className="adm-h1">{S.title}</h1>
+            <span className="sv-count">{board.services.length}</span>
           </Titled>
-          <p className="sv-crumb only-wide">{S.crumb}</p>
         </div>
       </div>
       <div className="sv-searchrow">
@@ -101,7 +118,7 @@ export function ServicesTable({ board, initialOpen, may }: { board: ServicesBoar
           <input type="search" value={q} placeholder={S.search} aria-label={S.search} maxLength={80} onChange={(e) => setQ(e.target.value)} />
         </label>
         {may.create && (
-          <button type="button" className="sv-btn sv-btn-main" onClick={() => setOpen(NEW)}>
+          <button type="button" className="sv-btn sv-btn-main" onClick={() => edit(NEW)}>
             <PlusIcon size={12} />
             {S.add}
           </button>
@@ -152,8 +169,9 @@ export function ServicesTable({ board, initialOpen, may }: { board: ServicesBoar
                           board={board}
                           may={may}
                           online={onlineNow[s.id] ?? s.online}
-                          isOpen={open === s.id}
-                          onOpen={() => setOpen(s.id)}
+                          isOpen={open === s.id || (open === null && panel === s.id)}
+                          onShow={() => setPanel(s.id)}
+                          onOpen={() => edit(s.id)}
                           onOnline={(v) => flip(s, v)}
                           onError={(t) => setErr(t || null)}
                         />
@@ -167,6 +185,7 @@ export function ServicesTable({ board, initialOpen, may }: { board: ServicesBoar
         )}
       </div>
 
+      {beside && <ServicePanel key={beside.id} service={beside} board={board} may={may} onEdit={() => edit(beside.id)} onClose={() => setPanel(null)} />}
       {open !== null && (open === NEW || current) && (
         <ServiceWindow
           // a window per service: its form starts from that service
@@ -255,6 +274,7 @@ function ServiceRow({
   may,
   online,
   isOpen,
+  onShow,
   onOpen,
   onOnline,
   onError,
@@ -264,6 +284,9 @@ function ServiceRow({
   may: May;
   online: boolean;
   isOpen: boolean;
+  /** the side panel */
+  onShow: () => void;
+  /** the full window */
   onOpen: () => void;
   onOnline: (v: boolean) => void;
   onError: (t: string) => void;
@@ -272,10 +295,12 @@ function ServiceRow({
   const S = A.services;
   const name = A.pick(s.name);
   const sum = rowSum(s, board.barbers);
+  // the base price is what the cell changes; the barbers' range under it when theirs is another
+  const base = basePriceText(A, baseOf(s));
   const price = priceText(A, sum.price);
   const time = timeText(A, sum.time);
-  const shown = sum.who.slice(0, 4);
-  const more = sum.who.length - shown.length;
+  const faces = sum.who.slice(0, 4);
+  const names = sum.who.map((b) => b.name).join(", ");
 
   return (
     <div
@@ -284,11 +309,11 @@ function ServiceRow({
       onClick={(e) => {
         // the switch, the price and the buttons do their own thing
         if ((e.target as HTMLElement).closest("button, input, label, a")) return;
-        onOpen();
+        onShow();
       }}
     >
       <span role="cell" className="sv-c-name">
-        <button type="button" className="sv-name" onClick={onOpen}>
+        <button type="button" className="sv-name" aria-expanded={isOpen} onClick={onShow}>
           {name}
         </button>
         {!s.active && <span className="adm-tag">{S.inactive}</span>}
@@ -299,30 +324,30 @@ function ServiceRow({
       <span role="cell" className="sv-c-online">
         <label className="sv-onl">
           <input type="checkbox" role="switch" className="sv-sw sv-sw-sm" checked={online} disabled={!may.online} aria-label={S.onlineOf(name)} onChange={(e) => onOnline(e.target.checked)} />
-          <span className="only-wide">{online ? S.on : S.off}</span>
+          {!online && <span className="only-wide">{S.offline}</span>}
         </label>
       </span>
       <span role="cell" className="sv-c-price only-wide">
-        <PriceCell s={s} name={name} text={price} may={may.price} onError={onError} />
+        <PriceCell s={s} name={name} text={base} may={may.price} onError={onError} />
+        {!sum.nobody && price !== base && <small className="sv-sub">{S.byBarbers(price)}</small>}
       </span>
       <span role="cell" className={`sv-c-time only-wide${sum.time.kind === "each" ? " is-each" : ""}`}>
-        {time}
+        <span>{time}</span>
+        {sum.time.kind === "each" && <small className="sv-sub">{S.eachOwn}</small>}
       </span>
       <span role="cell" className="sv-c-staff only-wide">
         {sum.who.length === 0 ? (
           <span className="sv-nobody">{S.nobody}</span>
         ) : (
-          <span className="sv-tiles" title={sum.who.map((b) => b.name).join(", ")} aria-label={sum.who.map((b) => b.name).join(", ")}>
-            {shown.map((b) => (
-              <span key={b.id} className="sv-tile" aria-hidden="true">
-                {initial(b.name)}
-              </span>
-            ))}
-            {more > 0 && (
-              <span className="sv-tile sv-tile-more" aria-hidden="true">
-                +{more}
-              </span>
-            )}
+          <span className="sv-faces" title={names} aria-label={`${names} · ${S.nOfM(sum.who.length, board.barbers.length)}`}>
+            <span className="sv-facerow">
+              {faces.map((b) => (
+                <Face key={b.id} name={b.name} photo={b.photoUrl} />
+              ))}
+            </span>
+            <span className="sv-nofm" aria-hidden="true">
+              {S.nOfM(sum.who.length, board.barbers.length)}
+            </span>
           </span>
         )}
       </span>
