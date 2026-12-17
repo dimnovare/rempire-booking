@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { can, canGroup, normalizeRights, toRights, type Holder } from "@/lib/auth/rights";
-import { GROUP_KEYS, GROUP_TOTALS, GROUPS, groupKey, isRoleCode, LIST_CODES, OUR_RIGHTS, presetRights, PRESETS, RIGHTS, rightDef, rightsOf, ROLE_CODES, type GroupKey, type RoleCode } from "@/lib/auth/rights-catalogue";
+import { GROUP_KEYS, GROUP_TOTALS, GROUPS, groupKey, isRoleCode, LIST_CODES, OUR_RIGHTS, OWNER_ROLE_RIGHTS, presetRights, PRESETS, RIGHTS, rightDef, rightsOf, ROLE_CODES, type GroupKey, type RoleCode } from "@/lib/auth/rights-catalogue";
 
 /** The list's sizes: 13 groups and the 4 single rights. */
 const SIZES: Record<GroupKey, number> = { journal: 8, visit: 31, finance: 38, goods: 39, staff: 8, services: 12, notify: 3, settings: 10, clients: 26, reports: 25, loyalty: 8, licence: 1, online: 1, single: 4 };
@@ -118,6 +118,18 @@ describe("the catalogue is the list", () => {
     for (const g of GROUP_KEYS) expect(GROUPS[g].built, g).toBe(built(g) > 0 || g === "online");
     expect(GROUPS.online.built).toBe(true);
     expect(rightsOf("online").map((r) => [r.key, r.built])).toEqual([["online.personal_data", false]]);
+  });
+
+  it("«Журнал изменений данных» is the owner's role alone, not a switch; the list's «Товары» reads as the stock (round 22)", () => {
+    // the page «Изменения» opens for an owner's login whatever the switch says (changesMay): the row stays locked,
+    // so the switch hands nothing out, and the rights screen names it «только у владельца»
+    expect(OWNER_ROLE_RIGHTS).toEqual(["reports.changes"]);
+    for (const k of OWNER_ROLE_RIGHTS) expect(rightDef(k)?.built, k).toBe(false);
+    const owner: Holder = { role: "owner", staffId: null, rights: toRights(normalizeRights({ preset: "OW", ...presetRights("OW") })) };
+    expect(can(owner, "reports.changes")).toBe(false);
+    // its 39 rights are stores, moves, stocktakes and stock reports: «Склад», so it does not read as «the catalogue is missing»
+    expect([GROUPS.goods.ru, GROUPS.goods.et, GROUPS.goods.en]).toEqual(["Склад", "Ladu", "Inventory"]);
+    expect(GROUPS.goods.built).toBe(false);
   });
 });
 
