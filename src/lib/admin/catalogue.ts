@@ -14,11 +14,20 @@
  * was: a search only.
  *
  * The shop's list is asked for whole and kept five minutes for everyone
- * (round 21: keptList, «use cache»); a page, a brand and the stock are cut
- * from it here, with no call to the shop. A sale that reaches the shop drops
- * it (the cron, SHOP_LIST_TAG). The 30 days' sales stay live, and a search
- * still asks the shop's own lookup: it finds a name in all three languages,
- * the list carries one.
+ * (round 21: keptList); a page, a brand and the stock are cut from it here,
+ * with no call to the shop. A sale that reaches the shop drops it (the cron,
+ * SHOP_LIST_TAG). The 30 days' sales stay live, and a search still asks the
+ * shop's own lookup: it finds a name in all three languages, the list
+ * carries one.
+ *
+ * Kept with «use cache: remote» (17.12.2026), not «use cache»: the plain
+ * directive keeps an entry in the memory of one server instance, and on
+ * Vercel an instance is short-lived and each request may land on another, so
+ * staging asked the shop for the whole list (about four calls of ~5.5 s) on
+ * every load. The remote one is Vercel's Runtime Cache, shared by all
+ * instances; with no remote store set up (next dev, the e2e server) Next
+ * keeps it in memory as before. It needs nothing beyond cacheComponents
+ * (next.config.ts); revalidateTag reaches every store.
  */
 import { cacheLife, cacheTag } from "next/cache";
 import type { Business } from "../availability";
@@ -165,11 +174,12 @@ async function askWhole(lang: string, env: Env): Promise<WholeList> {
 
 /**
  * The shop's whole list for the app's own settings, kept LIST_KEEP_S seconds
- * for every login and page, per language. A failure is not kept: the next
- * request asks the shop again.
+ * for every login and page, per language, in the store all server instances
+ * share (the module doc). A failure is not kept: the next request asks the
+ * shop again.
  */
 async function keptList(lang: string): Promise<WholeList> {
-  "use cache";
+  "use cache: remote";
   cacheTag(SHOP_LIST_TAG);
   const got = await askWhole(lang, process.env);
   if (got.ok) cacheLife({ stale: 60, revalidate: LIST_KEEP_S, expire: 3600 });
