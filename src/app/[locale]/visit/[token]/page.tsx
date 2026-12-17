@@ -6,10 +6,15 @@
  *
  * In Altegio's layout (Dim, 12.12, built in round 20, boards 8 and 9): the
  * date and time on a dark band, the barber's photo over its edge with his
- * stars, our buttons, the reminder, the services, then the salon (logo, map,
+ * stars, our buttons, the reminder, the services, then the salon (map,
  * address, phone, e-mail, site) and, last and quiet, «Keep REMPIRE on your
  * phone». One «EN» button opens the booking's language sheet. Cancelled:
  * a grey band; over: «Book again» first; just moved: «Moved» on the band.
+ *
+ * Dim, 17.12.2026: nothing on the grey ground but the headings. The salon
+ * is one white card as «Услуги» is, under a heading like its: the map, then
+ * a row each for the address (into the maps app), the phone, the e-mail and
+ * the site, thin lines between, each row one tap target as wide as the card.
  */
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -218,14 +223,11 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[locale]/visit/[
           </div>
         </div>
 
-        {/* the salon, as at the foot of Altegio's page */}
-        <section className="vp-salon" aria-label={salonName}>
-          <div className="vp-salon-hd">
-            <LogoMark size={40} src={L.logo} alt={salonName} />
-            <h2 className="vp-h">{salonName}</h2>
-          </div>
-          {(L.pin || L.address) && (
-            <div className="vp-map-card">
+        {/* the salon, as at the foot of Altegio's page: a heading like «Услуги», then one white card */}
+        {(L.pin || L.address || phone || L.email || site) && (
+          <>
+            <h2 className="vp-h" id="vp-salon">{salonName}</h2>
+            <section className="vp-card vp-salon" aria-labelledby="vp-salon">
               {L.pin && (
                 <div className="ab-map vp-map">
                   {/* our own picture of OpenStreetMap's tiles (src/components/osm-map.tsx); the whole map is one tap into the phone's maps app */}
@@ -238,30 +240,34 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[locale]/visit/[
               {L.address && (
                 <a className="vp-row vp-addr" href={maps} target="_blank" rel="noreferrer">
                   <PinIcon />
-                  <span>{L.address}</span>
+                  <span className="vp-row-txt">
+                    <span>{L.address}</span>
+                    {/* no map to tap: the row says where it leads */}
+                    {!L.pin && <span className="sub">{c.salon.openMap}</span>}
+                  </span>
                 </a>
               )}
-            </div>
-          )}
-          {phone && (
-            <a className="vp-row" href={`tel:${phone}`}>
-              <PhoneIcon />
-              <span>{L.phone}</span>
-            </a>
-          )}
-          {L.email && (
-            <a className="vp-row" href={`mailto:${L.email}`}>
-              <AtIcon />
-              <span>{L.email}</span>
-            </a>
-          )}
-          {site && (
-            <a className="vp-row" href={http(site) ? site : `https://${site}`} target="_blank" rel="noreferrer">
-              <GlobeIcon />
-              <span>{site.replace(/^https?:\/\//i, "").replace(/\/$/, "")}</span>
-            </a>
-          )}
-        </section>
+              {phone && (
+                <a className="vp-row" href={`tel:${phone}`}>
+                  <PhoneIcon />
+                  <span className="vp-row-txt">{L.phone}</span>
+                </a>
+              )}
+              {L.email && (
+                <a className="vp-row" href={`mailto:${L.email}`}>
+                  <AtIcon />
+                  <span className="vp-row-txt">{L.email}</span>
+                </a>
+              )}
+              {site && (
+                <a className="vp-row" href={http(site) ? site : `https://${site}`} target="_blank" rel="noreferrer">
+                  <GlobeIcon />
+                  <span className="vp-row-txt">{site.replace(/^https?:\/\//i, "").replace(/\/$/, "")}</span>
+                </a>
+              )}
+            </section>
+          </>
+        )}
         {/* last and quiet: an extra, never in the way (round 20) */}
         <InstallOffer c={c.install} />
       </div>
