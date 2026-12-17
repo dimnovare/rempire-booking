@@ -243,15 +243,6 @@ export async function passBookingCode(page: Page, phone: string, from: number, w
   await input.fill(await waitBookingCode(phone, from));
 }
 
-/**
- * The phone's keyboard closed, as its «Готово» closes it: the field loses the focus. While a text field of
- * the booking details has it, the bar with «Итого» and «Записаться» steps away (board 19), so a spec that
- * has just typed closes the keyboard before it taps «Записаться», as a client does.
- */
-export async function keyboardDown(page: Page): Promise<void> {
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
-}
-
 /** Log in on /b/login by an e-mail code, as a barber does. */
 export async function loginByCode(page: Page, email: string): Promise<void> {
   await page.goto("/b/login");

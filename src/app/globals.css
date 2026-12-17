@@ -206,11 +206,14 @@ textarea.input { height: auto; min-height: 84px; padding-block: 12px; resize: ve
 .ferr { font-size: 12px; line-height: 16px; color: var(--danger); }
 .hint { font-size: 12px; line-height: 16px; color: var(--ink-2); }
 .welcome { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+.total-blk { display: flex; justify-content: space-between; gap: 16px; font: 600 18px/24px var(--body); font-variant-numeric: tabular-nums; }
+/* the last step's «Записаться» panel: rounded on top, as the services bar (Dim, round 20) */
+.foot { margin-top: 12px; background: var(--surface); border-radius: 24px 24px 0 0; padding: 28px var(--gut-r) calc(24px + var(--safe-b)) var(--gut-l); }
 .taken { border: 1px solid var(--danger); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .taken h3 { margin: 0; font: 600 16px/24px var(--body); color: var(--danger); }
 .taken p { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
 .taken .slots { padding: 0; }
-/* the SMS code for a new number (booking-flow.tsx, «code»): booking-details.css, with the details' bar */
+/* the SMS code for a new number (booking-flow.tsx, «code»): booking-details.css, with its bar at the bottom */
 
 /* 5. booked; the visit page */
 .mark { width: 48px; height: 48px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; }
@@ -232,6 +235,9 @@ textarea.input { height: auto; min-height: 84px; padding-block: 12px; resize: ve
 .install ol { padding-left: 22px; display: flex; flex-direction: column; gap: 4px; list-style: decimal; }
 .install-add { min-height: 44px; }
 .install-later { min-height: 44px; font-size: 14px; line-height: 20px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+/* only on a phone (Dim, 17.12.2026): a computer, a fine pointer and a wide window, never gets it, whatever its browser
+   calls itself (install-offer.tsx goes by the browser's name; the same test as the reminder's list, remind-field.tsx) */
+@media (pointer: fine) and (min-width: 769px) { .install { display: none; } }
 .tail { height: 24px; }
 
 /* 6. «Скоро увидимся» */

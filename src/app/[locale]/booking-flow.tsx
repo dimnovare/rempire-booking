@@ -41,8 +41,10 @@
  * every field, the reminder among them (remind-field.tsx: the page's own
  * list on a computer, the OS picker on a phone) with a line saying when and
  * how it comes, the extra fee as an add-on under the services, the whole
- * consent row as the tick's target, and one «Итого» in a bar at the
- * screen's bottom beside «Записаться» (booking-details.css).
+ * consent row as the tick's target (booking-details.css). The total and
+ * «Записаться» stay as they were (Dim, 17.12.2026: «итог оставить как
+ * есть»): «Итого» in the services card, the total block, «Записаться» in
+ * its own panel at the end. The code step has the bottom bar.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { InstallOffer } from "./install-offer";
@@ -183,9 +185,6 @@ const SMS_NONE_WITHIN_MS = 15 * 60_000;
 const CODE_POLL_MS = 5_000;
 /** … and when «Не пришло? Отправить SMS» shows */
 const CODE_SMS_LINK_MS = 20_000;
-/** A field that brings up a phone's keyboard: not a tick, not the reminder's list. */
-const textField = (el: EventTarget | null) =>
-  el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset"].includes(el.type));
 /** An Estonian number as people write it, «+372 5555 0123»; any other as it is. */
 const phoneText = (e164: string) => {
   const m = /^\+372(\d{3,4})(\d{4})$/.exec(e164);
@@ -270,27 +269,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const leads = useMemo(() => reminderLeads(reminderMin), [reminderMin]);
   const [remind, setRemind] = useState<number | null>(reminderMin);
   const [consent, setConsent] = useState(false);
-  // a computer (a fine pointer, a wide window): the reminder opens the page's own list, and the bar stays while typing
+  // a computer (a fine pointer, a wide window): the reminder opens the page's own list
   const desk = useMedia(DESK_QUERY);
-  // a text field of the details has the focus: on a phone its keyboard is up, and the bar steps away
-  const [typing, setTyping] = useState(false);
-  // … and the keyboard itself, where the phone tells (visualViewport): closed while the field keeps the focus
-  // (Android's back), the bar comes back; opened again by a tap on that same field, it steps away again
-  useEffect(() => {
-    if (screen !== "details" || desk) return;
-    const vv = window.visualViewport;
-    if (!vv) return;
-    let up = false;
-    const onResize = () => {
-      const now = vv.height * vv.scale < document.documentElement.clientHeight - 100;
-      if (now === up) return;
-      up = now;
-      const el = document.activeElement;
-      setTyping(now && !!el?.closest("#bf") && textField(el));
-    };
-    vv.addEventListener("resize", onResize);
-    return () => vv.removeEventListener("resize", onResize);
-  }, [screen, desk]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [taken, setTaken] = useState<Tuple[] | null>(null);
@@ -1298,13 +1278,10 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
             <b>+{eur(x)}</b>
           </div>
         )}
-        {/* the details have their one «Итого» in the bar beside «Записаться» (board 19); the booked screen keeps it here */}
-        {!pencils && (
-          <div className="sum-total">
-            <span>{c.total}</span>
-            <span>{eur(done?.totalCents ?? base + x)}</span>
-          </div>
-        )}
+        <div className="sum-total">
+          <span>{c.total}</span>
+          <span>{eur(done?.totalCents ?? base + x)}</span>
+        </div>
       </>
     );
   };
@@ -1709,14 +1686,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       return c.remindLine(waReminder, date, fmtTime(at), rel !== "");
     };
     return (
-      <form
-        id="bf"
-        className="dt"
-        noValidate
-        onSubmit={submit}
-        onFocus={(e) => textField(e.target) && setTyping(true)}
-        onBlur={(e) => !textField(e.relatedTarget) && setTyping(false)}
-      >
+      <form id="bf" className="dt" noValidate onSubmit={submit}>
         <div className="blk top">
           <h1 className="t1">{c.visitDetails}</h1>
           {summary(true)}
@@ -1816,18 +1786,14 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
             )}
           </div>
         </div>
-        {/* the step's one «Итого», beside «Записаться», at the screen's bottom (board 19); on a phone it steps away
-            while a field has the keyboard, so it never covers what is being typed */}
-        <div className={`pay${typing && !desk ? " away" : ""}`}>
-          <div className="pay-in">
-            <span className="pay-sum">
-              <small>{c.total}</small>
-              <b>{eur(base + extra)}</b>
-            </span>
-            <button type="submit" className="btn btn-primary" disabled={submitting || !!taken}>
-              {submitting ? c.booking : c.book}
-            </button>
-          </div>
+        <div className="blk total-blk">
+          <span>{c.total}</span>
+          <span>{eur(base + extra)}</span>
+        </div>
+        <div className="foot">
+          <button type="submit" className="btn btn-primary" disabled={submitting || !!taken}>
+            {submitting ? c.booking : c.book}
+          </button>
         </div>
       </form>
     );
@@ -2331,9 +2297,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   };
 
   const ground = screen === "details" || screen === "code" || screen === "done";
-  // the details' bar at the screen's bottom (board 19); a field's focus does not outlive the step
-  const hasPay = !over && ((screen === "details" && !!slot) || (screen === "code" && !!codeTo));
-  if (screen !== "details" && typing) setTyping(false);
+  // the code step's bar at the screen's bottom, with «Подтвердить» (Dim, 17.12.2026)
+  const hasPay = !over && screen === "code" && !!codeTo;
   const timePicked = !!slot && !!ready && localParts(slot.t, tz).date === (shownDay ?? "");
   const hasCta = !over && (screen === "barber" || (screen === "time" && timePicked));
   const servicesBar = screen === "services" && services.length > 0;
