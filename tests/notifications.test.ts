@@ -591,17 +591,21 @@ describe("what the pages show", () => {
     expect(transports({ NODE_ENV: "development" }).list.map((t) => t.state)).toEqual(["console", "off", "console", "off"]);
   });
 
-  it("WhatsApp (round 21): «Работает» only with Messaggio, its sender and a template; which messages; never a value", () => {
+  it("WhatsApp (round 21, through Meta): «Работает» only with the four WHATSAPP_* and a template; which messages; never a value", () => {
+    const CORE = { WHATSAPP_TOKEN: "test-token", WHATSAPP_PHONE_NUMBER_ID: "100000000000001", WHATSAPP_APP_SECRET: "test-secret", WHATSAPP_VERIFY_TOKEN: "test-verify" };
     const wa = (env: Record<string, string>) => transports({ NODE_ENV: "production", MESSAGGIO_LOGIN: "test-login", MESSAGGIO_SENDER: "REMPIRE", ...env }).list.find((t) => t.ch === "whatsapp");
     expect(wa({})).toEqual({ ch: "whatsapp", state: "off", from: "", kinds: [] });
-    // a sender with no template sends nothing by WhatsApp
-    expect(wa({ MESSAGGIO_WA_FROM: "wa-sender-test" })?.state).toBe("off");
-    expect(wa({ MESSAGGIO_WA_FROM: "wa-sender-test", MESSAGGIO_WA_TEMPLATE_REMINDER: "tpl-reminder" })).toEqual({ ch: "whatsapp", state: "live", from: "", kinds: ["reminder"] });
-    const both = wa({ MESSAGGIO_WA_FROM: "wa-sender-test", MESSAGGIO_WA_TEMPLATE_CODE: "tpl-code", MESSAGGIO_WA_TEMPLATE_REMINDER: "tpl-reminder" });
+    // the four with no template send nothing by WhatsApp; a template without all four neither
+    expect(wa(CORE)?.state).toBe("off");
+    expect(wa({ ...CORE, WHATSAPP_VERIFY_TOKEN: "", WHATSAPP_TEMPLATE_CODE: "tpl-code" })?.state).toBe("off");
+    // the old Messaggio cascade's names do nothing
+    expect(wa({ MESSAGGIO_WA_FROM: "wa-sender-test", MESSAGGIO_WA_TEMPLATE_REMINDER: "tpl-reminder" })?.state).toBe("off");
+    expect(wa({ ...CORE, WHATSAPP_TEMPLATE_REMINDER: "tpl-reminder" })).toEqual({ ch: "whatsapp", state: "live", from: "", kinds: ["reminder"] });
+    const both = wa({ ...CORE, WHATSAPP_TEMPLATE_CODE: "tpl-code", WHATSAPP_TEMPLATE_REMINDER: "tpl-reminder" });
     expect(both?.kinds).toEqual(["code", "reminder"]);
-    expect(JSON.stringify(both)).not.toMatch(/wa-sender-test|tpl-/);
-    // SMS to the console: no WhatsApp either
-    expect(transports({ NODE_ENV: "production", SMS_TRANSPORT: "console", MESSAGGIO_WA_FROM: "wa-sender-test", MESSAGGIO_WA_TEMPLATE_CODE: "tpl-code" }).list[1].state).toBe("off");
+    expect(JSON.stringify(both)).not.toMatch(/test-token|test-secret|test-verify|100000000000001|tpl-/);
+    // SMS to the console: WhatsApp printed too
+    expect(transports({ NODE_ENV: "production", SMS_TRANSPORT: "console", ...CORE, WHATSAPP_TEMPLATE_CODE: "tpl-code" }).list[1]).toEqual({ ch: "whatsapp", state: "console", from: "", kinds: ["code"] });
     // push: how many of the team's phones take it, when the page counted them
     expect(transports({ NODE_ENV: "production" }, 3).list.find((t) => t.ch === "push")).toEqual({ ch: "push", state: "off", from: "", phones: 3 });
   });

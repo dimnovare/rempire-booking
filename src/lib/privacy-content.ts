@@ -31,7 +31,7 @@ export const PRIVACY_SECTIONS = ["who", "data", "device", "why", "share", "abroa
 export type PrivacySectionId = (typeof PRIVACY_SECTIONS)[number];
 
 /** Who works with the data for us, in the list's order (docs/accounts.md, «Registry»). */
-export const PROCESSORS = ["vercel", "railway", "resend", "messaggio", "push", "cloudflare", "osm", "google"] as const;
+export const PROCESSORS = ["vercel", "railway", "resend", "messaggio", "meta", "push", "cloudflare", "osm", "google"] as const;
 export type ProcessorId = (typeof PROCESSORS)[number];
 
 /**
@@ -97,8 +97,13 @@ const ru: PrivacyCopy = {
     resend: { name: "Resend, Inc.", what: "Отправляет наши письма.", where: "США; письма отправляются из Ирландии (ЕС)" },
     messaggio: {
       name: "Messaggio Ltd",
-      what: "Отправляет наши SMS и сообщения WhatsApp. Если у вас есть WhatsApp, сообщение доставляет WhatsApp (Meta).",
+      what: "Отправляет наши SMS.",
       where: "Мальта (ЕС)",
+    },
+    meta: {
+      name: "Meta Platforms Ireland Ltd (WhatsApp Business Platform)",
+      what: "Отправляет код записи и напоминание о визите в WhatsApp, если у вас есть WhatsApp. Получает ваш номер телефона и текст сообщения.",
+      where: "Ирландия (ЕС); Meta может обрабатывать данные и в США",
     },
     push: {
       name: "Apple, Google, Mozilla или Microsoft",
@@ -157,7 +162,7 @@ const ru: PrivacyCopy = {
         },
         { p: "Данные о здоровье, например об аллергии, мы в карточке не храним." },
         { h: "Сообщения" },
-        { p: "Какие письма, SMS и уведомления мы вам отправили: кому, когда, удалось ли отправить и сколько стоило SMS." },
+        { p: "Какие письма, SMS, сообщения WhatsApp и уведомления мы вам отправили: кому, когда, удалось ли отправить, дошло ли сообщение WhatsApp и сколько стоило SMS." },
         { h: "Напоминание уведомлением" },
         { p: "Если вы включите напоминание уведомлением на телефоне, мы храним адрес, по которому ваш браузер принимает уведомления, и название устройства, например «iPhone». Это связано только с одним визитом." },
         { h: "Отзывы" },
@@ -220,7 +225,7 @@ const ru: PrivacyCopy = {
       title: "Передача за пределы ЕС",
       blocks: [
         {
-          p: "Где можно, мы выбираем серверы в ЕС: приложение работает во Франкфурте, база данных — в Европе. Но Vercel, Railway, Resend и Cloudflare — компании из США, и их сотрудники могут получить доступ к данным из США, например для поддержки. Такая передача разрешена, если компания участвует в EU-US Data Privacy Framework или подписала с нами стандартные договорные условия Еврокомиссии.",
+          p: "Где можно, мы выбираем серверы в ЕС: приложение работает во Франкфурте, база данных — в Европе. Но Vercel, Railway, Resend и Cloudflare — компании из США, Meta (WhatsApp) входит в американскую группу, и их сотрудники могут получить доступ к данным из США, например для поддержки. Такая передача разрешена, если компания участвует в EU-US Data Privacy Framework или подписала с нами стандартные договорные условия Еврокомиссии.",
         },
         { p: "Для Великобритании (OpenStreetMap) Еврокомиссия признала защиту данных достаточной." },
       ],
@@ -294,8 +299,13 @@ const et: PrivacyCopy = {
     resend: { name: "Resend, Inc.", what: "Saadab meie e-kirjad.", where: "USA; kirjad saadetakse Iirimaalt (EL)" },
     messaggio: {
       name: "Messaggio Ltd",
-      what: "Saadab meie SMS-id ja WhatsAppi sõnumid. Kui sul on WhatsApp, toimetab sõnumi kohale WhatsApp (Meta).",
+      what: "Saadab meie SMS-id.",
       where: "Malta (EL)",
+    },
+    meta: {
+      name: "Meta Platforms Ireland Ltd (WhatsApp Business Platform)",
+      what: "Saadab broneeringu koodi ja visiidi meeldetuletuse WhatsAppi, kui sul on WhatsApp. Saab sinu telefoninumbri ja sõnumi teksti.",
+      where: "Iirimaa (EL); Meta võib andmeid töödelda ka USAs",
     },
     push: {
       name: "Apple, Google, Mozilla või Microsoft",
@@ -354,7 +364,7 @@ const et: PrivacyCopy = {
         },
         { p: "Terviseandmeid, näiteks allergiat, me kaardil ei hoia." },
         { h: "Sõnumid" },
-        { p: "Millised e-kirjad, SMS-id ja teavitused me sulle saatsime: kellele, millal, kas saatmine õnnestus ja mis SMS maksis." },
+        { p: "Millised e-kirjad, SMS-id, WhatsAppi sõnumid ja teavitused me sulle saatsime: kellele, millal, kas saatmine õnnestus, kas WhatsAppi sõnum jõudis kohale ja mis SMS maksis." },
         { h: "Meeldetuletus teavitusena" },
         { p: "Kui lülitad telefonis sisse meeldetuletuse teavitusena, hoiame aadressi, mille kaudu sinu brauser teavitusi vastu võtab, ja seadme nime, näiteks «iPhone». See on seotud ainult ühe külastusega." },
         { h: "Arvustused" },
@@ -417,7 +427,7 @@ const et: PrivacyCopy = {
       title: "Andmete edastamine väljapoole ELi",
       blocks: [
         {
-          p: "Võimaluse korral valime serverid ELis: rakendus töötab Frankfurdis, andmebaas Euroopas. Kuid Vercel, Railway, Resend ja Cloudflare on USA ettevõtted ning nende töötajad võivad andmetele ligi pääseda USAst, näiteks toe jaoks. Selline edastamine on lubatud, kui ettevõte osaleb EL-USA andmekaitseraamistikus (Data Privacy Framework) või on sõlminud meiega Euroopa Komisjoni tüüptingimused.",
+          p: "Võimaluse korral valime serverid ELis: rakendus töötab Frankfurdis, andmebaas Euroopas. Kuid Vercel, Railway, Resend ja Cloudflare on USA ettevõtted, Meta (WhatsApp) kuulub USA kontserni ning nende töötajad võivad andmetele ligi pääseda USAst, näiteks toe jaoks. Selline edastamine on lubatud, kui ettevõte osaleb EL-USA andmekaitseraamistikus (Data Privacy Framework) või on sõlminud meiega Euroopa Komisjoni tüüptingimused.",
         },
         { p: "Ühendkuningriigi (OpenStreetMap) andmekaitse on Euroopa Komisjon tunnistanud piisavaks." },
       ],
@@ -491,8 +501,13 @@ const en: PrivacyCopy = {
     resend: { name: "Resend, Inc.", what: "Sends our e-mails.", where: "USA; the e-mails are sent from Ireland (EU)" },
     messaggio: {
       name: "Messaggio Ltd",
-      what: "Sends our SMS and WhatsApp messages. If you have WhatsApp, the message is delivered by WhatsApp (Meta).",
+      what: "Sends our SMS.",
       where: "Malta (EU)",
+    },
+    meta: {
+      name: "Meta Platforms Ireland Ltd (WhatsApp Business Platform)",
+      what: "Sends the booking code and the visit reminder by WhatsApp, if you have WhatsApp. It gets your phone number and the message text.",
+      where: "Ireland (EU); Meta may also process data in the USA",
     },
     push: {
       name: "Apple, Google, Mozilla or Microsoft",
@@ -551,7 +566,7 @@ const en: PrivacyCopy = {
         },
         { p: "We do not keep health data, such as allergies, on the card." },
         { h: "Messages" },
-        { p: "Which e-mails, SMS and notifications we sent you: to whom, when, whether they went out, and what an SMS cost." },
+        { p: "Which e-mails, SMS, WhatsApp messages and notifications we sent you: to whom, when, whether they went out, whether a WhatsApp message arrived, and what an SMS cost." },
         { h: "A reminder as a notification" },
         { p: "If you turn on the reminder as a notification on your phone, we keep the address your browser receives notifications at and the device's name, for example «iPhone». It belongs to one visit only." },
         { h: "Reviews" },
@@ -614,7 +629,7 @@ const en: PrivacyCopy = {
       title: "Transfers outside the EU",
       blocks: [
         {
-          p: "Where we can, we pick servers in the EU: the app runs in Frankfurt and the database in Europe. But Vercel, Railway, Resend and Cloudflare are US companies, and their staff may reach the data from the USA, for example for support. That is allowed when the company takes part in the EU-US Data Privacy Framework or has signed the European Commission's standard contractual clauses with us.",
+          p: "Where we can, we pick servers in the EU: the app runs in Frankfurt and the database in Europe. But Vercel, Railway, Resend and Cloudflare are US companies, Meta (WhatsApp) belongs to a US group, and their staff may reach the data from the USA, for example for support. That is allowed when the company takes part in the EU-US Data Privacy Framework or has signed the European Commission's standard contractual clauses with us.",
         },
         { p: "For the United Kingdom (OpenStreetMap), the European Commission has found its data protection adequate." },
       ],

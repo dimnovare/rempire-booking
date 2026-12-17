@@ -113,8 +113,12 @@ type NextVisit = { url: string; start: number; end: number; staffId: string; ser
  * src/lib/outbox.ts); null, none (no reminder, or a visit too close for any SMS).
  */
 type Done = { start: number; end: number; staffId: string; totalCents: number; extraCents: number; manageUrl: string | null; lead: number | null; sms: "at" | "soon" | null };
-/** The SMS code on its way: to which number (E.164), and when «Send again» opens. */
-type CodeTo = { to: string; resendAt: number };
+/**
+ * The code on its way: to which number (E.164), and when «Send again» opens. `via` «whatsapp»: it went by
+ * WhatsApp first (src/lib/whatsapp.ts), at `sentAt`; `sms`: the same code went by SMS after it; `settled`:
+ * the step stops asking where it stands (Meta says the WhatsApp arrived, or the code no longer works).
+ */
+type CodeTo = { to: string; resendAt: number; via: "whatsapp" | "sms"; sentAt: number; sms: boolean; settled: boolean };
 type Sheet = { kind: "lang" } | null;
 /** The salon's reviews as far as they are shown: the first six, then six more each time. */
 type SalonReviews = { rows: SalonReview[]; more: boolean };
@@ -163,6 +167,10 @@ const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? 
 const LEAD_AHEAD_MS = 15 * 60_000;
 /** The SMS planner sends nothing for a visit this close (src/lib/outbox.ts, reminderMinLeadMin). */
 const SMS_NONE_WITHIN_MS = 15 * 60_000;
+/** A code that went by WhatsApp: how often the step asks where it stands (the server sends its SMS past the wait) */
+const CODE_POLL_MS = 5_000;
+/** … and when «Не пришло? Отправить SMS» shows */
+const CODE_SMS_LINK_MS = 20_000;
 /** An Estonian number as people write it, «+372 5555 0123»; any other as it is. */
 const phoneText = (e164: string) => {
   const m = /^\+372(\d{3,4})(\d{4})$/.exec(e164);
@@ -258,6 +266,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const [codeNote, setCodeNote] = useState(""); // «We sent a new code.»
   const [codeCall, setCodeCall] = useState(false); // the line under the code asks to call the salon
   const [tick, setTick] = useState(0); // «Send again in 42 s»: now, once a second while the step is open
+  const [codeAsking, setCodeAsking] = useState(false); // «Не пришло? Отправить SMS» on its way
   // the «Book» that asked for the code: «Send again» and «Confirm» send the same request with the same key
   const codeAsk = useRef<{ body: Record<string, unknown>; key: string } | null>(null);
   const [done, setDone] = useState<Done | null>(null);
@@ -378,6 +387,17 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     const id = setInterval(() => setTick(Date.now()), 1000);
     return () => clearInterval(id);
   }, [screen]);
+
+  // A code that went by WhatsApp: ask where it stands every few seconds, until it arrived or its SMS went.
+  // The server sends the SMS itself on the first ask past its wait, or once Meta says it failed.
+  const codeWaiting = screen === "code" && codeTo?.via === "whatsapp" && !codeTo.sms && !codeTo.settled;
+  const codeSentAt = codeTo?.sentAt;
+  useEffect(() => {
+    if (!codeWaiting) return;
+    // askCode reads the request from a ref; a new code (sentAt) starts the asking again
+    const id = setInterval(() => void askCode(false), CODE_POLL_MS);
+    return () => clearInterval(id);
+  }, [codeWaiting, codeSentAt]);
 
   // an open sheet: the page under it stays put, Escape closes it
   useEffect(() => {
@@ -857,7 +877,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     ev.preventDefault();
     if (submitting) return;
     if (code.length !== 4) {
-      setCodeError(c.codeEmpty);
+      setCodeError(codeTo?.via === "whatsapp" && !codeTo.sms ? c.codeEmptyWa : c.codeEmpty);
       document.getElementById("f-code")?.focus();
       return;
     }
@@ -867,6 +887,42 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const resendCode = () => {
     if (submitting || !codeTo || codeTo.resendAt > Date.now()) return;
     void post("resend");
+  };
+  /**
+   * Where the WhatsApp code stands (POST /api/bookings/code); `sms`: «Не пришло? Отправить SMS», the same code
+   * by SMS now. Its SMS gone: the step says so. No live code any more: it no longer works, «Send again».
+   */
+  const askCode = async (sms: boolean) => {
+    const ask = codeAsk.current;
+    if (!ask) return;
+    if (sms) setCodeAsking(true);
+    try {
+      const res = await fetch("/api/bookings/code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": ask.key },
+        body: JSON.stringify({ phone: ask.body.phone, ...(sms ? { sms: true } : {}) }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (res.status === 404) {
+        setCodeTo((t) => (t ? { ...t, resendAt: 0, settled: true } : t));
+        setCodeError(c.codeExpired);
+        return;
+      }
+      if (!res.ok) {
+        if (sms) setCodeError(c.errGeneric);
+        return;
+      }
+      if (j.sms === true) {
+        // its SMS went (asking stops with it, so this is said once)
+        setCodeTo((t) => (t ? { ...t, sms: true } : t));
+        setCodeNote(c.codeSmsSent);
+      } else if (j.status === "delivered" || j.status === "read") setCodeTo((t) => (t ? { ...t, settled: true } : t));
+      else if (sms) setCodeError(c.errGeneric);
+    } catch {
+      if (sms) setCodeError(c.errGeneric);
+    } finally {
+      if (sms) setCodeAsking(false);
+    }
   };
   // «Change number»: the details as they were typed
   const changeNumber = () => {
@@ -926,7 +982,14 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       } else if (res.status === 202 && j.code === "sent") {
         // a code went to the number: the step opens (or a new one replaced it); never a name or the card
         const now = Date.now();
-        setCodeTo({ to: typeof j.to === "string" ? j.to : "", resendAt: now + Math.max(0, Number(j.resendIn) || 0) * 1000 });
+        setCodeTo({
+          to: typeof j.to === "string" ? j.to : "",
+          resendAt: now + Math.max(0, Number(j.resendIn) || 0) * 1000,
+          via: j.via === "whatsapp" ? "whatsapp" : "sms",
+          sentAt: now,
+          sms: false,
+          settled: false,
+        });
         setTick(now);
         setCode("");
         if (why === "resend") setCodeNote(c.codeResent);
@@ -1677,17 +1740,24 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     if (!codeTo) return null;
     const wait = Math.max(0, Math.ceil((codeTo.resendAt - tick) / 1000));
     const salonPhone = catalog.location.phone;
+    // where the code went: WhatsApp, SMS, or both (the same code by SMS after the WhatsApp)
+    const wa = codeTo.via === "whatsapp";
+    const to = phoneText(codeTo.to);
+    // «Не пришло? Отправить SMS»: a WhatsApp code with no SMS yet, after its first seconds
+    const noArrive = wa && !codeTo.sms && tick - codeTo.sentAt >= CODE_SMS_LINK_MS;
     return (
       <form id="bf-code" noValidate onSubmit={confirmCode}>
         <div className="blk top">
           <h1 className="t1">{c.codeTitle}</h1>
-          <p className="lead">{c.codeSent(phoneText(codeTo.to))}</p>
+          <p className="lead" data-via={wa ? (codeTo.sms ? "both" : "whatsapp") : "sms"}>
+            {wa ? (codeTo.sms ? c.codeSentBoth(to) : c.codeSentWa(to)) : c.codeSent(to)}
+          </p>
         </div>
         <div className="blk form">
           <div className="fields">
             <div className={`field${codeError ? " err" : ""}`}>
               <label className="flabel" htmlFor="f-code">
-                {c.codeLabel}
+                {wa && !codeTo.sms ? c.codeLabelWa : c.codeLabel}
               </label>
               {/* no maxLength: a pasted «… code is 1234 …» keeps its four digits */}
               <input
@@ -1711,6 +1781,11 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
                 {codeError || codeNote}
               </span>
             </div>
+            {noArrive && (
+              <button type="button" className="btn btn-text code-sms" disabled={codeAsking} onClick={() => void askCode(true)}>
+                {c.codeNoArrive}
+              </button>
+            )}
             {codeCall && salonPhone && (
               <a className="btn btn-soft" href={`tel:${salonPhone.replace(/\s/g, "")}`}>
                 {c.callSalon}

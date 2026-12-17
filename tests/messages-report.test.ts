@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { cleanMessages, defaultMessages, messageQuestion, MESSAGE_Q_MAX } from "@/lib/admin/message-filter";
-import { listMessageLog, messageContent, messagesMay, routeOf, type ContentInput } from "@/lib/admin/message-log";
+import { listMessageLog, messageContent, messagesMay, type ContentInput } from "@/lib/admin/message-log";
 import { maskEmail, maskPhone, type Holder } from "@/lib/auth/rights";
 import { legacyHolder } from "@/lib/auth/rights-store";
 import { closeDb, query } from "@/lib/db";
@@ -275,26 +275,37 @@ describe("the filters and the pages", () => {
     expect((await list({ kind: "reminder", channel: "email" })).total).toBe(0);
   });
 
-  it("WhatsApp first (round 21): the row's route, a chip of its own, every chip counted", async () => {
-    const wa = await add({ kind: "reminder", visit: valVisit, at: "2026-11-10T10:00:00Z", provider: "messaggio", payload: { channels: ["whatsapp", "sms"] } });
+  it("WhatsApp first (round 21, through Meta): the row's real channel and status, its SMS and why, a chip of its own, every chip counted", async () => {
+    const wa = await add({ kind: "reminder", visit: valVisit, at: "2026-11-10T10:00:00Z", provider: "meta" });
+    await query(`update notifications set via = 'whatsapp', wa_id = 'wamid.test-1', wa_status = 'read', wa_status_at = '2026-11-10T10:01:00Z' where id = $1`, [wa]);
+    const both = await add({ kind: "reminder", visit: jevVisit, at: "2026-11-10T10:30:00Z", provider: "messaggio" });
+    await query(
+      `update notifications set via = 'whatsapp', wa_id = 'wamid.test-2', wa_status = 'failed', wa_status_at = '2026-11-10T10:30:05Z',
+              wa_error = '131026 Message undeliverable', sms_fallback = 'failed', sms_fallback_at = '2026-11-10T10:30:06Z' where id = $1`,
+      [both],
+    );
     const sms = await add({ kind: "reminder", visit: jevVisit, at: "2026-11-10T11:00:00Z", provider: "messaggio" });
     await add({ kind: "confirmation", channel: "email", visit: valVisit, at: "2026-11-10T12:00:00Z" });
     const r = await list();
-    expect(r.rows.find((m) => m.id === wa)?.route).toEqual(["whatsapp", "sms"]);
-    expect(r.rows.find((m) => m.id === sms)?.route).toBeNull();
+    expect(r.rows.find((m) => m.id === wa)?.wa).toEqual({ status: "read", at: Date.parse("2026-11-10T10:01:00Z"), error: null, fallback: null, fallbackAt: null });
+    expect(r.rows.find((m) => m.id === both)?.wa).toEqual({
+      status: "failed",
+      at: Date.parse("2026-11-10T10:30:05Z"),
+      error: "131026 Message undeliverable",
+      fallback: "failed",
+      fallbackAt: Date.parse("2026-11-10T10:30:06Z"),
+    });
+    expect(r.rows.find((m) => m.id === sms)?.wa).toBeNull();
     // a WhatsApp-first message is an SMS row too: «SMS» counts it, «WhatsApp» counts it alone
-    expect(r.counts).toEqual({ all: 3, sms: 2, whatsapp: 1, email: 1, push: 0 });
+    expect(r.counts).toEqual({ all: 4, sms: 3, whatsapp: 2, email: 1, push: 0 });
     const only = await list({ channel: "whatsapp" });
-    expect(only.rows.map((m) => m.id)).toEqual([wa]);
-    expect(only.total).toBe(1);
+    expect(only.rows.map((m) => m.id).sort()).toEqual([wa, both].sort());
+    expect(only.total).toBe(2);
     // the chips count the question as asked but its channel
     expect(only.counts).toEqual(r.counts);
     expect((await list({ kind: "confirmation" })).counts).toEqual({ all: 1, sms: 0, whatsapp: 0, email: 1, push: 0 });
     expect((await list({ kind: "birthday" })).counts).toEqual({ all: 0, sms: 0, whatsapp: 0, email: 0, push: 0 });
     expect(cleanMessages({ channel: "whatsapp" }).channel).toBe("whatsapp");
-    expect(routeOf({ channels: ["whatsapp", "sms"] })).toEqual(["whatsapp", "sms"]);
-    expect(routeOf({ channels: ["sms"] })).toBeNull();
-    expect(routeOf(null)).toBeNull();
   });
 
   it("by the salon's days, not UTC's", async () => {

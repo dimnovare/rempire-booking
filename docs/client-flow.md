@@ -234,7 +234,12 @@ on a step a pencil opened leaves the visit as it was.
 
 *Renat, 12.12.2026.* Fake online bookings block the barbers' time. An SMS
 code for numbers the salon has not seen; regulars notice nothing. About
-3 cents a new client. Code: `src/lib/booking-code.ts`, migration 051.
+3 cents a new client. Code: `src/lib/booking-code.ts`, migration 051. Once
+WhatsApp is set up (docs/whatsapp.md) the code goes by WhatsApp first and the
+step says so («Код отправлен в WhatsApp на …», «Код из WhatsApp»); the same
+code follows by SMS when WhatsApp fails, is not delivered within 60 s, or
+the client taps «Не пришло? Отправить SMS» (after 20 s). Without it,
+everything below is SMS, as written.
 
 - **Who.** At «Записаться» the phone is normalised as always. A number
   that is a client's of this salon (his phone or his second phone, not

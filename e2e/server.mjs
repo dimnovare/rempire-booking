@@ -68,6 +68,22 @@ const env = {
   // numbers, one that refuses the next two (e2e/booking-code.spec.ts, one of each a phone)
   SMS_CONSOLE_DOWN_TO: "+37255550531,+37255550533",
   SMS_CONSOLE_REFUSE_TO: "+37255550532,+37255550534",
+  // WhatsApp (src/lib/whatsapp.ts): never Meta from here. Without the four (token, number id, secret, verify
+  // token) nothing goes by WhatsApp, so every other number is SMS only, as before; blank so a local .env file
+  // never fills them. The console's stand-in: the numbers in WHATSAPP_CONSOLE_TO go WhatsApp first, printed
+  // to the log with their wamid, and e2e/whatsapp.spec.ts posts their statuses to the webhook signed with this
+  // test-only secret (E2E_WHATSAPP_SECRET in e2e/env.ts, the same words). The code's wait is 25 s here, not
+  // 60: past «Не пришло? Отправить SMS» (20 s on the page), short enough for a spec to sit through.
+  WHATSAPP_TOKEN: "",
+  WHATSAPP_PHONE_NUMBER_ID: "",
+  WHATSAPP_VERIFY_TOKEN: "",
+  WHATSAPP_GRAPH_VERSION: "",
+  WHATSAPP_APP_SECRET: "e2e-only-whatsapp-app-secret-not-real",
+  WHATSAPP_TEMPLATE_CODE: "e2e_code",
+  WHATSAPP_TEMPLATE_REMINDER: "e2e_reminder",
+  WHATSAPP_WAIT_CODE_SEC: "25",
+  WHATSAPP_WAIT_REMINDER_SEC: "",
+  WHATSAPP_CONSOLE_TO: "+37255550541,+37255550542,+37255550543,+37255550544,+37255550545,+37255550546,+37255550547,+37255550548",
   SHOP_API_URL: "",
   SHOP_API_SECRET: "",
   SHOP_API_READ_SECRET: "",

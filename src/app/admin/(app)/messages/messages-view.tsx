@@ -10,16 +10,18 @@
  * breadcrumb «Отчёты»; the bar: the period first (the day it was queued:
  * «Сегодня · Неделя · Месяц» or the dates; the last month to start with)
  * and the search by the recipient; under them the type, the status and the
- * channel as chips with their counts: «Все», «SMS», «WhatsApp» (the SMS
- * that went WhatsApp first), «E-mail», «Push» (round 21, board 9). Every
+ * channel as chips with their counts: «Все», «SMS», «WhatsApp» (the
+ * reminders that went WhatsApp first), «E-mail», «Push» (round 21, board
+ * 9). Every
  * change asks at once (the search a moment after the typing stops); there
  * is no «Показать». The table across the page: the date, the
  * contact (the client's card when he is known, the phone or e-mail under
  * the name), what it said, its type, its status with the time of it, its
- * channel with the service that carried it: «WhatsApp → SMS» for a message
- * Messaggio was asked to try by WhatsApp first. A row opens nothing; a line
- * under the table says what that route means, and that which of the two
- * delivered is not known yet (no delivery report from Messaggio).
+ * channel with the service that carried it: «WhatsApp» for a reminder that
+ * went by WhatsApp (src/lib/whatsapp.ts), with what Meta last said of it
+ * (доставлено 12:03), or «WhatsApp → SMS» when its SMS went after it, and
+ * why. A row opens nothing; a line under the table says what that route
+ * means.
  *
  * Under the list: «1–25 из 214», how many a page, and the pager.
  *
@@ -148,7 +150,15 @@ export function MessagesView({ initial, first, today, tz, may }: MessagesViewPro
   const statusOf = (m: MessageRow) => V.statuses[m.status] ?? m.status;
   const statusTime = (m: MessageRow) => (m.statusAt == null ? "" : m.status === "queued" || m.status === "sending" ? V.due(short.format(m.statusAt)) : short.format(m.statusAt));
   // WhatsApp first: the route, not the row's channel alone
-  const channelOf = (m: MessageRow) => (m.route ? V.waFirst : (V.channels[m.channel] ?? m.channel));
+  const channelOf = (m: MessageRow) => (m.wa ? (m.wa.fallback ? V.waFirst : V.channels.whatsapp) : (V.channels[m.channel] ?? m.channel));
+  /** What Meta last said of a WhatsApp, and why its SMS went: «WhatsApp: доставлено 12:03», «SMS: не доставлен вовремя» */
+  const waLines = (m: MessageRow) =>
+    !m.wa
+      ? []
+      : [
+          m.wa.status ? `WhatsApp: ${[V.waStatus[m.wa.status] ?? m.wa.status, m.wa.at == null ? "" : short.format(m.wa.at), m.wa.error ? `(${m.wa.error})` : ""].filter(Boolean).join(" ")}` : "",
+          m.wa.fallback ? `SMS: ${V.waWhy[m.wa.fallback] ?? m.wa.fallback}` : "",
+        ].filter(Boolean);
   const carrier = (m: MessageRow) => [m.provider ? (V.providers[m.provider] ?? m.provider) : "", m.channel === "sms" && m.segments && m.segments > 1 ? V.parts(m.segments) : ""].filter(Boolean).join(" · ");
   const nameOf = (m: MessageRow) => m.name || (m.toStaff ? V.someLogin : V.noName);
 
@@ -358,9 +368,14 @@ export function MessagesView({ initial, first, today, tz, may }: MessagesViewPro
                       <span className={`msg-st is-${m.status}`}>{statusOf(m)}</span>
                       {statusTime(m) && <small>{statusTime(m)}</small>}
                     </td>
-                    <td data-col="channel" title={m.route ? V.waRoute : undefined}>
-                      <span className={m.route ? "msg-route" : undefined}>{channelOf(m)}</span>
+                    <td data-col="channel" title={m.wa ? V.waRoute : undefined}>
+                      <span className={m.wa ? "msg-route" : undefined}>{channelOf(m)}</span>
                       {carrier(m) && <small>{carrier(m)}</small>}
+                      {waLines(m).map((t) => (
+                        <small key={t} className="msg-wa">
+                          {t}
+                        </small>
+                      ))}
                     </td>
                   </tr>
                 ))}
@@ -381,12 +396,12 @@ export function MessagesView({ initial, first, today, tz, may }: MessagesViewPro
                 <div className="msg-said">{said(m)}</div>
                 <p className="msg-meta">
                   <span className={`msg-st is-${m.status}`}>{statusOf(m)}</span>
-                  <small>{[statusTime(m), channelOf(m), carrier(m)].filter(Boolean).map((t) => ` · ${t}`).join("")}</small>
+                  <small>{[statusTime(m), channelOf(m), carrier(m), ...waLines(m)].filter(Boolean).map((t) => ` · ${t}`).join("")}</small>
                 </p>
               </li>
             ))}
           </ul>
-          {(asked.channel === "whatsapp" || data.rows.some((m) => m.route)) && <p className="adm-meta msg-wa-note">{V.waNote}</p>}
+          {(asked.channel === "whatsapp" || data.rows.some((m) => m.wa)) && <p className="adm-meta msg-wa-note">{V.waNote}</p>}
         </div>
       )}
 

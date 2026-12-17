@@ -29,10 +29,11 @@ import { birthdayLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter 
 import { clientReminderText } from "../outbox";
 import { pushConfigured } from "../push";
 import { clientPushText, pushText, type PushText } from "../push-kinds";
-import { smsTransport, whatsappKinds, type WhatsAppKind } from "../sms";
+import { smsTransport } from "../sms";
 import { testRun } from "../test-run";
 import { addDays, todayIn, zonedToUtc } from "../tz";
 import type { VisitView } from "../visits";
+import { whatsappKinds, type WhatsAppKind } from "../whatsapp";
 import { DEFAULT_SMS, VARS_OF, isSmsType, type SmsValues, type SmsVar } from "./notification-text";
 import {
   AT_OPTIONS,
@@ -225,17 +226,18 @@ export function typeRows(ns: NotifySettings, may: NotifyMay): TypeRow[] {
 }
 
 /**
- * `whatsapp` (round 21, board 10): the SMS Messaggio tries by WhatsApp
- * first; `kinds` which of them do. `phones`: push, the team's phones
- * that take it now.
+ * `whatsapp` (round 21, board 10): the messages that go by WhatsApp
+ * first, through Meta, with the SMS as their fallback (src/lib/whatsapp.ts);
+ * `kinds` which of them do. `phones`: push, the team's phones that take
+ * it now.
  */
 export type Transport = { ch: NChannel | "whatsapp"; state: "live" | "console" | "off"; from: string; kinds?: WhatsAppKind[]; phones?: number };
 
 /**
  * «Каналы отправки»: how each channel goes from this deployment, by its env
  * (the names only are in the code: MESSAGGIO_LOGIN and MESSAGGIO_SENDER,
- * MESSAGGIO_WA_FROM and the MESSAGGIO_WA_TEMPLATE_* of src/lib/sms.ts,
- * RESEND_API_KEY and EMAIL_FROM, VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY).
+ * the WHATSAPP_* of src/lib/whatsapp.ts, RESEND_API_KEY and EMAIL_FROM,
+ * VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY).
  * `from` is what a client sees as the sender; no key is ever shown.
  * WhatsApp says only whether it goes, and for what. `pushPhones`, when
  * given, is how many of the team's phones take push (pushPhones below).
@@ -249,7 +251,8 @@ export function transports(env: Env = process.env, pushPhones?: number): { list:
   return {
     list: [
       { ch: "sms", state: sms === "messaggio" ? "live" : sms === "console" ? "console" : "off", from: sms === "messaggio" ? String(env.MESSAGGIO_SENDER ?? "").trim() : "" },
-      { ch: "whatsapp", state: wa.length ? "live" : "off", from: "", kinds: wa },
+      // printed like the SMS where SMS_TRANSPORT=console (a local run)
+      { ch: "whatsapp", state: !wa.length ? "off" : env.SMS_TRANSPORT === "console" ? "console" : "live", from: "", kinds: wa },
       { ch: "email", state: email === "resend" ? "live" : email === "console" ? "console" : "off", from: email === "resend" ? String(env.EMAIL_FROM ?? "").trim() : "" },
       push,
     ],

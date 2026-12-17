@@ -95,6 +95,18 @@
  * the reminder too. Letters and notifications are in the visit's or the
  * client's language.
  *
+ * The reminder SMS goes by WhatsApp first where that is set up and reaches
+ * the number (src/lib/whatsapp.ts, docs/whatsapp.md; 057_whatsapp.sql):
+ * Meta's reminder template in the visit's language with the SMS's own
+ * date, time and master. Its row is «sent» with `via` whatsapp and the
+ * message's wamid. The SMS goes instead, once:
+ *   - at once, in the same run, when the send fails;
+ *   - when the webhook says «failed» (whatsappFallbackNow, right after it);
+ *   - when it is not delivered by wa_wait_until (the send's time plus
+ *     WHATSAPP_WAIT_REMINDER_SEC, 10 minutes): every run looks first.
+ * Such a row goes back to the queue as a plain SMS (sms_fallback says why),
+ * with the retries every SMS has; it never tries WhatsApp again.
+ *
  * «Уведомления» (src/lib/admin/notifications.ts; Dim, round
  * 11): the salon's switch per type and per channel, the leads, hours and
  * delays, its own SMS texts and the text in each letter (read when the
@@ -131,10 +143,11 @@ import { birthdayLetter, confirmationLetter, messageLetter, noShowLetter, review
 import { pushConfigured, sendPushToUser, type PushSendResult } from "./push";
 import { DEFAULT_ON, clientPushText, pushText, type PushText } from "./push-kinds";
 import { siteUrl } from "./site";
-import { sendSms, smsTransport, type WhatsAppFirst } from "./sms";
+import { sendSms, smsTransport } from "./sms";
 import { mailGuard } from "./test-run";
 import { addDays, localParts, startOfDay } from "./tz";
 import { mintVisitLink, visitById } from "./visits";
+import { fallbackDueSql, fallbackReasonSql, sendWhatsApp, whatsappRoute, whatsappWaitSec, type WhatsAppMessage } from "./whatsapp";
 
 type Env = Record<string, string | undefined>;
 export type Channel = "sms" | "email" | "push";
@@ -182,6 +195,9 @@ export type OutboxRow = {
   payload: Record<string, unknown>;
   send_at: Date;
   attempts: number;
+  /** «whatsapp»: this row went WhatsApp first already (057); with sms_fallback set, it is its SMS now */
+  via?: string | null;
+  sms_fallback?: string | null;
 };
 
 export type NewMessage = {
@@ -505,13 +521,14 @@ export async function planReviewRequests(q: Querier, now = Date.now()): Promise<
   return added;
 }
 
-/** Claim due rows of the given channels for this run, or for one visit only. */
+/** Claim due rows of the given channels for this run, or for one visit only, or these rows only. */
 export async function claimDue(
   q: Querier,
   channels: Channel[],
   now = Date.now(),
   limit = OUTBOX.batch,
   appointmentId: string | null = null,
+  ids: string[] | null = null,
 ): Promise<OutboxRow[]> {
   if (!channels.length) return [];
   const rows = await q<OutboxRow>(
@@ -520,11 +537,12 @@ export async function claimDue(
                     where channel = any($3::text[]) and send_at <= $1
                       and (status = 'queued' or (status = 'sending' and locked_until < $1))
                       and ($5::uuid is null or appointment_id = $5::uuid)
+                      and ($6::uuid[] is null or id = any($6::uuid[]))
                     order by send_at
                     limit $4
                     for update skip locked)
-      returning id, business_id, appointment_id, client_id, channel, kind, recipient, locale, payload, send_at, attempts`,
-    [new Date(now), new Date(now + OUTBOX.lockMin * 60_000), channels, limit, appointmentId],
+      returning id, business_id, appointment_id, client_id, channel, kind, recipient, locale, payload, send_at, attempts, via, sms_fallback`,
+    [new Date(now), new Date(now + OUTBOX.lockMin * 60_000), channels, limit, appointmentId, ids],
   );
   // an UPDATE returns its rows in no promised order; they go out oldest first,
   // so a visit's notification (due a minute earlier) is sent before its SMS decides
@@ -609,6 +627,8 @@ export type Senders = {
   push?: (q: Querier, userId: string, msg: PushText, env: Env) => Promise<PushSendResult>;
   /** the same for the phones turned on for one visit (kind «client_reminder») */
   pushClient?: (q: Querier, appointmentId: string, msg: PushText, env: Env) => Promise<PushSendResult>;
+  /** the reminder's WhatsApp (src/lib/whatsapp.ts); left out, the real one */
+  whatsapp?: typeof sendWhatsApp;
 };
 
 export type OutboxResult = { planned: number; cancelled: number; sent: number; retry: number; failed: number; skipped: number; waiting: number };
@@ -617,11 +637,12 @@ export type OutboxResult = { planned: number; cancelled: number; sent: number; r
  * A push to a client's phones names the visit they were turned on for; by
  * default the row's own. An SMS in the salon's own words keeps them in its
  * payload once it went (`keep`), for the report «Сообщения». `whatsapp`:
- * the reminder may go by WhatsApp first where that is set up (src/lib/sms.ts).
+ * the reminder may go by WhatsApp first where that reaches the number
+ * (src/lib/whatsapp.ts); its SMS is the fallback.
  */
 type Composed =
   | { skip: string }
-  | { subject: string; body: string | LetterBody; keep?: Record<string, unknown>; whatsapp?: WhatsAppFirst }
+  | { subject: string; body: string | LetterBody; keep?: Record<string, unknown>; whatsapp?: WhatsAppMessage }
   | { push: PushText; visitId?: string };
 
 /** «Уведомления» per business and its name (the letters' sender), read once per run. */
@@ -931,9 +952,11 @@ async function compose(q: Querier, row: OutboxRow, now: number, env: Env, ctx: C
     if (row.appointment_id) link = `${siteUrl(env).origin}/v/${await mintVisitLink(q, row.appointment_id, "sms", 12)}`;
     const sms = await ourSms(q, ns, row, row.payload, link);
     if (!("body" in sms)) return sms;
-    // WhatsApp first where it is set up: Meta's reminder template with the SMS's own date, time and master
+    // tried by WhatsApp already: this is its SMS (the fallback), never a second WhatsApp
+    if (row.via) return sms;
+    // WhatsApp first where it reaches the number: Meta's reminder template with the SMS's own date, time and master
     const v = smsValues(row.payload as Parameters<typeof smsValues>[0], link);
-    return { ...sms, whatsapp: { template: "reminder", locale: row.locale, params: [v.date ?? "", v.time ?? "", v.master ?? ""] } };
+    return { ...sms, whatsapp: { kind: "reminder", locale: row.locale, params: [v.date ?? "", v.time ?? "", v.master ?? ""] } };
   }
   const text = messageText(row, link);
   if (!text) return { skip: "no text" };
@@ -956,6 +979,8 @@ export async function runOutbox(q: Querier, now = Date.now(), env: Env = process
     console.error("[holidays] the reminder failed:", e instanceof Error ? e.message : e);
     return 0;
   });
+  // WhatsApp reminders not delivered in time (or failed): their SMS joins this run's queue
+  await queueWhatsAppFallbacks(q, now);
   await deliver(q, await claimDue(q, enabledChannels(env), now), now, env, senders, res);
   const [w] = await q<{ n: number }>(`select count(*)::int as n from notifications where status = 'queued' and send_at <= $1`, [new Date(now)]);
   res.waiting = w.n;
@@ -983,15 +1008,18 @@ async function deliver(q: Querier, rows: OutboxRow[], now: number, env: Env, sen
         continue;
       }
       if (row.channel === "sms" && "body" in msg) {
-        const r = await senders.sms(row.recipient, typeof msg.body === "string" ? msg.body : msg.body.text, env, {
-          externalId: row.id,
-          ...(msg.whatsapp ? { whatsapp: msg.whatsapp } : {}),
-        });
-        // a message that went WhatsApp first says so in its payload (which channel delivered, only Messaggio knows)
+        // WhatsApp first where it reaches this number; sent, the SMS waits for its delivery (see the top of this file)
+        if (msg.whatsapp && whatsappRoute(msg.whatsapp.kind, row.recipient, env)) {
+          if (await whatsappFirst(q, row, msg.whatsapp, msg.keep, now, env, senders)) {
+            res.sent++;
+            continue;
+          }
+        }
+        const r = await senders.sms(row.recipient, typeof msg.body === "string" ? msg.body : msg.body.text, env, { externalId: row.id });
         await q(
           `update notifications set status = 'sent', sent_at = $2, provider = $3, provider_ref = $4, segments = $5, locked_until = null, last_error = null,
                   payload = payload || $6::jsonb where id = $1`,
-          [row.id, new Date(now), r.provider, r.ref, r.segments, JSON.stringify({ ...msg.keep, ...(r.channels ? { channels: r.channels } : {}) })],
+          [row.id, new Date(now), r.provider, r.ref, r.segments, JSON.stringify({ ...msg.keep })],
         );
       } else if (row.channel === "push" && "push" in msg) {
         // a login's phones, or the phones turned on for this one visit
@@ -1044,6 +1072,63 @@ async function deliver(q: Querier, rows: OutboxRow[], now: number, env: Env, sen
       }
     }
   }
+}
+
+/* ---------- WhatsApp first (src/lib/whatsapp.ts) ---------- */
+
+/**
+ * The reminder by WhatsApp: true when it went (the row «sent», its wamid
+ * kept, its SMS due at wa_wait_until unless delivered by then). False when
+ * the send failed: the row says so (sms_fallback «failed») and the caller
+ * sends the SMS at once. Never the number or a parameter in the log.
+ */
+async function whatsappFirst(q: Querier, row: OutboxRow, wa: WhatsAppMessage, keep: Record<string, unknown> | undefined, now: number, env: Env, senders: Senders): Promise<boolean> {
+  try {
+    const r = await (senders.whatsapp ?? sendWhatsApp)(row.recipient, wa, env);
+    await q(
+      `update notifications set status = 'sent', sent_at = $2, provider = $3, provider_ref = null, segments = null, locked_until = null, last_error = null,
+              via = 'whatsapp', wa_id = $4, wa_status = 'accepted', wa_status_at = $2, wa_wait_until = $5, payload = payload || $6::jsonb
+        where id = $1`,
+      [row.id, new Date(now), r.provider, r.wamid, new Date(now + whatsappWaitSec(wa.kind, env) * 1000), JSON.stringify({ ...keep })],
+    );
+    return true;
+  } catch (e) {
+    const why = (e instanceof Error ? e.message : String(e)).slice(0, 160);
+    await q(
+      `update notifications set via = 'whatsapp', wa_status = 'failed', wa_status_at = $2, wa_error = $3, sms_fallback = 'failed', sms_fallback_at = $2
+        where id = $1`,
+      [row.id, new Date(now), why],
+    );
+    console.error(`[whatsapp] the reminder did not go (${why}); the SMS instead`);
+    return false;
+  }
+}
+
+/**
+ * WhatsApp reminders whose SMS is due (failed, or not delivered by
+ * wa_wait_until; whatsapp.ts fallbackDueSql): back in the queue as their
+ * SMS, now. One update claims each, so the SMS is queued once. `ids`: only
+ * these rows (the webhook's), else all.
+ */
+export async function queueWhatsAppFallbacks(q: Querier, now = Date.now(), ids: string[] | null = null): Promise<string[]> {
+  const rows = await q<{ id: string }>(
+    `update notifications set status = 'queued', send_at = $1, locked_until = null, last_error = null,
+            sms_fallback = ${fallbackReasonSql("false")}, sms_fallback_at = $1
+      where ${fallbackDueSql("false", "$1")} and channel = 'sms' and status = 'sent'
+        and ($2::uuid[] is null or id = any($2::uuid[]))
+      returning id`,
+    [new Date(now), ids],
+  );
+  return rows.map((r) => r.id);
+}
+
+/** The webhook said «failed»: these reminders' SMS now, not at the next run (which sends whatever this misses). */
+export async function whatsappFallbackNow(q: Querier, ids: string[], now = Date.now(), env: Env = process.env, senders: Senders = { sms: sendSms, email: sendEmail }): Promise<OutboxResult> {
+  const res = emptyResult();
+  if (!ids.length) return res;
+  const queued = await queueWhatsAppFallbacks(q, now, ids);
+  if (queued.length) await deliver(q, await claimDue(q, enabledChannels(env).filter((c) => c === "sms"), now, OUTBOX.batch, null, queued), now, env, senders, res);
+  return res;
 }
 
 /* ---------- push (Phase B, B5) ---------- */

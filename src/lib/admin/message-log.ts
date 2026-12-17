@@ -5,11 +5,12 @@
  * (notifications, 004 and the columns added later: user_id 008, client_id
  * 018, opened_at 025): when it was queued, to whom, what it said, its type,
  * its status with the time of it, its channel and the service that carried
- * it (Resend, Messaggio, Web Push). An SMS Messaggio was asked to try by
- * WhatsApp first is an SMS row whose payload says so (channels
- * ["whatsapp", "sms"], src/lib/outbox.ts): its `route` (round 21, board 9).
- * Which of the two delivered it only Messaggio knows: the app has no
- * delivery report from it yet.
+ * it (Resend, Messaggio, Meta, Web Push). A reminder that went by WhatsApp
+ * first (src/lib/whatsapp.ts, 057_whatsapp.sql) is an SMS row with `via`
+ * whatsapp: its `wa` (round 21, board 9) says what Meta last said of it
+ * (accepted, sent, delivered, read, failed) and when, and whether its SMS
+ * went after it, and why (failed, or not delivered in time): «WhatsApp»
+ * alone, or «WhatsApp → SMS».
  *
  * «Содержание» is built here from the row's kind and payload by the same
  * pure builders the outbox sends with (messageContent): an SMS's own text
@@ -66,17 +67,20 @@ export type MessageRow = {
   /** the visit it is about, and its barber */
   visitAt: number | null;
   staffName: string | null;
-  /** resend, messaggio, webpush, console; null while it has not gone */
+  /** resend, messaggio, meta (WhatsApp), webpush, console; null while it has not gone */
   provider: string | null;
   /** an SMS's parts */
   segments: number | null;
-  /**
-   * The channels Messaggio was asked to try, in order, when WhatsApp went
-   * first: ["whatsapp", "sms"]. Null: the row's own channel only. Which one
-   * delivered is not known (no delivery report from Messaggio yet).
-   */
-  route: ("whatsapp" | "sms")[] | null;
+  /** WhatsApp went first (an SMS row's reminder, src/lib/whatsapp.ts); null: the row's own channel only */
+  wa: MessageWa | null;
 };
+
+/**
+ * A message that went by WhatsApp first: what Meta last said of it and
+ * when (ms), its error when failed («131026 …»), and its SMS after it:
+ * why (failed, not delivered in time, asked) and when; null, none went.
+ */
+export type MessageWa = { status: string | null; at: number | null; error: string | null; fallback: string | null; fallbackAt: number | null };
 
 /** How many rows each channel chip has, for the question as asked but its channel; `all` with none picked. */
 export type MessageCounts = Record<"all" | MessageChannelFilter, number>;
@@ -93,8 +97,8 @@ export function messagesMay(who: Holder | null | undefined): MessagesMay {
 const NO_COUNTS: MessageCounts = { all: 0, sms: 0, whatsapp: 0, email: 0, push: 0 };
 const NONE: MessageList = { total: 0, page: 1, pages: 0, rows: [], counts: NO_COUNTS };
 
-/** An SMS that went WhatsApp first, as its outbox row says (src/lib/outbox.ts); over `notifications n`. */
-const WA_FIRST_SQL = `(n.channel = 'sms' and n.payload->'channels' @> '["whatsapp"]'::jsonb)`;
+/** A message that went WhatsApp first, as its outbox row says (057_whatsapp.sql); over `notifications n`. */
+const WA_FIRST_SQL = `(n.via = 'whatsapp')`;
 /** Each chip of the channel filter as a WHERE part: fixed words, never a value from the page. */
 const CHANNEL_SQL: Record<MessageChannelFilter, string> = {
   sms: "n.channel = 'sms'",
@@ -103,12 +107,6 @@ const CHANNEL_SQL: Record<MessageChannelFilter, string> = {
   push: "n.channel = 'push'",
 };
 
-/** The route a row's payload names: ["whatsapp", "sms"] when WhatsApp went first, else null. */
-export function routeOf(payload: Record<string, unknown> | null | undefined): ("whatsapp" | "sms")[] | null {
-  const ch = payload && typeof payload === "object" ? (payload as { channels?: unknown }).channels : null;
-  if (!Array.isArray(ch) || !ch.includes("whatsapp")) return null;
-  return ch.filter((c): c is "whatsapp" | "sms" => c === "whatsapp" || c === "sms");
-}
 
 /** The kinds whose row never shows what it said: a login code's letter carries the code. */
 const SECRET = new Set(["login_code"]);
@@ -273,9 +271,16 @@ export async function listMessageLog(q: Querier, business: Pick<Business, "id" |
     user_email: string | null;
     invoice_number: string | null;
     invoice_kind: string | null;
+    via: string | null;
+    wa_status: string | null;
+    wa_status_at: Date | string | null;
+    wa_error: string | null;
+    sms_fallback: string | null;
+    sms_fallback_at: Date | string | null;
   }>(
     `select n.id, n.created_at, n.channel, n.kind, n.status, n.send_at, n.sent_at, n.opened_at, n.recipient, n.locale,
             n.payload, n.provider, n.segments, n.user_id,
+            n.via, n.wa_status, n.wa_status_at, n.wa_error, n.sms_fallback, n.sms_fallback_at,
             a.starts_at as visit_at, s.display_name as staff_name,
             c.id as client_id, case when c.anonymised_at is null then c.name end as client_name, (c.id is not null${seenClientsSql(who, p)}) as client_seen,
             u.name as user_name, coalesce(u.deleted_was->>'email', u.email) as user_email,
@@ -324,7 +329,10 @@ export async function listMessageLog(q: Querier, business: Pick<Business, "id" |
         staffName: r.staff_name,
         provider: r.provider,
         segments: r.segments == null ? null : Number(r.segments),
-        route: r.channel === "sms" ? routeOf(r.payload) : null,
+        wa:
+          r.via === "whatsapp"
+            ? { status: r.wa_status, at: ms(r.wa_status_at), error: r.wa_status === "failed" ? r.wa_error : null, fallback: r.sms_fallback, fallbackAt: ms(r.sms_fallback_at) }
+            : null,
       };
     }),
   };

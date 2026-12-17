@@ -15,7 +15,8 @@
  * «Book» that asked for it. Without it, such a number gets a code (202).
  *
  * 201 { visit, manageUrl }    booked (or the same tap again: manageUrl null)
- * 202 { code: "sent", to, resendIn }  a code went to «to» (E.164); «Send again» in resendIn seconds
+ * 202 { code: "sent", to, resendIn, via? }  a code went to «to» (E.164); «Send again» in resendIn seconds;
+ *     via «whatsapp»: by WhatsApp first (src/lib/whatsapp.ts), whose state POST /api/bookings/code tells
  * 409 { error: "slot_taken", alternatives: [[startMs, staffId, extraCents], …] }
  * 422 { error: "invalid", field }
  * 422 { error: "code_wrong", left }   not the code; tries left
@@ -136,7 +137,7 @@ export async function POST(request: Request) {
 function codeAnswer(a: CodeAnswer): Response {
   switch (a.kind) {
     case "sent":
-      return Response.json({ code: "sent", to: a.to, resendIn: a.resendIn }, { status: 202, headers: NO_STORE });
+      return Response.json({ code: "sent", to: a.to, resendIn: a.resendIn, ...(a.via ? { via: a.via } : {}) }, { status: 202, headers: NO_STORE });
     case "wrong":
       return Response.json({ error: "code_wrong", left: a.left }, { status: 422, headers: NO_STORE });
     case "expired":

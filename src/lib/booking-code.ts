@@ -51,6 +51,22 @@
  *     the row is given back;
  *   - the provider timed out (SmsTimeout): the SMS may have gone; booked,
  *     marked, and the row is kept, so it counts.
+ *
+ * WhatsApp first (src/lib/whatsapp.ts, docs/whatsapp.md; 057_whatsapp.sql):
+ * where it is set up and reaches the number, the code goes as Meta's
+ * authentication template in the page's language, and the answer says so
+ * (`via` «whatsapp»: «Код отправлен в WhatsApp»). The same code, with its
+ * number, is kept sealed on the row (code_box) for the SMS, which goes once:
+ *   - at once, when the send fails (then the SMS rules above apply as
+ *     ever), or the webhook says «failed»;
+ *   - when it is not delivered within WHATSAPP_WAIT_CODE_SEC (60): the
+ *     code step asks codeStatus every few seconds, and the first ask past
+ *     the wait sends it;
+ *   - when the client taps «Не пришло? Отправить SMS» (codeStatus with
+ *     `asked`), whatever WhatsApp says.
+ * One conditional update claims it (codeFallback), so polls, the webhook
+ * and the link never send two. «Send again» after a WhatsApp that was not
+ * delivered sends the new code by SMS alone.
  */
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { addressHash, isLoopback } from "./address-hash";
@@ -62,6 +78,7 @@ import { codeCapLetter } from "./letters";
 import { staffUrl } from "./site";
 import { oneSmsPart, sendSms, SmsDisabled, SmsRejected, SmsTimeout, smsReaches } from "./sms";
 import { addDays, todayIn } from "./tz";
+import { fallbackDueSql, fallbackReason, fallbackReasonSql, openCode, sealCode, sendWhatsApp, waDelivered, whatsappRoute, whatsappWaitSec, type SmsFallback, type WaStatus } from "./whatsapp";
 
 type Env = Record<string, string | undefined>;
 
@@ -154,8 +171,8 @@ export type CodeRequest = {
 
 /** What the client is told instead of a booking. */
 export type CodeAnswer =
-  /** a code is on its way to `to`; «Send again» in `resendIn` seconds */
-  | { kind: "sent"; to: string; resendIn: number }
+  /** a code is on its way to `to`; «Send again» in `resendIn` seconds; `via` «whatsapp»: by WhatsApp first, else by SMS */
+  | { kind: "sent"; to: string; resendIn: number; via?: "whatsapp" }
   | { kind: "wrong"; left: number }
   /** no live code for this request: ten minutes passed, a newer one replaced it, or none was sent */
   | { kind: "expired" }
@@ -184,6 +201,8 @@ export type CheckOptions = {
   now?: number;
   /** the SMS door (tests stand in a provider that refuses) */
   send?: typeof sendSms;
+  /** the WhatsApp door (src/lib/whatsapp.ts) */
+  whatsapp?: typeof sendWhatsApp;
   /** the mail door, for the owner's letter when the salon's codes are used up */
   mail?: typeof sendEmail;
 };
@@ -318,7 +337,7 @@ async function verify(q: Querier, businessId: string, key: string, r: CodeReques
   }
   if (/^\d{4}$/.test(typed) && same(codeHash(key, r, typed), c.code_hash)) return { go: true, unconfirmed: false, codeId: c.id };
   if (c.attempts >= BOOKING_CODE.tries) {
-    await q("update booking_codes set dead_at = $2 where id = $1 and dead_at is null", [c.id, new Date(now)]);
+    await q("update booking_codes set dead_at = $2, code_box = null where id = $1 and dead_at is null", [c.id, new Date(now)]);
     return say({ kind: "tries" });
   }
   return say({ kind: "wrong", left: BOOKING_CODE.tries - c.attempts });
@@ -336,24 +355,34 @@ async function sendCode(
   const ph = phoneHash(key, r.phone);
   const resendMs = BOOKING_CODE.resendSec * 1000;
   const code = String(randomInt(0, 10 ** BOOKING_CODE.digits)).padStart(BOOKING_CODE.digits, "0");
-  const step = await withTx(async (tx): Promise<{ resendIn: number } | { id: string } | "limit" | "cap"> => {
+  const step = await withTx(async (tx): Promise<{ resendIn: number; whatsapp: boolean } | { id: string; whatsapp: boolean } | "limit" | "cap"> => {
     await lockSalon(tx, business.id);
     await tx("delete from booking_codes where created_at < $1", [new Date(now - KEEP_MS)]);
+    // a sealed code whose ten minutes are over is of no use to anyone
+    await tx("update booking_codes set code_box = null where code_box is not null and expires_at < $1", [new Date(now)]);
     // The same «Book» again within the minute: the code sent is still the
     // one. Asked under the lock, so a double «Book» sends one SMS.
-    const [recent] = await tx<{ created_at: Date }>(
-      `select created_at from booking_codes
+    const [recent] = await tx<{ created_at: Date; via: string | null; sms_fallback: string | null }>(
+      `select created_at, via, sms_fallback from booking_codes
         where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null and created_at > $4
         order by created_at desc limit 1`,
       [business.id, ph, r.key, new Date(now - resendMs)],
     );
-    if (recent) return { resendIn: Math.max(1, Math.ceil((new Date(recent.created_at).getTime() + resendMs - now) / 1000)) };
+    if (recent)
+      return { resendIn: Math.max(1, Math.ceil((new Date(recent.created_at).getTime() + resendMs - now) / 1000)), whatsapp: recent.via === "whatsapp" && !recent.sms_fallback };
+    // «Send again» after a WhatsApp that was not delivered (or whose SMS went): this one by SMS alone
+    const [prev] = await tx<{ via: string | null; wa_status: string | null; sms_fallback: string | null }>(
+      `select via, wa_status, sms_fallback from booking_codes
+        where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 order by created_at desc limit 1`,
+      [business.id, ph, r.key],
+    );
+    const whatsapp = !(prev?.via === "whatsapp" && (prev.sms_fallback || !waDelivered(prev.wa_status)));
     const n = await spent(tx, business.id, ph, ip, now);
     if (n.phone_hour >= BOOKING_CODE.perPhoneHour || n.phone_day >= BOOKING_CODE.perPhoneDay || (ip && addressOver(n))) return "limit";
     if (n.salon >= BOOKING_CODE.perBusinessDay) return "cap";
     // «Send again»: the new code replaces this request's old one, and no other request's
     await tx(
-      "update booking_codes set dead_at = $4 where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null",
+      "update booking_codes set dead_at = $4, code_box = null where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null",
       [business.id, ph, r.key, new Date(now)],
     );
     const [row] = await tx<{ id: string }>(
@@ -361,31 +390,30 @@ async function sendCode(
        values ($1, $2, $3, $4, $5, $6, $7) returning id`,
       [business.id, ph, ip?.hash ?? null, r.key, codeHash(key, r, code), new Date(now), new Date(now + BOOKING_CODE.ttlMin * MIN)],
     );
-    return { id: row.id };
+    return { id: row.id, whatsapp };
   });
   if (step === "limit") return say({ kind: "limit" });
   if (step === "cap") {
     await alertCap(q, business, now, o);
     return say({ kind: "cap" });
   }
-  if ("resendIn" in step) return say({ kind: "sent", to: r.phone, resendIn: step.resendIn });
+  if ("resendIn" in step) return say({ kind: "sent", to: r.phone, resendIn: step.resendIn, ...(step.whatsapp ? { via: "whatsapp" as const } : {}) });
+  const env = o.env ?? process.env;
+  // WhatsApp first where it reaches this number (Meta's code template); the SMS is its fallback
+  if (step.whatsapp && (await codeByWhatsApp(q, step.id, r.phone, code, o, env, now))) return say({ kind: "sent", to: r.phone, resendIn: BOOKING_CODE.resendSec, via: "whatsapp" });
   try {
-    // WhatsApp first where it is set up (Meta's code template), this SMS after it
-    await (o.send ?? sendSms)(r.phone, codeSms(business.name, code), o.env ?? process.env, {
-      secret: true,
-      whatsapp: { template: "code", locale: o.locale ?? "en", params: [code], code },
-    });
+    await (o.send ?? sendSms)(r.phone, codeSms(business.name, code), env, { secret: true });
   } catch (err) {
     // Never the number, the code or the text in the log: the kind of failure only.
     if (err instanceof SmsRejected) {
       // this number: refused, and the try counts toward every limit
-      await q("update booking_codes set dead_at = $2 where id = $1", [step.id, new Date(now)]);
+      await q("update booking_codes set dead_at = $2, code_box = null where id = $1", [step.id, new Date(now)]);
       console.error("booking code SMS not sent: the provider refused the number");
       return say({ kind: "rejected" });
     }
     if (err instanceof SmsTimeout) {
       // it may have gone: kept, so it counts; booked, marked
-      await q("update booking_codes set dead_at = $2 where id = $1", [step.id, new Date(now)]);
+      await q("update booking_codes set dead_at = $2, code_box = null where id = $1", [step.id, new Date(now)]);
       console.error("booking code SMS: the provider did not answer in time");
       return UNCONFIRMED;
     }
@@ -395,6 +423,128 @@ async function sendCode(
     return UNCONFIRMED;
   }
   return say({ kind: "sent", to: r.phone, resendIn: BOOKING_CODE.resendSec });
+}
+
+/**
+ * The code by WhatsApp: true when it went (its wamid kept, the code sealed
+ * for its SMS, due at wa_wait_until unless delivered by then). False when
+ * it is not for WhatsApp here, or the send failed: then the row says so
+ * (sms_fallback «failed») and the caller sends the SMS at once.
+ */
+async function codeByWhatsApp(q: Querier, id: string, phone: string, code: string, o: CheckOptions, env: Env, now: number): Promise<boolean> {
+  if (!whatsappRoute("code", phone, env)) return false;
+  const box = sealCode(phone, code, id, env);
+  if (!box) return false;
+  try {
+    const r = await (o.whatsapp ?? sendWhatsApp)(phone, { kind: "code", locale: o.locale ?? "en", params: [code], code }, env);
+    await q(
+      `update booking_codes set via = 'whatsapp', wa_id = $2, wa_status = 'accepted', wa_status_at = $3, wa_wait_until = $4, code_box = $5 where id = $1`,
+      [id, r.wamid, new Date(now), new Date(now + whatsappWaitSec("code", env) * 1000), box],
+    );
+    return true;
+  } catch (err) {
+    // the kind of failure only: never the number or the code
+    const why = (err instanceof Error ? err.message : String(err)).slice(0, 160);
+    await q(
+      `update booking_codes set via = 'whatsapp', wa_status = 'failed', wa_status_at = $2, wa_error = $3, sms_fallback = 'failed', sms_fallback_at = $2 where id = $1`,
+      [id, new Date(now), why],
+    );
+    console.error(`booking code WhatsApp not sent (${why}); the SMS instead`);
+    return false;
+  }
+}
+
+/** Where one request's code stands, for the code step's poll: by WhatsApp (its status) or by SMS, and whether its SMS went. */
+export type CodeStatus = { via: "whatsapp"; status: WaStatus | null; sms: boolean } | { via: "sms"; sms: true };
+
+/**
+ * The code step asks every few seconds while a code went by WhatsApp
+ * (POST /api/bookings/code): where the live code of this number and this
+ * «Book» (its Idempotency-Key) stands. The first ask past its wait, or
+ * after Meta said «failed», sends its SMS; `asked` (the client's «Не
+ * пришло? Отправить SMS») sends it now, whatever WhatsApp says. Once,
+ * however many ask (codeFallback). Null: no live code for them.
+ */
+export async function codeStatus(
+  q: Querier,
+  business: Pick<Business, "id" | "name">,
+  r: { phone: string; key: string },
+  o: { asked?: boolean; env?: Env; now?: number; send?: typeof sendSms } = {},
+): Promise<CodeStatus | null> {
+  const now = o.now ?? Date.now();
+  const ph = phoneHash(await keyOf(q), r.phone);
+  const read = () =>
+    q<{ id: string; via: string | null; wa_status: WaStatus | null; wa_wait_until: Date | null; sms_fallback: string | null }>(
+      `select id, via, wa_status, wa_wait_until, sms_fallback from booking_codes
+        where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null and expires_at > $4
+        order by created_at desc limit 1`,
+      [business.id, ph, r.key, new Date(now)],
+    );
+  let [c] = await read();
+  if (!c) return null;
+  if (c.via !== "whatsapp") return { via: "sms", sms: true };
+  const why = fallbackReason({ via: c.via, waStatus: c.wa_status, waitUntil: c.wa_wait_until ? new Date(c.wa_wait_until).getTime() : null, smsFallback: c.sms_fallback }, now, !!o.asked);
+  if (why) {
+    await codeFallback(q, c.id, why, o);
+    [c] = await read();
+    if (!c) return null;
+  }
+  return { via: "whatsapp", status: c.wa_status, sms: !!c.sms_fallback };
+}
+
+/**
+ * The SMS of a code that went by WhatsApp, once: one conditional update
+ * claims it (no SMS gone yet, the code alive, and due: asked, failed, or
+ * past its wait undelivered), then the sealed code and number go by SMS.
+ * A provider that fails for every number gives the claim back, so the next
+ * ask tries again; a timeout keeps it (it may have gone). A number the
+ * provider refuses, or a sealed code that cannot be opened (another
+ * WHATSAPP_APP_SECRET), kills the code: the step says it no longer works,
+ * and «Send again» sends a new one by SMS. True when the SMS went.
+ */
+export async function codeFallback(q: Querier, codeId: string, reason: SmsFallback, o: { env?: Env; now?: number; send?: typeof sendSms } = {}): Promise<boolean> {
+  const env = o.env ?? process.env;
+  const now = o.now ?? Date.now();
+  const asked = reason === "asked";
+  const [c] = await q<{ id: string; code_box: string | null; name: string }>(
+    `update booking_codes k set sms_fallback = ${fallbackReasonSql("$3::boolean")}, sms_fallback_at = $2
+       from businesses b
+      where k.id = $1 and b.id = k.business_id and k.kind = 'code' and k.used_at is null and k.dead_at is null and k.expires_at > $2
+        and ${fallbackDueSql("$3::boolean", "$2")}
+      returning k.id, k.code_box, b.name`,
+    [codeId, new Date(now), asked],
+  );
+  if (!c) return false;
+  const sealed = openCode(c.code_box, c.id, env);
+  // the code can no longer reach him: dead, so the step says so and «Send again» gives a new one by SMS
+  const kill = () => q("update booking_codes set dead_at = $2, code_box = null where id = $1", [c.id, new Date(now)]);
+  if (!sealed) {
+    // sealed under another WHATSAPP_APP_SECRET
+    await kill();
+    console.error("booking code SMS after WhatsApp: the sealed code could not be opened");
+    return false;
+  }
+  try {
+    await (o.send ?? sendSms)(sealed.phone, codeSms(c.name, sealed.code), env, { secret: true });
+  } catch (err) {
+    if (err instanceof SmsRejected) {
+      await kill();
+      console.error("booking code SMS after WhatsApp: the provider refused the number");
+      return false;
+    }
+    if (err instanceof SmsTimeout) {
+      // it may have gone: kept, never sent again
+      await q("update booking_codes set code_box = null where id = $1", [c.id]);
+      console.error("booking code SMS after WhatsApp: the provider did not answer in time");
+      return false;
+    }
+    // nothing went: the claim back, so the next ask tries again
+    await q("update booking_codes set sms_fallback = null, sms_fallback_at = null where id = $1 and sms_fallback_at = $2", [c.id, new Date(now)]);
+    console.error("booking code SMS after WhatsApp not sent:", err instanceof SmsDisabled ? "SMS not set up" : "the provider failed");
+    return false;
+  }
+  await q("update booking_codes set code_box = null where id = $1", [c.id]);
+  return true;
 }
 
 /**
@@ -431,5 +581,5 @@ async function alertCap(q: Querier, business: Pick<Business, "id" | "name" | "ti
 
 /** The code booked this visit: used up in the visit's own transaction (src/lib/booking.ts, insertVisit). */
 export async function useCode(tx: Querier, codeId: string, appointmentId: string, now: number): Promise<void> {
-  await tx("update booking_codes set used_at = $2, appointment_id = $3 where id = $1 and used_at is null", [codeId, new Date(now), appointmentId]);
+  await tx("update booking_codes set used_at = $2, appointment_id = $3, code_box = null where id = $1 and used_at is null", [codeId, new Date(now), appointmentId]);
 }

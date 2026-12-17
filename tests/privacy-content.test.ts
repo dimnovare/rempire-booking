@@ -114,7 +114,7 @@ describe("the processors", () => {
   it("names everyone the booking app sends data to (docs/accounts.md)", () => {
     for (const l of LOCALES) {
       const names = PROCESSORS.map((id) => PRIVACY[l].processors[id].name).join(" | ");
-      for (const who of ["Vercel", "Railway", "Resend", "Messaggio", "Apple", "Google", "Mozilla", "Microsoft", "Cloudflare", "OpenStreetMap"]) expect(names, `${l}: ${who}`).toContain(who);
+      for (const who of ["Vercel", "Railway", "Resend", "Messaggio", "Meta", "WhatsApp", "Apple", "Google", "Mozilla", "Microsoft", "Cloudflare", "OpenStreetMap"]) expect(names, `${l}: ${who}`).toContain(who);
       // the app runs in Frankfurt (vercel.json, fra1)
       expect(PRIVACY[l].processors.vercel.where, l).toMatch(/Frankfur|Франкфурт/);
     }
