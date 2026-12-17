@@ -2,16 +2,18 @@
 
 /**
  * «Сообщения»: every message the app sends, as the messages report of the
- * tool we follow (docs/altegio-pages.md, «Сообщения»), in the controls
- * «Записи» uses: 32px, 8px corners, a 1px #e0e3eb line, lime for
- * «Показать».
+ * tool we follow (docs/altegio-pages.md, «Сообщения»), in the one list bar
+ * of «Записи», «Отзывы» and «Изменения» (report-bar.tsx; round 22, board
+ * 18).
  *
- * **From 900px:** the title with its star and the breadcrumb «Отчёты»; the
- * filters (the day it was queued, the type, the status, the channel, a
- * search by the recipient, the page size and the lime «Показать»); the
- * channel as chips with their counts, applied at once: «Все», «SMS»,
- * «WhatsApp» (the SMS that went WhatsApp first), «E-mail», «Push» (round
- * 21, board 9); «Найдено N»; the table across the page: the date, the
+ * **From 900px:** the title with its star, «Найдено N» beside it and the
+ * breadcrumb «Отчёты»; the bar: the period first (the day it was queued:
+ * «Сегодня · Неделя · Месяц» or the dates; the last month to start with)
+ * and the search by the recipient; under them the type, the status and the
+ * channel as chips with their counts: «Все», «SMS», «WhatsApp» (the SMS
+ * that went WhatsApp first), «E-mail», «Push» (round 21, board 9). Every
+ * change asks at once (the search a moment after the typing stops); there
+ * is no «Показать». The table across the page: the date, the
  * contact (the client's card when he is known, the phone or e-mail under
  * the name), what it said, its type, its status with the time of it, its
  * channel with the service that carried it: «WhatsApp → SMS» for a message
@@ -19,19 +21,21 @@
  * under the table says what that route means, and that which of the two
  * delivered is not known yet (no delivery report from Messaggio).
  *
- * **A phone:** a card per message, the filters in a sheet (the channel,
- * WhatsApp too, as a list there).
+ * Under the list: «1–25 из 214», how many a page, and the pager.
  *
- * The filters are a draft until «Показать»; every question after the
- * page's own first is asked by an action.
+ * **A phone:** «Найдено N» by the title; the channel chips in one row above
+ * the cards that scrolls sideways, applied at once; the period, the type,
+ * the status and the search in a sheet behind «Фильтры», a draft until its
+ * «Показать». Every question after the page's own first is asked by an
+ * action.
  */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MESSAGE_CHANNEL_FILTERS, MESSAGE_KIND_GROUPS, MESSAGE_PAGE_SIZES, MESSAGE_Q_MAX, MESSAGE_STATUSES, type MessageQuery } from "@/lib/admin/message-filter";
 import type { MessageList, MessageRow, MessagesMay } from "@/lib/admin/message-log";
-import { FunnelIcon, NextIcon, PrevIcon } from "../../icons";
+import { FunnelIcon, NextIcon, PrevIcon, SearchIcon } from "../../icons";
 import { useA } from "../../lang";
-import { Pager } from "../clients/base-actions";
+import { CountChip, ListFoot, PeriodPick, type Span } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { listMessagesAction } from "./actions";
@@ -43,28 +47,41 @@ export type MessagesViewProps = {
   initial: MessageList;
   /** the page's own first question: what `initial` answers */
   first: Asked;
+  /** the salon's day: what «Сегодня», «Неделя» and «Месяц» are counted from */
+  today: string;
   tz: string;
   may: MessagesMay;
 };
 
 const same = (a: Asked, b: Asked) => JSON.stringify(a) === JSON.stringify(b);
+/** How long the search waits after the last key before it asks. */
+const TYPE_WAIT = 350;
 
-export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
+export function MessagesView({ initial, first, today, tz, may }: MessagesViewProps) {
   const A = useA();
   const V = A.messages;
-  const [draft, setDraft] = useState<Asked>(first);
+  // what the list was last asked for; the phone's sheet sets its own copy until «Показать»
   const [asked, setAsked] = useState<Asked>(first);
+  const [draft, setDraft] = useState<Asked>(first);
+  // the search as it is typed: asked a moment after the typing stops
+  const [typed, setTyped] = useState(first.q);
+  const [typedFor, setTypedFor] = useState(first.q);
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const r = useRef({ seq: 0, started: false });
+  const r = useRef({ seq: 0, started: false, typing: false });
 
   // the server sent the first page anew: that is the list while the question is still the page's own
   const [sent, setSent] = useState(initial);
   if (sent !== initial) {
     setSent(initial);
     if (same(asked, first)) setData(initial);
+  }
+  // the search was asked from elsewhere (the phone's sheet): the field shows it
+  if (asked.q !== typedFor) {
+    setTypedFor(asked.q);
+    setTyped(asked.q);
   }
 
   useEffect(() => {
@@ -94,20 +111,36 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
     };
   }, [asked]);
 
+  // the search: asked a moment after the last key, as the rest of the bar is at once
+  useEffect(() => {
+    const s = r.current;
+    if (!s.typing) return;
+    const t = window.setTimeout(() => {
+      s.typing = false;
+      const q = typed.trim();
+      setAsked((cur) => (cur.q === q ? cur : { ...cur, q, page: 1 }));
+    }, TYPE_WAIT);
+    return () => window.clearTimeout(t);
+  }, [typed]);
+
+  /** A part of the bar changed: asked at once, from the first page. */
+  const change = (patch: Partial<Asked>) => setAsked({ ...asked, ...patch, page: 1 });
+  /** «Показать» in the phone's sheet: its filters as they stand, from the first page. */
   const show = () => {
     setFiltersOpen(false);
-    setAsked({ ...draft, page: 1 });
+    setAsked({ ...draft, q: draft.q.trim(), page: 1 });
+  };
+  const openFilters = () => {
+    setDraft(asked);
+    setFiltersOpen(true);
   };
   const turnPage = (page: number) => {
     setAsked({ ...asked, page });
     window.scrollTo({ top: 0 });
   };
   const set = (patch: Partial<Asked>) => setDraft((cur) => ({ ...cur, ...patch }));
-  /** A channel chip: applied at once, to the question as it was last asked (as the page size is). */
-  const pickChannel = (channel: string) => {
-    set({ channel });
-    setAsked({ ...asked, channel, page: 1 });
-  };
+  const spanOf = (q: Asked): Span => ({ from: q.from, to: q.to });
+  const periodLabels = { from: V.fromLabel, to: V.toLabel };
 
   const when = new Intl.DateTimeFormat(A.intl, { timeZone: tz, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const short = new Intl.DateTimeFormat(A.intl, { timeZone: tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -119,10 +152,10 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
   const carrier = (m: MessageRow) => [m.provider ? (V.providers[m.provider] ?? m.provider) : "", m.channel === "sms" && m.segments && m.segments > 1 ? V.parts(m.segments) : ""].filter(Boolean).join(" · ");
   const nameOf = (m: MessageRow) => m.name || (m.toStaff ? V.someLogin : V.noName);
 
-  /* ---------- the filters' fields: one set, for a wide screen's form and a phone's sheet ---------- */
+  /* ---------- the filters' fields: one set, drawn for the wide bar (applied at once) and for a phone's sheet (a draft) ---------- */
 
-  const kindPick = (
-    <select aria-label={V.kind} value={draft.kind} onChange={(e) => set({ kind: e.target.value })}>
+  const kindPick = (q: Asked, put: (patch: Partial<Asked>) => void) => (
+    <select aria-label={V.kind} value={q.kind} onChange={(e) => put({ kind: e.target.value })}>
       <option value="">{V.allKinds}</option>
       {MESSAGE_KIND_GROUPS.map((g) => (
         <optgroup key={g.key} label={V.groups[g.key]}>
@@ -135,8 +168,8 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
       ))}
     </select>
   );
-  const statusPick = (
-    <select aria-label={V.status} value={draft.status} onChange={(e) => set({ status: e.target.value })}>
+  const statusPick = (q: Asked, put: (patch: Partial<Asked>) => void) => (
+    <select aria-label={V.status} value={q.status} onChange={(e) => put({ status: e.target.value })}>
       <option value="">{V.allStatuses}</option>
       {MESSAGE_STATUSES.map((k) => (
         <option key={k} value={k}>
@@ -145,29 +178,10 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
       ))}
     </select>
   );
-  const channelPick = (
-    <select aria-label={V.channel} value={draft.channel} onChange={(e) => set({ channel: e.target.value })}>
-      <option value="">{V.allChannels}</option>
-      {MESSAGE_CHANNEL_FILTERS.map((k) => (
-        <option key={k} value={k}>
-          {V.channels[k]}
-        </option>
-      ))}
-    </select>
-  );
-  const searchField = (
-    <input
-      type="search"
-      enterKeyHint="search"
-      autoComplete="off"
-      maxLength={MESSAGE_Q_MAX}
-      aria-label={V.search}
-      placeholder={may.phones ? V.searchPh : V.searchPhNames}
-      value={draft.q}
-      onChange={(e) => set({ q: e.target.value })}
-    />
-  );
-  const dateField = (key: "from" | "to") => <input type="date" aria-label={key === "from" ? V.fromLabel : V.toLabel} value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} />;
+  /** The channel as chips with their counts, applied at once: «Все», then each channel. */
+  const channelChips = (["", ...MESSAGE_CHANNEL_FILTERS] as const).map((k) => (
+    <CountChip key={k || "all"} label={k ? V.channels[k] : V.chipAll} n={data.counts[k || "all"]} on={asked.channel === k} onClick={() => change({ channel: k })} />
+  ));
 
   const who = (m: MessageRow) =>
     m.clientId ? (
@@ -193,68 +207,78 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
   return (
     <div className="rc msg">
       <div className="adm-page-head rc-top">
-        <div className="cb-titles">
-          <Titled page="messages">
-            <h1 className="adm-h1">{V.title}</h1>
-          </Titled>
-          <p className="cb-crumb only-wide">{V.crumb}</p>
+        <div className="rb-title">
+          <div className="cb-titles">
+            <Titled page="messages">
+              <h1 className="adm-h1">{V.title}</h1>
+            </Titled>
+            <p className="cb-crumb only-wide">{V.crumb}</p>
+          </div>
+          <p className={`rc-found rb-found${failed ? " is-bad" : ""}`} role="status">
+            {failed ? (
+              A.error
+            ) : (
+              <>
+                <span>{V.found}</span>
+                <b>{data.total}</b>
+              </>
+            )}
+          </p>
         </div>
-        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={() => setFiltersOpen(true)}>
+        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters}>
           <FunnelIcon />
           {V.filters}
         </button>
       </div>
 
-      <form
-        className="rc-filters only-wide"
+      <div
+        className="rb-bar only-wide"
         role="search"
         aria-label={V.filters}
-        onSubmit={(e) => {
-          e.preventDefault();
-          show();
+        onKeyDown={(e) => {
+          // Enter in the search asks at once
+          if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.type === "search") {
+            r.current.typing = false;
+            change({ q: typed.trim() });
+          }
         }}
       >
-        <div className="rc-dates">
-          <b>{V.period}</b>
-          <label className="rc-date">
-            <span>{V.from}</span>
-            {dateField("from")}
-          </label>
-          <label className="rc-date">
-            <span>{V.to}</span>
-            {dateField("to")}
-          </label>
-        </div>
-        <div className="rc-grid msg-grid">
-          {kindPick}
-          {statusPick}
-          {searchField}
-        </div>
-        <div className="rc-run">
-          <label className="rc-size">
-            <select
-              aria-label={V.perPageLabel}
-              value={draft.size}
+        <div className="rb-line">
+          <PeriodPick span={spanOf(asked)} today={today} labels={periodLabels} onChange={(span) => change(span)} />
+          <label className="rb-search">
+            <SearchIcon size={14} />
+            <input
+              type="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              maxLength={MESSAGE_Q_MAX}
+              aria-label={V.search}
+              placeholder={may.phones ? V.searchPh : V.searchPhNames}
+              value={typed}
               onChange={(e) => {
-                // how many a page is no filter: it applies at once, to the question as it was last asked
-                const size = Number(e.target.value);
-                set({ size });
-                setAsked({ ...asked, size, page: 1 });
+                r.current.typing = true;
+                setTyped(e.target.value);
               }}
-            >
-              {MESSAGE_PAGE_SIZES.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span>{V.perPage}</span>
+            />
           </label>
-          <button type="submit" className="jr-btn jr-main rc-show">
-            {V.show}
-          </button>
         </div>
-      </form>
+        <div className="rb-line">
+          {kindPick(asked, change)}
+          {statusPick(asked, change)}
+          <span className="rb-vsep" aria-hidden="true" />
+          <div className="rb-chip-row" role="group" aria-label={V.channel}>
+            <span className="rb-cl" aria-hidden="true">
+              {V.channel}
+            </span>
+            {channelChips}
+          </div>
+        </div>
+      </div>
+
+      {/* a phone: the channel chips in one row above the cards that scrolls sideways */}
+      <div className="rb-scroll only-narrow" role="group" aria-label={V.channel}>
+        {channelChips}
+      </div>
 
       {filtersOpen && (
         <div className="only-narrow">
@@ -275,56 +299,34 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
                 show();
               }}
             >
-              <div className="adm-row">
-                <label className="adm-field">
-                  <span>{V.fromLabel}</span>
-                  {dateField("from")}
-                </label>
-                <label className="adm-field">
-                  <span>{V.toLabel}</span>
-                  {dateField("to")}
-                </label>
+              <div className="adm-field">
+                <span>{V.period}</span>
+                <PeriodPick span={spanOf(draft)} today={today} labels={periodLabels} onChange={(span) => set(span)} open />
               </div>
               <label className="adm-field">
                 <span>{V.kind}</span>
-                {kindPick}
+                {kindPick(draft, set)}
               </label>
               <label className="adm-field">
                 <span>{V.status}</span>
-                {statusPick}
-              </label>
-              <label className="adm-field">
-                <span>{V.channel}</span>
-                {channelPick}
+                {statusPick(draft, set)}
               </label>
               <label className="adm-field">
                 <span>{V.search}</span>
-                {searchField}
+                <input
+                  type="search"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  maxLength={MESSAGE_Q_MAX}
+                  placeholder={may.phones ? V.searchPh : V.searchPhNames}
+                  value={draft.q}
+                  onChange={(e) => set({ q: e.target.value })}
+                />
               </label>
             </form>
           </Sheet>
         </div>
       )}
-
-      <div className="msg-chips only-wide" role="group" aria-label={V.channel}>
-        {(["", ...MESSAGE_CHANNEL_FILTERS] as const).map((k) => (
-          <button key={k || "all"} type="button" className="msg-chip" aria-pressed={asked.channel === k} onClick={() => pickChannel(k)}>
-            {k ? V.channels[k] : V.chipAll}
-            <span className="num">{data.counts[k || "all"]}</span>
-          </button>
-        ))}
-      </div>
-
-      <p className={`rc-found${failed ? " is-bad" : ""}`} role="status">
-        {failed ? (
-          A.error
-        ) : (
-          <>
-            <span>{V.found}</span>
-            <b>{data.total}</b>
-          </>
-        )}
-      </p>
 
       {data.total === 0 ? (
         <p className="adm-meta rc-none">{V.none}</p>
@@ -390,23 +392,32 @@ export function MessagesView({ initial, first, tz, may }: MessagesViewProps) {
         </div>
       )}
 
+      {data.total > 0 && (
+        <ListFoot
+          total={data.total}
+          page={data.page}
+          pages={data.pages}
+          size={asked.size}
+          sizes={MESSAGE_PAGE_SIZES}
+          busy={busy}
+          sizeLabel={V.perPageLabel}
+          sizeWord={V.perPage}
+          onSize={(size) => change({ size })}
+          onTurn={turnPage}
+        />
+      )}
       {data.pages > 1 && (
-        <>
-          <div className="rc-pager only-wide">
-            <Pager page={data.page} pages={data.pages} busy={busy} onTurn={turnPage} />
-          </div>
-          <nav className="cl-pages only-narrow" aria-label={A.clients.pages}>
-            <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={data.page <= 1 || busy} onClick={() => turnPage(data.page - 1)}>
-              <PrevIcon size={16} />
-              {A.clients.prev}
-            </button>
-            <span>{A.clients.page(data.page, data.pages)}</span>
-            <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={data.page >= data.pages || busy} onClick={() => turnPage(data.page + 1)}>
-              {A.clients.next}
-              <NextIcon size={16} />
-            </button>
-          </nav>
-        </>
+        <nav className="cl-pages only-narrow" aria-label={A.clients.pages}>
+          <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={data.page <= 1 || busy} onClick={() => turnPage(data.page - 1)}>
+            <PrevIcon size={16} />
+            {A.clients.prev}
+          </button>
+          <span>{A.clients.page(data.page, data.pages)}</span>
+          <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={data.page >= data.pages || busy} onClick={() => turnPage(data.page + 1)}>
+            {A.clients.next}
+            <NextIcon size={16} />
+          </button>
+        </nav>
       )}
     </div>
   );
