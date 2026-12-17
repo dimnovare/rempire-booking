@@ -18,7 +18,7 @@
  *   6. its name, or its group, in one of the other two languages
  *      («Settings», «Seaded»);
  *   7. the same keys on the other keyboard: «cxtn» is «счет»,
- *      «yfcnhjqrb» «настройки», and back;
+ *      «yfcnhjqrb» «настройки», and back (said once for all, `layout`);
  *   8. a slip of the finger: a word of 4 to 6 letters one letter off, of 7
  *      or more two off (a letter wrong, missing, extra, or two swapped),
  *      against a whole word or its start («счот», «клеинты»); only when no
@@ -28,7 +28,7 @@
  * Under 3 letters only the starts of words count: no guesses, and nothing
  * offered when nothing answers. At most FIND_MAX pages, the direct ones
  * first. When nothing answers 3 letters or more, the pages nearest to what
- * was typed are offered instead.
+ * was typed are offered instead: not guesses, so not shown as such.
  *
  * The pages are the login's own list (more/find-list.ts, by the same rights
  * that draw the tiles): nothing here asks the server, and nothing outside
@@ -53,7 +53,7 @@ export type FindHit<T extends Findable> = {
   name: Span;
   group: Span;
   why: FindWhy;
-  /** what led to a guess, as it is shown beside it: the word, the other name, «cxtn → счет» */
+  /** what led to a guess, as it is shown beside it: the word, the other name (the other keyboard is said once, `FindResult.layout`) */
   note?: string;
 };
 
@@ -62,7 +62,10 @@ export type FindResult<T extends Findable> = {
   direct: FindHit<T>[];
   /** the guesses; when `direct` is empty and nothing was guessed either, the nearest pages (`near`) */
   maybe: FindHit<T>[];
+  /** `maybe` holds no guesses but the pages nearest to what was typed */
   near: boolean;
+  /** what the other keyboard reads, when a guess came from it («cxtn» → «счет»): said once, above the guesses */
+  layout?: string;
 };
 
 /** How many pages an answer shows at most. */
@@ -280,16 +283,15 @@ export function findPages<T extends Findable>(pages: readonly T[], typed: string
     for (const alt of page.altGroups ?? []) if (direct(alt, q)) offer({ page, name: null, group: null, why: "lang", note: alt, rank: 38, order });
     // 7: the other keyboard, read every way above
     if (lq) {
-      const note = `${typed.trim()} → ${layout}`;
       const ln = direct(page.name, lq);
-      if (ln) offer({ page, name: ln.span, group: null, why: "layout", note, rank: 40 + ln.rank, order });
-      // the word or the other name it found beside it, unless that is what the other keyboard reads
-      const plus = (w: string) => (findQuery(w) === lq ? note : `${note} · ${w}`);
+      if (ln) offer({ page, name: ln.span, group: null, why: "layout", rank: 40 + ln.rank, order });
+      // the word or the other name it found, unless that is just what the other keyboard reads
+      const plus = (w: string) => (findQuery(w) === lq ? {} : { note: w });
       const lw = byWord(page.words ?? [], lq);
-      if (lw) offer({ page, name: null, group: null, why: "layout", note: plus(lw), rank: 45, order });
-      for (const alt of page.alts ?? []) if (direct(alt, lq)) offer({ page, name: null, group: null, why: "layout", note: plus(alt), rank: 46, order });
+      if (lw) offer({ page, name: null, group: null, why: "layout", ...plus(lw), rank: 45, order });
+      for (const alt of page.alts ?? []) if (direct(alt, lq)) offer({ page, name: null, group: null, why: "layout", ...plus(alt), rank: 46, order });
       const lg = direct(page.group, lq);
-      if (lg) offer({ page, name: null, group: lg.span, why: "layout", note, rank: 48, order });
+      if (lg) offer({ page, name: null, group: lg.span, why: "layout", rank: 48, order });
     }
     // 8: a slip, in the name, the other names, the words; the group last
     const s = bySlip([page.name, ...(page.alts ?? [])], q);
@@ -305,7 +307,11 @@ export function findPages<T extends Findable>(pages: readonly T[], typed: string
   const found = all.filter((h) => h.why === "name" || h.why === "group").slice(0, FIND_MAX);
   const byName = found.some((h) => h.why === "name");
   const guessed = all.filter((h) => h.why !== "name" && h.why !== "group" && !(byName && h.why === "typo")).slice(0, Math.max(0, FIND_MAX - found.length));
-  if (found.length || guessed.length || !guessing) return { direct: found.map(strip), maybe: guessed.map(strip), near: false };
+  if (found.length || guessed.length || !guessing) {
+    const out: FindResult<T> = { direct: found.map(strip), maybe: guessed.map(strip), near: false };
+    if (layout && guessed.some((h) => h.why === "layout")) out.layout = layout;
+    return out;
+  }
   return { direct: [], maybe: nearest(pages, q), near: true };
 }
 

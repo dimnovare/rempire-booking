@@ -7,9 +7,13 @@
  * that answer: those found by their name or group first, the page and its
  * group under it, the typed part in bold; then, under «Возможно, вы
  * искали», the guesses, with what led to each in grey: the word typed
- * («деньги»), the page's name in another language, «cxtn → счет». Nothing at
- * all says so and offers the nearest pages, with «Показать все разделы»; ✕
- * in the field brings the tiles back too.
+ * («деньги»), the page's name in another language; the other keyboard is
+ * said once above them («Ищем «счет»…»). Nothing at all says so and offers
+ * the nearest pages under «Попробуйте эти разделы» (not guesses), with
+ * «Показать все разделы»; ✕ in the field brings the tiles back too.
+ *
+ * A tab's group, «вкладка внизу», is a phone's: a wide screen has no
+ * bottom bar, so it shows the page's `wide` group there (none, or «Отчёты»).
  *
  * The pages are the login's own (find-list.ts), built on the server by the
  * rights that draw the tiles; the search itself is here, letter by letter
@@ -47,24 +51,45 @@ export function MoreFind({ pages, children }: { pages: FindEntry[]; children: Re
   const typed = q.trim();
   const found = typed ? findPages(pages, typed) : null;
 
-  /** What led to a guess, in grey: the word typed, quoted; another name or the other keyboard as it is. */
+  /** What led to a guess, in grey: the word typed, quoted; another name as it is. */
   const whyOf = (h: FindHit<FindEntry>) => (!h.note ? "" : h.why === "word" ? `«${h.note}»` : h.note);
-  const face = (h: FindHit<FindEntry>) => (
-    <>
-      <span className="mo-ic" aria-hidden="true">
-        <SectionIcon name={h.page.icon} size={17} />
-      </span>
-      <span className="tx">
-        <span className="mo-hit-name">
-          <Marked text={h.page.name} at={h.name} />
+  /** The group line: the group, the typed part in bold, and what led to a guess. */
+  const groupLine = (text: string, at: Span, why: string, className?: string) =>
+    (text || why) && (
+      <small className={className}>
+        <Marked text={text} at={at} />
+        {why && (
+          <span className="mo-why">
+            {text ? " · " : ""}
+            {why}
+          </span>
+        )}
+      </small>
+    );
+  const face = (h: FindHit<FindEntry>) => {
+    const why = whyOf(h);
+    const wide = h.page.wide;
+    return (
+      <>
+        <span className="mo-ic" aria-hidden="true">
+          <SectionIcon name={h.page.icon} size={17} />
         </span>
-        <small>
-          <Marked text={h.page.group} at={h.group} />
-          {whyOf(h) && <span className="mo-why"> · {whyOf(h)}</span>}
-        </small>
-      </span>
-    </>
-  );
+        <span className="tx">
+          <span className="mo-hit-name">
+            <Marked text={h.page.name} at={h.name} />
+          </span>
+          {wide === undefined ? (
+            groupLine(h.page.group, h.group, why)
+          ) : (
+            <>
+              {groupLine(h.page.group, h.group, why, "only-narrow")}
+              {groupLine(wide, h.group && h.group[1] <= wide.length ? h.group : null, why, "only-wide")}
+            </>
+          )}
+        </span>
+      </>
+    );
+  };
   const list = (hits: FindHit<FindEntry>[], label: string, maybe = false) => (
     <ul className={`mo-hits${maybe ? " is-maybe" : ""}`} aria-label={label}>
       {hits.map((h) => {
@@ -119,8 +144,8 @@ export function MoreFind({ pages, children }: { pages: FindEntry[]; children: Re
               <b>{M.findNone(typed)}</b>
               <span>{M.findHow}</span>
             </div>
-            <h2 className="mo-maybe-h">{M.findMaybe}</h2>
-            {list(found.maybe, M.findMaybe, true)}
+            <h2 className="mo-maybe-h">{M.findNear}</h2>
+            {list(found.maybe, M.findNear, true)}
             <button type="button" className="adm-btn adm-btn-line adm-btn-sm mo-find-all" onClick={() => setQ("")}>
               {M.findAll}
             </button>
@@ -134,6 +159,7 @@ export function MoreFind({ pages, children }: { pages: FindEntry[]; children: Re
             {found.maybe.length > 0 && (
               <>
                 <h2 className="mo-maybe-h">{M.findMaybe}</h2>
+                {found.layout && <p className="mo-layout">{M.findLayout(found.layout)}</p>}
                 {list(found.maybe, M.findMaybe, true)}
               </>
             )}

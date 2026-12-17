@@ -62,5 +62,7 @@
 
 /* the guesses (Dim's review of board 18): «Возможно, вы искали» over a list of its own; what led to each in grey */
 .mo-maybe-h { margin: 6px 2px -4px; color: var(--mute); font: 600 13px/18px var(--body); }
+/* the other keyboard, said once above the guesses */
+.mo-layout { margin: -4px 2px -4px; color: var(--mute); font: 400 13px/18px var(--body); }
 .mo-why { color: var(--mute); }
 .mo-find-all { align-self: center; }

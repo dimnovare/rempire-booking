@@ -1919,6 +1919,8 @@ export const en: typeof ru = {
     findNone: (q: string) => `No section «${q}»`,
     findHow: "We look in names, groups and similar words.",
     findMaybe: "Did you mean",
+    findNear: "Try these sections",
+    findLayout: (read: string) => "Searching for «" + read + "»: typed in the other keyboard layout",
     findAll: "Show all sections",
     findTab: "tab at the bottom",
     findTabOf: (tab: string) => `${tab} · tab at the bottom`,

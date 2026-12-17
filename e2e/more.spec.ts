@@ -154,7 +154,7 @@ test.describe("«Найти раздел» on the owner's «Ещё» (round 22, 
     const hits = more.getByRole("list", { name: M.findResults }).getByRole("listitem");
     const pages = ["desk", "receivers", "items", "commission", "reports", "settings"].map((k) => A.inv.menu[k]);
     await expect(hits.locator(".mo-hit-name")).toHaveText([A.nav.invoices, ...pages]);
-    await expect(hits.locator("small")).toHaveText([M.findTab, ...pages.map(() => A.nav.invoices)]);
+    await expect(hits.locator("small:visible")).toHaveText([M.findTab, ...pages.map(() => A.nav.invoices)]);
     await expect(hits.first().locator(".mo-hit-name mark")).toHaveText("Счет");
     await expect(hits.nth(1).locator("small mark")).toHaveText("Счет");
     await expect(more.locator(".mo-find-n")).toHaveText(M.findCount(7));
@@ -183,30 +183,36 @@ test.describe("«Найти раздел» on the owner's «Ещё» (round 22, 
     await expect(more.getByRole("list", { name: M.findResults })).toHaveCount(0);
     await expect(guesses.first().locator(".mo-hit-name")).toHaveText(A.nav.invoices);
     await shotOf("typo");
-    // the other keyboard: «cxtn» is «счет», said in grey, the part in bold
+    // the other keyboard: «cxtn» is «счет», said once above the guesses; each row its group alone, the part in bold
     await field.fill("cxtn");
+    await expect(more.locator(".mo-layout")).toHaveText(M.findLayout("счет"));
     await expect(guesses.first().locator(".mo-hit-name")).toHaveText(A.nav.invoices);
     await expect(guesses.first().locator(".mo-hit-name mark")).toHaveText("Счет");
-    await expect(guesses.first().locator(".mo-why")).toContainText("cxtn → счет");
+    await expect(guesses.locator(".mo-why")).toHaveCount(0);
+    await expect(guesses.nth(1).locator("small:visible")).toHaveText(A.nav.invoices);
     await shotOf("layout");
-    // people's own words: «деньги» leads to «Счета», the word in grey
+    // people's own words: «деньги» leads to «Счета», the word in grey; no other keyboard said
     await field.fill("деньги");
     await expect(guesses.first().locator(".mo-hit-name")).toHaveText(A.nav.invoices);
-    await expect(guesses.first().locator(".mo-why")).toContainText("«деньги»");
+    await expect(more.locator(".mo-layout")).toHaveCount(0);
+    await expect(guesses.first().locator(".mo-why:visible")).toContainText("«деньги»");
     // the other languages: «Settings» finds «Настройки» and the settings' pages
     await field.fill("settings");
     await expect(guesses.first().locator(".mo-hit-name")).toHaveText(A.inv.menu.settings);
-    await expect(guesses.first().locator(".mo-why")).toContainText("Settings");
+    await expect(guesses.first().locator(".mo-why:visible")).toContainText("Settings");
     await field.fill("деньги");
     await expectNoSideScroll(page);
     await shotOf("word");
 
-    // nothing at all: it says so, and offers the nearest pages; «Показать все разделы» brings the tiles back
+    // nothing at all: it says so, and offers the nearest pages, not as guesses; «Показать все разделы» brings the tiles back
     await field.fill("zzz");
     await expect(more.getByText(M.findNone("zzz"))).toBeVisible();
     await expect(more.getByText(M.findHow)).toBeVisible();
-    await expect(guesses).toHaveCount(4);
-    await expect(guesses.locator(".mo-hit-name")).toHaveText([A.nav.calendar, A.nav.clients, A.nav.analytics, A.nav.invoices]);
+    await expect(more.getByRole("heading", { name: M.findMaybe })).toHaveCount(0);
+    await expect(more.getByRole("heading", { name: M.findNear })).toBeVisible();
+    const near = more.getByRole("list", { name: M.findNear }).getByRole("listitem");
+    await expect(near).toHaveCount(4);
+    await expect(near.locator(".mo-hit-name")).toHaveText([A.nav.calendar, A.nav.clients, A.nav.analytics, A.nav.invoices]);
     await shotOf("none");
     await more.getByRole("button", { name: M.findAll }).click();
     await expect(field).toHaveValue("");
@@ -216,6 +222,20 @@ test.describe("«Найти раздел» on the owner's «Ещё» (round 22, 
     await expect(more.getByText(M.findNone("zz"))).toBeVisible();
     await expect(guesses).toHaveCount(0);
     await more.getByRole("button", { name: M.findAll }).click();
+
+    // a wide screen has no bottom bar: a tab's row says no «вкладка внизу» there, «Основные показатели» says «Отчёты»
+    const phone = page.viewportSize()!;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await field.fill("счёт");
+    await expect(hits.first().locator(".mo-hit-name")).toHaveText(A.nav.invoices);
+    await expect(hits.first().locator("small:visible")).toHaveCount(0);
+    await expect(hits.nth(1).locator("small:visible")).toHaveText(A.nav.invoices);
+    await field.fill("показат");
+    await expect(hits.first().locator("small:visible")).toHaveText(A.nav.reports);
+    await expect(more.getByText(M.findTab, { exact: false })).toBeHidden();
+    await page.setViewportSize(phone);
+    await expect(hits.first().locator("small:visible")).toHaveText(M.findTabOf(A.nav.reports));
+    await more.getByRole("button", { name: M.findClear }).click();
 
     // a row that opens over the page: «Язык»
     await field.fill("язык");

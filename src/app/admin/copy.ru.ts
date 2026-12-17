@@ -2022,6 +2022,8 @@ export const ru = {
     findHow: "Ищем по названию, группе и похожим словам.",
     // the guesses: another word for the page, its name in another language, the other keyboard, a slip (Dim's review of board 18)
     findMaybe: "Возможно, вы искали",
+    findNear: "Попробуйте эти разделы",
+    findLayout: (read: string) => "Ищем «" + read + "»: набрано в другой раскладке",
     findAll: "Показать все разделы",
     // the group of a tab of the bottom bar; «Отчёты» is the page «Основные показатели»
     findTab: "вкладка внизу",
