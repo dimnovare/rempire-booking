@@ -11,9 +11,11 @@ import { currentBusiness } from "@/lib/business";
 import { dbConfigured, dbKind, query } from "@/lib/db";
 import { testRun } from "@/lib/test-run";
 import { todayIn } from "@/lib/tz";
+import { COPY } from "../copy";
 import { getA } from "../lang-server";
 import { SaveToast } from "./autosave";
 import { FrameProvider } from "./frame";
+import { findList } from "./more/find-list";
 import { Nav, NavLinks } from "./nav";
 import { Sidebar } from "./sidebar";
 import { whoAmI } from "./who";
@@ -78,7 +80,7 @@ async function Framed({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The sidebar from 900px, with this month's load. */
+/** The sidebar from 900px, with this month's load and the pages «Найти раздел» looks through. */
 async function Wide() {
   if (!dbConfigured()) return null;
   const user = await currentStaffUser();
@@ -86,8 +88,9 @@ async function Wide() {
   const business = await currentBusiness();
   if (!business || business.id !== user.businessId) return null;
   const today = todayIn(business.timezone);
-  const [who, load] = await Promise.all([whoAmI(await getA(), user), monthLoad(query, business, today.slice(0, 7)).catch(() => null)]);
-  return <Sidebar user={who} demo={dbKind() === "pglite"} today={today} load={load} report={testRun()} />;
+  const A = await getA();
+  const [who, load] = await Promise.all([whoAmI(A, user), monthLoad(query, business, today.slice(0, 7)).catch(() => null)]);
+  return <Sidebar user={who} demo={dbKind() === "pglite"} today={today} load={load} report={testRun()} find={findList(user, A, Object.values(COPY))} />;
 }
 
 /** A phone's corner: «Демо», on a local demo only. */

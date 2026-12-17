@@ -1,0 +1,55 @@
+/* «Найти раздел» at the top of the sidebar (side-find.tsx; round 22, board 18). The sidebar is drawn
+   from 900px only (admin.css), so is this. The field sits on the sidebar's dark, 36px high in an 8px
+   band under the 48px head; its answer drops over the sidebar and the page, a white card fixed under
+   the field (fixed, so the sidebar's own overflow does not cut it), under the sheets and dialogs
+   (admin.css: 50, 60) and the bell's panel (45). */
+
+.sf { flex: none; padding: 8px; border-bottom: 1px solid var(--sb-line); }
+.sf-field { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 10px; border-radius: 8px; background: var(--sb-tile); box-shadow: inset 0 0 0 1px var(--sb-line); color: var(--sb-dim); }
+/* focus shows on the whole field (a ring of the sidebar's soft grey), not as a box round the text inside it */
+.sf-field:focus-within { box-shadow: inset 0 0 0 2px var(--sb-soft); color: var(--sb-soft); }
+/* the admin's own field ring (admin.css, :where(.adm) input:focus) is the whole field's here */
+.sf-field input:focus, .sf-field input:focus-visible { outline: none; box-shadow: none; }
+.sf-field > svg { flex: none; }
+.sf-field input { flex: 1; min-width: 0; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; outline: none; background: none; color: var(--raise); font: 400 14px/20px var(--body); }
+.sf-field input::placeholder { color: var(--sb-dim); opacity: 1; }
+.sf-kbd { flex: none; padding: 1px 5px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--sb-line); color: var(--sb-quiet); font: 500 11px/16px var(--body); white-space: nowrap; }
+.sf-x { flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: var(--sb-line); color: var(--sb-soft); cursor: pointer; }
+.sf-x:hover { color: var(--raise); }
+
+.sf-pop {
+  position: fixed;
+  z-index: 40;
+  /* under the field: the test line, the 48px head, the 8px band, the 36px field, 6px apart */
+  top: calc(var(--test-h) + 48px + 8px + 36px + 6px);
+  left: 8px;
+  width: 380px;
+  max-height: calc(100vh - var(--test-h) - 48px - 8px - 36px - 6px - 16px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--raise);
+  box-shadow: 0 0 0 1px var(--line), 0 12px 32px color-mix(in srgb, var(--chrome) 18%, transparent);
+  color: var(--fg);
+  font: 400 14px/20px var(--body);
+}
+.sf-list, .sf-list ul { list-style: none; margin: 0; padding: 0; }
+.sf-list { display: flex; flex-direction: column; gap: 6px; }
+.sf-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: 8px; cursor: pointer; }
+.sf-opt:hover { background: var(--ink); }
+.sf-opt[aria-selected="true"] { background: var(--lime-bg); box-shadow: inset 0 0 0 1px var(--lime-line); }
+.sf-ic { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--ink); color: var(--fg); }
+.sf-tx { min-width: 0; display: flex; flex-direction: column; }
+.sf-name { font-weight: 500; }
+.sf-tx small { color: var(--mute); font-size: 12px; line-height: 16px; }
+.sf-opt mark { background: none; color: inherit; font-weight: 700; }
+.sf-why { color: var(--mute); }
+.sf-h { padding: 6px 8px 2px; color: var(--mute); font: 600 12px/16px var(--body); }
+.sf-layout { padding: 0 8px 4px; color: var(--mute); font-size: 12px; line-height: 16px; }
+.sf-none { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px 4px; text-align: center; }
+.sf-none span { color: var(--mute); font-size: 13px; line-height: 18px; }
+.sf-all { align-self: center; min-height: 36px; margin-top: 4px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); color: var(--fg); font: 500 13px/18px var(--body); cursor: pointer; }
+.sf-all:hover { background: var(--ink); }

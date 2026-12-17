@@ -31,7 +31,7 @@ import { LangSheet } from "./account-rows";
 import type { FindEntry } from "./find-list";
 
 /** A name or a group with the typed part in bold. */
-function Marked({ text, at }: { text: string; at: Span }) {
+export function Marked({ text, at }: { text: string; at: Span }) {
   if (!at) return <>{text}</>;
   return (
     <>

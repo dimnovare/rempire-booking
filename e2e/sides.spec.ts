@@ -543,9 +543,10 @@ test.describe("a wide screen", () => {
       await page.waitForURL((u) => u.pathname === "/admin");
       await hydrated(page);
       await expectNoSwitch(page);
-      // the month starts right under the sidebar's head, where the switch was
-      const [head, month] = await Promise.all([page.locator(".sb-head").boundingBox(), page.locator(".sb-month").boundingBox()]);
-      expect(Math.round(month!.y - (head!.y + head!.height))).toBe(0);
+      // the month starts right under the sidebar's head and its «Найти раздел» (round 22, board 18), where the switch was
+      const [head, find, month] = await Promise.all([page.locator(".sb-head").boundingBox(), page.locator(".sb .sf").boundingBox(), page.locator(".sb-month").boundingBox()]);
+      expect(Math.round(find!.y - (head!.y + head!.height))).toBe(0);
+      expect(Math.round(month!.y - (find!.y + find!.height))).toBe(0);
       // the foot says the role on a hover; its second line is the e-mail, as the board's
       await expect(page.locator(".sb-me .who")).toHaveAttribute("title", M.andBarber(PRESETS.OW.ru));
 
