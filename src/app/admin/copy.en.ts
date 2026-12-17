@@ -1543,6 +1543,21 @@ export const en: typeof ru = {
       log: "What went and what did not: the report «Messages».",
     },
   },
+  /** «Записи», «Отзывы», «Изменения»: the one filter bar over the list, applied as it is changed (round 22, board 12). */
+  listBar: {
+    period: "Period",
+    today: "Today",
+    week: "Week",
+    month: "Month",
+    dates: "Own dates",
+    anyDates: "Any dates",
+    since: (d: string) => `from ${d}`,
+    until: (d: string) => `until ${d}`,
+    which: "Which date",
+    byVisit: "by visit date",
+    byCreated: "by date created",
+    range: (a: number, b: number, n: number) => `${a}–${b} of ${n}`,
+  },
   /** «Записи» (records/): every visit in one table, the first page of «Отчёты». */
   records: {
     title: "Bookings",

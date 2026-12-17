@@ -45,12 +45,14 @@ async function Loaded() {
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
   const { user, business } = await requireAdmin();
   if (!can(user, "reports.bookings")) return <NoRights />;
-  const first = defaultRecords(todayIn(business.timezone));
+  const today = todayIn(business.timezone);
+  const first = defaultRecords(today);
   const [initial, staff, services, makers] = await Promise.all([listRecords(query, business, first, user), listStaff(query, business.id), listServices(query, business.id), recordMakers(query, business.id)]);
   return (
     <RecordsView
       initial={initial}
       first={first}
+      today={today}
       tz={business.timezone}
       may={recordsMay(user)}
       // the barbers this login sees in the journal; one who has left still has his visits

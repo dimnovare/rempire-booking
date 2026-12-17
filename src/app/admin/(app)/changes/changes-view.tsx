@@ -2,22 +2,22 @@
 
 /**
  * «Изменения данных»: the change log, as the change log of the tool we
- * follow (docs/altegio-pages.md, «Изменения данных»), in the controls
- * «Записи» uses: 32px, 8px corners, a 1px #e0e3eb line, lime for
- * «Показать».
+ * follow (docs/altegio-pages.md, «Изменения данных»), with the one filter
+ * bar of «Записи» since round 22 (board 12, report-bar.tsx).
  *
- * **From 900px:** the title with its star and the breadcrumb «Отчёты»; the
- * filters (the day of the change, the author, what was changed, the page
- * size and the lime «Показать»); «Найдено N»; the table: the date, the
- * object (a visit by its time, a client by his name, an invoice by its
- * number…), the author, the action, and «Показать» at the end, which
- * unfolds what changed under the row, field by field, before → after.
+ * **From 900px:** the title with its star, the breadcrumb «Отчёты» and
+ * «Найдено N» beside it; the bar: the period first («Сегодня · Неделя ·
+ * Месяц» or the days of the change), the author, what was changed; every
+ * change asks at once. The table: the date, the object (a visit by its
+ * time, a client by his name, an invoice by its number…), the author, the
+ * action, and «Показать» at the end, which unfolds what changed under the
+ * row, field by field, before → after; under it «1–25 из N», the page size
+ * and the pager.
  *
  * **A phone:** a card per change, its details under it; the filters in a
- * sheet.
+ * sheet with «Показать».
  *
- * The filters are a draft until «Показать»; every question after the
- * page's own first is asked by an action.
+ * Every question after the page's own first is asked by an action.
  */
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CHANGE_ENTITIES, CHANGE_PAGE_SIZES, type ChangeQuery } from "@/lib/admin/change-filter";
@@ -26,7 +26,7 @@ import type { ChangeList, ChangeRow, ChangeValue } from "@/lib/admin/change-log"
 import { FunnelIcon, NextIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
 import { eur } from "../../copy";
-import { Pager } from "../clients/base-actions";
+import { ListFoot, PeriodPick } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { listChangesAction } from "./actions";
@@ -38,6 +38,8 @@ export type ChangesViewProps = {
   initial: ChangeList;
   /** the page's own first question: what `initial` answers */
   first: Asked;
+  /** the salon's day: what «Сегодня», «Неделя» and «Месяц» are counted from */
+  today: string;
   tz: string;
   /** the logins the author filter picks from */
   authors: Option[];
@@ -45,11 +47,12 @@ export type ChangesViewProps = {
 
 const same = (a: Asked, b: Asked) => JSON.stringify(a) === JSON.stringify(b);
 
-export function ChangesView({ initial, first, tz, authors }: ChangesViewProps) {
+export function ChangesView({ initial, first, today, tz, authors }: ChangesViewProps) {
   const A = useA();
   const V = A.changes;
-  const [draft, setDraft] = useState<Asked>(first);
+  // what the list was last asked for; the phone's sheet sets its own copy until «Показать»
   const [asked, setAsked] = useState<Asked>(first);
+  const [draft, setDraft] = useState<Asked>(first);
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -94,9 +97,16 @@ export function ChangesView({ initial, first, tz, authors }: ChangesViewProps) {
     };
   }, [asked]);
 
+  /** A part of the bar changed: asked at once, from the first page. */
+  const change = (patch: Partial<Asked>) => setAsked({ ...asked, ...patch, page: 1 });
+  /** «Показать» in the phone's sheet. */
   const show = () => {
     setFiltersOpen(false);
     setAsked({ ...draft, page: 1 });
+  };
+  const openFilters = () => {
+    setDraft(asked);
+    setFiltersOpen(true);
   };
   const turnPage = (page: number) => {
     setAsked({ ...asked, page });
@@ -150,31 +160,35 @@ export function ChangesView({ initial, first, tz, authors }: ChangesViewProps) {
     return v.v;
   };
 
-  /* ---------- the filters' fields: one set, for a wide screen's form and a phone's sheet ---------- */
+  /* ---------- the filters' fields: one set, for the wide bar (applied at once) and a phone's sheet (a draft) ---------- */
 
-  const authorPick = (
-    <select aria-label={V.author} value={draft.author} onChange={(e) => set({ author: e.target.value })}>
-      <option value="">{V.allAuthors}</option>
-      {authors.map((a) => (
-        <option key={a.id} value={a.id}>
-          {a.name}
-        </option>
-      ))}
-      <option value="client">{V.authors.client}</option>
-      <option value="system">{V.systemPick}</option>
-    </select>
-  );
-  const entityPick = (
-    <select aria-label={V.entity} value={draft.entity} onChange={(e) => set({ entity: e.target.value })}>
-      <option value="">{V.allEntities}</option>
-      {CHANGE_ENTITIES.map((k) => (
-        <option key={k} value={k}>
-          {V.entities[k] ?? k}
-        </option>
-      ))}
-    </select>
-  );
-  const dateField = (key: "from" | "to") => <input type="date" aria-label={key === "from" ? V.fromLabel : V.toLabel} value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} />;
+  const picks = (q: Asked, put: (patch: Partial<Asked>) => void) => ({
+    author: (
+      <select aria-label={V.author} value={q.author} onChange={(e) => put({ author: e.target.value })}>
+        <option value="">{V.allAuthors}</option>
+        {authors.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+        <option value="client">{V.authors.client}</option>
+        <option value="system">{V.systemPick}</option>
+      </select>
+    ),
+    entity: (
+      <select aria-label={V.entity} value={q.entity} onChange={(e) => put({ entity: e.target.value })}>
+        <option value="">{V.allEntities}</option>
+        {CHANGE_ENTITIES.map((k) => (
+          <option key={k} value={k}>
+            {V.entities[k] ?? k}
+          </option>
+        ))}
+      </select>
+    ),
+  });
+  const wide = picks(asked, change);
+  const narrow = picks(draft, set);
+  const dateLabels = { from: V.fromLabel, to: V.toLabel };
 
   const details = (c: ChangeRow) =>
     c.fields.length === 0 ? (
@@ -217,67 +231,37 @@ export function ChangesView({ initial, first, tz, authors }: ChangesViewProps) {
   return (
     <div className="rc chg">
       <div className="adm-page-head rc-top">
-        <div className="cb-titles">
-          <Titled page="changes">
-            <h1 className="adm-h1">{V.title}</h1>
-          </Titled>
-          <p className="cb-crumb only-wide">{V.crumb}</p>
+        <div className="rb-title">
+          <div className="cb-titles">
+            <Titled page="changes">
+              <h1 className="adm-h1">{V.title}</h1>
+            </Titled>
+            <p className="cb-crumb only-wide">{V.crumb}</p>
+          </div>
+          <p className={`rc-found rb-found${failed ? " is-bad" : ""}`} role="status">
+            {failed ? (
+              A.error
+            ) : (
+              <>
+                <span>{V.found}</span>
+                <b>{data.total}</b>
+              </>
+            )}
+          </p>
         </div>
-        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={() => setFiltersOpen(true)}>
+        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters}>
           <FunnelIcon />
           {V.filters}
         </button>
       </div>
 
-      <form
-        className="rc-filters only-wide"
-        role="search"
-        aria-label={V.filters}
-        onSubmit={(e) => {
-          e.preventDefault();
-          show();
-        }}
-      >
-        <div className="rc-dates">
-          <b>{V.period}</b>
-          <label className="rc-date">
-            <span>{V.from}</span>
-            {dateField("from")}
-          </label>
-          <label className="rc-date">
-            <span>{V.to}</span>
-            {dateField("to")}
-          </label>
+      <div className="rb-bar only-wide" role="search" aria-label={V.filters}>
+        <div className="rb-line">
+          <PeriodPick span={{ from: asked.from, to: asked.to }} today={today} labels={dateLabels} onChange={(p) => change(p)} />
+          {wide.author}
+          {wide.entity}
         </div>
-        <div className="rc-grid">
-          {authorPick}
-          {entityPick}
-        </div>
-        <div className="rc-run">
-          <label className="rc-size">
-            <select
-              aria-label={V.perPageLabel}
-              value={draft.size}
-              onChange={(e) => {
-                // how many a page is no filter: it applies at once, to the question as it was last asked
-                const size = Number(e.target.value);
-                set({ size });
-                setAsked({ ...asked, size, page: 1 });
-              }}
-            >
-              {CHANGE_PAGE_SIZES.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span>{V.perPage}</span>
-          </label>
-          <button type="submit" className="jr-btn jr-main rc-show">
-            {V.show}
-          </button>
-        </div>
-      </form>
+      </div>
 
       {filtersOpen && (
         <div className="only-narrow">
@@ -298,39 +282,22 @@ export function ChangesView({ initial, first, tz, authors }: ChangesViewProps) {
                 show();
               }}
             >
-              <div className="adm-row">
-                <label className="adm-field">
-                  <span>{V.fromLabel}</span>
-                  {dateField("from")}
-                </label>
-                <label className="adm-field">
-                  <span>{V.toLabel}</span>
-                  {dateField("to")}
-                </label>
+              <div className="adm-field">
+                <span>{A.listBar.period}</span>
+                <PeriodPick span={{ from: draft.from, to: draft.to }} today={today} labels={dateLabels} onChange={(p) => set(p)} open />
               </div>
               <label className="adm-field">
                 <span>{V.author}</span>
-                {authorPick}
+                {narrow.author}
               </label>
               <label className="adm-field">
                 <span>{V.entity}</span>
-                {entityPick}
+                {narrow.entity}
               </label>
             </form>
           </Sheet>
         </div>
       )}
-
-      <p className={`rc-found${failed ? " is-bad" : ""}`} role="status">
-        {failed ? (
-          A.error
-        ) : (
-          <>
-            <span>{V.found}</span>
-            <b>{data.total}</b>
-          </>
-        )}
-      </p>
 
       {data.total === 0 ? (
         <p className="adm-meta rc-none">{V.none}</p>
@@ -399,11 +366,9 @@ export function ChangesView({ initial, first, tz, authors }: ChangesViewProps) {
         </div>
       )}
 
+      {data.total > 0 && <ListFoot total={data.total} page={data.page} pages={data.pages} size={asked.size} sizes={CHANGE_PAGE_SIZES} busy={busy} sizeLabel={V.perPageLabel} sizeWord={V.perPage} onSize={(size) => change({ size })} onTurn={turnPage} />}
       {data.pages > 1 && (
         <>
-          <div className="rc-pager only-wide">
-            <Pager page={data.page} pages={data.pages} busy={busy} onTurn={turnPage} />
-          </div>
           <nav className="cl-pages only-narrow" aria-label={A.clients.pages}>
             <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={data.page <= 1 || busy} onClick={() => turnPage(data.page - 1)}>
               <PrevIcon size={16} />

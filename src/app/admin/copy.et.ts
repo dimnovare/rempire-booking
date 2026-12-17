@@ -1542,6 +1542,21 @@ export const et: typeof ru = {
       log: "Mis läks ja mis mitte — aruandes «Sõnumid».",
     },
   },
+  /** «Записи», «Отзывы», «Изменения»: the one filter bar over the list, applied as it is changed (round 22, board 12). */
+  listBar: {
+    period: "Periood",
+    today: "Täna",
+    week: "Nädal",
+    month: "Kuu",
+    dates: "Oma kuupäevad",
+    anyDates: "Kõik kuupäevad",
+    since: (d: string) => `alates ${d}`,
+    until: (d: string) => `kuni ${d}`,
+    which: "Millise kuupäeva järgi",
+    byVisit: "külastuse kuupäeva järgi",
+    byCreated: "loomise kuupäeva järgi",
+    range: (a: number, b: number, n: number) => `${a}–${b} / ${n}`,
+  },
   /** «Записи» (records/): every visit in one table, the first page of «Отчёты». */
   records: {
     title: "Broneeringud",

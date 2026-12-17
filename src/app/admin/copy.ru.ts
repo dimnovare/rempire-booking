@@ -1626,6 +1626,21 @@ export const ru = {
       log: "Что ушло и что нет — в отчёте «Сообщения».",
     },
   },
+  /** «Записи», «Отзывы», «Изменения»: the one filter bar over the list, applied as it is changed (round 22, board 12). */
+  listBar: {
+    period: "Период",
+    today: "Сегодня",
+    week: "Неделя",
+    month: "Месяц",
+    dates: "Свои даты",
+    anyDates: "Любые даты",
+    since: (d: string) => `с ${d}`,
+    until: (d: string) => `до ${d}`,
+    which: "По какой дате",
+    byVisit: "по дате визита",
+    byCreated: "по дате создания",
+    range: (a: number, b: number, n: number) => `${a}–${b} из ${n}`,
+  },
   /** «Записи» (records/): every visit in one table, the first page of «Отчёты». */
   records: {
     title: "Записи",

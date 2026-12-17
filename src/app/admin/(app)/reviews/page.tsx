@@ -40,10 +40,11 @@ async function Loaded() {
   const { user, business } = await requireAdmin();
   const may = reviewsMay(user);
   if (!may.open) return <NoRights />;
-  const first = defaultReviews(todayIn(business.timezone));
+  const today = todayIn(business.timezone);
+  const first = defaultReviews(today);
   const [initial, staff] = await Promise.all([listReviews(query, business, cleanReviews(first), user), listStaff(query, business.id)]);
   // the barber picker offers only the barbers this login sees
   const seen = seenStaff(user);
   const picks = staff.filter((s) => seen === "all" || seen.includes(s.id)).map((s) => ({ id: s.id, name: s.name }));
-  return <ReviewsView initial={initial} first={first} tz={business.timezone} may={may} staff={picks} />;
+  return <ReviewsView initial={initial} first={first} today={today} tz={business.timezone} may={may} staff={picks} />;
 }

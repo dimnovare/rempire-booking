@@ -36,7 +36,8 @@ async function Loaded() {
   if (!dbConfigured()) return <p className="adm-wait">{A.noDb}</p>;
   const { user, business } = await requireAdmin();
   if (!changesMay(user).open) return <NoRights />;
-  const first = defaultChanges(todayIn(business.timezone));
+  const today = todayIn(business.timezone);
+  const first = defaultChanges(today);
   const [initial, authors] = await Promise.all([listChanges(query, business, cleanChanges(first), user, A.lang), changeAuthors(query, business.id)]);
-  return <ChangesView initial={initial} first={first} tz={business.timezone} authors={authors} />;
+  return <ChangesView initial={initial} first={first} today={today} tz={business.timezone} authors={authors} />;
 }
