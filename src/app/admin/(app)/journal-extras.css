@@ -103,9 +103,15 @@
 .jr-empty-btn.is-main { border-color: var(--lime); background: var(--lime); }
 @media (max-width: 899.98px) { .jr-empty-btn, .jr-xbtn, :where(.adm) .jr-time { height: 44px; min-height: 44px; } }
 
-/* «Добавить сотрудника в расписание»: on the right over the dimmed journal; a phone's at the bottom */
+/* «Добавить сотрудника в расписание» and the head menu's windows: in the middle of the screen over the
+   dimmed journal from 900px (Dim, 17.12.2026: pinned top right it lay over a barber's column); a phone's
+   at the bottom */
 .jr-dlg-wrap { position: fixed; inset: 0; z-index: 60; background: rgba(43, 49, 52, .36); }
-.jr-dlg { position: absolute; top: 120px; right: 24px; width: 356px; max-width: calc(100% - 32px); max-height: calc(100dvh - 140px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 12px; background: #fff; box-shadow: rgba(0, 29, 102, .16) 0 6px 24px; color: #2b3134; font: 400 12px/16px var(--body); text-align: left; }
+.jr-dlg { position: absolute; width: 356px; max-width: calc(100% - 32px); max-height: calc(100dvh - 140px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 12px; background: #fff; box-shadow: rgba(0, 29, 102, .16) 0 6px 24px; color: #2b3134; font: 400 12px/16px var(--body); text-align: left; }
+@media (min-width: 900px) {
+  .jr-dlg-wrap { display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .jr-dlg { position: relative; max-height: calc(100dvh - 48px); }
+}
 @media (max-width: 899.98px) { .jr-dlg { top: auto; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: 12px; width: auto; max-width: none; max-height: calc(100dvh - 96px); } }
 .jr-dlg h2 { margin: 0; font: 500 20px/24px var(--body); }
 .jr-dlg-sub { margin: -8px 0 4px; color: #71757f; font: 400 12px/16px var(--body); }

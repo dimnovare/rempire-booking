@@ -223,6 +223,49 @@ test.describe("the journal", () => {
       await expect(bar(page).getByRole("heading", { level: 1 })).toHaveText(titleOf(day));
     });
 
+    test("«Добавить сотрудника в расписание» in the middle of the screen; on a day everyone works, only the sentence and «Закрыть»", async ({ page }) => {
+      // the window's middle is the screen's middle (Dim, 17.12.2026: not pinned top right over a column)
+      const some = dayWhere(45, (names) => names.length >= 2 && names.length <= 4);
+      await open(page, some);
+      const plus = bar(page).getByRole("button", { name: C.addStaffTitle, exact: true });
+      await plus.click();
+      const dialog = page.getByRole("dialog", { name: C.addStaffTitle });
+      await expect(dialog.getByRole("combobox", { name: C.addStaffWho, exact: true })).toBeFocused();
+      const middle = async () => {
+        const box = (await dialog.boundingBox())!;
+        return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)];
+      };
+      const [x, y] = await middle();
+      expect(Math.abs(x - 720)).toBeLessThanOrEqual(1);
+      expect(Math.abs(y - 450)).toBeLessThanOrEqual(1);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+
+      // all five work: the sentence and one «Закрыть», no select, no hours, no «Сохранить»
+      const all = dayWhere(45, (names) => names.length === DEMO.staff.length);
+      await open(page, all);
+      await plus.click();
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator(".jr-dlg-note")).toHaveText(C.addStaffNone);
+      await expect(dialog.getByRole("combobox")).toHaveCount(0);
+      await expect(dialog.getByRole("heading", { level: 3 })).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: A.save, exact: true })).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: A.cancel, exact: true })).toHaveCount(0);
+      const close = dialog.getByRole("button", { name: A.close, exact: true });
+      // the × in the corner says «Закрыть» too; the button is the one with the word on it
+      await expect(close).toHaveCount(2);
+      const word = dialog.locator(".jr-dlg-acts").getByRole("button", { name: A.close, exact: true });
+      await expect(word).toHaveText(A.close);
+      await expect(word).toBeFocused();
+      const [x2, y2] = await middle();
+      expect(Math.abs(x2 - 720)).toBeLessThanOrEqual(1);
+      expect(Math.abs(y2 - 450)).toBeLessThanOrEqual(1);
+      await shot(page, "add-staff-none");
+      await word.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(plus).toBeFocused();
+    });
+
     test("only the barbers who work that day have a column; the heads and the time on both sides are the board's", async ({ page }) => {
       const day = dayWhere(45, (names) => names.length >= 2 && names.length <= 4);
       await open(page, day);

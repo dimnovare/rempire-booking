@@ -23,7 +23,9 @@
  *                   who do not work that day; «Рабочее время» and «+
  *                   Добавить перерыв»; «Отмена», «Сохранить». It writes
  *                   that one day as the grid's marked cell does
- *                   (saveCellsAction → saveDays).
+ *                   (saveCellsAction → saveDays). On a day everyone
+ *                   works, only that sentence and «Закрыть» (Dim,
+ *                   17.12.2026).
  *   DaysDialog      «Добавить рабочие дни» / «Убрать рабочие дни»: days
  *                   picked in a small month, and for working days the
  *                   hours (markDaysAction → markDays). A day whose visits
@@ -35,7 +37,8 @@
  *                   client's online booking is held to them.
  *
  * The windows lie over the dimmed page, outside the grid (a portal), so
- * nothing of the grid's sticky heads can cover them.
+ * nothing of the grid's sticky heads can cover them: in the middle of the
+ * screen from 900px, at the bottom on a phone (journal-extras.css).
  */
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
@@ -480,12 +483,24 @@ export function AddStaffDialog({ staff, date, longDay, onClose, onDone }: { staf
   };
 
   const picked = staff.find((s) => s.id === who);
+  // everyone works that day (Dim, 17.12.2026): only the sentence and «Закрыть», nothing to fill in or save
+  if (!staff.length)
+    return (
+      <Dialog title={C.addStaffTitle} sub={longDay} onClose={onClose}>
+        <p className="jr-dlg-note">{C.addStaffNone}</p>
+        <div className="jr-dlg-acts">
+          <button type="button" className="jr-xbtn" onClick={onClose}>
+            {A.close}
+          </button>
+        </div>
+      </Dialog>
+    );
   return (
     <Dialog title={C.addStaffTitle} sub={longDay} onClose={onClose}>
       <h3>{C.addStaffWho}</h3>
       <div className="jr-dlg-who">
         {picked && <Ava src={picked.photoUrl} name={picked.name} className="jr-dlg-ava" />}
-        <select className="jr-sel" value={who} aria-label={C.addStaffWho} disabled={!staff.length} onChange={(e) => setWho(e.target.value)}>
+        <select className="jr-sel" value={who} aria-label={C.addStaffWho} onChange={(e) => setWho(e.target.value)}>
           <option value="">{C.addStaffPick}</option>
           {staff.map((s) => (
             <option key={s.id} value={s.id}>
@@ -494,14 +509,13 @@ export function AddStaffDialog({ staff, date, longDay, onClose, onDone }: { staf
           ))}
         </select>
       </div>
-      {!staff.length && <p className="jr-dlg-note">{C.addStaffNone}</p>}
       <HoursFields from={from} to={to} breaks={breaks} onFrom={setFrom} onTo={setTo} onBreaks={setBreaks} />
       <Problem text={problem} />
       <div className="jr-dlg-acts">
         <button type="button" className="jr-xbtn" onClick={onClose}>
           {A.cancel}
         </button>
-        <button type="button" className="jr-xbtn is-main" disabled={busy || !staff.length} onClick={() => void save()}>
+        <button type="button" className="jr-xbtn is-main" disabled={busy} onClick={() => void save()}>
           {A.save}
         </button>
       </div>
