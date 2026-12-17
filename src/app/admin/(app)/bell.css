@@ -3,7 +3,7 @@
    sidebar's soft grey, white on hover, an 8px red dot at its top right while something is unread.
    The panel: fixed over the right edge, top to bottom, 321px, white, a soft blue shadow to the left,
    no shade over the page; it slides in from the right in .3s (ease) and back out in .3s (ease-in-out).
-   It lives in <body> (a portal), over the test line and the sidebar, under the sheets and dialogs
+   It lives in <body> (a portal), over the sidebar, under the sheets and dialogs
    (admin.css: 50, 60). The sidebar exists from 900px only (admin.css), so does the bell. */
 
 .bell { flex: none; display: flex; align-items: center; }

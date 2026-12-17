@@ -87,18 +87,58 @@ live only with Dim's OK, after he has seen the exact diff.
 
 ### 3. Staging made safe for real use
 
-- **A test banner:** a thin «Тестовая версия» line on every staging page,
-  in the client pages, the admin and `/b`. It goes at the move.
-- **Mail guard:**
-  - Login codes go to the person.
-  - Every other letter goes only to a staff login's address. That covers
-    client confirmations, reminders and invoices.
-  - Anything else is redirected to the shop inbox, marked.
+**Looks like production (Dim, 17.12.2026):** «Remove from everywhere the
+"test version" from the upper side and from the e-mails». Renat and the
+barbers test on staging before the switch (night 02→03.01.2027), so staging
+shows what production will show. The safety below stays; only the visible
+marking went.
+
+- **No test banner any more.** Until 17.12 a thin lime «Тестовая версия»
+  line sat on top of every staging page (client pages, the admin, `/b`,
+  both logins). It is gone, with its room in the CSS (`--test-h`); every
+  bar sits at the very top.
+- **Mail guard** (`mailGuard`, `src/lib/test-run.ts`; the outbox calls it):
+  - Login codes go to the person (they never pass the guard).
+  - A letter to an active staff login's address goes there as it is.
+  - A letter to an address in `MAIL_TEST_TO` (the testers' own inboxes,
+    split by «,» or «;», any case) goes there as it is.
+  - Anything else (a client, a company on an invoice) goes to the test inbox
+    instead: `TEST_MAIL_TO`, else `rempireshopinfo@gmail.com`. Staging's
+    clients are fake, and an address may be somebody's.
+  - **The letter itself is never marked**: no «[ТЕСТ]» or «[ТЕСТ → addr]» in
+    the subject, no «Тестовая версия: это письмо было для …» line, no bar on
+    top of the HTML. Who a redirected letter was for is only in an
+    `X-Original-To` header (Gmail: «Показать оригинал»).
+  - In production (`ALLOW_INDEXING=yes`) the guard is off and both
+    variables mean nothing.
 - **Test invoices:** on staging every PDF carries a large «ТЕСТ / NÄIDIS»
-  stamp and a staging-only number series.
-- **«Сообщить о проблеме»:** a button in the admin and `/b`. It saves the
-  text, the screen, the login and the time to the database, so Claude reads
-  the whole test run back.
+  stamp and a staging-only number series (`TEST-…`). These stay: a test
+  invoice must never pass for a real one.
+- **«Сообщить о проблеме»** (`src/components/problem-report.tsx`). It saves
+  the text, the screen, the login and the time to the database, so Claude
+  reads the whole test run back; Renat reads them at `/admin/reports`. With
+  the banner gone it lives in quiet places, on staging only:
+  - the admin on a computer: the thin row at the foot of the sidebar, under
+    the account and the lime bar, in both modes;
+  - the admin on a phone: the last row of «Ещё», just over «Выйти»;
+  - the barber app: a button on «Ещё», between install and log out.
+- **What stays visible on purpose** (facts the owner needs, or legal
+  safety; all of it ends with `ALLOW_INDEXING=yes` except the test sales,
+  which follow `SHOP_SALES`):
+  - the SMS and WhatsApp test-number guard (`SMS_TEST_TO`) and the
+    search-engine block (noindex), neither of them on a screen;
+  - «Табличка с QR-кодом»: «Это тестовая версия, и код ведёт на неё…» in
+    «Онлайн-запись» and «Тестовая версия: не печатать» on the plaque page;
+  - «Уведомления»: «Тестовый запуск: SMS уходят только на тестовые номера,
+    письма — в тестовый ящик.»;
+  - `TEST-` invoice numbers and the «ТЕСТ / NÄIDIS» stamp;
+  - the test sales while `SHOP_SALES` is off: «Тестовая продажа: в магазин
+    не уходит, склад не меняется.» in «Продажа товара», «тест» on a sale in
+    `/b/sell`, «тест, не в магазине» on the barber's invoice page;
+  - `/admin/reports`, Renat's list of the reports, which says it exists on
+    the test version only.
+
+  The staff app's manifest says «REMPIRE · Team»: no «test» there.
 - **Logins:** one per barber in «Доступ», using his own e-mail.
 - **Clients in tests are fake, or the testers themselves.** Never a real
   client's name or phone. Once the A7 import is in, the guide says so

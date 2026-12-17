@@ -11,9 +11,9 @@ import { DoneButton } from "./done";
 /**
  * What the testers sent with «Сообщить о проблеме» (docs/test-run.md):
  * Renat's, and Claude's, to read the test run back. Staging only; owner
- * only. The banner links here (src/components/test-banner.tsx). Left and
- * as wide as the other admin pages (round 22, board 12), not a centred
- * column.
+ * only. The report sheet links here (src/components/problem-report-view.tsx).
+ * Left and as wide as the other admin pages (round 22, board 12), not a
+ * centred column.
  */
 export default function ReportsPage() {
   return (

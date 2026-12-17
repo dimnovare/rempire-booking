@@ -488,7 +488,6 @@ export const et: Copy = {
     hint: "Arve tuleb sinu firma e-postile kuu alguses.",
   },
   test: {
-    line: "Testversioon",
     report: "Teata probleemist",
     ask: "Mis läks valesti? Mida tegid ja mida nägid.",
     send: "Saada",

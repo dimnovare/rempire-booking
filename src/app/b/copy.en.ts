@@ -487,7 +487,6 @@ export const en: Copy = {
     hint: "The invoice comes to your company's e-mail early in the month.",
   },
   test: {
-    line: "Test version",
     report: "Report a problem",
     ask: "What went wrong? What did you do and what did you see.",
     send: "Send",

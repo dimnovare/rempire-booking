@@ -299,19 +299,22 @@ The plan is `docs/test-run.md`. What booking does for it:
     refused, as before.
 - **One staging switch**, `testRun()` in `src/lib/test-run.ts`: on until
   `ALLOW_INDEXING=yes`, the same switch noindex reads. It drives:
-  - **the line** `src/components/test-banner.tsx`: client pages, the
-    admin and `/b`. In the admin and `/b` it sits above the top bar, in the
-    room admin.css keeps for `.test-banner`;
+  - ~~the line `src/components/test-banner.tsx`~~: removed 17.12.2026
+    (Dim: staging must look like production), with its room in admin.css
+    (`--test-h`);
   - **the mail guard** (`mailGuard`, used by the outbox): a staff login's
-    address gets the letter marked «[ТЕСТ]»; anyone else's goes to the
-    shop inbox (`TEST_MAIL_TO` overrides it), with who it was for on top.
-    Login codes go straight to the person;
+    address, or one in `MAIL_TEST_TO`, gets the letter as it is; anyone
+    else's goes to the test inbox (`TEST_MAIL_TO` overrides it). Since
+    17.12.2026 the letter carries no mark: who it was for is in an
+    `X-Original-To` header only. Login codes go straight to the person;
   - **invoices**: numbers `TEST-…` from their own counter
     (`invoice_counters.test`), and a «ТЕСТ / NÄIDIS» stamp on every page of
     the PDF;
-  - **«Сообщить о проблеме»**: saved to `problem_reports` (text, screen,
-    login, time). Renat reads them at `/admin/reports`; the banner links
-    there with the open count.
+  - **«Сообщить о проблеме»** (`src/components/problem-report.tsx`):
+    saved to `problem_reports` (text, screen, login, time). Opened from
+    the sidebar's thin foot row, the last row of the admin's «Ещё» and a
+    button on the barber app's «Ещё». Renat reads them at `/admin/reports`;
+    the sheet links there with the open count.
 - Migration `011_test_run.sql`. Tests: `tests/test-run.test.ts`. Every
   other test file runs as production (`vitest.config.mts` sets
   `ALLOW_INDEXING=yes`).

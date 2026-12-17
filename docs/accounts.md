@@ -69,7 +69,7 @@ channels are live, without values.
 
 | Name | Production | Staging | Note |
 |---|---|---|---|
-| `ALLOW_INDEXING` | `yes`, set **last** | unset | Also ends the test run (`src/lib/test-run.ts`): the mail guard, the `SMS_TEST_TO` filter, `TEST-` invoice numbers and the banner go. From then on real clients get real SMS and e-mails. Never on staging |
+| `ALLOW_INDEXING` | `yes`, set **last** | unset | Also ends the test run (`src/lib/test-run.ts`): the mail guard (`TEST_MAIL_TO`, `MAIL_TEST_TO`), the `SMS_TEST_TO` filter, `TEST-` invoice numbers and «Сообщить о проблеме» go (there is no test banner since 17.12.2026). From then on real clients get real SMS and e-mails. Never on staging |
 | `SITE_URL` | yes: `https://book.rempire.ee` | unset (trial: `https://book-rempire.diipsolutions.eu`) | the **client** address: every link a client gets. Unset falls back to the staging URL |
 | `STAFF_URL` | yes: `https://staff.rempire.ee` | unset (trial: `https://staff-rempire.diipsolutions.eu`) | the **staff** address: staff letters, Google's way back. Unset = `SITE_URL`, one address for both. Set with `SITE_URL` on another host, each host serves its own half (`docs/launch.md`, «Two addresses») |
 | `DATABASE_URL` | yes | yes (Dim) | Railway's public URL |
@@ -83,7 +83,8 @@ channels are live, without values.
 | `RESEND_API_KEY`, `EMAIL_FROM` | yes; `EMAIL_FROM` on rempire.ee | yes | |
 | `RESEND_WEBHOOK_SECRET` | if «Открыт» is wanted | ? | one per webhook endpoint |
 | `EMAIL_TRANSPORT`, `SMS_TRANSPORT` | **must be unset** | ? | `console` silently stops sending, even with the Resend or Messaggio keys set (e-mail since 23.11) |
-| `TEST_MAIL_TO` | no | ? | where staging redirects letters to non-staff; default rempireshopinfo@gmail.com. Dim kept that default (round 13, 23.11): leave it unset |
+| `TEST_MAIL_TO` | no | ? | where staging redirects letters to non-staff; default rempireshopinfo@gmail.com. Dim kept that default (round 13, 23.11): leave it unset. The letter itself is unmarked since 17.12; who it was for is in its `X-Original-To` header |
+| `MAIL_TEST_TO` | no (ignored once indexing is on) | ? | the testers' own inboxes, split by «,» or «;», any case: on staging their letters go to them as they are, not to `TEST_MAIL_TO` (staff logins' letters do anyway). Not to be confused with `TEST_MAIL_TO`, the inbox for everyone else. New 17.12 |
 | `MESSAGGIO_LOGIN`, `MESSAGGIO_SENDER` | yes | ? | the login Sensitive |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | optional: only once the Meta app, the number and the templates are ready (`docs/whatsapp.md`, the checklist) | unset | WhatsApp first through Meta's Cloud API, SMS as the fallback, for the booking code and the reminder. All four or none: anything missing = SMS only, as before. Token, app secret and verify token Sensitive. Built 17.12 on `feat/whatsapp-meta`, dark |
 | `WHATSAPP_TEMPLATE_CODE`, `WHATSAPP_TEMPLATE_REMINDER` | with the four | unset | the approved template names (one name per kind; ru/et/en are its languages). One unset = that message SMS only |

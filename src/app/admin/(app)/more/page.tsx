@@ -19,8 +19,10 @@
  *   - «Мой вход», still a list: the logins and rights, this phone's pushes,
  *     the language.
  *
- * Under them, apart and in red, «Выйти на этом телефоне». A wide screen has
- * every section in the sidebar and no link to this page.
+ * Under them, apart and in red, «Выйти на этом телефоне». On staging only,
+ * just over it, «Сообщить о проблеме» in a list of its own (the testers'
+ * reports, src/components/problem-report.tsx; gone in production). A wide
+ * screen has every section in the sidebar and no link to this page.
  *
  * On top of it all, «Найти раздел» (round 22, board 18; find.tsx): typing
  * puts a list of the matching pages in the place of the rest, each with its
@@ -34,13 +36,14 @@ import { requireAdmin } from "@/lib/auth/current";
 import { monthStatement } from "@/lib/billing/statement";
 import { dbConfigured, query } from "@/lib/db";
 import { euroText } from "@/lib/money";
+import { testRun } from "@/lib/test-run";
 import { todayIn } from "@/lib/tz";
 import { COPY, LANG_NAMES } from "../../copy";
 import { Wait } from "../../lang";
 import { getA } from "../../lang-server";
 import { SectionIcon } from "../sections";
 import { whoAmI } from "../who";
-import { LangRow, LogoutButton, PushRow } from "./account-rows";
+import { LangRow, LogoutButton, PushRow, ReportRow } from "./account-rows";
 import { MoreFind } from "./find";
 import { findList, MINE_HREF, MINE_ICON, REPORTS, SALON_HREF, TEAM } from "./find-list";
 import "./more.css";
@@ -199,6 +202,13 @@ async function Loaded() {
             )}
           </ul>
         </section>
+        {testRun() && (
+          <ul className="mo-list">
+            <li>
+              <ReportRow />
+            </li>
+          </ul>
+        )}
         {rows.account.includes("logout") && <LogoutButton />}
       </MoreFind>
     </>

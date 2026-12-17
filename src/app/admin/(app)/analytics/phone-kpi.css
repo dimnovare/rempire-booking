@@ -4,7 +4,6 @@
 .pk[aria-busy="true"] .pk-rev, .pk[aria-busy="true"] .pk-rows { opacity: .6; transition: opacity .15s; }
 
 .pk-head { position: fixed; z-index: 31; top: 0; left: 0; right: 0; box-sizing: border-box; height: calc(var(--top-h) + env(safe-area-inset-top, 0px)); display: flex; align-items: center; gap: 8px; padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); background: #22222e; color: #fff; }
-.adm:has(.test-banner) .pk-head { top: var(--test-h); height: var(--top-h); padding-top: 0; }
 .pk-head h1 { flex: 1; min-width: 0; margin: 0; font: 700 18px/24px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pk-pick { position: relative; flex: none; height: 40px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; gap: 6px; border: 1px solid #454552; border-radius: 10px; background: transparent; color: #fff; font: 600 14px/1 var(--body); white-space: nowrap; cursor: pointer; }
 .pk-pick svg { color: var(--lime); }

@@ -1,5 +1,7 @@
 /**
- * /b/more: the login, language, notifications (B5), install, log out.
+ * /b/more: the login, language, notifications (B5), install, log out. On
+ * staging only, «Сообщить о проблеме» between install and log out (the
+ * testers' reports, src/components/problem-report.tsx; gone in production).
  *
  * For an owner or the front desk on his own (not looking at a barber's
  * app) it is «Уведомления», a row of the one app's «Ещё» (docs/apps.md,
@@ -13,9 +15,10 @@ import { dbConfigured, query } from "@/lib/db";
 import { isLocale } from "@/lib/i18n";
 import { listDevices, pushConfigured, pushPublicKey } from "@/lib/push";
 import { kindsFor, wants } from "@/lib/push-kinds";
+import { testRun } from "@/lib/test-run";
 import { barberFrame } from "../../frame-server";
 import { getB } from "../../lang-server";
-import { LangSwitch, LogoutButton } from "./controls";
+import { LangSwitch, LogoutButton, ReportButton } from "./controls";
 import { PushPanel } from "./push-panel";
 
 export default function MorePage() {
@@ -87,6 +90,7 @@ async function More() {
 
       <section className="adm-card">
         {install}
+        {testRun() && <ReportButton />}
         <LogoutButton />
         <p className="adm-meta">{M.logoutHint}</p>
       </section>

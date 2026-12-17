@@ -31,10 +31,10 @@ the switch.
 
 | # | On staging now | At the move | Done |
 |---|---|---|---|
-| T1 | The yellow line «Тестовая версия · Сообщить о проблеме» over the admin and the barber app (`src/components/test-banner.tsx`) | Gone | |
-| T2 | Problem reports: «Сообщить о проблеме» and their list `/admin/reports` (none so far, 25.11) | Gone with the line. Read the last reports before the switch | |
+| T1 | ~~The yellow line «Тестовая версия · Сообщить о проблеме» over the admin and the barber app~~ | Removed already on 17.12.2026 (Dim: staging must look like production) | done 17.12 |
+| T2 | Problem reports: «Сообщить о проблеме» (the sidebar's thin foot row, the last row of the admin's «Ещё», a button on the barber app's «Ещё»; `src/components/problem-report.tsx`) and their list `/admin/reports` | Gone. Read the last reports before the switch | |
 | T3 | Invoices and their PDFs carry `TEST-` numbers and a test mark (`src/lib/billing/pdf.ts`) | Real numbers from the series in «Настройки» of «Счета» | |
-| T4 | Letters go to `TEST_MAIL_TO` (the shop's inbox), not to clients; SMS to `SMS_TEST_TO` | Production has neither var set: letters and SMS reach clients. Book, move and cancel one real visit with Dim's own phone and e-mail (`docs/launch.md`, step 13) | |
+| T4 | Letters go to `TEST_MAIL_TO` (the shop's inbox), not to clients, unmarked (who they were for in `X-Original-To`); staff logins and `MAIL_TEST_TO` get theirs; SMS to `SMS_TEST_TO` | Production has neither var set: letters and SMS reach clients. Book, move and cancel one real visit with Dim's own phone and e-mail (`docs/launch.md`, step 13) | |
 | T5 | The QR plaque (`/admin/plaque`, built 25.11) shows the staging link and a red «test» mark; the hint on «Настройки → Онлайн-запись» says not to print it | **Print it only after the move**, from production's `/admin/plaque` (A5 by default) | |
 
 ## Data

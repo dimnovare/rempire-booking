@@ -78,8 +78,10 @@ for (const width of [320, 360]) {
       // right given on «Доступ» the sheet is checked in time.spec.ts
       await expect(page.locator(".bx-rows button.bx-row")).toHaveCount(0);
 
-      // the staging test line (Phase C, docs/test-run.md): «Сообщить о проблеме»
-      await page.locator(".test-banner").getByRole("button", { name: B.test.report }).click();
+      // staging's «Сообщить о проблеме» (docs/test-run.md): no test line any more (Dim, 17.12), a button on «Ещё»
+      await page.goto("/b/more");
+      await hydrated(page);
+      await page.getByRole("button", { name: B.test.report }).click();
       await expect(sheet(page).getByRole("textbox")).toBeVisible();
       await check(page, "report");
       await sheet(page).getByRole("button", { name: B.close }).click();

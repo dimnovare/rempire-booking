@@ -559,13 +559,6 @@ function enabledChannels(env: Env): Channel[] {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** A redirected staging letter says on top who it was for (the text part has the same line). */
-function withTestNote(html: string, note: string): string {
-  const esc = note.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const bar = '<div style="background:#fff3c4;color:#000;padding:8px 12px;font:14px sans-serif">' + esc + "</div>";
-  return /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + bar) : bar + html;
-}
-
 /** The reminder as a notification: the salon's name is the title, so the line starts with the visit. */
 export function clientReminderText(row: Pick<OutboxRow, "locale" | "payload" | "appointment_id">, url: string): PushText | null {
   const p = row.payload as { startsAt?: string; staff?: string; business?: string; address?: string; tz?: string };
@@ -1037,14 +1030,13 @@ async function deliver(q: Querier, rows: OutboxRow[], now: number, env: Env, sen
           `${r.sent}/${r.devices}`,
         ]);
       } else if (row.channel === "email" && "subject" in msg) {
-        // staging: a letter reaches only staff; the rest goes to the shop inbox (src/lib/test-run.ts)
+        // staging: a letter reaches only staff and MAIL_TEST_TO; the rest goes to the test inbox, the letter
+        // itself as in production, who it was for in a header only (src/lib/test-run.ts)
         const body = typeof msg.body === "string" ? { text: msg.body } : msg.body;
-        const g = await mailGuard(q, row.recipient, msg.subject, body.text, env);
-        const html = g.redirected && body.html ? withTestNote(body.html, g.text.split("\n")[0]) : body.html;
+        const g = await mailGuard(q, row.recipient, env);
+        const letter = { ...body, ...(g.originalTo ? { headers: { "X-Original-To": g.originalTo } } : {}) };
         // from the salon by its name: «REMPIRE <address>» (src/lib/email.ts fromHeader)
-        const r = await senders.email(g.to, g.subject, { text: g.text, ...(html ? { html } : {}), ...(body.attachments ? { attachments: body.attachments } : {}) }, env, {
-          fromName: await ctx.name(row.business_id),
-        });
+        const r = await senders.email(g.to, msg.subject, letter, env, { fromName: await ctx.name(row.business_id) });
         await q(`update notifications set status = 'sent', sent_at = $2, provider = $3, provider_ref = $4, locked_until = null, last_error = null where id = $1`, [
           row.id,
           new Date(now),

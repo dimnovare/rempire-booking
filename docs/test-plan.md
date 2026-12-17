@@ -19,16 +19,19 @@ safest to least safe:
 | Where | Mail | SMS | Push | Shop | Use it for |
 |---|---|---|---|---|---|
 | **Local test server** (`npm run e2e`, the `barber-dev` preview) | printed to the log | printed | no keys: none | fake shop | every functional check, again and again |
-| **Staging** (`rempire-booking.diipsolutions.eu`, `ALLOW_INDEXING` unset) | real send, but every non-staff address is redirected to `TEST_MAIL_TO` | real send only to numbers in `SMS_TEST_TO` | real, to phones that opted in on staging | read only; sales off (`SHOP_SALES` unset) | how letters look in real inboxes, real SMS, real push, real phones |
+| **Staging** (`rempire-booking.diipsolutions.eu`, `ALLOW_INDEXING` unset) | real send, but every address that is neither a staff login nor in `MAIL_TEST_TO` is redirected to `TEST_MAIL_TO`; no mark in the letter | real send only to numbers in `SMS_TEST_TO` | real, to phones that opted in on staging | read only; sales off (`SHOP_SALES` unset) | how letters look in real inboxes, real SMS, real push, real phones |
 | **Production** after `ALLOW_INDEXING=yes` | real | real | real | real | the smoke test (§ 9) with Dim's own phone and e-mail only |
 
 What keeps each channel quiet, and where it can still leak:
 
 - **E-mail.** On staging `mailGuard` (`src/lib/test-run.ts`) sends a
   client's letter to `TEST_MAIL_TO`, or to the shop inbox if that is unset.
-  - Leak 1: an address that belongs to an active **staff login** gets the
-    real letter (subject «[ТЕСТ]»). Staging logins must be Dim's and the
-    demo `example.test` ones only, or barbers who agreed to it.
+  Since 17.12.2026 the letter looks exactly as in production (no «[ТЕСТ]»,
+  no note on top); who it was for is in its `X-Original-To` header.
+  - Leak 1: an address that belongs to an active **staff login**, or is
+    listed in `MAIL_TEST_TO`, gets the real letter, unmarked. Staging logins
+    must be Dim's and the demo `example.test` ones only, or barbers who
+    agreed to it; `MAIL_TEST_TO` only the testers' own inboxes.
   - Leak 2: **login codes** are never redirected; they go only to existing
     logins, so this is safe.
   - Fixed 23.11: `EMAIL_TRANSPORT=console` now wins over Resend keys
@@ -59,13 +62,15 @@ What keeps each channel quiet, and where it can still leak:
 2. `SMS_TEST_TO` holds Dim's number only.
 3. «Доступ»: no barber login has a real e-mail unless he agreed; push
    subscriptions are Dim's test phones only.
-4. `SHOP_SALES` unset; `ALLOW_INDEXING` unset; the yellow test banner shows.
+4. `SHOP_SALES` unset; `ALLOW_INDEXING` unset: «Сообщить о проблеме» is at
+   the foot of the sidebar and the last row of «Ещё» (there is no test
+   banner since 17.12.2026). `MAIL_TEST_TO` lists only testers' inboxes.
 5. Test clients: names start with «Тест», e-mails at `example.test`,
    phones not in `SMS_TEST_TO`.
 
 **After the run:** «Сообщения» lists every message. Each real recipient is
-`TEST_MAIL_TO`, a number in `SMS_TEST_TO` or a test phone. Resend's log
-shows the same, nothing else.
+`TEST_MAIL_TO`, a staff login, an address in `MAIL_TEST_TO`, a number in
+`SMS_TEST_TO` or a test phone. Resend's log shows the same, nothing else.
 
 ## 2. Automated tests
 
@@ -303,8 +308,11 @@ Run on production with `ALLOW_INDEXING` still unset (launch step 5), and
 again right after it is set (launch step 13). Dim's own phone and e-mail
 only. 15 minutes.
 
-1. Booking page loads on a phone and a computer, in RU, ET and EN; the
-   test banner shows while `ALLOW_INDEXING` is unset and is gone after.
+1. Booking page loads on a phone and a computer, in RU, ET and EN. There is
+   no test banner (17.12.2026). What tells the switch apart: while
+   `ALLOW_INDEXING` is unset the booking pages answer
+   `X-Robots-Tag: noindex` and the admin shows «Сообщить о проблеме»
+   (sidebar foot, «Ещё»); after it is set both are gone.
 2. Book a real visit for Dim with a real barber, tomorrow.
 3. It is in the journal and in the barber's app; the barber's push came.
 4. The confirmation letter reached Dim's inbox; its links open the visit.
@@ -454,7 +462,7 @@ read.
 | § 11 shop down (`shop-down` preview) | «Продать» says «Магазин сейчас не отвечает. Попробуйте позже.»; booking and free times answer as usual |
 | § 11 Resend failing, two cron runs at once, shop outage on a sale, cron health | unit tests (`outbox`, `billing`, `invoice-section`, `health`) |
 | § 11 `DATABASE_URL` missing | the app refuses to start (`src/lib/db.ts`); production must not set `DB_DRIVER` |
-| Staging, read only | `/ru`, `/et`, `/en`, about, privacy, both logins, install, manifests, service workers 200; the test banner shows; `/api/slots` gives tomorrow's times; health and cron health 200; noindex |
+| Staging, read only | `/ru`, `/et`, `/en`, about, privacy, both logins, install, manifests, service workers 200; no test banner (since 17.12.2026); `/api/slots` gives tomorrow's times; health and cron health 200; noindex |
 
 Not covered by run 3, still open before the switch:
 - **Two bookings of one time at the same moment, on Postgres** (§ 2 item

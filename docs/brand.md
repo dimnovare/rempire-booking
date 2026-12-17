@@ -83,9 +83,9 @@ dot or small icon on white would vanish.
   star that keeps a page among the favourites is not a rating: it is lime.
 - The sidebar's load rings: green, lime, red (the middle band is still
   called «yellow» in the data, `src/lib/admin/month-load.ts`).
-- The client pages show lime in two places only: the test-version line
-  (`test-banner.tsx`) and the dot in the map pin (`osm-map.css`). TSX inline
-  styles write the hex out.
+- The client pages show lime in one place only: the dot in the map pin
+  (`osm-map.css`). (The test-version line, the other one, was removed on
+  17.12.2026.)
 
 ## Booking look (the client pages, 19.11.2026)
 

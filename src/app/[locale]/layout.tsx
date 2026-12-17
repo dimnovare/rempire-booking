@@ -5,7 +5,6 @@ import { isLocale, LOCALES, type Locale } from "@/lib/i18n";
 import { robotsMeta } from "@/lib/indexing";
 import { OG_CARDS, OG_SIZE } from "@/lib/og-cards";
 import { siteUrl } from "@/lib/site";
-import { ClientTestBanner } from "@/components/test-banner";
 import "../globals.css";
 
 // Inter, the face of the booking widget Renat's clients know (docs/brand.md,
@@ -60,7 +59,6 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[lo
   return (
     <html lang={locale} className={body.variable}>
       <body>
-        <ClientTestBanner locale={locale} />
         {children}
       </body>
     </html>

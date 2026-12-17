@@ -731,10 +731,12 @@ describe("messages: what we sent him, and one written by hand", () => {
     await runOutbox(query, NOW + 60_000, { NODE_ENV: "production", VITEST: "true", EMAIL_TRANSPORT: "console" });
     expect(sentToConsole).toHaveLength(1);
     expect(sentToConsole[0].to).toBe(TEST_INBOX);
-    expect(sentToConsole[0].subject).toBe("[ТЕСТ → anna@example.test] Сообщение от REMPIRE");
-    // who it was for, on top of the letter and of its text part; the words under it
-    expect(sentToConsole[0].text).toBe("Тестовая версия: это письмо было для anna@example.test. Оно пришло сюда, а не к нему.\n\nПроверка");
-    expect(sentToConsole[0].html).toMatch(/<body [^>]*><div style="background:#fff3c4;[^"]*">Тестовая версия: это письмо было для anna@example.test\./);
+    // the letter itself as in production (Dim, 17.12.2026); who it was for in a header only
+    expect(sentToConsole[0].subject).toBe("Сообщение от REMPIRE");
+    expect(sentToConsole[0].text).toBe("Проверка");
+    expect(sentToConsole[0].headers).toEqual({ "X-Original-To": "anna@example.test" });
+    expect(sentToConsole[0].html).not.toContain("anna@example.test");
+    expect(sentToConsole[0].html).not.toContain("#fff3c4");
     expect(sentToConsole[0].html).toContain(">Проверка</p>");
     // «Сообщения» and the card still show the words
     expect((await listMessages(query, demo.business.id, id)).map((m) => [m.channel, m.status, m.text])).toEqual([["email", "sent", "Проверка"]]);

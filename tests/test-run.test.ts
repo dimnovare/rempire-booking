@@ -6,6 +6,8 @@
  * ALLOW_INDEXING=yes); here it is unset where staging is meant.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { queueClientMessage } from "@/lib/admin/client-card";
+import { saveClient } from "@/lib/admin/clients";
 import { getBusiness, type Business } from "@/lib/availability";
 import { buildDraft, invoiceLines, issueInvoice } from "@/lib/billing/invoices";
 import { listIssuers, receiverForStaff } from "@/lib/billing/parties";
@@ -18,7 +20,7 @@ import { runOutbox } from "@/lib/outbox";
 import { listReports, openReportCount, REPORTS, saveReport, setReportDone } from "@/lib/problem-reports";
 import { newRef, recordSale, shopSales, syncShopSales, undoSale } from "@/lib/sales";
 import { FAKE_PRODUCTS } from "@/lib/shop";
-import { mailGuard, TEST_INBOX, testRun } from "@/lib/test-run";
+import { mailGuard, TEST_INBOX, testAddresses, testRun } from "@/lib/test-run";
 import { zonedToUtc } from "@/lib/tz";
 import { freshDemo, type Demo } from "./helpers";
 
@@ -152,24 +154,69 @@ describe("test invoices", () => {
     await runOutbox(query, Date.now() + 60_000, STAGE);
     const letter = sentToConsole.find((l) => l.subject.includes("TEST-DEMO-2026-0001"))!;
     expect(letter.to).toBe(TEST_INBOX);
-    expect(letter.subject).toMatch(/^\[ТЕСТ → delivered@resend\.dev\] /);
-    expect(letter.text.split("\n")[0]).toContain("delivered@resend.dev");
+    // the letter as in production (the number is the invoice's own); who it was for in a header only
+    expect(letter.subject).not.toMatch(/ТЕСТ|→/);
+    expect(letter.text).not.toContain("delivered@resend.dev");
+    expect(letter.headers).toEqual({ "X-Original-To": "delivered@resend.dev" });
     expect(letter.attachments?.[0].filename).toBe("rempire-arve-TEST-DEMO-2026-0001.pdf");
   });
 });
 
 describe("the mail guard", () => {
-  it("lets a staff login's letter through, marked, and sends the rest to the shop inbox", async () => {
-    expect(await mailGuard(query, "owner@example.test", "Счёт", "текст", STAGE)).toEqual({ to: "owner@example.test", subject: "[ТЕСТ] Счёт", text: "текст", redirected: false });
-    const c = await mailGuard(query, "Client@Example.test", "Запись", "текст", STAGE);
-    expect(c).toMatchObject({ to: TEST_INBOX, subject: "[ТЕСТ → client@example.test] Запись", redirected: true });
-    expect(c.text.endsWith("\n\nтекст")).toBe(true);
-    expect((await mailGuard(query, "c@example.test", "Запись", "x", { ...STAGE, TEST_MAIL_TO: "qa@example.test" })).to).toBe("qa@example.test");
+  it("lets a staff login's letter through as it is, and sends the rest to the test inbox", async () => {
+    expect(await mailGuard(query, "owner@example.test", STAGE)).toEqual({ to: "owner@example.test", originalTo: null });
+    // anyone else: the test inbox, who it was for kept apart (the outbox's X-Original-To), lower case
+    expect(await mailGuard(query, "Client@Example.test", STAGE)).toEqual({ to: TEST_INBOX, originalTo: "client@example.test" });
+    expect(await mailGuard(query, "  ", STAGE)).toEqual({ to: TEST_INBOX, originalTo: "?" });
+    expect((await mailGuard(query, "c@example.test", { ...STAGE, TEST_MAIL_TO: "qa@example.test" })).to).toBe("qa@example.test");
     // a switched-off login is not staff any more
     await query("update users set active = false where id = $1", [owner]);
-    expect((await mailGuard(query, "owner@example.test", "Счёт", "x", STAGE)).redirected).toBe(true);
-    // the real thing: untouched
-    expect(await mailGuard(query, "client@example.test", "Запись", "x", { ALLOW_INDEXING: "yes" })).toEqual({ to: "client@example.test", subject: "Запись", text: "x", redirected: false });
+    expect(await mailGuard(query, "owner@example.test", STAGE)).toEqual({ to: TEST_INBOX, originalTo: "owner@example.test" });
+    // the real thing: untouched, whatever the staging vars say
+    expect(await mailGuard(query, "client@example.test", { ALLOW_INDEXING: "yes", TEST_MAIL_TO: "qa@example.test" })).toEqual({ to: "client@example.test", originalTo: null });
+  });
+
+  it("lets the testers' own inboxes in MAIL_TEST_TO through as they are, any case, split by «,» or «;»", async () => {
+    const env = { ...STAGE, MAIL_TEST_TO: " Dim@Example.test ;renat@example.test,, qa@example.test " };
+    expect(testAddresses(env)).toEqual(new Set(["dim@example.test", "renat@example.test", "qa@example.test"]));
+    expect(await mailGuard(query, "dim@example.test", env)).toEqual({ to: "dim@example.test", originalTo: null });
+    // the address keeps the case it was written in; only the comparison ignores it
+    expect(await mailGuard(query, "RENAT@example.test", env)).toEqual({ to: "RENAT@example.test", originalTo: null });
+    // not on the list: still the test inbox
+    expect(await mailGuard(query, "client@example.test", env)).toEqual({ to: TEST_INBOX, originalTo: "client@example.test" });
+    expect(testAddresses({})).toEqual(new Set());
+    // the list means nothing in production: every letter goes where it is addressed anyway
+    expect(await mailGuard(query, "client@example.test", { ALLOW_INDEXING: "yes", MAIL_TEST_TO: "dim@example.test" })).toEqual({ to: "client@example.test", originalTo: null });
+  });
+
+  it("sends the letter itself as in production: no mark in the subject, the words or the HTML; who it was for in a header", async () => {
+    const env = { ...STAGE, MAIL_TEST_TO: "renat@example.test" };
+    const now = Date.now();
+    // a client's letter, one to a staff login's address, one to a tester's own inbox
+    for (const [name, email] of [
+      ["Anna Näidis", "anna@example.test"],
+      ["Owner Näidis", "owner@example.test"],
+      ["Renat Näidis", "renat@example.test"],
+    ]) {
+      const c = await saveClient(demo.business, null, { name, email }, "test-admin");
+      if (!c.ok) throw new Error(`client not added: ${c.field}`);
+      expect((await queueClientMessage(demo.business, c.id, { text: "Ждём вас в субботу!", channels: ["email"] }, "test-admin", now, env)).ok).toBe(true);
+    }
+    sentToConsole.length = 0;
+    await runOutbox(query, now + 60_000, env);
+    const sent = sentToConsole.map((l) => ({ to: l.to, subject: l.subject, headers: l.headers ?? null }));
+    expect(sent).toEqual(
+      expect.arrayContaining([
+        { to: TEST_INBOX, subject: "Сообщение от REMPIRE", headers: { "X-Original-To": "anna@example.test" } },
+        { to: "owner@example.test", subject: "Сообщение от REMPIRE", headers: null },
+        { to: "renat@example.test", subject: "Сообщение от REMPIRE", headers: null },
+      ]),
+    );
+    expect(sentToConsole).toHaveLength(3);
+    for (const l of sentToConsole) {
+      expect(l.text).toBe("Ждём вас в субботу!");
+      expect(`${l.subject}\n${l.text}\n${l.html ?? ""}`).not.toMatch(/ТЕСТ|Тестов|test version|testversioon/i);
+    }
   });
 });
 

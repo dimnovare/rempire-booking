@@ -2713,7 +2713,6 @@ export const en: typeof ru = {
     toSettings: "Fill it in under «Settings»",
   },
   test: {
-    line: "Test version",
     report: "Report a problem",
     ask: "What went wrong? What did you do and what did you see.",
     send: "Send",

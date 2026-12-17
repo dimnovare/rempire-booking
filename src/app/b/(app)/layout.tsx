@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Logo, TowerMark } from "@/components/brand";
-import { TestBanner } from "@/components/test-banner";
+import { ProblemReport } from "@/components/problem-report";
 import { barOf } from "@/lib/admin/app-nav";
 import { can, canGroup } from "@/lib/auth/rights";
 import { countWaitingRequests } from "@/lib/barber/requests";
@@ -35,7 +35,7 @@ import { WideOwn } from "./wide-own";
 export default function BarberApp({ children }: { children: React.ReactNode }) {
   return (
     <div className="adm-app bx-app">
-      <TestBanner app="b" report />
+      <ProblemReport app="b" />
       <Suspense fallback={<header className="adm-top bx-top" />}>
         <Top />
       </Suspense>

@@ -12,7 +12,6 @@
 /* ---------- a phone's bar ---------- */
 @media (max-width: 899.98px) {
   header.iv-top > .iv-title { position: fixed; z-index: 31; top: 0; left: 0; right: 0; flex: none; gap: 4px; height: calc(var(--top-h) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) max(6px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); background: var(--iv-dark); color: var(--chrome-fg); }
-  .adm:has(.test-banner) header.iv-top > .iv-title { top: var(--test-h); height: var(--top-h); padding-top: 0; }
   header.iv-top > .iv-title h1 { flex: 1 1 auto; padding: 0 6px; font: 600 17px/22px var(--body); color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
   header.iv-top > .iv-title h1 small { font-size: 12px; line-height: 16px; color: var(--chrome-mute); overflow: hidden; text-overflow: ellipsis; }
   /* what is left of the white bar: the buttons a page keeps on a phone; with none it takes no room */
