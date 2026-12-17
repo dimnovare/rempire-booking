@@ -99,6 +99,8 @@ async function pickLine(page: Page, letters: string, source: "service" | "produc
   const option = add.locator(`.inv-pick li[data-source="${source}"]`, { hasText: name }).first();
   await expect(option).toBeVisible();
   await expect(option.locator("small")).toHaveText(I.pickFrom[source]);
+  // the name reads from the left, the price stands on the right (17.12.2026: the row's number rule had the name right-aligned)
+  await expect(option.locator(".n")).toHaveCSS("text-align", "left");
   const price = (await option.locator(".p").innerText()).trim();
   await option.getByRole("button").click();
   // picked: the name and the price are both there, so the line is saved at once

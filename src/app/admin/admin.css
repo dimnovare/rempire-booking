@@ -1611,7 +1611,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
 /* a product's number is its 13-digit barcode: it breaks inside its own column, never over the name */
 .inv-row .inv-c-no { overflow-wrap: anywhere; }
 .inv-row small { font-size: 12px; line-height: 16px; color: var(--iv-mute); }
-.inv-row .n { text-align: right; }
+/* the row's own number cells only: the item picker under a line's name has an .n of its own, read from the left (17.12.2026) */
+.inv-row > .n { text-align: right; }
 :where(.adm) .inv-row input { width: 100%; height: 40px; min-height: 40px; padding: 0 8px; border: 1px solid rgba(0, 0, 0, .23); border-radius: 6px; background: none; font-size: 16px; color: var(--iv-text); }
 :where(.adm) .inv-row input:focus { border-color: #312e6b; box-shadow: inset 0 0 0 1px #312e6b; }
 .inv-c-sum { align-self: center; font-weight: 400; color: #252442; }
