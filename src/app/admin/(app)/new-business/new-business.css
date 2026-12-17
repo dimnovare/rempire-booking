@@ -5,7 +5,7 @@
 .nb-bar { height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
 .nb-bar span { display: block; height: 100%; background: var(--lime-line); }
 .nb-form { gap: 18px; }
-.nb-form input, .nb-form textarea { width: 100%; box-sizing: border-box; min-width: 0; }
+.nb-form input:not([type="checkbox"]):not([type="radio"]), .nb-form textarea { width: 100%; box-sizing: border-box; min-width: 0; }
 .nb-set { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .nb-set legend { padding: 0; margin-bottom: 8px; font-size: 13px; color: var(--mute); }
 .nb-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { hostKind } from "@/lib/hosts";
 import type { CSSProperties } from "react";
 import { brandOf, rebrand } from "@/lib/brand";
 import { defaultSlug } from "@/lib/default-slug";
@@ -43,7 +45,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[biz]/[locale]"
     manifest: `/${locale}/manifest.webmanifest`,
     appleWebApp: { capable: true, title: "REMPIRE", statusBarStyle: "default" },
     // the tower (public/icon.svg, src/app/icons): REMPIRE's own, so another business's pages never carry it
-    icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }], apple: [{ url: "/icons/apple-180.png", sizes: "180x180", type: "image/png" }] },
+    icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }], apple: [{ url: `/${locale}/apple-icon`, sizes: "180x180", type: "image/png" }] },
     openGraph: {
       title: m.title,
       description: m.description,
@@ -99,7 +101,13 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[bi
   let style: CSSProperties | undefined;
   if (biz !== defaultSlug()) {
     const b = await publicBusiness(biz);
-    if (!b) notFound();
+    // no such business: on any host but the neutral booking domain this was REMPIRE's mistyped address
+    // («/no-such-page» → «/no-such-page/ru»), so it goes back to REMPIRE's own «Такой страницы нет», as before
+    if (!b) {
+      const h = await headers();
+      if (hostKind(h.get("x-forwarded-host") ?? h.get("host")) !== "platform") redirect(`/${locale}/${biz}`);
+      notFound();
+    }
     // its one main colour (round 16, «look»), on the main buttons; REMPIRE's own as it is
     if (b.brand_colour) style = { "--primary": b.brand_colour, "--on-primary": onColour(b.brand_colour) } as CSSProperties;
   }

@@ -547,6 +547,8 @@ function StepPeople({ words: W, draft, elsewhere, busy, err, save, step }: StepP
 function StepCheck({ words: W, lang, origin, draft, step }: WizardProps) {
   const d = draft!;
   const [busy, start] = useTransition();
+  // «Перейти в …» waits on its own: the open's refresh never greys it out
+  const [going, startGo] = useTransition();
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState(d.status === "open");
   const [copied, setCopied] = useState<string | null>(null);
@@ -601,9 +603,9 @@ function StepCheck({ words: W, lang, origin, draft, step }: WizardProps) {
           <button
             type="button"
             className="adm-btn adm-btn-lime"
-            disabled={busy}
+            disabled={going}
             onClick={() =>
-              start(async () => {
+              startGo(async () => {
                 const r = await switchBusinessAction(d.id);
                 if (r.ok) {
                   announceSwitch(d.id, d.name);
