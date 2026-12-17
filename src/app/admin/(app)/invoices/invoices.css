@@ -80,3 +80,22 @@
 .iv-cards .iv-c2 b { flex: none; font-size: 15px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .iv-cards small { font-size: 12px; line-height: 16px; color: var(--iv-mute); overflow-wrap: anywhere; }
 .iv-cards + .iv-tfoot { margin-top: 8px; border-radius: 8px; }
+
+/* ---------- round 22 (board 16): an invoice's page from the inside ---------- */
+
+/* the status beside the title: the list's pill, a little larger; then whose and which month */
+.iv-title > .iv-state { flex: none; display: inline-flex; margin-left: 4px; }
+.iv-title > .iv-state .inv-st { height: 28px; padding: 0 10px; font-size: 14px; line-height: 26px; }
+.iv-title > .iv-line { flex: 0 1 auto; min-width: 0; margin-left: 4px; color: var(--iv-mute); font: 400 15px/20px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a phone: the two under the bar, as the page's first line */
+.iv-state-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 12px max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); color: var(--iv-mute); font: 400 14px/20px var(--body); }
+
+/* the receiver's card right under the sender, not pushed to the foot of the meta table's height */
+.inv-parties > .inv-who { justify-content: flex-start; gap: 16px; }
+
+/* the lines: «Цена за единицу» and «Скидка, €» each on one line (the price 150px, the discount 100px) */
+@container (min-width: 760px) {
+  .inv-lines-wrap .inv-row,
+  .inv-lines-wrap .inv-row.inv-row-head { grid-template-columns: 120px minmax(0, 1fr) 150px 64px 64px 100px 100px 48px; }
+  .inv-lines-wrap .inv-row.inv-row-head > span:nth-child(3) { white-space: nowrap; }
+}

@@ -2391,7 +2391,7 @@ export const et: typeof ru = {
     text: "Rea nimetus",
     qty: "Kogus",
     unit: "Hind",
-    discount: "Allahindlus",
+    discount: "Soodus, €",
     net: "Kokku km-ta",
     vat: "Käibemaks",
     vatOf: (rate: string) => `Käibemaks ${rate}`,

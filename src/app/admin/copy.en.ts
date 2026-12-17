@@ -2392,7 +2392,7 @@ export const en: typeof ru = {
     text: "Line name",
     qty: "Qty",
     unit: "Price",
-    discount: "Discount",
+    discount: "Discount, €",
     net: "Total excl. VAT",
     vat: "VAT",
     vatOf: (rate: string) => `VAT ${rate}`,

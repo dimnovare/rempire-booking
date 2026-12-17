@@ -2509,7 +2509,8 @@ export const ru = {
     text: "Название строки",
     qty: "Кол-во",
     unit: "Цена",
-    discount: "Скидка",
+    // the discount is a sum, not a share (round 22, board 16)
+    discount: "Скидка, €",
     net: "Итого без НДС",
     vat: "НДС",
     vatOf: (rate: string) => `НДС ${rate}`,
