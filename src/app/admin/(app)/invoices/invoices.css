@@ -112,3 +112,12 @@
 .inv-st.st-none { border-style: dashed; border-color: color-mix(in srgb, var(--warn) 55%, transparent); color: var(--warn); }
 /* who has no receiver, so no draft: a note under the table */
 .mv-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 18px; border-left: 4px solid color-mix(in srgb, var(--warn) 55%, transparent); border-radius: 8px; background: var(--raise); box-shadow: var(--iv-shadow); color: var(--iv-text); }
+
+/* ---------- round 22 (board 16): «Получатели» ---------- */
+/* the address in one column may wrap; the rest stay on their line */
+.iv-table td.rv-addr { white-space: normal; }
+.iv-table .rv-addr { padding-left: 32px; }
+/* a barber with no receiver yet: his name and «+ Создать» */
+.rv-without { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.rv-who { display: inline-flex; align-items: center; gap: 8px; }
+.rv-who > button.iv-link { display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 500; cursor: pointer; }

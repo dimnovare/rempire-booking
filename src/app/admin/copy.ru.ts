@@ -2647,6 +2647,10 @@ export const ru = {
       search: "Поиск получателей",
       countLine: (from: number, to: number, all: number) => `Получатели с ${from} по ${to} (всего: ${all})`,
       cols: { name: "Имя", address: "Адрес для счёта", postcode: "Почтовый индекс", town: "Населённый пункт", invoices: "Счета" },
+      // round 22 (board 16): the list's own columns, the address in one
+      list: { receiver: "Получатель", barber: "Барбер", rent: "Аренда", address: "Адрес" },
+      make: "Создать",
+      makeFor: (who: string) => `Создать получателя: ${who}`,
       none: "Получателей пока нет.",
       back: "Назад",
       edit: "Редактировать",

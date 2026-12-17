@@ -2524,6 +2524,10 @@ export const et: typeof ru = {
       search: "Otsi saajaid",
       countLine: (from: number, to: number, all: number) => `Saajad ${from} – ${to} (kokku: ${all})`,
       cols: { name: "Nimi", address: "Arveldusaadress", postcode: "Postiindeks", town: "Asula", invoices: "Arved" },
+      // round 22 (board 16): the list's own columns, the address in one
+      list: { receiver: "Arve saaja", barber: "Barber", rent: "Üür", address: "Aadress" },
+      make: "Lisa",
+      makeFor: (who: string) => `Lisa arve saaja: ${who}`,
       none: "Saajaid veel pole.",
       back: "Tagasi",
       edit: "Muuda",

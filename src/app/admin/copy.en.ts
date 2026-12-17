@@ -2524,6 +2524,10 @@ export const en: typeof ru = {
       search: "Search receivers",
       countLine: (from: number, to: number, all: number) => `Receivers ${from} – ${to} (total: ${all})`,
       cols: { name: "Name", address: "Billing address", postcode: "Postcode", town: "Town", invoices: "Invoices" },
+      // round 22 (board 16): the list's own columns, the address in one
+      list: { receiver: "Receiver", barber: "Barber", rent: "Rent", address: "Address" },
+      make: "Add",
+      makeFor: (who: string) => `Add a receiver: ${who}`,
       none: "No receivers yet.",
       back: "Back",
       edit: "Edit",
