@@ -111,6 +111,8 @@ export const en: Copy = {
     busy: (n: number) => `${n} % booked`,
     spTitle: (extra: string) => `Special time ${extra}`,
     spFree: "free",
+    next: (t: string) => `Next ${t}`,
+    inMin: (m: number) => (m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`),
   },
 
   time: {
@@ -213,7 +215,7 @@ export const en: Copy = {
     dayOff: "You have no working hours that day: choose «Hours».",
   },
 
-  week: { title: "Week", total: "Week total", off: "day off", weeks: "Weeks", thisWeek: "this week" },
+  week: { title: "Week", total: "Week total", off: "day off", weeks: "Weeks", thisWeek: "this week", more: (n: number) => `${n} more` },
 
   visit: {
     status: { booked: "Booked", arrived: "Arrived", done: "Arrived", no_show: "No-show", pending: "Waiting", cancelled: "Cancelled" },

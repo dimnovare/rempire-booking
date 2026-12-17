@@ -111,6 +111,8 @@ export const et: Copy = {
     busy: (n: number) => `${n} % hõivatud`,
     spTitle: (extra: string) => `Eriaeg ${extra}`,
     spFree: "vaba",
+    next: (t: string) => `Järgmine ${t}`,
+    inMin: (m: number) => (m < 60 ? `${m} min pärast` : `${Math.floor(m / 60)} t${m % 60 ? ` ${m % 60} min` : ""} pärast`),
   },
 
   time: {
@@ -213,7 +215,7 @@ export const et: Copy = {
     dayOff: "Sel päeval teil tööaega pole: valige «Tunnid».",
   },
 
-  week: { title: "Nädal", total: "Nädal kokku", off: "puhkepäev", weeks: "Nädalad", thisWeek: "see nädal" },
+  week: { title: "Nädal", total: "Nädal kokku", off: "puhkepäev", weeks: "Nädalad", thisWeek: "see nädal", more: (n: number) => `veel ${n}` },
 
   visit: {
     status: { booked: "Broneeritud", arrived: "Saabus", done: "Saabus", no_show: "Ei tulnud", pending: "Ootab", cancelled: "Tühistatud" },

@@ -133,6 +133,9 @@ export const ru = {
     busy: (n: number) => `занято ${n} %`,
     spTitle: (extra: string) => `Особое время ${extra}`,
     spFree: "свободно",
+    // who is next, over his row (round 22, board 17): «Дальше 14:45 · Demo client · через 12 мин»
+    next: (t: string) => `Дальше ${t}`,
+    inMin: (m: number) => (m < 60 ? `через ${m} мин` : `через ${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ""}`),
   },
 
   time: {
@@ -251,6 +254,8 @@ export const ru = {
     off: "выходной",
     weeks: "Недели",
     thisWeek: "эта неделя",
+    // a day's card shows its first three visits, then how many more (round 22, board 17)
+    more: (n: number) => `ещё ${n}`,
   },
 
   visit: {

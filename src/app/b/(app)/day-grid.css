@@ -31,6 +31,14 @@
 .bx-cal-load small { order: -1; flex: none; color: #5f6475; font: 400 11px/14px var(--body); font-variant-numeric: tabular-nums; }
 .bx-cal-load small::before { content: "· "; }
 
+/* who is next (round 22, board 17): today, a dark line over his row, «Дальше 14:45» in lime, the client, how soon;
+   a tap opens the visit */
+.bx-cal .bx-next { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); background: var(--fg); color: var(--chrome-fg); font: 400 13px/18px var(--body); text-align: left; }
+.bx-next b { flex: none; color: var(--lime); font-weight: 600; font-variant-numeric: tabular-nums; }
+.bx-next .who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bx-next .in { flex: none; color: var(--chrome-mute); font-variant-numeric: tabular-nums; }
+.bx-cal .bx-next:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
+
 /* the grid scrolls with the page (pull down at its top to refresh), and ends above the floating strip */
 .bx-cal .cal-scroll { flex: none; overflow: visible; }
 .bx-cal .cal-scroll::after { content: ""; display: block; height: 64px; }

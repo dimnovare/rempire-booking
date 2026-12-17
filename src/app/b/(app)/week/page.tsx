@@ -1,7 +1,8 @@
 /**
- * /b/week: the barber's week (B2), Monday to Sunday: each day's hours, its
- * visits in one line each, the day's and the week's money. A day's card
- * opens that day.
+ * /b/week: the barber's week (B2), Monday to Sunday: each day's hours, how
+ * full it is, its first three visits in one line each and «ещё N» for the
+ * rest (round 22, board 17), the day's and the week's money. A day's card
+ * opens that day, with all of them.
  *
  * Option А of the board «День | Неделя на телефоне» (Dim, 26.11.2026): the
  * week has the day's own head, so «День | Неделя» never moves. The dark bar
@@ -27,8 +28,11 @@ import { NoRights } from "../may";
 import { OwnSeg } from "../own-head";
 import { Title } from "../title";
 import { WeekBar } from "./week-bar";
+import "./week.css";
 
 const MIN = 60_000;
+/** a day's card lists its first visits, then «ещё N» (round 22, board 17): the day itself has them all */
+const FIRST = 3;
 
 /** «23–29 ноября», or «30 нояб. – 6 дек.» across two months; `month: "short"` for a narrow bar */
 function weekWords(from: string, lang: Locale, month: "long" | "short"): string {
@@ -103,6 +107,10 @@ async function Week({ searchParams }: { searchParams: PageProps<"/b/week">["sear
           const whole = d.blocks.find((b) => coversDay(b, d.date, tz));
           const hours = hoursText(d.windows, tz);
           const shown = d.visits.filter((v) => COUNTED.has(v.status) || v.status === "no_show");
+          // how full the day is, as the day counts it
+          const dayWork = d.windows.reduce((m, [a, b]) => m + (b - a) / MIN, 0);
+          const dayBusy = d.visits.filter((v) => COUNTED.has(v.status)).reduce((m, v) => m + (v.end - v.start) / MIN, 0);
+          const dayLoad = dayWork ? Math.min(100, Math.round((dayBusy / dayWork) * 100)) : 0;
           return (
             <li key={d.date} className={`${d.date === today ? "is-today" : ""}${d.windows.length ? "" : " is-off"}`}>
               <Link href={d.date === today ? "/b" : `/b?d=${d.date}`} prefetch={false}>
@@ -112,18 +120,29 @@ async function Week({ searchParams }: { searchParams: PageProps<"/b/week">["sear
                   {d.count > 0 && may.stats && <span className="bx-wk-sum">{eur(d.totalCents)}</span>}
                   <NextIcon size={16} />
                 </span>
-                <small>
-                  {whole ? `${B.day.kinds[whole.kind] ?? whole.kind} · ${B.day.allDay}` : hours || B.week.off}
-                  {d.count > 0 ? ` · ${B.day.visits(d.count)}` : ""}
-                </small>
+                <span className="bx-wk-meta">
+                  <small>
+                    {whole ? `${B.day.kinds[whole.kind] ?? whole.kind} · ${B.day.allDay}` : hours || B.week.off}
+                    {d.count > 0 ? ` · ${B.day.visits(d.count)}` : ""}
+                  </small>
+                  {dayWork > 0 && !whole && (
+                    <span className="bx-cal-load">
+                      <span aria-hidden="true">
+                        <i style={{ width: `${dayLoad}%` }} />
+                      </span>
+                      <small>{B.day.busy(dayLoad)}</small>
+                    </span>
+                  )}
+                </span>
                 {shown.length > 0 && (
                   <span className="bx-wk-list">
-                    {shown.map((v) => (
+                    {shown.slice(0, FIRST).map((v) => (
                       <span key={v.id} className={v.status === "no_show" ? "is-ns" : ""}>
                         <b>{hm(v.start, tz)}</b> {v.clientName}
                         <small> · {v.services.map((s) => pick3(s.name, B.lang)).join(" + ")}</small>
                       </span>
                     ))}
+                    {shown.length > FIRST && <span className="bx-wk-more">{B.week.more(shown.length - FIRST)}</span>}
                   </span>
                 )}
               </Link>
