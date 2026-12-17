@@ -36,13 +36,22 @@
  *     («pick»: who does these services, each at his price; who is not free
  *     at the chosen time is grey). What was typed in the form stays;
  *   - the reminder is a short list of leads (src/lib/reminder-leads.ts).
+ *
+ * Board 19 (Dim, 17.12.2026), the details step tidied: one field look for
+ * every field, the reminder among them (remind-field.tsx: the page's own
+ * list on a computer, the OS picker on a phone) with a line saying when and
+ * how it comes, the extra fee as an add-on under the services, the whole
+ * consent row as the tick's target, and one «Итого» in a bar at the
+ * screen's bottom beside «Записаться» (booking-details.css).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { InstallOffer } from "./install-offer";
+import { DESK_QUERY, RemindField, useMedia } from "./remind-field";
 import { RemindMe } from "./remind-me";
 import { ReviewCard, ReviewSheet } from "./salon-review";
 import "./salon-page.css";
 import "./barber-page.css";
+import "./booking-details.css";
 import { OsmMap } from "@/components/osm-map";
 import {
   AtIcon,
@@ -59,6 +68,7 @@ import {
   PeopleIcon,
   PhoneIcon,
   PinIcon,
+  PlusIcon,
   StarIcon,
 } from "@/components/brand";
 import type { Catalog, CatalogLocation, CatalogStaff } from "@/lib/catalog";
@@ -66,7 +76,7 @@ import { COPY, duration, eur, euroRange, INTL, LOCALES, pick, type Locale } from
 import { reminderLeads } from "@/lib/reminder-leads";
 import type { SalonReview } from "@/lib/reviews";
 import { monthEnd, monthStep, pageToAsk, SLOT_PAGE } from "@/lib/slot-pages";
-import { localParts } from "@/lib/tz";
+import { addDays, localParts } from "@/lib/tz";
 
 type Props = {
   locale: Locale;
@@ -80,6 +90,8 @@ type Props = {
   demo: boolean;
   /** the key a phone subscribes with, when the salon offers the reminder as a notification; "" when not */
   pushKey: string;
+  /** WhatsApp first is on for reminders here (src/lib/whatsapp.ts, whatsappKinds): the details say «WhatsApp (or SMS)» */
+  waReminder?: boolean;
   /** ?b=<slug>: the barber the link asked for */
   initialBarber: string | null;
   /** the visit being moved (/{locale}/visit/{token}/move); its barber and services stay */
@@ -171,6 +183,9 @@ const SMS_NONE_WITHIN_MS = 15 * 60_000;
 const CODE_POLL_MS = 5_000;
 /** … and when «Не пришло? Отправить SMS» shows */
 const CODE_SMS_LINK_MS = 20_000;
+/** A field that brings up a phone's keyboard: not a tick, not the reminder's list. */
+const textField = (el: EventTarget | null) =>
+  el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset"].includes(el.type));
 /** An Estonian number as people write it, «+372 5555 0123»; any other as it is. */
 const phoneText = (e164: string) => {
   const m = /^\+372(\d{3,4})(\d{4})$/.exec(e164);
@@ -225,7 +240,7 @@ function contactRows(l: CatalogLocation): ContactRow[] {
   return rows;
 }
 
-export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, reminderMin, demo, pushKey, initialBarber, moving, about: aboutFirst = false, profile: profileFirst = null }: Props) {
+export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, reminderMin, demo, pushKey, waReminder = false, initialBarber, moving, about: aboutFirst = false, profile: profileFirst = null }: Props) {
   const [lang, setLang] = useState<Locale>(locale);
   const c = COPY[lang];
   const asked = useMemo(() => catalog.staff.find((s) => s.slug === initialBarber)?.id ?? null, [catalog.staff, initialBarber]);
@@ -255,6 +270,27 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const leads = useMemo(() => reminderLeads(reminderMin), [reminderMin]);
   const [remind, setRemind] = useState<number | null>(reminderMin);
   const [consent, setConsent] = useState(false);
+  // a computer (a fine pointer, a wide window): the reminder opens the page's own list, and the bar stays while typing
+  const desk = useMedia(DESK_QUERY);
+  // a text field of the details has the focus: on a phone its keyboard is up, and the bar steps away
+  const [typing, setTyping] = useState(false);
+  // … and the keyboard itself, where the phone tells (visualViewport): closed while the field keeps the focus
+  // (Android's back), the bar comes back; opened again by a tap on that same field, it steps away again
+  useEffect(() => {
+    if (screen !== "details" || desk) return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let up = false;
+    const onResize = () => {
+      const now = vv.height * vv.scale < document.documentElement.clientHeight - 100;
+      if (now === up) return;
+      up = now;
+      const el = document.activeElement;
+      setTyping(now && !!el?.closest("#bf") && textField(el));
+    };
+    vv.addEventListener("resize", onResize);
+    return () => vv.removeEventListener("resize", onResize);
+  }, [screen, desk]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [taken, setTaken] = useState<Tuple[] | null>(null);
@@ -269,6 +305,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const [codeAsking, setCodeAsking] = useState(false); // «Не пришло? Отправить SMS» on its way
   // the «Book» that asked for the code: «Send again» and «Confirm» send the same request with the same key
   const codeAsk = useRef<{ body: Record<string, unknown>; key: string } | null>(null);
+  // the code step's form and its one input (drawn as four boxes); the code «Confirm» sent last, which its
+  // fourth digit does not send again by itself; and «the fourth digit is in: send it»
+  const codeForm = useRef<HTMLFormElement | null>(null);
+  const codeInput = useRef<HTMLInputElement | null>(null);
+  const codeTried = useRef("");
+  const codeGo = useRef(false);
   const [done, setDone] = useState<Done | null>(null);
   const [remembered, setRemembered] = useState(false);
   const [mine, setMine] = useState<string | null>(null); // the latest visit's own link
@@ -387,6 +429,16 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     const id = setInterval(() => setTick(Date.now()), 1000);
     return () => clearInterval(id);
   }, [screen]);
+
+  // the fourth digit typed or pasted: the code goes by itself, as «Confirm» sends it (Dim, 17.12.2026)
+  useEffect(() => {
+    if (!codeGo.current) return;
+    codeGo.current = false;
+    const f = codeForm.current;
+    if (!f) return;
+    if (typeof f.requestSubmit === "function") f.requestSubmit();
+    else f.querySelector<HTMLButtonElement>("button[type=submit]")?.click();
+  }, [code]);
 
   // A code that went by WhatsApp: ask where it stands every few seconds, until it arrived or its SMS went.
   // The server sends the SMS itself on the first ask past its wait, or once Meta says it failed.
@@ -881,6 +933,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       document.getElementById("f-code")?.focus();
       return;
     }
+    codeTried.current = code;
     await post("confirm");
   };
   // «Send again»: the same «Book» without a code; a new code replaces the old one
@@ -992,6 +1045,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
         });
         setTick(now);
         setCode("");
+        codeTried.current = "";
         if (why === "resend") setCodeNote(c.codeResent);
         else if (why === "book") {
           setCodeError("");
@@ -1011,7 +1065,11 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
         if (onCode) changeNumber();
         requestAnimationFrame(() => document.getElementById("f-phone")?.focus());
       } else if (onCode) {
-        if (j.error === "code_wrong") setCodeError(c.codeWrong(Number(j.left) || 0));
+        if (j.error === "code_wrong") {
+          setCodeError(c.codeWrong(Number(j.left) || 0));
+          // the digits stay to see, all selected: the next one typed starts the code again
+          requestAnimationFrame(() => codeInput.current?.select());
+        }
         else if (j.error === "code_expired") {
           setCodeError(c.codeExpired);
           setCodeTo((t) => (t ? { ...t, resendAt: 0 } : t));
@@ -1208,8 +1266,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
             </button>
           )}
         </div>
-        <div className="sum-h">
-          <h2 className="t2">{c.services}</h2>
+        {/* on the details «Услуги» is a small label inside the card (board 19); the booked screen keeps its header */}
+        <div className={`sum-h${pencils ? " small" : ""}`}>
+          <h2 className={pencils ? "sum-lb" : "t2"}>{c.services}</h2>
           <span className="sub">{duration(mins, c)}</span>
           {pencils && (
             <button type="button" className="pencil" aria-label={c.editServices} onClick={() => startEdit("services")}>
@@ -1226,16 +1285,26 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
             <b>{assigned ? eur(assigned.offers[id]?.[0] ?? 0) : ""}</b>
           </div>
         ))}
+        {/* special time's extra: an add-on under the services, not a second service (board 19) */}
         {x > 0 && (
-          <div className="sum-svc">
-            <span>{c.special}</span>
+          <div className="sum-add">
+            <span className="sum-add-pl">
+              <PlusIcon />
+            </span>
+            <span>
+              <span className="sum-add-t">{c.extraName}</span>
+              <span className="sub">{c.extraWhy}</span>
+            </span>
             <b>+{eur(x)}</b>
           </div>
         )}
-        <div className="sum-total">
-          <span>{c.total}</span>
-          <span>{eur(done?.totalCents ?? base + x)}</span>
-        </div>
+        {/* the details have their one «Итого» in the bar beside «Записаться» (board 19); the booked screen keeps it here */}
+        {!pencils && (
+          <div className="sum-total">
+            <span>{c.total}</span>
+            <span>{eur(done?.totalCents ?? base + x)}</span>
+          </div>
+        )}
       </>
     );
   };
@@ -1627,14 +1696,34 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       setConsent((v) => !v);
       if (errors.consent) setErrors(({ consent: _drop, ...rest }) => rest);
     };
+    // the line under the reminder: how it comes and when («сегодня в 18:00», «завтра …», a date), or that none will
+    const remindHint = () => {
+      if (lead === null) return c.remindOff;
+      const at = slot.t - lead * 60_000;
+      const day = localParts(at, tz).date;
+      const today = localParts(nowMs, tz).date;
+      const rel = day === today ? c.today : day === addDays(today, 1) ? c.tomorrow : "";
+      const date =
+        rel ||
+        new Intl.DateTimeFormat(INTL[lang], lang === "et" ? { day: "numeric", month: "numeric", timeZone: "UTC" } : { day: "numeric", month: "long", timeZone: "UTC" }).format(dateOf(day));
+      return c.remindLine(waReminder, date, fmtTime(at), rel !== "");
+    };
     return (
-      <form id="bf" noValidate onSubmit={submit}>
+      <form
+        id="bf"
+        className="dt"
+        noValidate
+        onSubmit={submit}
+        onFocus={(e) => textField(e.target) && setTyping(true)}
+        onBlur={(e) => !textField(e.relatedTarget) && setTyping(false)}
+      >
         <div className="blk top">
           <h1 className="t1">{c.visitDetails}</h1>
           {summary(true)}
         </div>
-        <div className="blk form">
-          <h2 className="t2">{c.details}</h2>
+        {/* one card: «Ваши данные» with the same header as «Детали записи», every field alike (board 19) */}
+        <div className="blk dt-card">
+          <h2 className="t1">{c.details}</h2>
           <div className="fields">
             {taken && (
               <div className="taken" role="alert">
@@ -1672,31 +1761,36 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
               <input className="input" id="f-comment" name="comment" placeholder={c.commentHint} value={form.comment} onChange={onField("comment")} maxLength={1000} />,
             )}
             {/* a short list of leads, the salon's own picked from the start, then «no reminder» (src/lib/reminder-leads.ts):
-                only those whose time is still ahead for the chosen time (`okLeads`); none ahead: no row */}
+                only those whose time is still ahead for the chosen time (`okLeads`); none ahead: no field */}
             {okLeads.length > 0 && (
-              <label className="selrow">
-                <span className="flabel">{c.reminder}</span>
-                <select id="f-remind" value={lead == null ? "off" : String(lead)} onChange={(e) => setRemind(e.target.value === "off" ? null : Number(e.target.value))}>
-                  {okLeads.map((m) => (
-                    <option key={m} value={m}>
-                      {c.remindAt(m)}
-                    </option>
-                  ))}
-                  <option value="off">{c.remindNone}</option>
-                </select>
-                <ChevronIcon dir="right" />
-              </label>
+              <RemindField
+                id="f-remind"
+                label={c.reminder}
+                hint={remindHint()}
+                desk={desk}
+                options={[...okLeads.map((m) => ({ value: String(m), label: c.remindAt(m) })), { value: "off", label: c.remindNone }]}
+                value={lead == null ? "off" : String(lead)}
+                onChange={(v) => setRemind(v === "off" ? null : Number(v))}
+              />
             )}
-            {/* the tick is the button, named by its words; a tap on the words ticks it too, as before, but the
-                policy's link only opens the policy, in a new tab, so the form stays as filled in */}
-            <div className={`field${errors.consent ? " err" : ""}`}>
-              <div className="consent">
-                <button type="button" id="f-consent" role="checkbox" aria-checked={consent} aria-labelledby="f-consent-words" onClick={tickConsent}>
+            {/* the tick is the button, named by its words; the whole row ticks it (board 19: one 48 px target after a
+                hairline), but the policy's link only opens the policy, in a new tab, so the form stays as filled in */}
+            <div className={`agree${errors.consent ? " err" : ""}`}>
+              <div className="ag" onClick={(e) => !(e.target as Element).closest("a") && tickConsent()}>
+                <button
+                  type="button"
+                  id="f-consent"
+                  role="checkbox"
+                  aria-checked={consent}
+                  aria-labelledby="f-consent-words"
+                  aria-invalid={errors.consent ? true : undefined}
+                  aria-describedby={errors.consent ? "f-consent-err" : undefined}
+                >
                   <span className="check">
                     <CheckIcon size={14} width={3.2} />
                   </span>
                 </button>
-                <span id="f-consent-words" onClick={(e) => !(e.target as Element).closest("a") && tickConsent()}>
+                <span id="f-consent-words">
                   {c.consent[0]}
                   <a className="link" href={`/${lang}/privacy`} target="_blank" rel="noopener">
                     {c.consent[1]}
@@ -1704,7 +1798,11 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
                   {c.consent[2]}
                 </span>
               </div>
-              {errors.consent && <span className="ferr">{errors.consent}</span>}
+              {errors.consent && (
+                <span className="ferr" id="f-consent-err">
+                  {errors.consent}
+                </span>
+              )}
             </div>
             {formError && (
               <p className="alert" role="alert">
@@ -1718,14 +1816,18 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
             )}
           </div>
         </div>
-        <div className="blk total-blk">
-          <span>{c.total}</span>
-          <span>{eur(base + extra)}</span>
-        </div>
-        <div className="foot">
-          <button type="submit" className="btn btn-primary" disabled={submitting || !!taken}>
-            {submitting ? c.booking : c.book}
-          </button>
+        {/* the step's one «Итого», beside «Записаться», at the screen's bottom (board 19); on a phone it steps away
+            while a field has the keyboard, so it never covers what is being typed */}
+        <div className={`pay${typing && !desk ? " away" : ""}`}>
+          <div className="pay-in">
+            <span className="pay-sum">
+              <small>{c.total}</small>
+              <b>{eur(base + extra)}</b>
+            </span>
+            <button type="submit" className="btn btn-primary" disabled={submitting || !!taken}>
+              {submitting ? c.booking : c.book}
+            </button>
+          </div>
         </div>
       </form>
     );
@@ -1745,23 +1847,27 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     const to = phoneText(codeTo.to);
     // «Не пришло? Отправить SMS»: a WhatsApp code with no SMS yet, after its first seconds
     const noArrive = wa && !codeTo.sms && tick - codeTo.sentAt >= CODE_SMS_LINK_MS;
+    // the box the next digit goes into (the last one once all four are in)
+    const cur = Math.min(code.length, 3);
     return (
-      <form id="bf-code" noValidate onSubmit={confirmCode}>
-        <div className="blk top">
+      <form id="bf-code" ref={codeForm} noValidate onSubmit={confirmCode}>
+        {/* one card (Dim, 17.12.2026): the title, where the code went, the four boxes in the middle, the quiet
+            actions under them; «Подтвердить» in the bar at the screen's bottom, as the details' «Записаться» */}
+        <div className="blk top code-card">
           <h1 className="t1">{c.codeTitle}</h1>
           <p className="lead" data-via={wa ? (codeTo.sms ? "both" : "whatsapp") : "sms"}>
             {wa ? (codeTo.sms ? c.codeSentBoth(to) : c.codeSentWa(to)) : c.codeSent(to)}
           </p>
-        </div>
-        <div className="blk form">
-          <div className="fields">
-            <div className={`field${codeError ? " err" : ""}`}>
-              <label className="flabel" htmlFor="f-code">
-                {wa && !codeTo.sms ? c.codeLabelWa : c.codeLabel}
-              </label>
-              {/* no maxLength: a pasted «… code is 1234 …» keeps its four digits */}
+          <div className={`otp-field${codeError ? " err" : ""}`}>
+            <label className="flabel" htmlFor="f-code">
+              {wa && !codeTo.sms ? c.codeLabelWa : c.codeLabel}
+            </label>
+            {/* ONE real input, drawn as four boxes, so the phone's «code from Messages / SMS» and a paste work as on
+                any field; no maxLength: a pasted «… code is 1234 …» keeps its four digits (onChange takes them) */}
+            <div className="otp">
               <input
-                className="input code-in"
+                ref={codeInput}
+                className="otp-in"
                 id="f-code"
                 name="code"
                 type="text"
@@ -1773,16 +1879,30 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
                 aria-invalid={!!codeError}
                 aria-describedby="f-code-line"
                 onChange={(e) => {
-                  setCode(e.target.value.replace(/\D/g, "").slice(0, 4));
+                  const v = e.target.value.replace(/\D/g, "").slice(0, 4);
+                  // new digits: the old line under the boxes goes (a wrong code's, «enter four digits»)
+                  if (v !== code) setCodeError("");
+                  setCode(v);
                   setCodeNote("");
+                  // the fourth digit sends it, unless it is the code just tried («Подтвердить» still can)
+                  if (v.length === 4 && v !== codeTried.current) codeGo.current = true;
                 }}
               />
-              <span id="f-code-line" className={codeError ? "ferr" : "hint"} role={codeError ? "alert" : "status"}>
-                {codeError || codeNote}
+              <span className="otp-boxes" aria-hidden="true">
+                {[0, 1, 2, 3].map((i) => (
+                  <span key={i} className={`otp-box${i === cur ? " cur" : ""}`}>
+                    {code[i] ?? (i === cur ? <i className="otp-caret" /> : null)}
+                  </span>
+                ))}
               </span>
             </div>
+            <span id="f-code-line" className={codeError ? "ferr" : "hint"} role={codeError ? "alert" : "status"}>
+              {codeError || codeNote}
+            </span>
+          </div>
+          <div className="code-acts">
             {noArrive && (
-              <button type="button" className="btn btn-text code-sms" disabled={codeAsking} onClick={() => void askCode(true)}>
+              <button type="button" className="code-q code-sms" disabled={codeAsking} onClick={() => void askCode(true)}>
                 {c.codeNoArrive}
               </button>
             )}
@@ -1791,20 +1911,20 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
                 {c.callSalon}
               </a>
             )}
+            <button type="button" className="code-q" disabled={submitting || wait > 0} onClick={resendCode}>
+              {wait > 0 ? c.codeResendIn(wait) : c.codeResend}
+            </button>
+            <button type="button" className="code-q code-change" onClick={changeNumber}>
+              {c.codeChange}
+            </button>
           </div>
         </div>
-        <div className="blk btns code-more">
-          <button type="button" className="btn btn-soft" disabled={submitting || wait > 0} onClick={resendCode}>
-            {wait > 0 ? c.codeResendIn(wait) : c.codeResend}
-          </button>
-          <button type="button" className="btn btn-text" onClick={changeNumber}>
-            {c.codeChange}
-          </button>
-        </div>
-        <div className="foot">
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? c.codeChecking : c.codeConfirm}
-          </button>
+        <div className="pay">
+          <div className="pay-in">
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? c.codeChecking : c.codeConfirm}
+            </button>
+          </div>
         </div>
       </form>
     );
@@ -2211,6 +2331,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   };
 
   const ground = screen === "details" || screen === "code" || screen === "done";
+  // the details' bar at the screen's bottom (board 19); a field's focus does not outlive the step
+  const hasPay = !over && ((screen === "details" && !!slot) || (screen === "code" && !!codeTo));
+  if (screen !== "details" && typing) setTyping(false);
   const timePicked = !!slot && !!ready && localParts(slot.t, tz).date === (shownDay ?? "");
   const hasCta = !over && (screen === "barber" || (screen === "time" && timePicked));
   const servicesBar = screen === "services" && services.length > 0;
@@ -2248,7 +2371,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
         </div>
       )}
       {/* the step under the salon's page, or a barber's, stays as it was, out of sight */}
-      <main hidden={over} className={`app${ground ? " ground" : ""}${hasCta ? " has-cta" : ""}${hasBasket ? " has-basket" : ""}${hasBasket && fitError ? " has-note" : ""}`} aria-live="polite">
+      <main hidden={over} className={`app${ground ? " ground" : ""}${hasCta ? " has-cta" : ""}${hasBasket ? " has-basket" : ""}${hasBasket && fitError ? " has-note" : ""}${hasPay ? " has-pay" : ""}`} aria-live="polite">
         {demo && screen !== "bye" && <p className="demo">{c.demo}</p>}
         {screen === "barber" && barberScreen()}
         {screen === "services" && (

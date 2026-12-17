@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { COPY } from "../src/lib/i18n";
 import { DEMO_REVIEWS } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asBarber, B, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, smallTargets, test } from "./helpers";
+import { A, asBarber, B, expect, expectNoSideScroll, hydrated, keyboardDown, logMark, passBookingCode, smallTargets, test } from "./helpers";
 
 /**
  * The client app (docs/apps.md): the booking site with its own manifest and
@@ -57,6 +57,7 @@ async function bookMilena(page: Page, phone: string, dayIndex = 3, snap: (name: 
   await expect(page.getByRole("heading", { level: 1, name: c.visitDetails })).toBeVisible();
   await page.locator("#f-name").fill("App Test Client");
   await page.locator("#f-phone").fill(phone);
+  await keyboardDown(page);
   await page.getByRole("button", { name: c.book, exact: true }).click();
   await expect(page.getByText(c.errConsent)).toBeVisible();
   // the policy's link opens the policy in a new tab and leaves the tick and the form as they were
@@ -69,8 +70,8 @@ async function bookMilena(page: Page, phone: string, dayIndex = 3, snap: (name: 
   await page.locator("#f-consent").click();
   await expect(page.locator("#f-consent")).toHaveAttribute("aria-checked", "true");
   await snap("4-details");
-  // the «Записаться» panel: rounded on top, as the services bar (round 20)
-  expect(await page.locator(".foot").evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
+  // the «Записаться» bar with the step's one «Итого»: rounded on top, as the services bar (round 20, board 19)
+  expect(await page.locator(".pay-in").evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
   if (tooManyFirst) {
     // many bookings from this address lately (src/lib/booking-limit.ts): «call the salon», with the call
     await page.route("**/api/bookings", (r) => r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "too_many" }) }), { times: 1 });
@@ -181,6 +182,28 @@ test.describe("the client app", () => {
     await expect(page.getByText(c.anyTime)).toBeVisible();
     await expectNoSideScroll(page);
     await shot(page, "visit");
+    // the salon (Dim, 17.12.2026): its name a heading as «Услуги», then one white card as theirs: the map, then
+    // a row each for the address, the phone, the e-mail and the site, each a tap as wide as the card
+    const salon = page.locator("section.vp-salon");
+    const services = page.getByRole("heading", { level: 2, name: c.services, exact: true });
+    const salonH = page.locator("#vp-salon");
+    await expect(salon).toHaveAttribute("aria-labelledby", "vp-salon");
+    for (const k of ["font-size", "font-weight", "line-height"]) {
+      expect(await salonH.evaluate((el, k) => getComputedStyle(el).getPropertyValue(k), k)).toBe(await services.evaluate((el, k) => getComputedStyle(el).getPropertyValue(k), k));
+    }
+    expect(await salon.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await page.locator(".vp-svcs").evaluate((el) => getComputedStyle(el).backgroundColor));
+    await expect(salon.locator(".vp-map")).toHaveCount(1);
+    await expect(page.locator(".vp > .vp-row, .vp > a")).toHaveCount(0);
+    const rows = salon.locator("a.vp-row");
+    expect(await rows.count()).toBeGreaterThanOrEqual(2);
+    const card = (await salon.boundingBox())!;
+    for (const row of await rows.all()) {
+      const r = (await row.boundingBox())!;
+      expect(Math.abs(r.width - card.width)).toBeLessThanOrEqual(1);
+      expect(r.height).toBeGreaterThanOrEqual(48);
+    }
+    await expect(rows.nth(1)).toHaveCSS("border-top-width", "1px");
+    await expect(salon.locator('a.vp-row[href^="tel:"]')).toHaveCount(1);
     await page.getByRole("button", { name: c.cancel }).click();
     await page.getByRole("button", { name: c.cancelYes }).click();
     await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);

@@ -39,15 +39,15 @@
 .vp-svc > span:last-child { flex: none; font-variant-numeric: tabular-nums; }
 .vp-total { border-top: 1px solid var(--line); font-weight: 600; }
 
-/* the salon at the foot */
-.vp-salon { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
-.vp-salon-hd { margin-bottom: 8px; display: flex; align-items: center; gap: 12px; }
-.vp-salon-hd .mark-logo { border-radius: 10px; }
-.vp-salon-hd .vp-h { margin: 0; }
-.vp-map-card { margin-bottom: 4px; border-radius: 16px; overflow: hidden; background: var(--surface); }
+/* the salon at the foot (Dim, 17.12.2026): one white card as «Услуги», the map on
+   top, then a row each, thin lines between, each row a tap as wide as the card */
+.vp-salon { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .vp-map { margin-top: 0; border-radius: 0; }
-.vp-row { min-height: 44px; display: flex; align-items: center; gap: 12px; text-decoration: none; }
+.vp-row { min-height: 56px; padding: 10px 16px; display: flex; align-items: center; gap: 12px; text-decoration: none; }
+.vp-row + .vp-row { border-top: 1px solid var(--line); }
 .vp-row svg { flex: none; color: var(--ink-2); }
-.vp-row span { min-width: 0; overflow-wrap: anywhere; }
-.vp-addr { padding: 4px 16px; }
-.vp .install { margin: 8px 0 0; }
+.vp-row-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.vp-row:active { background: var(--fill); }
+.vp-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--primary); }
+/* «Keep REMPIRE on your phone», last and quiet: a white card too, never on the grey ground */
+.vp .install { margin: 8px 0 0; border-top: 0; border-radius: 16px; background: var(--surface); padding: 2px 14px; }

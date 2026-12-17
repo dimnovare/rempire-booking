@@ -239,8 +239,17 @@ export async function passBookingCode(page: Page, phone: string, from: number, w
   const input = page.locator("#f-code");
   await expect(input.or(page.getByRole("heading", { level: 1, name: words.booked }))).toBeVisible();
   if (!(await input.isVisible())) return;
+  // its fourth digit sends the code by itself (Dim, 17.12.2026); «Подтвердить» stays for who prefers it
   await input.fill(await waitBookingCode(phone, from));
-  await page.getByRole("button", { name: words.codeConfirm, exact: true }).click();
+}
+
+/**
+ * The phone's keyboard closed, as its «Готово» closes it: the field loses the focus. While a text field of
+ * the booking details has it, the bar with «Итого» and «Записаться» steps away (board 19), so a spec that
+ * has just typed closes the keyboard before it taps «Записаться», as a client does.
+ */
+export async function keyboardDown(page: Page): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
 }
 
 /** Log in on /b/login by an e-mail code, as a barber does. */
