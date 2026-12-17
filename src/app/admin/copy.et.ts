@@ -1918,6 +1918,8 @@ export const et: typeof ru = {
     findNone: (q: string) => `Jaotist «${q}» pole`,
     findHow: "Otsime nime, rühma ja sarnaste sõnade järgi.",
     findMaybe: "Võib-olla otsisite",
+    findNear: "Proovige neid jaotisi",
+    findLayout: (read: string) => "Otsime «" + read + "»: trükitud teise klaviatuuripaigutusega",
     findAll: "Näita kõiki jaotisi",
     findTab: "vahekaart all",
     findTabOf: (tab: string) => `${tab} · vahekaart all`,

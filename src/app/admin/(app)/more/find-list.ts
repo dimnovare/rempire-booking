@@ -2,8 +2,9 @@
  * What «Найти раздел» on a phone's «Ещё» looks through (round 22, board 18):
  * every page this login may open from here, each with the group it is in.
  *
- *   - the tabs of the bottom bar («вкладка внизу»): «Отчёты» is the page
- *     «Основные показатели», so it is found by either word;
+ *   - the tabs of the bottom bar («вкладка внизу», on a phone only: a wide
+ *     screen has no bottom bar, `wide`): «Отчёты» is the page «Основные
+ *     показатели», so it is found by either word;
  *   - «Моё, как барбера», for a login linked to a barber;
  *   - the tiles of «Салон» and the pages folded in «Сотрудники»,
  *     «Настройки» and «Отчёты»;
@@ -60,6 +61,12 @@ export type FindEntry = Findable & {
   /** null: «Продажа товара» and «Язык» open over the page */
   href: string | null;
   open?: "sale" | "language";
+  /**
+   * The group as a wide screen shows it, where it differs: there is no
+   * bottom bar there, so a tab says nothing («») and «Основные показатели»
+   * says «Отчёты». Unset: the group, as on a phone.
+   */
+  wide?: string;
 };
 
 /**
@@ -94,7 +101,7 @@ function pagesIn(user: Holder, A: Copy): FindEntry[] {
     if (k === "more") continue;
     const word = A.nav[k];
     const name = k === "reports" ? A.nav.analytics : word;
-    add({ id: TAB_HREF[k], href: TAB_HREF[k], name, group: name === word ? M.findTab : M.findTabOf(word), icon: TAB_ICON[k] });
+    add({ id: TAB_HREF[k], href: TAB_HREF[k], name, group: name === word ? M.findTab : M.findTabOf(word), wide: name === word ? "" : word, icon: TAB_ICON[k] });
   }
 
   // «Моё, как барбера»

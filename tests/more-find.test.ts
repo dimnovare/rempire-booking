@@ -137,9 +137,19 @@ describe("how it finds", () => {
     expect(findPages(list, "деньги")).toMatchObject({ direct: [], maybe: [{ page: list[0], why: "word", note: "деньги" }], near: false });
     expect(findPages(list, "settin")).toMatchObject({ direct: [], maybe: [{ page: list[1], why: "lang", note: "Settings" }] });
     expect(findPages(list, "kliendid")).toMatchObject({ maybe: [{ page: list[2], why: "lang", note: "Kliendid" }] });
-    expect(findPages(list, "cxtn")).toMatchObject({ maybe: [{ page: list[0], why: "layout", note: "cxtn → счет", name: [0, 4] }, { page: list[1], why: "layout" }] });
-    // the other keyboard and a page's own word: said once
-    expect(findPages(list, "ltymub")).toMatchObject({ maybe: [{ page: list[0], why: "layout", note: "ltymub → деньги" }] });
+    // the other keyboard: said once for all («счет»), not on each page
+    const cx = findPages(list, "cxtn");
+    expect(cx).toMatchObject({ layout: "счет", maybe: [{ page: list[0], why: "layout", name: [0, 4] }, { page: list[1], why: "layout", group: [0, 4] }] });
+    expect(cx.maybe.map((h) => h.note)).toEqual([undefined, undefined]);
+    // the other keyboard reads a page's own word: that word is the one said
+    const lt = findPages(list, "ltymub");
+    expect(lt).toMatchObject({ layout: "деньги", maybe: [{ page: list[0], why: "layout" }] });
+    expect(lt.maybe[0].note).toBeUndefined();
+    // the other keyboard reads another of its names: that name beside the page
+    expect(findPages(list, "ыуеешт")).toMatchObject({ layout: "settin", maybe: [{ page: list[1], why: "layout", note: "Settings" }] });
+    // no other keyboard, nothing said
+    expect(findPages(list, "деньги").layout).toBeUndefined();
+    expect(findPages(list, "zzz").layout).toBeUndefined();
     expect(findPages(list, "клеинты")).toMatchObject({ maybe: [{ page: list[2], why: "typo" }] });
     // a slip at the start of a longer word: «счот» is «счет…»
     expect(maybe(list, "счот")[0]).toBe("Счета");
@@ -199,7 +209,8 @@ describe("what a login looks through", () => {
     expect(first("уведомленя")).toBe("/admin/notifications");
     expect(maybe(list, "уведомленя")).toEqual(["Уведомления"]);
     expect(first("cxtn")).toBe("/admin/invoices");
-    expect(findPages(list, "cxtn").maybe[0]).toMatchObject({ why: "layout", note: "cxtn → счет", name: [0, 4] });
+    expect(findPages(list, "cxtn").layout).toBe("счет");
+    expect(findPages(list, "cxtn").maybe[0]).toMatchObject({ why: "layout", name: [0, 4] });
     expect(first("yfcnhjqrb")).toBe("/admin/invoices/settings");
     expect(first("ghfplybrb")).toBe("/admin/settings/holidays");
     // typed in Estonian or English: found by the page's name there
@@ -318,7 +329,11 @@ describe("what a login looks through", () => {
   it("«Отчёты», the tab, is the page «Основные показатели»: found by either word", () => {
     const list = ownerList();
     const kpi = list.find((e) => e.href === "/admin/analytics")!;
-    expect(kpi).toMatchObject({ name: "Основные показатели", group: "Отчёты · вкладка внизу" });
+    expect(kpi).toMatchObject({ name: "Основные показатели", group: "Отчёты · вкладка внизу", wide: "Отчёты" });
+    // a wide screen has no bottom bar: a tab says nothing there; the other pages say their group on both
+    expect(list.find((e) => e.href === "/admin/invoices")).toMatchObject({ group: "вкладка внизу", wide: "" });
+    expect(list.find((e) => e.href === "/admin/invoices/receivers")!.wide).toBeUndefined();
+    for (const e of list) if (e.group.includes(ru.more.findTab)) expect(e.wide, e.name).toBeDefined();
     expect(direct(list, "показат")).toEqual(["Основные показатели"]);
     expect(findPages(list, "отчёт").direct.map((h) => `${h.page.name} / ${h.page.group}`)).toEqual([
       "Отчёты / Счета",

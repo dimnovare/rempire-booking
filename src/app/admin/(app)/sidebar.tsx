@@ -13,6 +13,9 @@
  *     accordion on black. Its lime bar reads «Журнал» and goes back to
  *     the calendar and to «till».
  *
+ * On top of either, «Найти раздел» (side-find.tsx): the search of a
+ * phone's «Ещё», with Ctrl+K and «/».
+ *
  * The mode is kept per browser tab (sessionStorage). A tab that opens on
  * the calendar starts in «till», one that opens on any other page in
  * «menu». A phone has none of this: its bar is in nav.tsx.
@@ -21,7 +24,7 @@
  * (invoices/side.tsx), with «В салон» as the way back here.
  */
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { TowerMark } from "@/components/brand";
 // the test line's own sheet: the row at the foot opens it
@@ -37,7 +40,9 @@ import { useFrame } from "./frame";
 import { monthLoadAction } from "./frame-actions";
 import { inInvoices } from "./invoices/common";
 import { InvoiceSide } from "./invoices/side";
+import type { FindEntry } from "./more/find-list";
 import { MENU, SectionIcon, sectionOpen } from "./sections";
+import { SideFind } from "./side-find";
 import { StarShape } from "./star";
 import type { Who } from "./who";
 
@@ -71,16 +76,26 @@ export type SidebarProps = {
   load: MonthLoad | null;
   /** staging: the row with «Сообщить о проблеме» */
   report: boolean;
+  /** every page this login may open, for «Найти раздел» at the top (side-find.tsx; more/find-list.ts) */
+  find: FindEntry[];
 };
 
 export function Sidebar(props: SidebarProps) {
   const path = usePathname();
-  // «Счета» wears its own frame: its sidebar in place of the salon's
-  if (inInvoices(path)) return <InvoiceSide path={path} demo={props.demo} owner={props.user.owner} />;
+  const router = useRouter();
+  // «Счета» wears its own frame: its sidebar in place of the salon's, with the same «Найти раздел»;
+  // its «Показать все разделы» goes back to the salon, the sidebar's menu of every section open
+  if (inInvoices(path)) {
+    const toMenu = () => {
+      keep(MODE_KEY, "menu");
+      router.push("/admin");
+    };
+    return <InvoiceSide path={path} demo={props.demo} owner={props.user.owner} find={props.find} onAll={toMenu} />;
+  }
   return <SalonSidebar {...props} />;
 }
 
-function SalonSidebar({ user, demo, today, load, report }: SidebarProps) {
+function SalonSidebar({ user, demo, today, load, report, find }: SidebarProps) {
   const A = useA();
   const F = A.frame;
   const path = usePathname();
@@ -125,6 +140,9 @@ function SalonSidebar({ user, demo, today, load, report }: SidebarProps) {
         )}
         <Bell />
       </div>
+
+      {/* «Найти раздел», in both modes: a computer has no «Ещё» (round 22, board 18) */}
+      <SideFind pages={find} onAll={() => to("menu")} />
 
       <div className="sb-mid">
         {mode === "till" ? (
