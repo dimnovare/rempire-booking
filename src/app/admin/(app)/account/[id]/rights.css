@@ -1,0 +1,105 @@
+/* ---------- «Права доступа» (account/[id]/; round 22, board 15) ----------
+   The base look of a switch, a field and a row is admin.css («.rt-…»). Here: the groups on the left and the
+   chosen group's rights beside them from 900px, «История изменений прав» in a third column from 1440px; the
+   groups we have nothing of last; «Ещё N прав появятся позже» folded; the dark bar that comes with a change.
+   On a phone a group opens under its name, as before. Colours are the admin's tokens. */
+
+.rt-top { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* a group in the list: its name and counter, «нет в системе», its switch */
+.rt-gitem { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rt .rt-gitem .rt-gtitle { flex: 1; min-width: 0; }
+.rt-gitem.is-off .rt-gtitle b, .rt-gitem.is-locked .rt-gtitle b { color: var(--mute); }
+.rt-later-h { margin: 10px 4px 6px; color: var(--mute); font: 600 12px/16px var(--body); }
+
+/* a group's rights: how many work, «Выдать все» · «Убрать все», the rows, the fold */
+.rt-phead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.rt-phead h2 { margin: 0; font: 600 16px/22px var(--body); overflow-wrap: anywhere; }
+.rt-phead > small { color: var(--mute); font: 400 12px/16px var(--body); }
+/* on a phone under the counter, the words in line with it; from 900px at the header's end */
+.rt-all { margin-left: -8px; display: flex; align-items: center; gap: 2px; }
+.rt-all button { min-height: 36px; padding: 0 8px; border-radius: 8px; color: var(--link); font: 500 13px/16px var(--body); white-space: nowrap; }
+.rt-all button:hover { background: var(--ink); }
+.rt .rt-group .rt-rows { border-top: 0; }
+.rt-row > .rt-changed { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; background: var(--lime-bg); color: var(--lime-ink); font: 600 11px/1 var(--body); white-space: nowrap; }
+/* the owner's role's own: a working right, its switch shows the role and does not move */
+.rt-row.is-owner-role .rt-toggle { cursor: default; }
+.rt-fold { border-top: 1px solid var(--line); }
+.rt-fold-btn { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: var(--mute); font: 400 13px/18px var(--body); text-align: left; }
+.rt-fold-n { flex: none; color: var(--fg); }
+.rt-fold-names { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-fold-btn svg { flex: none; margin-left: auto; color: var(--dim); transition: transform .15s ease-out; }
+.rt-fold-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.rt-fold .rt-rows { padding-top: 0; }
+
+/* the bar a change brings up: what changed, «Отменить», «Сохранить»; above the phone's bottom bar */
+.rt.has-bar { padding-bottom: 76px; }
+.rt .rt-save { position: fixed; z-index: 25; left: var(--side-w); right: 0; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 8px; min-height: 60px; margin: 0; padding: 8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); border-top: 0; background: var(--chrome); color: var(--chrome-fg); box-shadow: 0 -4px 16px rgba(20, 22, 40, .16); }
+.rt .rt-save p { flex: 1; min-width: 0; margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--chrome-fg); font-size: 13px; line-height: 18px; }
+.rt .rt-save p b { font-weight: 600; }
+.rt .rt-save .adm-err { padding-left: 8px; border-left: 3px solid var(--warn); }
+.rt .rt-save .rt-undo { border-color: var(--chrome-line) !important; background: transparent; color: var(--chrome-fg); }
+.rt .rt-save .rt-undo:not(:disabled):hover { border-color: var(--chrome-mute) !important; }
+
+/* a phone: each group a card that opens under its name */
+.rt-gbox-wrap { display: flex; flex-direction: column; min-width: 0; }
+.rt-gbox { min-width: 0; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raise); }
+.rt-gbox .rt-gitem { min-height: 52px; padding: 6px 12px 6px 4px; }
+.rt-gbox .rt-gtitle svg { transform: rotate(-90deg); }
+.rt-gbox .rt-gtitle[aria-expanded="true"] svg { transform: none; }
+.rt .rt-gbox .rt-group { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; background: none; }
+.rt .rt-gbox .rt-phead { padding: 6px 8px 2px 12px; }
+/* «изменено» stays on the switch's line */
+.rt .rt-gbox .rt-toggle { flex-basis: 160px; }
+
+@media (min-width: 900px) {
+  .rt.is-wide { gap: 16px; }
+  .rt-all { margin-left: auto; }
+  .rt .rt-save { bottom: 0; min-height: 56px; padding: 8px 24px; }
+  .rt.has-bar { padding-bottom: 72px; }
+
+  .rt-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
+  .rt-body > .rt-hist { grid-column: 1 / -1; }
+
+  /* the list of groups, the chosen one on a pale lime */
+  .rt-nav { display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); }
+  .rt-nav .rt-gitem { min-height: 44px; padding: 2px 10px 2px 2px; border-radius: 8px; }
+  .rt-nav .rt-gitem:hover { background: var(--ink); }
+  .rt-nav .rt-gitem.is-chosen { background: var(--lime-bg); }
+  .rt .rt-nav .rt-gtitle { flex-wrap: nowrap; gap: 6px; min-height: 40px; padding: 4px 4px 4px 10px; }
+  .rt .rt-nav .rt-gtitle b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px/18px var(--body); }
+  .rt .rt-nav .rt-gtitle small { font-size: 11px; }
+  .rt .rt-nav .rt-gtitle svg { order: 9; margin-left: auto; transform: rotate(-90deg); }
+  .rt .rt-nav .rt-gitem.is-chosen .rt-gtitle b { font-weight: 600; }
+  .rt-nav .rt-later-h { margin: 12px 10px 4px; }
+  /* a group we have nothing of: «нет в системе» where its switch would be (the switch could not move anyway) */
+  .rt-nav .rt-gitem.is-locked .rt-sw { display: none; }
+  .rt .rt-nav .rt-gitem.is-locked .rt-gtitle .rt-lock { order: 8; margin-left: auto; }
+  .rt .rt-nav .rt-gitem.is-locked .rt-gtitle svg { margin-left: 0; }
+
+  /* the chosen group's rights (every match, one under another, while searching) */
+  .rt-panes { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .rt .rt-panes .rt-group { border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); scroll-margin-top: 16px; }
+  .rt-panes .rt-phead { padding: 12px 16px; }
+  .rt .rt-panes .rt-rows { padding: 0 12px 4px; }
+  .rt-panes .rt-fold-btn { padding: 0 16px; }
+
+  /* the history: a card with lines between the saves */
+  .rt-body > .rt-hist { gap: 4px; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); }
+  .rt-body > .rt-hist ul { gap: 0; }
+  .rt-body > .rt-hist li { padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+  .rt-body > .rt-hist .rt-hint { padding-top: 10px; font-size: 12px; line-height: 16px; }
+}
+
+@media (min-width: 1280px) {
+  /* the title on the left, the role, the copy and the search on its right, as one line */
+  .rt-top { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 24px; }
+  .rt-top > .rt-head { flex: 0 1 auto; min-width: 0; }
+  .rt-top > .rt-tools { flex: 0 1 860px; }
+}
+
+@media (min-width: 1440px) {
+  /* the history beside the rights, in sight without scrolling */
+  .rt-body { grid-template-columns: 300px minmax(0, 1fr) 320px; }
+  .rt-body > .rt-hist { grid-column: auto; position: sticky; top: 16px; }
+}

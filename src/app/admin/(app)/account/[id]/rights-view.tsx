@@ -9,13 +9,21 @@
  *     after a question, because it replaces the set as it is;
  *   - «Скопировать права»: another login's set, after the same question;
  *   - a search over the rights;
- *   - each group as a block that opens: its switch, «N из M прав», and a
- *     menu «Выдать все» / «Убрать все» (only the rights that work here);
- *     inside, the rights, a nested one under its parent; a right with a
- *     value is a select;
+ *   - the groups (round 22, board 15): from 900px a list on the left, each
+ *     with its switch and «N из M прав», the chosen group's rights beside it
+ *     and «История изменений прав» in a third column; on a phone each group
+ *     opens under its name. The groups we have nothing of come last, under
+ *     «Пока нет в системе»;
+ *   - inside a group, the rights that work first and the rest folded into
+ *     «Ещё N прав появятся позже» (a search shows them all); «Выдать все» /
+ *     «Убрать все» (only the rights that work here); a nested right under
+ *     its parent; a right with a value is a select;
  *   - a right whose function we do not have is grey and says «нет в
- *     системе»: it shows how the preset has it and cannot be switched;
- *   - «Сохранить» writes the whole set at once (account/actions.ts);
+ *     системе»: it shows how the preset has it and cannot be switched. One
+ *     that is the owner's role alone («Журнал изменений данных»,
+ *     OWNER_ROLE_RIGHTS) shows the role and says «только у владельца»;
+ *   - a change brings up a bar, «N изменений · what», with «Отменить» and
+ *     «Сохранить», which writes the whole set at once (account/actions.ts);
  *   - «История изменений прав»: every save, with what went on and off.
  *
  * Nothing here decides anything: the server keeps the rules of a save
@@ -26,12 +34,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { diffRights, normalizeRights, scopeOf, type StoredRights } from "@/lib/auth/rights";
-import { GROUP_KEYS, GROUPS, groupKey, HISTORY_DAYS, isRoleCode, presetRights, PRESETS, RIGHTS, rightDef, ROLE_CODES, type GroupKey, type RightDef, type RightValue, type RoleCode } from "@/lib/auth/rights-catalogue";
+import { GROUP_KEYS, GROUPS, groupKey, HISTORY_DAYS, isRoleCode, OWNER_ROLE_RIGHTS, presetRights, PRESETS, RIGHTS, rightDef, ROLE_CODES, type GroupKey, type RightDef, type RightValue, type RoleCode } from "@/lib/auth/rights-catalogue";
 import type { RightsChange } from "@/lib/auth/rights-store";
 import { CaretIcon, PrevIcon, SearchIcon } from "../../../icons";
 import { useA } from "../../../lang";
 import { Ask } from "../../clients/[id]/parts";
+import { useWide } from "../../tab-state";
 import { copyRightsAction, saveRightsAction } from "../actions";
+import "./rights.css";
 
 export type RightsViewProps = {
   target: { id: string; email: string; name: string; you: boolean; barber: string | null };
@@ -48,27 +58,35 @@ export type RightsViewProps = {
   tz: string;
 };
 
-const same = (a: StoredRights, b: StoredRights) => {
-  const d = diffRights(a, b);
-  return a.preset === b.preset && !d.on.length && !d.off.length && !d.values.length;
-};
-
 /** A right's children, by parent. */
 const KIDS = new Map<string, RightDef[]>();
 for (const r of RIGHTS) if (r.parent) KIDS.set(r.parent, [...(KIDS.get(r.parent) ?? []), r]);
 const under = (key: string): string[] => (KIDS.get(key) ?? []).flatMap((k) => [k.key, ...under(k.key)]);
 
+const OWNER_ROLE = new Set<string>(OWNER_ROLE_RIGHTS);
+/** Does a right do something here: its function is there, or it is the owner's role's own. */
+const works = (r: RightDef) => r.built || OWNER_ROLE.has(r.key);
+/** The groups we have, in the list's order; then the ones we have nothing of. */
+const NOW = GROUP_KEYS.filter((g) => GROUPS[g].built);
+const LATER = GROUP_KEYS.filter((g) => !GROUPS[g].built);
+/** A saved note goes after this long; a refusal stays. */
+const NOTE_MS = 6000;
+
 export function RightsView({ target, initial, logins, staff, history, owner, mine, tz }: RightsViewProps) {
   const A = useA();
   const R = A.rights;
   const lang = A.lang;
+  const wide = useWide();
   const [base, setBase] = useState(initial);
   const [cur, setCur] = useState(initial);
+  // from 900px: the group whose rights stand beside the list; on a phone: the groups opened
+  const [chosen, setChosen] = useState<GroupKey>(NOW[0]);
   const [open, setOpen] = useState<readonly GroupKey[]>([]);
+  // the groups whose «Ещё N прав появятся позже» is unfolded
+  const [unfolded, setUnfolded] = useState<readonly GroupKey[]>([]);
   const [q, setQ] = useState("");
   const [ask, setAsk] = useState<{ kind: "role"; role: RoleCode } | { kind: "copy"; from: string } | null>(null);
   const [copyFrom, setCopyFrom] = useState(logins[0]?.id ?? "");
-  const [menu, setMenu] = useState<GroupKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   // a group that was switched off keeps what it had, until the page is left: switched on again, it is as it was
@@ -76,21 +94,11 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
 
   const on = useMemo(() => new Set(cur.on), [cur.on]);
   const held = useMemo(() => new Set(mine), [mine]);
-  const dirty = !same(base, cur);
+  const diff = useMemo(() => diffRights(base, cur), [base, cur]);
+  const changed = useMemo(() => new Set<string>([...diff.on, ...diff.off, ...diff.values]), [diff]);
+  const roleChanged = base.preset !== cur.preset;
+  const dirty = roleChanged || changed.size > 0;
   const words = (w: { ru: string; et: string; en: string }) => w[lang];
-
-  // closing the three-dot menu: a click anywhere else, or Escape
-  useEffect(() => {
-    if (!menu) return;
-    const down = (e: PointerEvent) => !(e.target as Element | null)?.closest?.(".rt-menu") && setMenu(null);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
-    document.addEventListener("pointerdown", down);
-    window.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("pointerdown", down);
-      window.removeEventListener("keydown", key);
-    };
-  }, [menu]);
 
   // leaving with changes that are not saved: the browser's own question
   useEffect(() => {
@@ -102,6 +110,13 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
     window.addEventListener("beforeunload", stop);
     return () => window.removeEventListener("beforeunload", stop);
   }, [dirty]);
+
+  // «Сохранено» goes after a moment, and the bar with it; a refusal stays until the next change
+  useEffect(() => {
+    if (!note || note.bad || dirty) return;
+    const t = window.setTimeout(() => setNote(null), NOTE_MS);
+    return () => window.clearTimeout(t);
+  }, [note, dirty]);
 
   const put = (next: { preset?: RoleCode; on: Iterable<string>; values?: Record<string, RightValue> }) => {
     setNote(null);
@@ -141,7 +156,6 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
       if (to && (mayGive(r.key) || on.has(r.key))) next.add(r.key);
       if (!to) next.delete(r.key);
     }
-    setMenu(null);
     put({ on: next });
   };
 
@@ -160,6 +174,13 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
     setCur(got);
     setNote({ text: R.copied });
     return null;
+  };
+
+  /** «Отменить»: the set as it was saved last. */
+  const undo = () => {
+    stash.current.clear();
+    setNote(null);
+    setCur(base);
   };
 
   const save = async () => {
@@ -190,6 +211,24 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
     return d ? words(d) : key;
   };
 
+  /** What the bar says has changed: «Роль: …», a group's switch, then «Group: right, right» per group. */
+  const changedWords = (): string => {
+    const parts: string[] = [];
+    if (roleChanged) parts.push(`${R.role}: ${words(PRESETS[cur.preset])}`);
+    const by = new Map<GroupKey, string[]>();
+    for (const k of changed) {
+      if (k.startsWith("group:")) {
+        parts.push(labelOf(k));
+        continue;
+      }
+      const d = rightDef(k);
+      if (!d) continue;
+      by.set(d.group, [...(by.get(d.group) ?? []), words(d)]);
+    }
+    for (const g of GROUP_KEYS) if (by.has(g)) parts.push(`${words(GROUPS[g])}: ${by.get(g)!.join(", ")}`);
+    return parts.join("; ");
+  };
+
   const needle = q.trim().toLocaleLowerCase();
   /** The rights of a group that the search leaves: a match, and what it is nested under. */
   const shownOf = (g: GroupKey): RightDef[] => {
@@ -202,240 +241,341 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
     }
     return list.filter((r) => keep.has(r.key));
   };
+  const shown = (g: GroupKey) => !needle || shownOf(g).length > 0;
+  const now = NOW.filter(shown);
+  const later = LATER.filter(shown);
+  const anyShown = now.length + later.length > 0;
+  /** Is a group's rights on screen: from 900px the chosen one (every match while searching), on a phone the opened ones. */
+  const isOpen = (g: GroupKey) => !!needle || (wide ? chosen === g : open.includes(g));
 
   const when = new Intl.DateTimeFormat(A.intl, { timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const anyShown = GROUP_KEYS.some((g) => shownOf(g).length > 0);
+
+  const pick = (g: GroupKey) => {
+    if (wide) {
+      setChosen(g);
+      // while searching every match is on screen: the chosen one is brought into view
+      if (needle) document.getElementById(`rt-p-${g}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    } else setOpen(open.includes(g) ? open.filter((x) => x !== g) : [...open, g]);
+  };
+
+  /** A group in the list: its name, «N из M прав», «нет в системе» where we have nothing of it, its switch. */
+  const item = (g: GroupKey) => {
+    const G = GROUPS[g];
+    const title = words(G);
+    const single = g === "single";
+    const gOn = single || on.has(groupKey(g));
+    const count = RIGHTS.filter((r) => r.group === g && on.has(r.key)).length;
+    const opened = isOpen(g);
+    return (
+      <div className={`rt-gitem${gOn ? "" : " is-off"}${G.built ? "" : " is-locked"}${wide && !needle && opened ? " is-chosen" : ""}`} data-group={g}>
+        <button type="button" className="rt-gtitle" aria-expanded={opened} aria-controls={opened ? `rt-p-${g}` : undefined} onClick={() => pick(g)}>
+          <CaretIcon size={12} />
+          <b>{title}</b>
+          <small data-count="">{R.count(count, G.size)}</small>
+          {!G.built && <small className="rt-lock">{R.locked}</small>}
+        </button>
+        {!single && (
+          <input
+            type="checkbox"
+            role="switch"
+            className="rt-sw"
+            aria-label={R.groupOn(title)}
+            checked={gOn}
+            disabled={!G.built || (!gOn && !mayGive(groupKey(g)))}
+            onChange={(e) => toggleGroup(g, e.target.checked)}
+          />
+        )}
+      </div>
+    );
+  };
+
+  /** One right: a switch, or a select for a right with a value. */
+  const row = (r: RightDef, gOn: boolean) => {
+    const ownerRole = OWNER_ROLE.has(r.key);
+    // the owner's role's own: on for an owner's login, whatever the set says
+    const checked = ownerRole ? PRESETS[cur.preset].role === "owner" : on.has(r.key);
+    const parentOff = !gOn || (!!r.parent && !on.has(r.parent));
+    const locked = !r.built;
+    const noGive = !checked && !mayGive(r.key);
+    const label = words(r);
+    const id = `rt-${r.key}`;
+    const lockWord = ownerRole ? R.ownerRole : R.locked;
+    const lockHint = ownerRole ? R.ownerRoleHint : R.lockedHint;
+    return (
+      <li key={r.key} className={`rt-row${ownerRole ? " is-owner-role" : locked ? " is-locked" : ""}${parentOff ? " is-under-off" : ""}`} style={{ "--depth": r.depth } as React.CSSProperties} data-right={r.key}>
+        {r.value ? (
+          <div className="rt-value">
+            <label htmlFor={id}>{label}</label>
+            {locked ? (
+              <small className="rt-lock" title={lockHint}>
+                {lockWord}
+              </small>
+            ) : r.value === "history" ? (
+              <select
+                id={id}
+                className="rt-in"
+                disabled={!gOn}
+                value={cur.values[r.key] == null ? "none" : String(cur.values[r.key])}
+                onChange={(e) => setValue(r.key, e.target.value === "none" ? null : Number(e.target.value))}
+              >
+                {/* a value that is not one of the offered ones stays in the list as it is */}
+                {[...new Set<number | null>([...HISTORY_DAYS, typeof cur.values[r.key] === "number" ? (cur.values[r.key] as number) : null])].map((d) => (
+                  <option key={String(d)} value={d === null ? "none" : String(d)}>
+                    {d === null ? R.historyAll : d === 0 ? R.historyNone : R.historyDays(d)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <Scope
+                id={id}
+                value={cur.values[r.key]}
+                staff={staff}
+                disabled={!gOn}
+                allWord={r.key === "clients.show" ? R.clientsAll : R.staffAll}
+                chosenWord={r.key === "clients.show" ? R.clientsChosen : R.staffChosen}
+                onChange={(v) => setValue(r.key, v)}
+              />
+            )}
+          </div>
+        ) : (
+          <label className="rt-toggle" title={locked ? lockHint : noGive ? R.notYours : undefined}>
+            <input type="checkbox" role="switch" className="rt-sw" checked={checked} disabled={locked || parentOff || noGive} onChange={(e) => toggle(r, e.target.checked)} />
+            <span>{label}</span>
+            {locked && <small className="rt-lock">{lockWord}</small>}
+          </label>
+        )}
+        {changed.has(r.key) && <small className="rt-changed">{R.changedTag}</small>}
+        {r.period && r.built && checked && !parentOff && (
+          <label className="rt-period">
+            <span>{R.period}</span>
+            <select className="rt-in" value={cur.values[r.key] === "today" ? "today" : "all"} onChange={(e) => setValue(r.key, e.target.value === "today" ? "today" : "all")}>
+              <option value="all">{R.periodAll}</option>
+              <option value="today">{R.periodToday}</option>
+            </select>
+          </label>
+        )}
+      </li>
+    );
+  };
+
+  /** A group's rights: what works first, the rest folded; «Выдать все» / «Убрать все» on top. */
+  const panel = (g: GroupKey) => {
+    const G = GROUPS[g];
+    const title = words(G);
+    const list = RIGHTS.filter((r) => r.group === g);
+    const rows = shownOf(g);
+    const gOn = g === "single" || on.has(groupKey(g));
+    const nWork = list.filter(works).length;
+    const hasBuilt = list.some((r) => r.built && !r.value);
+    // folded only where something works, and never while searching: a match is always on screen
+    const fold = !needle && nWork > 0;
+    const first = fold ? rows.filter(works) : rows;
+    const rest = fold ? rows.filter((r) => !works(r)) : [];
+    const unfold = unfolded.includes(g);
+    return (
+      <section key={`p-${g}`} id={`rt-p-${g}`} className={`rt-group${gOn ? "" : " is-off"}${G.built ? "" : " is-locked"}`} data-group={g} aria-label={title}>
+        <header className="rt-phead">
+          {wide && <h2>{title}</h2>}
+          <small>{R.works(nWork, list.length - nWork)}</small>
+          {hasBuilt && (
+            <span className="rt-all">
+              <button type="button" onClick={() => all(g, true)}>
+                {R.giveAll}
+              </button>
+              <button type="button" onClick={() => all(g, false)}>
+                {R.takeAll}
+              </button>
+            </span>
+          )}
+        </header>
+        {first.length > 0 && <ul className="rt-rows">{first.map((r) => row(r, gOn))}</ul>}
+        {rest.length > 0 && (
+          <div className="rt-fold">
+            <button type="button" className="rt-fold-btn" aria-expanded={unfold} onClick={() => setUnfolded(unfold ? unfolded.filter((x) => x !== g) : [...unfolded, g])}>
+              <span className="rt-fold-n">
+                {R.moreLater(rest.length)}
+                {!unfold && ":"}
+              </span>
+              {!unfold && (
+                <span className="rt-fold-names" aria-hidden="true">
+                  {rest
+                    .filter((r) => !r.parent || works(rightDef(r.parent)!))
+                    .map(words)
+                    .join(", ")}
+                </span>
+              )}
+              <CaretIcon size={12} />
+            </button>
+            {unfold && <ul className="rt-rows">{rest.map((r) => row(r, gOn))}</ul>}
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  const hint = <p className="rt-hint">{R.roleHint}</p>;
+  const hist = (
+    <section className="rt-hist" aria-label={R.history}>
+      <h2 className="adm-card-h">{R.history}</h2>
+      {history.length === 0 ? (
+        <p className="adm-meta">{R.historyEmpty}</p>
+      ) : (
+        <ul>
+          {history.map((h) => (
+            <li key={h.id}>
+              <p className="rt-hist-when">
+                <b>{when.format(new Date(h.at))}</b>
+                {h.by && <span>{h.by}</span>}
+              </p>
+              {h.presetFrom && h.presetTo && h.presetFrom !== h.presetTo && isRoleCode(h.presetFrom) && isRoleCode(h.presetTo) && (
+                <p>{R.roleChanged(words(PRESETS[h.presetFrom]), words(PRESETS[h.presetTo]))}</p>
+              )}
+              {h.on.length > 0 && (
+                <p data-on="">
+                  <span className="rt-plus">{R.turnedOn}</span> {h.on.map(labelOf).join("; ")}
+                </p>
+              )}
+              {h.off.length > 0 && (
+                <p data-off="">
+                  <span className="rt-minus">{R.turnedOff}</span> {h.off.map(labelOf).join("; ")}
+                </p>
+              )}
+              {h.values.length > 0 && (
+                <p>
+                  <span className="rt-other">{R.valueChanged}</span> {h.values.map(labelOf).join("; ")}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {wide && hint}
+    </section>
+  );
+  const laterHead = later.length > 0 && <p className="rt-later-h">{R.laterGroups}</p>;
+  const bar = dirty || !!note;
 
   return (
-    <div className="rt">
+    <div className={`rt${wide ? " is-wide" : ""}${bar ? " has-bar" : ""}`}>
       <Link className="adm-back" href="/admin/account" prefetch={false}>
         <PrevIcon />
         {A.account.title}
       </Link>
-      <header className="rt-head">
-        <h1 className="adm-h1">{R.title}</h1>
-        <p className="rt-who">
-          <b>{target.name || target.email}</b>
-          {target.name && <span>{target.email}</span>}
-          {target.barber && target.barber !== target.name && <span>{target.barber}</span>}
-          {target.you && <span className="adm-tag lime">{A.account.you}</span>}
-        </p>
-      </header>
+      <div className="rt-top">
+        <header className="rt-head">
+          <h1 className="adm-h1">{R.title}</h1>
+          <p className="rt-who">
+            <b>{target.name || target.email}</b>
+            {target.name && <span>{target.email}</span>}
+            {target.barber && target.barber !== target.name && <span>{target.barber}</span>}
+            {target.you && <span className="adm-tag lime">{A.account.you}</span>}
+          </p>
+        </header>
 
-      <div className="rt-tools">
-        <label className="rt-field">
-          <span>{R.role}</span>
-          <select
-            className="rt-in"
-            value={cur.preset}
-            aria-label={R.role}
-            onChange={(e) => {
-              const role = e.target.value;
-              if (isRoleCode(role) && role !== cur.preset) setAsk({ kind: "role", role });
-            }}
-          >
-            {ROLE_CODES.map((c) => (
-              <option key={c} value={c} disabled={!owner && c === "OW"}>
-                {words(PRESETS[c])}
-              </option>
-            ))}
-          </select>
-        </label>
-        {logins.length > 0 && (
-          <div className="rt-field">
-            <span>{R.copy}</span>
-            <div className="rt-copy">
-              <select className="rt-in" value={copyFrom} aria-label={R.copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
-                {logins.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.label}
-                  </option>
-                ))}
-              </select>
-              <button type="button" className="rt-btn" disabled={!copyFrom || busy} onClick={() => setAsk({ kind: "copy", from: copyFrom })}>
-                {R.copy}
-              </button>
+        <div className="rt-tools">
+          <label className="rt-field">
+            <span>{R.role}</span>
+            <select
+              className="rt-in"
+              value={cur.preset}
+              aria-label={R.role}
+              onChange={(e) => {
+                const role = e.target.value;
+                if (isRoleCode(role) && role !== cur.preset) setAsk({ kind: "role", role });
+              }}
+            >
+              {ROLE_CODES.map((c) => (
+                <option key={c} value={c} disabled={!owner && c === "OW"}>
+                  {words(PRESETS[c])}
+                </option>
+              ))}
+            </select>
+          </label>
+          {logins.length > 0 && (
+            <div className="rt-field">
+              <span>{R.copy}</span>
+              <div className="rt-copy">
+                <select className="rt-in" value={copyFrom} aria-label={R.copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
+                  {logins.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="rt-btn" disabled={!copyFrom || busy} onClick={() => setAsk({ kind: "copy", from: copyFrom })}>
+                  {R.copy}
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-        <label className="rt-field rt-search">
-          <span>{R.search}</span>
-          <span className="rt-search-in">
-            <SearchIcon size={16} />
-            <input className="rt-in" type="search" value={q} placeholder={R.searchPh} aria-label={R.search} onChange={(e) => setQ(e.target.value)} />
-          </span>
-        </label>
+          )}
+          <label className="rt-field rt-search">
+            <span>{R.search}</span>
+            <span className="rt-search-in">
+              <SearchIcon size={16} />
+              <input className="rt-in" type="search" value={q} placeholder={R.searchPh} aria-label={R.search} onChange={(e) => setQ(e.target.value)} />
+            </span>
+          </label>
+        </div>
       </div>
-      <p className="rt-hint">{R.roleHint}</p>
+      {!wide && hint}
 
       {!anyShown && <p className="adm-meta">{R.nothing}</p>}
 
-      <div className="rt-groups">
-        {GROUP_KEYS.map((g) => {
-          const G = GROUPS[g];
-          const title = words(G);
-          const rows = shownOf(g);
-          if (needle && !rows.length) return null;
-          const isOpen = !!needle || open.includes(g);
-          const single = g === "single";
-          const gOn = single || on.has(groupKey(g));
-          const count = RIGHTS.filter((r) => r.group === g && on.has(r.key)).length;
-          const hasBuilt = RIGHTS.some((r) => r.group === g && r.built && !r.value);
-          return (
-            <section key={g} className={`rt-group${gOn ? "" : " is-off"}${G.built ? "" : " is-locked"}`} data-group={g}>
-              <div className="rt-ghead">
-                <button type="button" className="rt-gtitle" aria-expanded={isOpen} onClick={() => setOpen(open.includes(g) ? open.filter((x) => x !== g) : [...open, g])}>
-                  <CaretIcon size={12} />
-                  <b>{title}</b>
-                  <small data-count="">{R.count(count, G.size)}</small>
-                  {!G.built && <small className="rt-lock">{R.locked}</small>}
-                </button>
-                {!single && (
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    className="rt-sw"
-                    aria-label={R.groupOn(title)}
-                    checked={gOn}
-                    disabled={!G.built || (!gOn && !mayGive(groupKey(g)))}
-                    onChange={(e) => toggleGroup(g, e.target.checked)}
-                  />
-                )}
-                {hasBuilt && (
-                  <span className="rt-menu">
-                    <button type="button" className="rt-dots" aria-label={R.menu(title)} aria-haspopup="menu" aria-expanded={menu === g} onClick={() => setMenu(menu === g ? null : g)}>
-                      <i />
-                      <i />
-                      <i />
-                    </button>
-                    {menu === g && (
-                      <span className="rt-pop" role="menu" aria-label={R.menu(title)}>
-                        <button type="button" role="menuitem" onClick={() => all(g, true)}>
-                          {R.giveAll}
-                        </button>
-                        <button type="button" role="menuitem" onClick={() => all(g, false)}>
-                          {R.takeAll}
-                        </button>
-                      </span>
-                    )}
-                  </span>
-                )}
+      {wide ? (
+        <div className="rt-body">
+          {anyShown && (
+            <nav className="rt-nav" aria-label={R.groups}>
+              {now.map((g) => (
+                <div key={g}>{item(g)}</div>
+              ))}
+              {laterHead}
+              {later.map((g) => (
+                <div key={g}>{item(g)}</div>
+              ))}
+            </nav>
+          )}
+          <div className="rt-panes">{anyShown && (needle ? [...now, ...later].map(panel) : panel(chosen))}</div>
+          {hist}
+        </div>
+      ) : (
+        <>
+          <div className="rt-groups">
+            {[...now.map((g) => [g, false] as const), ...later.map((g, i) => [g, i === 0] as const)].map(([g, head]) => (
+              <div key={g} className="rt-gbox-wrap">
+                {head && laterHead}
+                <div className="rt-gbox">
+                  {item(g)}
+                  {isOpen(g) && panel(g)}
+                </div>
               </div>
-              {isOpen && (
-                <ul className="rt-rows">
-                  {rows.map((r) => {
-                    const checked = on.has(r.key);
-                    const parentOff = !gOn || (!!r.parent && !on.has(r.parent));
-                    const locked = !r.built;
-                    const noGive = !checked && !mayGive(r.key);
-                    const label = words(r);
-                    const id = `rt-${r.key}`;
-                    return (
-                      <li key={r.key} className={`rt-row${locked ? " is-locked" : ""}${parentOff ? " is-under-off" : ""}`} style={{ "--depth": r.depth } as React.CSSProperties} data-right={r.key}>
-                        {r.value ? (
-                          <div className="rt-value">
-                            <label htmlFor={id}>{label}</label>
-                            {locked ? (
-                              <small className="rt-lock" title={R.lockedHint}>
-                                {R.locked}
-                              </small>
-                            ) : r.value === "history" ? (
-                              <select
-                                id={id}
-                                className="rt-in"
-                                disabled={!gOn}
-                                value={cur.values[r.key] == null ? "none" : String(cur.values[r.key])}
-                                onChange={(e) => setValue(r.key, e.target.value === "none" ? null : Number(e.target.value))}
-                              >
-                                {/* a value that is not one of the offered ones stays in the list as it is */}
-                                {[...new Set<number | null>([...HISTORY_DAYS, typeof cur.values[r.key] === "number" ? (cur.values[r.key] as number) : null])].map((d) => (
-                                  <option key={String(d)} value={d === null ? "none" : String(d)}>
-                                    {d === null ? R.historyAll : d === 0 ? R.historyNone : R.historyDays(d)}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <Scope
-                                id={id}
-                                value={cur.values[r.key]}
-                                staff={staff}
-                                disabled={!gOn}
-                                allWord={r.key === "clients.show" ? R.clientsAll : R.staffAll}
-                                chosenWord={r.key === "clients.show" ? R.clientsChosen : R.staffChosen}
-                                onChange={(v) => setValue(r.key, v)}
-                              />
-                            )}
-                          </div>
-                        ) : (
-                          <label className="rt-toggle" title={locked ? R.lockedHint : noGive ? R.notYours : undefined}>
-                            <input type="checkbox" role="switch" className="rt-sw" checked={checked} disabled={locked || parentOff || noGive} onChange={(e) => toggle(r, e.target.checked)} />
-                            <span>{label}</span>
-                            {locked && <small className="rt-lock">{R.locked}</small>}
-                          </label>
-                        )}
-                        {r.period && r.built && checked && !parentOff && (
-                          <label className="rt-period">
-                            <span>{R.period}</span>
-                            <select className="rt-in" value={cur.values[r.key] === "today" ? "today" : "all"} onChange={(e) => setValue(r.key, e.target.value === "today" ? "today" : "all")}>
-                              <option value="all">{R.periodAll}</option>
-                              <option value="today">{R.periodToday}</option>
-                            </select>
-                          </label>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-          );
-        })}
-      </div>
-
-      <footer className="rt-save">
-        <p className={note?.bad ? "adm-err" : "rt-note"} role={note?.bad ? "alert" : "status"}>
-          {note ? note.text : dirty ? R.unsaved : ""}
-        </p>
-        <button type="button" className="rt-btn rt-main" disabled={busy || !dirty} onClick={() => void save()}>
-          {A.save}
-        </button>
-      </footer>
-
-      <section className="rt-hist" aria-label={R.history}>
-        <h2 className="adm-card-h">{R.history}</h2>
-        {history.length === 0 ? (
-          <p className="adm-meta">{R.historyEmpty}</p>
-        ) : (
-          <ul>
-            {history.map((h) => (
-              <li key={h.id}>
-                <p className="rt-hist-when">
-                  <b>{when.format(new Date(h.at))}</b>
-                  {h.by && <span>{h.by}</span>}
-                </p>
-                {h.presetFrom && h.presetTo && h.presetFrom !== h.presetTo && isRoleCode(h.presetFrom) && isRoleCode(h.presetTo) && (
-                  <p>{R.roleChanged(words(PRESETS[h.presetFrom]), words(PRESETS[h.presetTo]))}</p>
-                )}
-                {h.on.length > 0 && (
-                  <p data-on="">
-                    <span className="rt-plus">{R.turnedOn}</span> {h.on.map(labelOf).join("; ")}
-                  </p>
-                )}
-                {h.off.length > 0 && (
-                  <p data-off="">
-                    <span className="rt-minus">{R.turnedOff}</span> {h.off.map(labelOf).join("; ")}
-                  </p>
-                )}
-                {h.values.length > 0 && (
-                  <p>
-                    <span className="rt-other">{R.valueChanged}</span> {h.values.map(labelOf).join("; ")}
-                  </p>
-                )}
-              </li>
             ))}
-          </ul>
-        )}
-      </section>
+          </div>
+          {hist}
+        </>
+      )}
+
+      {bar && (
+        <footer className="rt-save">
+          <p className={note?.bad ? "adm-err" : "rt-note"} role={note?.bad ? "alert" : "status"}>
+            {note ? (
+              note.text
+            ) : (
+              <>
+                <b>{R.changesN(changed.size + (roleChanged ? 1 : 0))}</b>
+                {` · ${changedWords()}`}
+              </>
+            )}
+          </p>
+          {dirty && (
+            <button type="button" className="rt-btn rt-undo" disabled={busy} onClick={undo}>
+              {R.undo}
+            </button>
+          )}
+          <button type="button" className="rt-btn rt-main" disabled={busy || !dirty} onClick={() => void save()}>
+            {A.save}
+          </button>
+        </footer>
+      )}
 
       {ask?.kind === "role" && (
         <Ask

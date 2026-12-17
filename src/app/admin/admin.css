@@ -2528,7 +2528,7 @@ th.n .iv-sort { flex-direction: row-reverse; }
    is wider than its page. */
 .adm-norights { display: flex; flex-direction: column; gap: 8px; padding: 24px 0; }
 
-.rt { width: 100%; max-width: 860px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.rt { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .rt-head { display: flex; flex-direction: column; gap: 4px; }
 .rt-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--mute); font-size: 14px; overflow-wrap: anywhere; }
 .rt-who b { color: var(--fg); font-weight: 600; }
