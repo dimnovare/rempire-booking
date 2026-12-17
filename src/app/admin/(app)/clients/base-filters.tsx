@@ -138,7 +138,8 @@ export function CondRows({ rows, join, options, onRows, onJoin }: { rows: Draft[
   if (!rows.length) return null;
   const waiting = rows.some((r) => !isWhole(r));
   return (
-    <div className="cb-conds only-wide">
+    // cb-filterpart: the 32px fields of admin.css (the rule the old filter part had)
+    <div className="cb-filterpart cb-conds only-wide">
       {rows.length > 1 && (
         <div className="cb-join" role="group" aria-label={B.join}>
           {(["and", "or"] as const).map((j) => (
