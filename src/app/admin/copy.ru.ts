@@ -2017,9 +2017,11 @@ export const ru = {
     find: "Найти раздел",
     findClear: "Очистить поиск",
     findResults: "Найденные разделы",
-    findCount: (n: number) => `${n} ${plural(n, "раздел", "раздела", "разделов")} · по названию и группе`,
+    findCount: (n: number) => `${n} ${plural(n, "раздел", "раздела", "разделов")}`,
     findNone: (q: string) => `Раздела «${q}» нет`,
-    findHow: "Ищем по названию раздела и его группе.",
+    findHow: "Ищем по названию, группе и похожим словам.",
+    // the guesses: another word for the page, its name in another language, the other keyboard, a slip (Dim's review of board 18)
+    findMaybe: "Возможно, вы искали",
     findAll: "Показать все разделы",
     // the group of a tab of the bottom bar; «Отчёты» is the page «Основные показатели»
     findTab: "вкладка внизу",

@@ -11,6 +11,10 @@
  *   - the pages of «Счета» (its own menu, invoices/side.tsx), with the
  *     right to the section; «Процент с продаж» the owner's alone.
  *
+ * Each page also carries its name and group in the panel's other two
+ * languages and its own words (src/lib/admin/more-synonyms.ts), for the
+ * search's guesses (Dim's review of board 18).
+ *
  * Every list is the one that draws the page (src/lib/admin/app-nav.ts:
  * barOf, moreOf, offFor; invoices/common.tsx, INV_PAGES), so a login never
  * finds a page it cannot open. A page is listed once: «Счета» is the tab (or
@@ -21,6 +25,7 @@
 import { barOf, moreOf, offFor, TAB_HREF, type BarKey, type MineRow, type SalonRow } from "@/lib/admin/app-nav";
 import { FAV_HREF } from "@/lib/admin/favourites";
 import type { Findable } from "@/lib/admin/more-find";
+import { synonymsOf } from "@/lib/admin/more-synonyms";
 import type { Holder } from "@/lib/auth/rights";
 import type { Copy } from "../../copy";
 import { INV_PAGES } from "../invoices/common";
@@ -57,8 +62,25 @@ export type FindEntry = Findable & {
   open?: "sale" | "language";
 };
 
-/** Every page this login may open from «Ещё», in the page's own order, in the login's words. */
-export function findList(user: Holder, A: Copy): FindEntry[] {
+/**
+ * Every page this login may open from «Ещё», in the page's own order, in the
+ * login's words; with its names in `others` (the other languages' copy) and
+ * its own words.
+ */
+export function findList(user: Holder, A: Copy, others: readonly Copy[] = []): FindEntry[] {
+  const list = pagesIn(user, A);
+  const alt = others.filter((C) => C !== A).map((C) => new Map(pagesIn(user, C).map((e) => [e.id, e])));
+  const other = (pick: (e: FindEntry) => string, own: string) => [...new Set(alt.map((m) => m.get(own)).filter((e): e is FindEntry => !!e).map(pick))];
+  return list.map((e) => {
+    const alts = other((x) => x.name, e.id).filter((n) => n !== e.name);
+    const altGroups = other((x) => x.group, e.id).filter((n) => n !== e.group);
+    const words = synonymsOf(e.id);
+    return { ...e, ...(alts.length ? { alts } : {}), ...(altGroups.length ? { altGroups } : {}), ...(words.length ? { words } : {}) };
+  });
+}
+
+/** The pages in one language's words. */
+function pagesIn(user: Holder, A: Copy): FindEntry[] {
   const M = A.more;
   const off = offFor(user);
   const rows = moreOf(user);

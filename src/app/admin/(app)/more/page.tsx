@@ -35,7 +35,7 @@ import { monthStatement } from "@/lib/billing/statement";
 import { dbConfigured, query } from "@/lib/db";
 import { euroText } from "@/lib/money";
 import { todayIn } from "@/lib/tz";
-import { LANG_NAMES } from "../../copy";
+import { COPY, LANG_NAMES } from "../../copy";
 import { Wait } from "../../lang";
 import { getA } from "../../lang-server";
 import { SectionIcon } from "../sections";
@@ -101,7 +101,7 @@ async function Loaded() {
     <>
       {/* the page's name is for a screen reader and the browser tab: the head shows who is signed in */}
       <h1 className="sr">{M.title}</h1>
-      <MoreFind pages={findList(user, A)}>
+      <MoreFind pages={findList(user, A, Object.values(COPY))}>
         <div className="mo-who">
           <span className="mo-ava" aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element */}

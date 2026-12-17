@@ -138,7 +138,7 @@ test.describe("Renat on /b", () => {
 test.describe("«Найти раздел» on the owner's «Ещё» (round 22, board 18)", () => {
   test.use(asOwner);
 
-  test("typing lists the pages with their groups, ё = е; nothing found says so; ✕ and «Показать все разделы» bring the tiles back", async ({ page }) => {
+  test("typing lists the pages with their groups, ё = е; guesses apart; nothing found offers the nearest; ✕ and «Показать все разделы» bring the tiles back", async ({ page }) => {
     const M = A.more;
     await page.goto("/admin/more");
     await hydrated(page);
@@ -174,13 +174,48 @@ test.describe("«Найти раздел» on the owner's «Ещё» (round 22, 
     await expect(more.locator(".mo-who")).toBeVisible();
     await expect(more.getByRole("list", { name: M.findResults })).toHaveCount(0);
 
-    // nothing found
-    await field.fill("касса");
-    await expect(more.getByText(M.findNone("касса"))).toBeVisible();
+    /* ---- forgiving (Dim's review of board 18): the guesses under «Возможно, вы искали», with what led to each ---- */
+    const guesses = more.getByRole("list", { name: M.findMaybe }).getByRole("listitem");
+    const shotOf = (name: string) => page.screenshot({ path: path.join(OUT, "screens", `${test.info().project.name}-more-find-${name}.png`) });
+    // a slip: «счот» is «Счета»
+    await field.fill("счот");
+    await expect(more.getByRole("heading", { name: M.findMaybe })).toBeVisible();
+    await expect(more.getByRole("list", { name: M.findResults })).toHaveCount(0);
+    await expect(guesses.first().locator(".mo-hit-name")).toHaveText(A.nav.invoices);
+    await shotOf("typo");
+    // the other keyboard: «cxtn» is «счет», said in grey, the part in bold
+    await field.fill("cxtn");
+    await expect(guesses.first().locator(".mo-hit-name")).toHaveText(A.nav.invoices);
+    await expect(guesses.first().locator(".mo-hit-name mark")).toHaveText("Счет");
+    await expect(guesses.first().locator(".mo-why")).toContainText("cxtn → счет");
+    await shotOf("layout");
+    // people's own words: «деньги» leads to «Счета», the word in grey
+    await field.fill("деньги");
+    await expect(guesses.first().locator(".mo-hit-name")).toHaveText(A.nav.invoices);
+    await expect(guesses.first().locator(".mo-why")).toContainText("«деньги»");
+    // the other languages: «Settings» finds «Настройки» and the settings' pages
+    await field.fill("settings");
+    await expect(guesses.first().locator(".mo-hit-name")).toHaveText(A.inv.menu.settings);
+    await expect(guesses.first().locator(".mo-why")).toContainText("Settings");
+    await field.fill("деньги");
+    await expectNoSideScroll(page);
+    await shotOf("word");
+
+    // nothing at all: it says so, and offers the nearest pages; «Показать все разделы» brings the tiles back
+    await field.fill("zzz");
+    await expect(more.getByText(M.findNone("zzz"))).toBeVisible();
     await expect(more.getByText(M.findHow)).toBeVisible();
+    await expect(guesses).toHaveCount(4);
+    await expect(guesses.locator(".mo-hit-name")).toHaveText([A.nav.calendar, A.nav.clients, A.nav.analytics, A.nav.invoices]);
+    await shotOf("none");
     await more.getByRole("button", { name: M.findAll }).click();
     await expect(field).toHaveValue("");
     await expect(more.locator(".mo-tiles").first()).toBeVisible();
+    // two letters guess nothing: no answer is just that
+    await field.fill("zz");
+    await expect(more.getByText(M.findNone("zz"))).toBeVisible();
+    await expect(guesses).toHaveCount(0);
+    await more.getByRole("button", { name: M.findAll }).click();
 
     // a row that opens over the page: «Язык»
     await field.fill("язык");
@@ -189,9 +224,10 @@ test.describe("«Найти раздел» on the owner's «Ещё» (round 22, 
     await expect(lang.getByRole("button", { name: "Русский" })).toHaveAttribute("aria-pressed", "true");
     await lang.getByRole("button", { name: A.close, exact: true }).click();
     await expect(lang).toHaveCount(0);
-    // a page opens as its tile does
+    // a page opens as its tile does; a name found as it is typed brings no guesses with it
     await field.fill("получат");
     await expect(hits).toHaveCount(1);
+    await expect(guesses).toHaveCount(0);
     await hits.first().click();
     await page.waitForURL(/\/admin\/invoices\/receivers$/);
   });
