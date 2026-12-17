@@ -1906,6 +1906,15 @@ export const et: typeof ru = {
     language: "Keel",
     logout: "Logi selles telefonis välja",
     andBarber: (role: string) => `${role} ja barber`,
+    find: "Leia jaotis",
+    findClear: "Tühjenda otsing",
+    findResults: "Leitud jaotised",
+    findCount: (n: number) => `${n} ${pl(n, "jaotis", "jaotist")} · nime ja rühma järgi`,
+    findNone: (q: string) => `Jaotist «${q}» pole`,
+    findHow: "Otsime jaotise nime ja selle rühma järgi.",
+    findAll: "Näita kõiki jaotisi",
+    findTab: "vahekaart all",
+    findTabOf: (tab: string) => `${tab} · vahekaart all`,
   },
 
   app: {

@@ -2006,6 +2006,17 @@ export const ru = {
     language: "Язык",
     logout: "Выйти на этом телефоне",
     andBarber: (role: string) => `${role} и барбер`,
+    // «Найти раздел» on top of «Ещё» (round 22, board 18): any part of a page's name or its group, ё = е
+    find: "Найти раздел",
+    findClear: "Очистить поиск",
+    findResults: "Найденные разделы",
+    findCount: (n: number) => `${n} ${plural(n, "раздел", "раздела", "разделов")} · по названию и группе`,
+    findNone: (q: string) => `Раздела «${q}» нет`,
+    findHow: "Ищем по названию раздела и его группе.",
+    findAll: "Показать все разделы",
+    // the group of a tab of the bottom bar; «Отчёты» is the page «Основные показатели»
+    findTab: "вкладка внизу",
+    findTabOf: (tab: string) => `${tab} · вкладка внизу`,
   },
 
   /**

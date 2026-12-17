@@ -1907,6 +1907,15 @@ export const en: typeof ru = {
     language: "Language",
     logout: "Log out on this phone",
     andBarber: (role: string) => `${role} and barber`,
+    find: "Find a section",
+    findClear: "Clear the search",
+    findResults: "Sections found",
+    findCount: (n: number) => `${n} ${pl(n, "section", "sections")} · by name and group`,
+    findNone: (q: string) => `No section «${q}»`,
+    findHow: "We look in a section's name and its group.",
+    findAll: "Show all sections",
+    findTab: "tab at the bottom",
+    findTabOf: (tab: string) => `${tab} · tab at the bottom`,
   },
 
   app: {

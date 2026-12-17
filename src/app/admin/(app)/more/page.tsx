@@ -21,6 +21,10 @@
  *
  * Under them, apart and in red, «Выйти на этом телефоне». A wide screen has
  * every section in the sidebar and no link to this page.
+ *
+ * On top of it all, «Найти раздел» (round 22, board 18; find.tsx): typing
+ * puts a list of the matching pages in the place of the rest, each with its
+ * group, from every page this login may open here (find-list.ts).
  */
 import Link from "next/link";
 import { Suspense } from "react";
@@ -37,29 +41,14 @@ import { getA } from "../../lang-server";
 import { SectionIcon } from "../sections";
 import { whoAmI } from "../who";
 import { LangRow, LogoutButton, PushRow } from "./account-rows";
+import { MoreFind } from "./find";
+import { findList, MINE_HREF, MINE_ICON, REPORTS, SALON_HREF, TEAM } from "./find-list";
 import "./more.css";
 import { RequestsRow } from "./requests-row";
 import { SaleRow } from "./sale-row";
 
-const MINE: Record<MineRow, string> = { time: "/b/time", sell: "/b/sell", money: "/b/money" };
-const MINE_ICON: Record<MineRow, string> = { time: "sched", sell: "bag", money: "inv" };
-const HREF: Record<Exclude<SalonRow, "sale" | "requests">, string> = {
-  staff: "/admin/staff",
-  schedule: "/admin/schedule",
-  services: "/admin/services",
-  catalogue: "/admin/catalogue",
-  analytics: "/admin/analytics",
-  records: "/admin/records",
-  reviews: "/admin/reviews",
-  visits: "/admin/dashboard",
-  messages: "/admin/messages",
-  changes: "/admin/changes",
-  invoices: "/admin/invoices",
-  notifications: "/admin/notifications",
-};
-/** «Отчёты» and «Сотрудники» as the sidebar folds them; «Настройки» is moreOf's own group. */
-const REPORTS = ["analytics", "records", "reviews", "visits", "messages", "changes"] as const;
-const TEAM = ["staff", "schedule"] as const;
+const MINE = MINE_HREF;
+const HREF = SALON_HREF;
 
 export default function MorePage() {
   return (
@@ -112,104 +101,106 @@ async function Loaded() {
     <>
       {/* the page's name is for a screen reader and the browser tab: the head shows who is signed in */}
       <h1 className="sr">{M.title}</h1>
-      <div className="mo-who">
-        <span className="mo-ava" aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {who.photoUrl ? <img src={who.photoUrl} alt="" /> : who.name.charAt(0).toUpperCase()}
-        </span>
-        <div>
-          <b>{who.name}</b>
-          <span>{who.role}</span>
+      <MoreFind pages={findList(user, A)}>
+        <div className="mo-who">
+          <span className="mo-ava" aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {who.photoUrl ? <img src={who.photoUrl} alt="" /> : who.name.charAt(0).toUpperCase()}
+          </span>
+          <div>
+            <b>{who.name}</b>
+            <span>{who.role}</span>
+          </div>
         </div>
-      </div>
 
-      {rows.mine.length > 0 && (
-        <section className="mo-group" aria-labelledby="mo-mine">
-          <h2 id="mo-mine">{M.mineGroup}</h2>
-          <ul className="mo-tiles">
-            {rows.mine.map((k) => (
-              <li key={k}>
-                {/* the barber app's half has its own root layout: a plain link */}
-                <a className="mo-row mo-tile" href={MINE[k]}>
-                  <TileFace icon={MINE_ICON[k]} label={mineWords[k][0]} hint={mineWords[k][1]} />
-                </a>
+        {rows.mine.length > 0 && (
+          <section className="mo-group" aria-labelledby="mo-mine">
+            <h2 id="mo-mine">{M.mineGroup}</h2>
+            <ul className="mo-tiles">
+              {rows.mine.map((k) => (
+                <li key={k}>
+                  {/* the barber app's half has its own root layout: a plain link */}
+                  <a className="mo-row mo-tile" href={MINE[k]}>
+                    <TileFace icon={MINE_ICON[k]} label={mineWords[k][0]} hint={mineWords[k][1]} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {(rows.salon.length > 0 || rows.settings.length > 0) && (
+          <section className="mo-group" aria-labelledby="mo-salon">
+            <h2 id="mo-salon">{M.salonGroup}</h2>
+            <ul className="mo-tiles">
+              {has("sale") && (
+                <li>
+                  <SaleRow />
+                </li>
+              )}
+              {has("requests") && (
+                <li>
+                  <RequestsRow />
+                </li>
+              )}
+              {team.length > 0 && (
+                <Fold icon="staff" label={A.nav.team} hint={M.teamHint}>
+                  {team.map((k) => sub(k, k === "staff" ? A.nav.staffList : A.nav.schedule))}
+                </Fold>
+              )}
+              {has("services") && tile("services", "svc", A.nav.services)}
+              {has("catalogue") && tile("catalogue", "box", A.nav.catalogue)}
+              {has("invoices") && tile("invoices", "inv", A.nav.invoices)}
+              {has("notifications") && tile("notifications", "bell", A.nav.notifications, M.notifySalonHint)}
+              {rows.settings.length > 0 && (
+                <Fold icon="cog" label={A.nav.settings} hint={M.settingsHint}>
+                  {rows.settings.map((k: SettingsRow) => (
+                    <li key={k}>
+                      <Link className="adm-item mo-row mo-sub" href={FAV_HREF[k]} prefetch={false}>
+                        <span className="tx">
+                          <b>{A.nav[k]}</b>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </Fold>
+              )}
+              {reports.length > 0 && (
+                <Fold icon="rep" label={A.nav.reports}>
+                  {reports.map((k) => sub(k, A.nav[k]))}
+                </Fold>
+              )}
+            </ul>
+          </section>
+        )}
+
+        <section className="mo-group" aria-labelledby="mo-account">
+          <h2 id="mo-account">{M.accountGroup}</h2>
+          <ul className="mo-list">
+            {rows.account.includes("account") && (
+              <li>
+                <Link className="mo-row" href="/admin/account" prefetch={false}>
+                  <span className="tx">
+                    <b>{M.access}</b>
+                    <small>{M.accessHint}</small>
+                  </span>
+                </Link>
               </li>
-            ))}
+            )}
+            {rows.account.includes("notify") && (
+              <li>
+                <PushRow />
+              </li>
+            )}
+            {rows.account.includes("language") && (
+              <li>
+                <LangRow current={LANG_NAMES[A.lang]} />
+              </li>
+            )}
           </ul>
         </section>
-      )}
-
-      {(rows.salon.length > 0 || rows.settings.length > 0) && (
-        <section className="mo-group" aria-labelledby="mo-salon">
-          <h2 id="mo-salon">{M.salonGroup}</h2>
-          <ul className="mo-tiles">
-            {has("sale") && (
-              <li>
-                <SaleRow />
-              </li>
-            )}
-            {has("requests") && (
-              <li>
-                <RequestsRow />
-              </li>
-            )}
-            {team.length > 0 && (
-              <Fold icon="staff" label={A.nav.team} hint={M.teamHint}>
-                {team.map((k) => sub(k, k === "staff" ? A.nav.staffList : A.nav.schedule))}
-              </Fold>
-            )}
-            {has("services") && tile("services", "svc", A.nav.services)}
-            {has("catalogue") && tile("catalogue", "box", A.nav.catalogue)}
-            {has("invoices") && tile("invoices", "inv", A.nav.invoices)}
-            {has("notifications") && tile("notifications", "bell", A.nav.notifications, M.notifySalonHint)}
-            {rows.settings.length > 0 && (
-              <Fold icon="cog" label={A.nav.settings} hint={M.settingsHint}>
-                {rows.settings.map((k: SettingsRow) => (
-                  <li key={k}>
-                    <Link className="adm-item mo-row mo-sub" href={FAV_HREF[k]} prefetch={false}>
-                      <span className="tx">
-                        <b>{A.nav[k]}</b>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </Fold>
-            )}
-            {reports.length > 0 && (
-              <Fold icon="rep" label={A.nav.reports}>
-                {reports.map((k) => sub(k, A.nav[k]))}
-              </Fold>
-            )}
-          </ul>
-        </section>
-      )}
-
-      <section className="mo-group" aria-labelledby="mo-account">
-        <h2 id="mo-account">{M.accountGroup}</h2>
-        <ul className="mo-list">
-          {rows.account.includes("account") && (
-            <li>
-              <Link className="mo-row" href="/admin/account" prefetch={false}>
-                <span className="tx">
-                  <b>{M.access}</b>
-                  <small>{M.accessHint}</small>
-                </span>
-              </Link>
-            </li>
-          )}
-          {rows.account.includes("notify") && (
-            <li>
-              <PushRow />
-            </li>
-          )}
-          {rows.account.includes("language") && (
-            <li>
-              <LangRow current={LANG_NAMES[A.lang]} />
-            </li>
-          )}
-        </ul>
-      </section>
-      {rows.account.includes("logout") && <LogoutButton />}
+        {rows.account.includes("logout") && <LogoutButton />}
+      </MoreFind>
     </>
   );
 }

@@ -26,3 +26,36 @@
 .mo-tile-fold .mo-subs { padding: 0; }
 .mo-tile-fold .mo-subs > li + li { border-top: 1px solid var(--line); }
 .adm-more .mo-tile-fold .adm-item.mo-row.mo-sub { min-height: 48px; padding-left: 52px; }
+
+/* «Найти раздел» on top (round 22, board 18, find.tsx): a 44px field with the glass on the left and, once something is
+   typed, a dark line and ✕ on the right; then «N разделов · по названию и группе» and a white card of rows (the page,
+   its group under it, the typed part in bold), or «Раздела «…» нет» with «Показать все разделы». The rest of the page
+   is kept, hidden, while a search is on. */
+.mo-find { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); color: var(--dim); }
+.mo-find.is-on { border-color: var(--sel); box-shadow: inset 0 0 0 .5px var(--sel); color: var(--fg); }
+.mo-find > svg { flex: none; }
+:where(.adm) .mo-find input { flex: 1; min-width: 0; min-height: 42px; height: 42px; padding: 0; border: 0; background: none; box-shadow: none; font-size: 15px; }
+:where(.adm) .mo-find input:focus, .mo-find input:focus-visible { outline: none; box-shadow: none; }
+.mo-find input::placeholder { color: var(--dim); }
+.mo-find input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.mo-find-x { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 16px; background: var(--raise-2); color: var(--fg); }
+.mo-find:focus-within { border-color: var(--sel); }
+.mo-find-n { margin: -8px 2px 0; font: 400 13px/18px var(--body); color: var(--mute); }
+.mo-all { display: contents; }
+.mo-all[hidden] { display: none; }
+
+.mo-hits { list-style: none; margin: -6px 0 0; padding: 0; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); overflow: hidden; }
+.mo-hits > li + li { border-top: 1px solid var(--line); }
+.mo-hit { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px 8px 12px; color: var(--fg); text-align: left; text-decoration: none; }
+.mo-hit::after { content: "›"; flex: none; color: var(--dim); font: 400 16px/20px var(--body); }
+.mo-hit .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mo-hit-name { font: 400 15px/20px var(--body); overflow-wrap: anywhere; }
+.mo-hit small { font: 400 13px/18px var(--body); color: var(--mute); }
+.mo-hit mark { background: none; color: var(--fg); font-weight: 700; }
+.mo-hit:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { .mo-hit:hover { background: var(--ink); } }
+
+.mo-find-none { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px 4px; text-align: center; }
+.mo-find-none b { font: 600 15px/20px var(--body); overflow-wrap: anywhere; }
+.mo-find-none span { font: 400 13px/18px var(--body); color: var(--mute); }
+.mo-find-none .adm-btn { width: auto; margin-top: 8px; }

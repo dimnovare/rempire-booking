@@ -1,3 +1,5 @@
+import path from "node:path";
+import { OUT } from "./env";
 import { A, asBarber, asOwner, B, expect, expectNoSideScroll, hydrated, loginByCode, nextWorkday, phoneOf, setSwitch, sheet, smallTargets, test, toast } from "./helpers";
 import { ru as ruCopy } from "../src/app/b/copy.ru";
 import { et } from "../src/app/b/copy.et";
@@ -130,5 +132,67 @@ test.describe("Renat on /b", () => {
     await expect(page.getByRole("heading", { level: 1, name: A.req.title })).toBeVisible();
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
+  });
+});
+
+test.describe("«Найти раздел» on the owner's «Ещё» (round 22, board 18)", () => {
+  test.use(asOwner);
+
+  test("typing lists the pages with their groups, ё = е; nothing found says so; ✕ and «Показать все разделы» bring the tiles back", async ({ page }) => {
+    const M = A.more;
+    await page.goto("/admin/more");
+    await hydrated(page);
+    const more = page.locator(".adm-more:visible");
+    const field = more.getByRole("searchbox", { name: M.find });
+    await expect(field).toHaveAttribute("placeholder", M.find);
+    // above who is signed in and the tiles
+    expect((await field.boundingBox())!.y).toBeLessThan((await more.locator(".mo-who").boundingBox())!.y);
+    expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(42);
+
+    // the board's «счёт»: «Счета» (the tab) and the section's own pages, the typed part in bold
+    await field.fill("счёт");
+    const hits = more.getByRole("list", { name: M.findResults }).getByRole("listitem");
+    const pages = ["desk", "receivers", "items", "commission", "reports", "settings"].map((k) => A.inv.menu[k]);
+    await expect(hits.locator(".mo-hit-name")).toHaveText([A.nav.invoices, ...pages]);
+    await expect(hits.locator("small")).toHaveText([M.findTab, ...pages.map(() => A.nav.invoices)]);
+    await expect(hits.first().locator(".mo-hit-name mark")).toHaveText("Счет");
+    await expect(hits.nth(1).locator("small mark")).toHaveText("Счет");
+    await expect(more.locator(".mo-find-n")).toHaveText(M.findCount(7));
+    // the page under the field steps aside
+    await expect(more.locator(".mo-who")).toBeHidden();
+    await expect(more.locator(".mo-tiles:visible")).toHaveCount(0);
+    await expect(more.getByRole("button", { name: M.logout })).toBeHidden();
+    // ё = е, any case
+    await field.fill("СЧЕТ");
+    await expect(hits).toHaveCount(7);
+    await expectNoSideScroll(page);
+    expect(await smallTargets(page)).toEqual([]);
+    await page.screenshot({ path: path.join(OUT, "screens", `${test.info().project.name}-more-find.png`) });
+    // ✕ brings the tiles back, with the folds as they were
+    await more.getByRole("button", { name: M.findClear }).click();
+    await expect(field).toHaveValue("");
+    await expect(more.locator(".mo-who")).toBeVisible();
+    await expect(more.getByRole("list", { name: M.findResults })).toHaveCount(0);
+
+    // nothing found
+    await field.fill("касса");
+    await expect(more.getByText(M.findNone("касса"))).toBeVisible();
+    await expect(more.getByText(M.findHow)).toBeVisible();
+    await more.getByRole("button", { name: M.findAll }).click();
+    await expect(field).toHaveValue("");
+    await expect(more.locator(".mo-tiles").first()).toBeVisible();
+
+    // a row that opens over the page: «Язык»
+    await field.fill("язык");
+    await hits.first().click();
+    const lang = page.getByRole("dialog", { name: M.language });
+    await expect(lang.getByRole("button", { name: "Русский" })).toHaveAttribute("aria-pressed", "true");
+    await lang.getByRole("button", { name: A.close, exact: true }).click();
+    await expect(lang).toHaveCount(0);
+    // a page opens as its tile does
+    await field.fill("получат");
+    await expect(hits).toHaveCount(1);
+    await hits.first().click();
+    await page.waitForURL(/\/admin\/invoices\/receivers$/);
   });
 });

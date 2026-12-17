@@ -25,17 +25,23 @@ export function LangRow({ current }: { current: string }) {
         </span>
         <small className="mo-val">{current}</small>
       </button>
-      {open && (
-        <Sheet title={A.more.language} onClose={() => setOpen(false)}>
-          <LangSwitch
-            pick={async (lang) => {
-              await setMyLang(lang);
-              setOpen(false);
-            }}
-          />
-        </Sheet>
-      )}
+      {open && <LangSheet onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+/** The three languages in a sheet: the row «Язык», and the same row found by «Найти раздел» (find.tsx). */
+export function LangSheet({ onClose }: { onClose: () => void }) {
+  const A = useA();
+  return (
+    <Sheet title={A.more.language} onClose={onClose}>
+      <LangSwitch
+        pick={async (lang) => {
+          await setMyLang(lang);
+          onClose();
+        }}
+      />
+    </Sheet>
   );
 }
 
