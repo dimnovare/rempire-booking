@@ -72,7 +72,7 @@ test.describe("«Уведомления» on a phone", () => {
     await expect(page.locator(".ntf-tr-card h2")).toHaveText([N.ch.sms, N.ch.whatsapp, N.ch.email, N.ch.push]);
     // the e2e server prints SMS and letters to its log
     await expect(page.locator(".ntf-tr-card .ntf-state").first()).toHaveText(N.tr.state.console);
-    // no Messaggio here: no WhatsApp, everything by SMS (round 21)
+    // no WHATSAPP_* here: no WhatsApp, everything by SMS (round 21)
     const wa = page.locator(".ntf-tr-card").nth(1);
     await expect(wa.locator(".ntf-state")).toHaveText(N.tr.waOff);
     await expect(wa).toContainText(N.tr.waNone);
