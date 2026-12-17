@@ -979,13 +979,15 @@ export const ru = {
     channel: "Канал",
     allChannels: "Все каналы",
     channels: { sms: "SMS", whatsapp: "WhatsApp", email: "E-mail", push: "Push" } as Record<string, string>,
-    // round 21 (board 9): WhatsApp first is an SMS row whose payload says so
+    // round 21 (board 9): a reminder that went WhatsApp first (src/lib/whatsapp.ts), and its SMS when one went after it
     waFirst: "WhatsApp → SMS",
-    waRoute: "Сначала WhatsApp; если не дошло — SMS",
-    waNote: "«WhatsApp → SMS»: Messaggio сначала пробует WhatsApp, а если не дошло — отправляет SMS. Каким из двух сообщение дошло, пока не видно: Messaggio ещё не присылает нам отчёт о доставке.",
+    waRoute: "Сначала WhatsApp; если он не доставлен — SMS",
+    waNote: "«WhatsApp → SMS»: сначала ушёл WhatsApp, а потом SMS, потому что WhatsApp не доставлен: ошибка, или не дошёл за время ожидания. Что стало с WhatsApp (отправлено, доставлено, прочитано), сообщает Meta.",
+    waStatus: { accepted: "принято", sent: "отправлено", delivered: "доставлено", read: "прочитано", failed: "не доставлено" } as Record<string, string>,
+    waWhy: { failed: "WhatsApp не доставлен", timeout: "не доставлен вовремя", asked: "по просьбе клиента" } as Record<string, string>,
     chipAll: "Все",
     // the service that carried it; «console» is a test server that sends nothing
-    providers: { resend: "Resend", messaggio: "Messaggio", webpush: "Web Push", console: "Тест, без отправки" } as Record<string, string>,
+    providers: { resend: "Resend", messaggio: "Messaggio", meta: "Meta", webpush: "Web Push", console: "Тест, без отправки" } as Record<string, string>,
     parts: (n: number) => `${n} ${plural(n, "часть", "части", "частей")}`,
     search: "Поиск по получателю",
     searchPh: "Телефон, e-mail или имя",
@@ -1620,7 +1622,7 @@ export const ru = {
         sms: "SMS клиентам: напоминания, поздравления, приглашения.",
         email: "Письма клиентам: подтверждения, переносы, отмены, напоминания.",
         push: "Push на телефоны: клиентам, администратору и барберам.",
-        whatsapp: "Код записи и напоминание о визите: сначала WhatsApp, а если не дошло — SMS.",
+        whatsapp: "Код записи и напоминание о визите: сначала WhatsApp (через Meta), а если не доставлен — SMS.",
       } as Record<string, string>,
       from: { sms: "Отправитель", email: "Адрес отправителя" } as Record<string, string>,
       test: "Тестовый запуск: SMS уходят только на тестовые номера, письма — в тестовый ящик.",
