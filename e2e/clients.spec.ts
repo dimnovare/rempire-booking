@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Page } from "@playwright/test";
-import { TABS } from "../src/app/admin/(app)/clients/card-fields";
+import type { Locator, Page } from "@playwright/test";
+import { TABS, type TabKey } from "../src/app/admin/(app)/clients/card-fields";
 import { readXlsx } from "../src/lib/xlsx";
 import { OUT } from "./env";
 import { A, asOwner, expect, expectNoSideScroll, hydrated, nextWorkday, openFolds, smallTargets, test, toast } from "./helpers";
@@ -41,6 +41,10 @@ const CARD_URL = /\/admin\/clients\/[0-9a-f-]{36}$/;
 /** The smallest picture there is: one pixel, a PNG. */
 const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const LIST_URL = /\/admin\/clients$/;
+/** The card's chip tabs: «Отправить сообщение» is the button beside the name instead (round 22). */
+const CHIPS = TABS.filter((t) => t !== "send");
+/** A card's part: its chip, or for «Отправить сообщение» the button beside the name. */
+const partButton = (card: Locator, t: TabKey) => (t === "send" ? card.getByRole("button", { name: K.tabs.send, exact: true }) : card.getByRole("tab", { name: K.tabs[t], exact: true }));
 
 test.describe("clients", () => {
   test.use(asOwner);
@@ -160,9 +164,12 @@ test.describe("clients", () => {
     await hydrated(page);
     await expect(card.getByRole("textbox", { name: A.visit.name })).toHaveValue(name);
 
-    // the seven tabs are one row of chips that scrolls sideways; the page itself never does
+    // his numbers as tiles under his name; the six tabs are one row of chips that scrolls sideways (the page
+    // itself never does); «Отправить сообщение» is a button beside the name
+    await expect(card.locator(".cc-tiles dt")).toHaveText([C.cols.visits, K.sold, K.noShows, C.cols.first, C.cols.last]);
     const tabs = card.getByRole("tab");
-    await expect(tabs).toHaveText(TABS.map((t) => K.tabs[t]));
+    await expect(tabs).toHaveText(CHIPS.map((t) => K.tabs[t]));
+    await expect(card.getByRole("button", { name: K.tabs.send, exact: true })).toBeVisible();
     await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
     expect(await card.getByRole("tablist").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     await expectNoSideScroll(page);
@@ -172,8 +179,8 @@ test.describe("clients", () => {
     await info.attach("client-card", { body, contentType: "image/png" });
     // each tab opens (the chip is scrolled to), shows its part and fits the phone
     for (const t of [...TABS].reverse()) {
-      await card.getByRole("tab", { name: K.tabs[t], exact: true }).click();
-      await expect(card.getByRole("tab", { name: K.tabs[t], exact: true })).toHaveAttribute("aria-selected", "true");
+      await partButton(card, t).click();
+      await expect(partButton(card, t)).toHaveAttribute(t === "send" ? "aria-pressed" : "aria-selected", "true");
       await expect(card.getByRole("tabpanel", { name: K.tabs[t], exact: true })).toBeVisible();
       await expect(card.getByRole("tabpanel")).toHaveCount(1);
       expect(new URL(page.url()).search).toBe(t === "card" ? "" : `?tab=${t}`);
@@ -371,12 +378,12 @@ test.describe("clients", () => {
       await page.waitForURL(CARD_URL);
       await hydrated(page);
       const card = page.locator(".cc:visible");
-      await expect(card.getByRole("tab")).toHaveCount(TABS.length);
+      await expect(card.getByRole("tab")).toHaveCount(CHIPS.length);
       await expectNoSideScroll(page);
       expect(await smallTargets(page)).toEqual([]);
       await shot(page, "card-320");
       for (const t of TABS) {
-        await card.getByRole("tab", { name: K.tabs[t], exact: true }).click();
+        await partButton(card, t).click();
         await expect(card.getByRole("tabpanel", { name: K.tabs[t], exact: true })).toBeVisible();
         await expectNoSideScroll(page);
         expect(await smallTargets(page), t).toEqual([]);
@@ -477,9 +484,19 @@ test.describe("clients", () => {
       await expect(title).toHaveCSS("font-size", "20px");
       await expect(title).toHaveCSS("font-weight", "500");
       const tabs = card.getByRole("tab");
-      await expect(tabs).toHaveText(TABS.map((t) => K.tabs[t]));
+      await expect(tabs).toHaveText(CHIPS.map((t) => K.tabs[t]));
       await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
       await expect(tabs.first()).toHaveCSS("background-color", "rgb(240, 243, 248)");
+      // his numbers: five tiles in one row between the name and the tabs; «Отправить сообщение» beside the name
+      const tiles = card.locator(".cc-tile");
+      await expect(tiles).toHaveCount(5);
+      const [t0, t4, titleBox, tabsBox] = await Promise.all([tiles.first().boundingBox(), tiles.nth(4).boundingBox(), title.boundingBox(), tabs.first().boundingBox()]);
+      expect(Math.abs(t0!.y - t4!.y)).toBeLessThan(1);
+      expect(t0!.y).toBeGreaterThan(titleBox!.y + titleBox!.height);
+      expect(t0!.y + t0!.height).toBeLessThan(tabsBox!.y);
+      const sendBtn = card.getByRole("button", { name: K.tabs.send, exact: true });
+      expect(Math.abs((await sendBtn.boundingBox())!.y + 16 - (titleBox!.y + titleBox!.height / 2))).toBeLessThan(4);
+      await expect(sendBtn).toHaveAttribute("aria-pressed", "false");
       await expect(tabs.nth(1)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       expect((await tabs.first().boundingBox())!.height).toBe(32);
       const nameField = card.getByRole("textbox", { name: A.visit.name });
@@ -594,8 +611,9 @@ test.describe("clients", () => {
       await sure.getByRole("button", { name: A.remove, exact: true }).click();
       await expect(list).toHaveCount(1);
       await expect(list).toContainText("E2E: просил звонить после шести");
-      // the numbers nobody types, and the way to the history
-      await expect(card.locator(".cc-sums dt")).toHaveText([K.sold, C.cols.first, C.cols.last]);
+      // the numbers nobody types are the tiles on top now; the way to the history stays in the right column
+      await expect(card.locator(".cc-tiles dt")).toHaveText([C.cols.visits, K.sold, K.noShows, C.cols.first, C.cols.last]);
+      await expect(card.locator(".cc-sums")).toHaveCount(0);
       // «Удалить» asks first; he has a visit, so he is not deleted: «Обезличить» is asked instead, saying why; cancelled, he stays
       await remove.click();
       const del = page.getByRole("alertdialog", { name: K.deleteTitle });
@@ -673,7 +691,8 @@ test.describe("clients", () => {
       await expect(messages.getByText(K.msgNone)).toBeVisible();
 
       // «Отправить сообщение»: a text with its SMS parts, the channels he can be reached by, the lime button
-      await card.getByRole("tab", { name: K.tabs.send, exact: true }).click();
+      await card.getByRole("button", { name: K.tabs.send, exact: true }).click();
+      await expect(card.getByRole("button", { name: K.tabs.send, exact: true })).toHaveAttribute("aria-pressed", "true");
       await expect(page).toHaveURL(/\?tab=send$/);
       const send = card.getByRole("tabpanel", { name: K.tabs.send, exact: true });
       const text = "E2E: ждём вас в субботу в 12:00";

@@ -41,7 +41,7 @@
 .cc-tile dt { color: var(--mute); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-tile dd { margin: 0; color: var(--fg); font: 600 18px/24px var(--body); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-tile dd.is-date { font-size: 15px; }
-.cc-tile small { color: var(--mute); font-size: 11px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-tile dd.cc-tile-sub { color: var(--mute); font: 400 11px/14px var(--body); }
 /* «Отправить сообщение» beside the name; lit while its form is open */
 .cc-sendbtn { flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raise); color: var(--fg); font: 500 13px/16px var(--body); white-space: nowrap; }
 .cc-sendbtn[aria-pressed="true"] { border-color: var(--sel); background: var(--sel); color: var(--raise); }
