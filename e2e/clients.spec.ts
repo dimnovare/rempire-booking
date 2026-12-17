@@ -283,15 +283,20 @@ test.describe("clients", () => {
     await expect(card.getByRole("heading", { level: 1, name: who, exact: true })).toBeVisible();
   });
 
-  test("the segments on a phone: one narrows the list, picked again it is taken off; nothing scrolls the page sideways", async ({ page }, info) => {
+  test("the segments on a phone: chips with their numbers; one narrows the list, picked again it is taken off; nothing scrolls the page sideways", async ({ page }, info) => {
     await page.goto("/admin/clients");
     await hydrated(page);
     await expect(rows(page)).toHaveCount(25);
     const total = Number((await count(page).innerText()).replace(/\D/g, ""));
     const segs = page.getByRole("group", { name: BASE.segments });
-    await expect(segs.getByRole("button")).toHaveText([BASE.segment.new, BASE.segment.returning, BASE.segment.lost]);
-    // a phone keeps its simple list: no conditions, no «Найти», no table, no «Действия», no Excel
-    for (const name of [BASE.find, BASE.actions, BASE.excel, BASE.byVisits, BASE.clear]) await expect(page.getByRole("button", { name })).toBeHidden();
+    // «Все» and the three segments, each with how many it holds (round 22): «Все» is the whole list
+    const chipText = (word: string) => new RegExp(`^${word}\\s*\\d+$`);
+    await expect(segs.getByRole("button")).toHaveText([BASE.all, BASE.segment.new, BASE.segment.returning, BASE.segment.lost].map(chipText));
+    const all = segs.getByRole("button", { name: BASE.all });
+    await expect(all).toHaveText(new RegExp(`^${BASE.all}\\s*${total}$`));
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    // a phone keeps its simple list: no conditions, no table, no «Действия», no Excel
+    for (const name of [BASE.actions, BASE.excel, BASE.byVisits, BASE.clear]) await expect(page.getByRole("button", { name })).toBeHidden();
     await expect(page.locator(".cl-table:visible")).toHaveCount(0);
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
@@ -300,7 +305,9 @@ test.describe("clients", () => {
     const fresh = segs.getByRole("button", { name: BASE.segment.new });
     await fresh.click();
     await expect(fresh).toHaveAttribute("aria-pressed", "true");
-    await expect(fresh).toHaveCSS("background-color", "rgb(233, 252, 83)");
+    await expect(all).toHaveAttribute("aria-pressed", "false");
+    // the picked chip is dark, a choice: lime is for the main action
+    await expect(fresh).toHaveCSS("background-color", "rgb(43, 49, 52)");
     // (the line says «Найдено» at once and its number when the answer comes)
     await expect(count(page)).toHaveText(/^\D+\d+$/);
     await expect(count(page)).not.toHaveText(C.count(total, false));
@@ -309,6 +316,9 @@ test.describe("clients", () => {
     expect(found).toBeGreaterThan(0);
     expect(found).toBeLessThan(total);
     await expect(count(page)).toHaveText(C.count(found, true));
+    // the chip said as much before it was picked
+    await expect(fresh).toHaveText(chipText(BASE.segment.new));
+    expect(Number((await fresh.innerText()).replace(/\D/g, ""))).toBe(found);
     await expect(rows(page).first()).toBeVisible();
     // what was picked is not in the address
     expect(new URL(page.url()).search).toBe("");
@@ -318,18 +328,26 @@ test.describe("clients", () => {
     const body = await page.screenshot({ path: path.join(OUT, "screens", `${info.project.name}-clients-list.png`) });
     await info.attach("clients-list", { body, contentType: "image/png" });
 
-    // «Потерянные»: nobody in the demo has gone 60 days without a visit; the other segment is no longer the picked one
+    // «Потерянные»: nobody in the demo has gone 60 days without a visit (its chip says 0); the other segment is no longer the picked one
     const lost = segs.getByRole("button", { name: BASE.segment.lost });
+    await expect(lost).toHaveText(new RegExp(`^${BASE.segment.lost}\\s*0$`));
     await lost.click();
     await expect(page.getByText(C.nothing)).toBeVisible();
     await expect(lost).toHaveAttribute("aria-pressed", "true");
     await expect(fresh).toHaveAttribute("aria-pressed", "false");
     await expectNoSideScroll(page);
-    // picked again, it is taken off: everybody is back
+    // picked again, it is taken off: everybody is back, and «Все» is lit
     await lost.click();
     await expect(lost).toHaveAttribute("aria-pressed", "false");
+    await expect(all).toHaveAttribute("aria-pressed", "true");
     await expect(count(page)).toHaveText(C.count(total, false));
     await expect(rows(page)).toHaveCount(25);
+    // «Все» takes a segment off too
+    await fresh.click();
+    await expect(count(page)).toHaveText(C.count(found, true));
+    await all.click();
+    await expect(fresh).toHaveAttribute("aria-pressed", "false");
+    await expect(count(page)).toHaveText(C.count(total, false));
     // «Сбросить поиск» takes a segment off too
     await lost.click();
     await page.getByRole("button", { name: C.reset }).click();
@@ -379,20 +397,20 @@ test.describe("clients", () => {
       await expect(bar(page).getByRole("button")).toHaveText([A.nav.reports, A.nav.team, A.nav.clients, A.nav.goods, A.nav.settings]);
       await expect(bar(page).getByRole("link", { name: A.nav.clientBase })).toHaveAttribute("aria-current", "page");
       const cols = BASE.cols;
-      // a tick column, the name, the seven columns a login may hide, and the cog's own cell
-      await expect(page.locator(".cl-table thead th[data-col]")).toHaveText([cols.name, cols.phone, cols.email, cols.sold, cols.visits, cols.discount, cols.last, cols.first]);
+      // a tick column, the name, the columns a login may hide, and the cog's own cell; no demo client has an
+      // e-mail or a discount, so those two columns step aside (round 22)
+      await expect(page.locator(".cl-table thead th[data-col]")).toHaveText([cols.name, cols.phone, cols.sold, cols.visits, cols.last, cols.first]);
       await expect(page.locator(".cl-table tbody tr")).toHaveCount(25);
       await expect(page.locator(".cl-item:visible")).toHaveCount(0);
       await expectNoSideScroll(page);
       await page.screenshot({ path: path.join(OUT, "screens", "pc-cl-list.png") });
 
-      // a small laptop: the eight columns do not fit beside the sidebar, so the table scrolls inside its sheet,
-      // never the page; the cog stays at the sheet's right end
+      // a small laptop: what does not fit beside the sidebar scrolls inside the table's sheet, never the page;
+      // the cog stays at the sheet's right end
       await page.setViewportSize({ width: 1024, height: 768 });
-      await expect(page.locator(".cl-table thead th[data-col]")).toHaveCount(8);
+      await expect(page.locator(".cl-table thead th[data-col]")).toHaveCount(6);
       await expectNoSideScroll(page);
       const sheet = page.locator(".cl-card:visible");
-      expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
       const cog = page.getByRole("button", { name: BASE.columns });
       const [cogBox, sheetBox] = await Promise.all([cog.boundingBox(), sheet.boundingBox()]);
       expect(Math.round(sheetBox!.x + sheetBox!.width - (cogBox!.x + cogBox!.width))).toBeLessThanOrEqual(8);
@@ -849,7 +867,7 @@ test.describe("clients", () => {
       }
     });
 
-    test("the client base in full: its layout, a segment, conditions with «Найти» and the bin, the columns, a sort, a category and a message for the ticked rows, the export, deleting", async ({ page, browser }, info) => {
+    test("the client base in full: its layout, the chips, conditions that apply as they are filled in and the bin, the columns, a sort, a category and a message for the ticked rows, the export, deleting", async ({ page, browser }, info) => {
       test.skip(info.project.name !== "android", "one wide run is enough");
       test.setTimeout(240_000);
       const pc = (what: string) => page.screenshot({ path: path.join(OUT, "screens", `pc-clients-${what}.png`) });
@@ -878,7 +896,6 @@ test.describe("clients", () => {
       const byVisits = page.getByRole("button", { name: BASE.byVisits });
       const byClients = page.getByRole("button", { name: BASE.byClients });
       const bin = page.getByRole("button", { name: BASE.clear });
-      const find = page.getByRole("button", { name: BASE.find, exact: true });
       const bar = page.locator(".cb-bar");
       const actions = bar.getByRole("button", { name: BASE.actions });
       const size = bar.getByRole("combobox", { name: BASE.perPageLabel });
@@ -889,6 +906,8 @@ test.describe("clients", () => {
       await add.click();
       const sheet = page.getByRole("dialog", { name: A.visit.newClient });
       await sheet.getByRole("textbox", { name: A.visit.name }).fill(nobody);
+      // an e-mail and no phone: the one client whose row has the e-mail column, and not the phone one
+      await sheet.getByRole("textbox", { name: C.email }).fill("massovo@example.test");
       await sheet.getByRole("button", { name: C.add }).click();
       await page.waitForURL(CARD_URL);
       await hydrated(page);
@@ -898,14 +917,20 @@ test.describe("clients", () => {
       await expect(title).toHaveCSS("font-size", "20px");
       await expect(title).toHaveCSS("font-weight", "500");
       await expect(page.locator(".cb-crumb")).toHaveText(C.title);
-      await expect(segs.getByRole("button")).toHaveText([BASE.segment.new, BASE.segment.returning, BASE.segment.lost]);
-      await expect(heads).toHaveText([cols.name, cols.phone, cols.email, cols.sold, cols.visits, cols.discount, cols.last, cols.first]);
+      // the chips: «Все» and the three segments, each with its number; «Все» is lit and holds them all
+      await expect(segs.getByRole("button")).toHaveText([BASE.all, BASE.segment.new, BASE.segment.returning, BASE.segment.lost].map((w) => new RegExp(`^${w}\\s*\\d+$`)));
+      const allChip = segs.getByRole("button", { name: BASE.all });
+      await expect(allChip).toHaveAttribute("aria-pressed", "true");
+      // no demo client on the first page has an e-mail or a discount: those columns step aside
+      await expect(heads).toHaveText([cols.name, cols.phone, cols.sold, cols.visits, cols.last, cols.first]);
       await expect(trs).toHaveCount(25);
       const total = await totalOf();
       expect(total).toBeGreaterThan(25);
       await expect(shown).toHaveText(first(total));
-      // 32px controls with 8px corners, a 1px line and 12px/500 words; lime only for «Добавить клиента» and «Найти»
-      for (const b of [excel, byVisits, byClients, bin, find, actions]) {
+      expect(Number((await allChip.innerText()).replace(/\D/g, ""))).toBe(total);
+      // 32px controls with 8px corners, a 1px line and 12px/500 words; lime only for «Добавить клиента»; no «Найти»
+      await expect(page.getByRole("button", { name: "Найти", exact: true })).toHaveCount(0);
+      for (const b of [excel, byVisits, byClients, bin, actions]) {
         expect((await b.boundingBox())!.height, await b.innerText()).toBe(32);
         await expect(b).toHaveCSS("border-radius", "8px");
         await expect(b).toHaveCSS("border-top-width", "1px");
@@ -916,7 +941,10 @@ test.describe("clients", () => {
         await expect(b).toHaveCSS("border-top-color", "rgb(224, 227, 235)");
         await expect(b).toHaveCSS("background-color", "rgb(255, 255, 255)");
       }
-      for (const b of [add, find]) await expect(b).toHaveCSS("background-color", "rgb(233, 252, 83)");
+      await expect(add).toHaveCSS("background-color", "rgb(233, 252, 83)");
+      // the chips: 32px, round ends; the lit one dark
+      expect((await allChip.boundingBox())!.height).toBe(32);
+      await expect(allChip).toHaveCSS("background-color", "rgb(43, 49, 52)");
       expect((await add.boundingBox())!.height).toBe(32);
       expect((await byVisits.boundingBox())!.width).toBe(224);
       for (const field of [search, size]) {
@@ -924,17 +952,18 @@ test.describe("clients", () => {
         await expect(field).toHaveCSS("border-radius", "8px");
         await expect(field).toHaveCSS("border-top-color", "rgb(224, 227, 235)");
       }
-      // what sits where: the head, the search across the page, the segments, the filters with «Найти» at the far
-      // right, the table, and the bar resting on the bottom of the screen
+      // what sits where: the head, the search across the page, the chips with the filters beside them in one row,
+      // the table, and the bar resting on the bottom of the screen
       const y = async (l: ReturnType<typeof page.locator>) => (await l.first().boundingBox())!.y;
-      const order = [await y(title), await y(search), await y(segs), await y(byVisits), await y(table), await y(bar)];
+      const order = [await y(title), await y(search), await y(segs), await y(table), await y(bar)];
       expect([...order].sort((a, b) => a - b)).toEqual(order);
+      expect(Math.abs((await y(segs)) - (await y(byVisits)))).toBeLessThan(2);
+      expect((await byVisits.boundingBox())!.x).toBeGreaterThan((await segs.boundingBox())!.x + (await segs.boundingBox())!.width);
       const searchBox = (await search.boundingBox())!;
       expect([Math.round(searchBox.x), Math.round(searchBox.x + searchBox.width)]).toEqual([220 + 24, 1440 - 24]);
-      const [excelBox, addBox, findBox, binBox, clientsBox] = await Promise.all([excel, add, find, bin, byClients].map((b) => b.boundingBox()));
+      const [excelBox, addBox, binBox, clientsBox] = await Promise.all([excel, add, bin, byClients].map((b) => b.boundingBox()));
       expect(Math.round(addBox!.x + addBox!.width)).toBe(1440 - 24);
       expect(excelBox!.x + excelBox!.width).toBeLessThan(addBox!.x);
-      expect(Math.round(findBox!.x + findBox!.width)).toBe(1440 - 24);
       expect(binBox!.x).toBeGreaterThan(clientsBox!.x + clientsBox!.width);
       // the table: a tick column, 50px rows, the name as a link, a round cog at the head's right end
       expect(Math.round((await table.locator("thead tr").boundingBox())!.height)).toBe(50);
@@ -946,9 +975,9 @@ test.describe("clients", () => {
       expect(await cog.boundingBox()).toMatchObject({ width: 32, height: 32 });
       const tableBox = (await page.locator(".cl-card:visible").boundingBox())!;
       expect(Math.round(tableBox.x + tableBox.width - ((await cog.boundingBox())!.x + 32))).toBeLessThanOrEqual(8);
-      // a visit's date as the board writes it: «19 ноября 2026 г. в 10:00»
+      // a visit's date, short so a row stays one line (round 22): «19.11.2026 10:00»
       // (only the clients whose visit has begun have one; early in the day nobody may)
-      for (const when of (await table.locator('tbody td[data-col="last"]').allInnerTexts()).filter(Boolean).slice(0, 3)) expect(when).toMatch(/^\d{1,2}\s\S+\s\d{4}\sг\.\sв\s\d{2}:\d{2}$/);
+      for (const when of (await table.locator('tbody td[data-col="last"]').allInnerTexts()).filter(Boolean).slice(0, 3)) expect(when).toMatch(/^\d{2}\.\d{2}\.\d{4}\s\d{2}:\d{2}$/);
       // the bar: the page size, the pager, the count, «Действия»; it stays at the bottom while the table scrolls
       await expect(bar).toHaveCSS("position", "sticky");
       const barBox = (await bar.boundingBox())!;
@@ -991,11 +1020,14 @@ test.describe("clients", () => {
       const fresh = segs.getByRole("button", { name: BASE.segment.new });
       await fresh.click();
       await expect(fresh).toHaveAttribute("aria-pressed", "true");
+      await expect(allChip).toHaveAttribute("aria-pressed", "false");
       await expect(conds).toHaveCount(2);
       await expect(shown).not.toHaveText(first(total));
       const fewer = await totalOf();
       expect(fewer).toBeGreaterThan(0);
       expect(fewer).toBeLessThan(total);
+      // its chip said so before
+      expect(Number((await fresh.innerText()).replace(/\D/g, ""))).toBe(fewer);
       // «a visit in the last 30 days» and «none before them», joined by «И»
       await expect(conds.first().getByRole("combobox")).toHaveValue("yes");
       await expect(conds.nth(1).getByRole("combobox")).toHaveValue("no");
@@ -1004,57 +1036,64 @@ test.describe("clients", () => {
       expect(new URL(page.url()).search).toBe("");
       await fresh.click();
       await expect(fresh).toHaveAttribute("aria-pressed", "false");
+      await expect(allChip).toHaveAttribute("aria-pressed", "true");
+      await expect(conds).toHaveCount(0);
+      await expect(shown).toHaveText(first(total));
+      // «Все» takes a segment off as well
+      await fresh.click();
+      await expect(shown).toHaveText(first(fewer));
+      await allChip.click();
       await expect(conds).toHaveCount(0);
       await expect(shown).toHaveText(first(total));
 
-      /* ---- a condition from each dropdown; «Найти» asks, the bin takes them off ---- */
+      /* ---- a condition from each dropdown; the list follows as they are filled in, the bin takes them off ---- */
       await byVisits.click();
       const visitsMenu = page.getByRole("menu", { name: BASE.byVisits });
       await expect(visitsMenu).toHaveCSS("border-radius", "12px");
       await expect(visitsMenu).toHaveCSS("background-color", "rgb(255, 255, 255)");
       await expect(visitsMenu.getByRole("menuitem")).toHaveText([BASE.kinds.hasVisits, BASE.kinds.visitStatus, BASE.kinds.visitCount, BASE.kinds.period, BASE.kinds.barber, BASE.kinds.services, BASE.kinds.serviceSum]);
       await visitsMenu.getByRole("menuitem", { name: BASE.kinds.visitCount }).click();
-      await byClients.click();
-      const clientsMenu = page.getByRole("menu", { name: BASE.byClients });
-      await expect(clientsMenu.getByRole("menuitem")).toHaveText([BASE.kinds.gender, BASE.kinds.category, BASE.kinds.sold, BASE.kinds.importance, BASE.kinds.birthday, BASE.kinds.age, BASE.kinds.massSent, BASE.kinds.noOnline]);
-      await clientsMenu.getByRole("menuitem", { name: BASE.kinds.noOnline }).click();
-      await expect(conds).toHaveCount(2);
+      await expect(conds).toHaveCount(1);
       const visitCount = page.getByRole("group", { name: BASE.kinds.visitCount });
-      const noOnline = page.getByRole("group", { name: BASE.kinds.noOnline });
-      // a row with its own fields and a cross; nothing is asked before «Найти»
+      // a row with its own fields and a cross; not whole yet, so it is marked and waits: nothing is asked
       await expect(visitCount.getByRole("button", { name: BASE.condRemove(BASE.kinds.visitCount) })).toBeVisible();
+      await expect(visitCount).toHaveClass(/is-wait/);
+      await expect(page.getByText(BASE.condWaits)).toBeVisible();
+      await expect(allChip).toHaveAttribute("aria-pressed", "false");
       await expect(shown).toHaveText(first(total));
-      // a condition that is not whole is marked, and nothing is asked
-      await find.click();
-      await expect(page.getByRole("alert").filter({ hasText: BASE.condBad })).toBeVisible();
-      await expect(visitCount).toHaveClass(/is-bad/);
-      await expect(shown).toHaveText(first(total));
+      // filled in, it is asked by itself
       const from = visitCount.getByRole("textbox", { name: BASE.from, exact: true });
       expect((await from.boundingBox())!.height).toBe(32);
       await from.fill("1");
-      await noOnline.getByRole("combobox").selectOption("no");
-      await find.click();
-      await expect(page.getByRole("alert").filter({ hasText: BASE.condBad })).toHaveCount(0);
+      await expect(visitCount).not.toHaveClass(/is-wait/);
+      await expect(page.getByText(BASE.condWaits)).toHaveCount(0);
       await expect(shown).not.toHaveText(first(total));
       const visited = await totalOf();
       expect(visited).toBeGreaterThan(0);
       expect(visited).toBeLessThan(total);
       for (const n of await table.locator('tbody td[data-col="visits"]').allInnerTexts()) expect(Number(n)).toBeGreaterThanOrEqual(1);
+      // a second one, from the other dropdown: «Онлайн-запись запрещена: Нет» leaves the same clients
+      await byClients.click();
+      const clientsMenu = page.getByRole("menu", { name: BASE.byClients });
+      await expect(clientsMenu.getByRole("menuitem")).toHaveText([BASE.kinds.gender, BASE.kinds.category, BASE.kinds.sold, BASE.kinds.importance, BASE.kinds.birthday, BASE.kinds.age, BASE.kinds.massSent, BASE.kinds.noOnline]);
+      await clientsMenu.getByRole("menuitem", { name: BASE.kinds.noOnline }).click();
+      await expect(conds).toHaveCount(2);
+      const noOnline = page.getByRole("group", { name: BASE.kinds.noOnline });
+      await noOnline.getByRole("combobox").selectOption("no");
+      await expect(shown).toHaveText(first(visited));
       await expectNoSideScroll(page);
       await pc("filters");
-      // «Или» for the whole set: with a visit, or allowed to book online, is everybody
+      // «Или» for the whole set, at once: with a visit, or allowed to book online, is everybody
       const join = page.getByRole("group", { name: BASE.join });
       await join.getByRole("button", { name: BASE.or, exact: true }).click();
-      await expect(shown).toHaveText(first(visited));
-      await find.click();
       await expect(shown).toHaveText(first(total));
       await join.getByRole("button", { name: BASE.and, exact: true }).click();
-      await find.click();
       await expect(shown).toHaveText(first(visited));
-      // the cross takes one condition off (asked again at «Найти»), the bin all of them at once
+      // the cross takes one condition off, the bin all of them at once
       await noOnline.getByRole("button", { name: BASE.condRemove(BASE.kinds.noOnline) }).click();
       await expect(conds).toHaveCount(1);
       await expect(join).toHaveCount(0);
+      await expect(shown).toHaveText(first(visited));
       await bin.click();
       await expect(conds).toHaveCount(0);
       await expect(shown).toHaveText(first(total));
@@ -1062,12 +1101,28 @@ test.describe("clients", () => {
       /* ---- the columns: picked with the cog, kept for the login ---- */
       await cog.click();
       const colMenu = page.getByRole("menu", { name: BASE.columns });
-      await expect(colMenu.getByRole("menuitemcheckbox")).toHaveText([cols.phone, cols.email, cols.sold, cols.visits, cols.discount, cols.last, cols.first]);
+      // every column is chosen; the two that nobody in view has anything in say so
+      await expect(colMenu.getByRole("menuitemcheckbox")).toContainText([cols.phone, cols.email, cols.sold, cols.visits, cols.discount, cols.last, cols.first]);
       for (const item of await colMenu.getByRole("menuitemcheckbox").all()) await expect(item).toHaveAttribute("aria-checked", "true");
+      await expect(colMenu.getByRole("menuitemcheckbox").filter({ hasText: BASE.blank })).toHaveCount(2);
+      await expect(colMenu.getByRole("menuitemcheckbox", { name: cols.email })).toContainText(BASE.blank);
+      await expect(colMenu.getByRole("menuitemcheckbox", { name: cols.discount })).toContainText(BASE.blank);
       await pc("columns");
+      await page.keyboard.press("Escape");
+      // a page where somebody has one brings the column back by itself; a phone nobody there has steps aside
+      await search.fill(nobody);
+      await expect(trs).toHaveCount(1);
+      await expect(heads).toHaveText([cols.name, cols.email, cols.sold, cols.visits, cols.last, cols.first]);
+      await expect(table.locator('tbody td[data-col="email"]')).toHaveText("massovo@example.test");
+      await search.fill("");
+      await expect(shown).toHaveText(first(total));
+      await expect(heads).toHaveText([cols.name, cols.phone, cols.sold, cols.visits, cols.last, cols.first]);
+      // the cog takes the e-mail off for this login: then not even his row has it
+      await cog.click();
       await Promise.all([answered(), colMenu.getByRole("menuitemcheckbox", { name: cols.email }).click()]);
       await expect(colMenu.getByRole("menuitemcheckbox", { name: cols.email })).toHaveAttribute("aria-checked", "false");
-      const without = [cols.name, cols.phone, cols.sold, cols.visits, cols.discount, cols.last, cols.first];
+      await expect(colMenu.getByRole("menuitemcheckbox", { name: cols.email })).not.toContainText(BASE.blank);
+      const without = [cols.name, cols.phone, cols.sold, cols.visits, cols.last, cols.first];
       await expect(heads).toHaveText(without);
       await expect(table.locator('td[data-col="email"]')).toHaveCount(0);
       await page.keyboard.press("Escape");
@@ -1138,7 +1193,6 @@ test.describe("clients", () => {
       await byClients.click();
       await clientsMenu.getByRole("menuitem", { name: BASE.kinds.category }).click();
       await page.getByRole("group", { name: BASE.kinds.category }).getByRole("combobox").selectOption(label);
-      await find.click();
       await expect(trs).toHaveCount(2);
       await expect(shown).toHaveText(BASE.shown(1, 2, 2));
       expect(await names()).toEqual(two);
@@ -1191,7 +1245,6 @@ test.describe("clients", () => {
       await expect(shown).toHaveText(first(total));
       await byClients.click();
       await clientsMenu.getByRole("menuitem", { name: BASE.kinds.massSent }).click();
-      await find.click();
       await expect(trs).toHaveCount(2);
       expect(await names()).toEqual(two);
       // and it is among the client's own messages, in the queue
@@ -1285,7 +1338,9 @@ test.describe("clients", () => {
       await expect(shown).toHaveText(first(total - 1));
       await cog.click();
       await Promise.all([answered(), colMenu.getByRole("menuitemcheckbox", { name: cols.email }).click()]);
-      await expect(heads).toHaveText([cols.name, cols.phone, cols.email, cols.sold, cols.visits, cols.discount, cols.last, cols.first]);
+      await expect(colMenu.getByRole("menuitemcheckbox", { name: cols.email })).toHaveAttribute("aria-checked", "true");
+      // (nobody left in view has an e-mail: chosen, and stepped aside)
+      await expect(heads).toHaveText([cols.name, cols.phone, cols.sold, cols.visits, cols.last, cols.first]);
       await expectNoSideScroll(page);
     });
   });

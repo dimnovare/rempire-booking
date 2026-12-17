@@ -1,0 +1,53 @@
+/*
+ * «Клиенты», round 22 (the board «Клиенты»): what changed on the list and
+ * the card. Its own file: admin.css keeps the cl-, cb- and cc- rules it had.
+ *
+ * The list: the segments as chips that say how many clients each holds,
+ * the picked one dark (a choice, not the main action), with «По визитам»,
+ * «По клиентам» and the bin beside them in one row from 900px; a condition
+ * that is not whole yet has a dashed frame. On a phone the chips are a row
+ * that scrolls sideways under the search.
+ *
+ * The card: the client's numbers as tiles under his name, on every tab;
+ * «Отправить сообщение» is a button in the head beside the name.
+ */
+.cb-filterrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.cb .cb-segs { flex-wrap: nowrap; gap: 6px; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.cb .cb-segs::-webkit-scrollbar { display: none; }
+.cb-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 18px; background: var(--raise); color: var(--fg); font: 500 14px/18px var(--body); white-space: nowrap; }
+.cb-chip-n { color: var(--mute); font-weight: 400; font-variant-numeric: tabular-nums; }
+.cb-chip[aria-pressed="true"] { border-color: var(--sel); background: var(--sel); color: var(--raise); font-weight: 600; }
+.cb-chip[aria-pressed="true"] .cb-chip-n { color: inherit; font-weight: 400; }
+.cb-chip:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+@media (hover: hover) { .cb-chip:hover:not([aria-pressed="true"]) { border-color: var(--dim); } }
+@media (max-width: 899px) {
+  /* the chips run to the screen's edges and scroll there */
+  .cb .cb-segs { margin: 0 calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 0 max(16px, env(safe-area-inset-right, 0px)) 2px max(16px, env(safe-area-inset-left, 0px)); }
+}
+@media (min-width: 900px) {
+  .cb .cb-filterrow { gap: 8px 12px; }
+  .cb .cb-segs { flex: none; overflow: visible; }
+  .cb-chip { height: 32px; padding: 0 12px; border-radius: 16px; font-size: 12px; line-height: 16px; }
+  /* a thin line between the chips and the filters */
+  .cb-filterrow .cb-filters { gap: 8px; }
+  .cb-filterrow .cb-filters::before { content: ""; flex: none; width: 1px; height: 22px; margin-right: 4px; background: var(--line-2); }
+  /* a condition still being filled in: left out of the list until it is whole */
+  .cb .cb-cond.is-wait { border-style: dashed; border-color: var(--dim); }
+}
+
+/* ---------- the card: his numbers as tiles under the name ---------- */
+.cc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; }
+.cc-tile { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); }
+.cc-tile dt { color: var(--mute); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-tile dd { margin: 0; color: var(--fg); font: 600 18px/24px var(--body); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-tile dd.is-date { font-size: 15px; }
+.cc-tile small { color: var(--mute); font-size: 11px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* «Отправить сообщение» beside the name; lit while its form is open */
+.cc-sendbtn { flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raise); color: var(--fg); font: 500 13px/16px var(--body); white-space: nowrap; }
+.cc-sendbtn[aria-pressed="true"] { border-color: var(--sel); background: var(--sel); color: var(--raise); }
+@media (hover: hover) { .cc-sendbtn:hover:not([aria-pressed="true"]) { border-color: var(--dim); } }
+.cc-title-end { flex: none; display: flex; align-items: center; gap: 8px; }
+@media (min-width: 900px) {
+  .cc-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 16px; }
+  .cc-sendbtn { height: 32px; font-size: 12px; }
+}

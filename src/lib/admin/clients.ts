@@ -61,7 +61,7 @@ import { query, withTx, type Querier } from "../db";
 import { isLocale, type Locale } from "../i18n";
 import { normalizePhone } from "../phone";
 import { todayIn } from "../tz";
-import { cleanConds, condsSql, isClientSort, isJoin, PAGE_SIZE, PAGE_SIZES, type ClientSort, type Join } from "./client-filter";
+import { cleanConds, condsSql, isClientSort, isJoin, PAGE_SIZE, PAGE_SIZES, SEGMENTS, segmentConds, type ClientSort, type Join, type Segment } from "./client-filter";
 import { clientSeen, seenClientsSql } from "./client-scope";
 import { isUuid } from "./visits";
 
@@ -103,7 +103,8 @@ const STATS = `left join lateral (
            min(a.starts_at) filter (where a.starts_at <= $NOW) as first_visit,
            max(a.starts_at) filter (where a.starts_at <= $NOW) as last_visit,
            coalesce(sum(a.total_cents) filter (where a.starts_at <= $NOW and a.status <> 'no_show'), 0)::int as sold,
-           (count(*) filter (where a.starts_at <= $NOW and a.status <> 'no_show'))::int as sold_visits
+           (count(*) filter (where a.starts_at <= $NOW and a.status <> 'no_show'))::int as sold_visits,
+           (count(*) filter (where a.status = 'no_show'))::int as no_shows
       from appointments a
      where a.client_id = c.id and a.status <> 'cancelled'
   ) v on true`;
@@ -153,7 +154,7 @@ export type ClientList = {
   labels: string[];
 };
 
-type StatsRow = { visits: number; first_visit: Date | null; last_visit: Date | null; sold: number; sold_visits: number };
+type StatsRow = { visits: number; first_visit: Date | null; last_visit: Date | null; sold: number; sold_visits: number; no_shows: number };
 
 /**
  * What was typed in the search field, as a WHERE part: looked for inside
@@ -267,6 +268,24 @@ export async function countClients(q: Querier, found: { where: string; params: u
   return count?.n ?? 0;
 }
 
+/** The chips over the list: how many clients the login sees, and how many each segment leaves today. */
+export type SegmentCounts = { all: number } & Record<Segment, number>;
+
+/**
+ * The numbers on the list's chips (the board «Клиенты», round 22): the whole
+ * base as this login sees it, and each segment (client-filter.ts,
+ * `segmentConds`) for the salon's today. They are of the base, not of what
+ * is searched: a search or a condition does not change them.
+ */
+export async function segmentCounts(q: Querier, businessId: string, now = Date.now(), tz = TZ, who?: Holder): Promise<SegmentCounts> {
+  const today = todayIn(tz, now);
+  const [all, ...each] = await Promise.all([
+    countClients(q, clientWhere(businessId, {}, now, tz, who)),
+    ...SEGMENTS.map((s) => countClients(q, clientWhere(businessId, { conds: segmentConds(s, today), join: "and" }, now, tz, who))),
+  ]);
+  return { all, ...(Object.fromEntries(SEGMENTS.map((s, i) => [s, each[i]])) as Record<Segment, number>) };
+}
+
 /** One page of the client base: by name unless another column is asked for. `tz` is the salon's, for the conditions' days. */
 export async function listClients(q: Querier, businessId: string, filter: ClientFilter = {}, now = Date.now(), tz = TZ, who?: Holder): Promise<ClientList> {
   const found = clientWhere(businessId, filter, now, tz, who);
@@ -309,6 +328,8 @@ export type ClientDetail = ClientRow & {
   history: ClientVisit[];
   /** the visits «sold» is the sum of: begun, neither cancelled nor a no-show */
   soldVisits: number;
+  /** his visits marked «не пришёл» */
+  noShows: number;
   phone2: string | null;
   birthday: Birthday | null;
   gender: Gender | null;
@@ -385,7 +406,7 @@ async function readDetail(q: Querier, business: Business, id: string, now: numbe
             c.phone2_e164, c.birth_day, c.birth_month, c.birth_year, c.gender, c.importance, c.card_no, c.discount_pct,
             c.no_online, c.marketing_opt_out, c.push_opt_out, c.notify_off, c.anonymised_at,
             (select floor(extract(epoch from p.updated_at))::bigint::text from client_photo p where p.client_id = c.id) as photo_v,
-            v.visits, v.first_visit, v.last_visit, v.sold, v.sold_visits
+            v.visits, v.first_visit, v.last_visit, v.sold, v.sold_visits, v.no_shows
        from clients c ${STATS.replaceAll("$NOW", "$3")}
       where c.id = $1 and c.business_id = $2 and c.merged_into is null`,
     [id, business.id, new Date(now)],
@@ -433,6 +454,7 @@ async function readDetail(q: Querier, business: Business, id: string, now: numbe
     createdAt: ms(c.created_at),
     history: [...visits.filter((v) => v.ahead).reverse(), ...visits.filter((v) => !v.ahead)],
     soldVisits: c.sold_visits,
+    noShows: c.no_shows,
     phone2: c.phone2_e164,
     birthday: c.birth_day && c.birth_month ? { day: c.birth_day, month: c.birth_month, year: c.birth_year } : null,
     gender: (GENDERS as readonly string[]).includes(c.gender ?? "") ? (c.gender as Gender) : null,

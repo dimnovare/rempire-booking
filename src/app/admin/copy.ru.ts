@@ -658,6 +658,7 @@ export const ru = {
       xlsx: { sold: "Продано, €", discount: "Скидка, %" },
       // the segments
       segments: "Сегменты:",
+      all: "Все",
       segment: { new: "Новые", returning: "Повторные", lost: "Потерянные" } as Record<string, string>,
       segmentHint: {
         new: "Первый визит был в последние 30 дней",
@@ -669,13 +670,12 @@ export const ru = {
       byVisits: "По визитам",
       byClients: "По клиентам",
       clear: "Сбросить фильтры",
-      find: "Найти",
       conds: "Условия",
       join: "Как соединить условия",
       and: "И",
       or: "Или",
       condRemove: (name: string) => `Убрать условие «${name}»`,
-      condBad: "Заполните условие или уберите его.",
+      condWaits: "Незаполненное условие пока не учитывается: список считает без него.",
       condsFull: (n: number) => `Больше ${n} условий не добавить.`,
       kinds: {
         hasVisits: "Наличие визитов",
@@ -712,10 +712,9 @@ export const ru = {
       // the table
       cols: { name: "Имя", phone: "Телефон", email: "Email", sold: "Продано", visits: "Визиты", discount: "Скидка", last: "Последний визит", first: "Первый визит" },
       columns: "Столбцы",
+      blank: "пусто на странице",
       tickAll: "Выбрать всех на странице",
       tick: (name: string) => `Выбрать: ${name}`,
-      /** «31 октября 2026 г. в 12:30» */
-      at: (date: string, time: string) => `${date} в ${time}`,
       // the bottom bar
       perPage: "результатов на странице",
       perPageLabel: "Клиентов на странице",

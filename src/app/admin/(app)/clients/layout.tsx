@@ -20,7 +20,7 @@
 import { Suspense } from "react";
 import { listClientColumns } from "@/lib/admin/client-columns";
 import { listMay } from "@/lib/admin/client-scope";
-import { listClients } from "@/lib/admin/clients";
+import { listClients, segmentCounts } from "@/lib/admin/clients";
 import { listServices } from "@/lib/admin/services";
 import { listStaff } from "@/lib/admin/staff";
 import { requireAdmin } from "@/lib/auth/current";
@@ -48,8 +48,10 @@ async function Loaded() {
   const { user, business } = await requireAdmin();
   // the section itself: «Клиентская база»
   if (!canGroup(user, "clients")) return <NoRights />;
-  const [initial, columns, staff, services] = await Promise.all([
-    listClients(query, business.id, {}, Date.now(), business.timezone, user),
+  const now = Date.now();
+  const [initial, counts, columns, staff, services] = await Promise.all([
+    listClients(query, business.id, {}, now, business.timezone, user),
+    segmentCounts(query, business.id, now, business.timezone, user),
     listClientColumns(query, user.id),
     listStaff(query, business.id),
     listServices(query, business.id),
@@ -57,6 +59,7 @@ async function Loaded() {
   return (
     <ClientsView
       initial={initial}
+      counts={counts}
       tz={business.timezone}
       may={listMay(user)}
       columns={columns}
