@@ -408,8 +408,9 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
   const who = kind === "confirmation" || kind === "reminder" ? (o.greetName ?? "").replace(/\s+/g, " ").trim().slice(0, 60) : "";
   const hello = who ? HELLO[L](who) : "";
   const extra = (o.extra ?? "").trim();
-  const rules = kind === "cancelled" ? [phone ? CANCELLED[L].call(phone) : ""].filter(Boolean) : [cut > 0 ? k.cutoff(span) : "", phone ? k.call(phone) : ""].filter(Boolean);
-  const rulesHtml = (kind === "cancelled" ? [] : [cut > 0 ? esc(k.cutoff(span)) : "", phone ? withTel(k.call, phone) : ""]).filter(Boolean).join(" ");
+  // «Позже — по телефону» follows the cut-off line; with no cut-off it would hang alone, so the plain «Вопросы — по телефону» stands in.
+  const rules = kind === "cancelled" ? [phone ? CANCELLED[L].call(phone) : ""].filter(Boolean) : [cut > 0 ? k.cutoff(span) : "", phone ? (cut > 0 ? k.call : CANCELLED[L].call)(phone) : ""].filter(Boolean);
+  const rulesHtml = (kind === "cancelled" ? [] : [cut > 0 ? esc(k.cutoff(span)) : "", phone ? withTel(cut > 0 ? k.call : CANCELLED[L].call, phone) : ""]).filter(Boolean).join(" ");
 
   const text = [
     ...(hello ? [hello] : []),

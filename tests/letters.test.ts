@@ -800,4 +800,20 @@ describe("round 19: the greeting through the outbox", () => {
     await sendForVisit(query, again.visit.id, NOW, env);
     expect(letterTo("second@example.test").from).toBe('"Salon, Test" <noreply@example.test>');
   });
+  it("no online cut-off: the phone line stands alone, never «After that, please call» with nothing before it (Dim, 17.12)", () => {
+    const open = { ...business, settings: { ...business.settings, cancel_cutoff_min: 0 } } as typeof business;
+    for (const kind of ["reminder", "confirmation"] as const) {
+      const en = kind === "confirmation" ? confirmationLetter(visit(), { business: open, origin: ORIGIN, token: "tok_abcdefghijklmnopqrstuvwx", locale: "en" }) : visitLetter("reminder", visit(), { business: open, origin: ORIGIN, token: "tok_abcdefghijklmnopqrstuvwx", locale: "en" });
+      expect(en.text).not.toContain("After that");
+      expect(en.html).not.toContain("After that");
+      expect(en.text).toContain("Questions? Call +372 5555 0000.");
+      const ru = visitLetter(kind, visit(), { business: open, origin: ORIGIN, token: "tok_abcdefghijklmnopqrstuvwx", locale: "ru" });
+      expect(ru.text).not.toContain("Позже");
+      expect(ru.text).toContain("Вопросы — по телефону +372 5555 0000.");
+    }
+    // with a cut-off the pair stays as it was
+    const cut = confirmationLetter(visit(), { business, origin: ORIGIN, token: "tok_abcdefghijklmnopqrstuvwx", locale: "en" });
+    expect(cut.text).toContain("up to 24 h before your visit");
+    expect(cut.text).toContain("After that, please call +372 5555 0000.");
+  });
 });
