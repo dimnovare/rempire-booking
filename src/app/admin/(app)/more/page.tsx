@@ -1,19 +1,23 @@
 /**
  * /admin/more «Ещё»: the last tab of a phone's bottom bar (docs/apps.md,
  * «One app for Renat»; design artifact 53PfD3DxCRkbDyjwLVvBHB, Dim
- * 25.11.2026). On top, who is signed in; then three groups of rows, each
- * row only with its right (src/lib/admin/app-nav.ts, moreOf):
+ * 25.11.2026). On top, who is signed in; then three groups, each entry
+ * only with its right (src/lib/admin/app-nav.ts, moreOf):
  *
  *   - «Моё, как барбера», for a login linked to a barber: his time, a
  *     product sale, his sums with this month's amount. These are the barber
  *     app's own pages (/b), which open in this same frame with «Ещё» lit;
- *   - «Салон»: the sections that have no tab of their own, in the order and
- *     the folds of the sidebar's menu (sections.tsx, MENU): «Отчёты»,
- *     «Сотрудники» and «Настройки» open their pages under them; «Запросы»
- *     with how many wait (the red dot on «Ещё» says the same); the salon's
- *     notifications as «Уведомления клиентам», apart from this phone's
- *     pushes; «Продажа товара», which a wide screen has as a sidebar tile;
- *   - «Мой вход»: the logins and rights, this phone's pushes, the language.
+ *   - «Салон»: the sections that have no tab of their own, as tiles on one
+ *     screen (round 22, board 17 «Phones»): «Продажа товара» first, which a
+ *     wide screen has as a sidebar tile; «Запросы» with how many wait (the
+ *     red dot on «Ещё» says the same); «Сотрудники», «Услуги», «Каталог
+ *     товаров», «Счета» for a login linked to a barber, the salon's
+ *     «Уведомления» with «письма и SMS клиентам» under it (apart from this
+ *     phone's pushes), «Настройки» and «Отчёты». «Сотрудники», «Настройки» and
+ *     «Отчёты» fold their pages as the sidebar's groups do: a tap opens the
+ *     tile across the row with its pages under it;
+ *   - «Мой вход», still a list: the logins and rights, this phone's pushes,
+ *     the language.
  *
  * Under them, apart and in red, «Выйти на этом телефоне». A wide screen has
  * every section in the sidebar and no link to this page.
@@ -30,12 +34,15 @@ import { todayIn } from "@/lib/tz";
 import { LANG_NAMES } from "../../copy";
 import { Wait } from "../../lang";
 import { getA } from "../../lang-server";
+import { SectionIcon } from "../sections";
 import { whoAmI } from "../who";
 import { LangRow, LogoutButton, PushRow } from "./account-rows";
+import "./more.css";
 import { RequestsRow } from "./requests-row";
 import { SaleRow } from "./sale-row";
 
 const MINE: Record<MineRow, string> = { time: "/b/time", sell: "/b/sell", money: "/b/money" };
+const MINE_ICON: Record<MineRow, string> = { time: "sched", sell: "bag", money: "inv" };
 const HREF: Record<Exclude<SalonRow, "sale" | "requests">, string> = {
   staff: "/admin/staff",
   schedule: "/admin/schedule",
@@ -80,12 +87,20 @@ async function Loaded() {
     money = M.moneyHint(month, euroText(st.owedCents));
   }
   const mineWords: Record<MineRow, [string, string]> = { time: [M.time, M.timeHint], sell: [M.sell, M.sellHint], money: [M.money, money] };
-  const page = (k: Exclude<SalonRow, "sale" | "requests">, label: string, hint?: string, sub?: boolean) => (
+  /** A section's tile: its icon, its name, a few words under it. */
+  const tile = (k: Exclude<SalonRow, "sale" | "requests">, icon: string, label: string, hint?: string) => (
     <li key={k}>
-      <Link className={`adm-item mo-row${sub ? " mo-sub" : ""}`} href={HREF[k]} prefetch={false}>
+      <Link className="adm-item mo-row mo-tile" href={HREF[k]} prefetch={false}>
+        <TileFace icon={icon} label={label} hint={hint} />
+      </Link>
+    </li>
+  );
+  /** A page inside a fold: a row under the open tile. */
+  const sub = (k: Exclude<SalonRow, "sale" | "requests">, label: string) => (
+    <li key={k}>
+      <Link className="adm-item mo-row mo-sub" href={HREF[k]} prefetch={false}>
         <span className="tx">
           <b>{label}</b>
-          {hint && <small>{hint}</small>}
         </span>
       </Link>
     </li>
@@ -111,15 +126,12 @@ async function Loaded() {
       {rows.mine.length > 0 && (
         <section className="mo-group" aria-labelledby="mo-mine">
           <h2 id="mo-mine">{M.mineGroup}</h2>
-          <ul className="mo-list">
+          <ul className="mo-tiles">
             {rows.mine.map((k) => (
               <li key={k}>
                 {/* the barber app's half has its own root layout: a plain link */}
-                <a className="mo-row" href={MINE[k]}>
-                  <span className="tx">
-                    <b>{mineWords[k][0]}</b>
-                    {mineWords[k][1] && <small>{mineWords[k][1]}</small>}
-                  </span>
+                <a className="mo-row mo-tile" href={MINE[k]}>
+                  <TileFace icon={MINE_ICON[k]} label={mineWords[k][0]} hint={mineWords[k][1]} />
                 </a>
               </li>
             ))}
@@ -130,26 +142,28 @@ async function Loaded() {
       {(rows.salon.length > 0 || rows.settings.length > 0) && (
         <section className="mo-group" aria-labelledby="mo-salon">
           <h2 id="mo-salon">{M.salonGroup}</h2>
-          <ul className="mo-list">
-            {reports.length > 0 && (
-              <Fold label={A.nav.reports}>{reports.map((k) => page(k, A.nav[k], undefined, true))}</Fold>
+          <ul className="mo-tiles">
+            {has("sale") && (
+              <li>
+                <SaleRow />
+              </li>
             )}
-            {team.length > 0 && (
-              <Fold label={A.nav.team} hint={M.teamHint}>
-                {team.map((k) => page(k, k === "staff" ? A.nav.staffList : A.nav.schedule, undefined, true))}
-              </Fold>
-            )}
-            {has("services") && page("services", A.nav.services)}
-            {has("catalogue") && page("catalogue", A.nav.catalogue)}
             {has("requests") && (
               <li>
                 <RequestsRow />
               </li>
             )}
-            {has("invoices") && page("invoices", A.nav.invoices)}
-            {has("notifications") && page("notifications", M.notifySalon, M.notifySalonHint)}
+            {team.length > 0 && (
+              <Fold icon="staff" label={A.nav.team} hint={M.teamHint}>
+                {team.map((k) => sub(k, k === "staff" ? A.nav.staffList : A.nav.schedule))}
+              </Fold>
+            )}
+            {has("services") && tile("services", "svc", A.nav.services)}
+            {has("catalogue") && tile("catalogue", "box", A.nav.catalogue)}
+            {has("invoices") && tile("invoices", "inv", A.nav.invoices)}
+            {has("notifications") && tile("notifications", "bell", A.nav.notifications, M.notifySalonHint)}
             {rows.settings.length > 0 && (
-              <Fold label={A.nav.settings} hint={M.settingsHint}>
+              <Fold icon="cog" label={A.nav.settings} hint={M.settingsHint}>
                 {rows.settings.map((k: SettingsRow) => (
                   <li key={k}>
                     <Link className="adm-item mo-row mo-sub" href={FAV_HREF[k]} prefetch={false}>
@@ -161,10 +175,10 @@ async function Loaded() {
                 ))}
               </Fold>
             )}
-            {has("sale") && (
-              <li>
-                <SaleRow />
-              </li>
+            {reports.length > 0 && (
+              <Fold icon="rep" label={A.nav.reports}>
+                {reports.map((k) => sub(k, A.nav[k]))}
+              </Fold>
             )}
           </ul>
         </section>
@@ -200,16 +214,32 @@ async function Loaded() {
   );
 }
 
-/** A row that opens its pages under it, as the sidebar's groups do («Отчёты», «Сотрудники», «Настройки»). */
-function Fold({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+/** What a tile shows: the section's icon in a small square, its name, and the few words under it. */
+function TileFace({ icon, label, hint }: { icon: string; label: string; hint?: string }) {
   return (
-    <li>
+    <>
+      <span className="mo-ic" aria-hidden="true">
+        <SectionIcon name={icon} size={17} />
+      </span>
+      <span className="tx">
+        <b>{label}</b>
+        {hint && <small>{hint}</small>}
+      </span>
+    </>
+  );
+}
+
+/**
+ * A tile that opens its pages under it, as the sidebar's groups do
+ * («Сотрудники», «Настройки», «Отчёты»): open, it takes the whole row
+ * (more.css) and lists its pages.
+ */
+function Fold({ icon, label, hint, children }: { icon: string; label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <li className="mo-tile-fold">
       <details className="mo-fold">
-        <summary className="mo-row">
-          <span className="tx">
-            <b>{label}</b>
-            {hint && <small>{hint}</small>}
-          </span>
+        <summary className="mo-row mo-tile">
+          <TileFace icon={icon} label={label} hint={hint} />
         </summary>
         <ul className="mo-subs">{children}</ul>
       </details>

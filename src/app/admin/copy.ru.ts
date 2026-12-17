@@ -1964,9 +1964,10 @@ export const ru = {
     money: "Мои расчёты",
     moneyHint: (month: string, sum: string) => `${month}: ${sum} к оплате`,
     teamHint: "список, график работы",
-    notifySalon: "Уведомления клиентам",
-    notifySalonHint: "письма и SMS",
-    settingsHint: "бренд, контакты, галерея, онлайн-запись, праздники",
+    // the tile «Уведомления» (round 22, board 17: the sidebar's name), whose words under it say whom they reach
+    notifySalonHint: "письма и SMS клиентам",
+    // under the tile «Настройки» on «Ещё» (round 22, board 17): short; «Онлайн-запись» is in the fold, the gallery in «Бренд и фото»
+    settingsHint: "бренд, контакты, праздники",
     access: "Доступ",
     accessHint: "входы и права",
     notify: "Пуш на этом телефоне",
