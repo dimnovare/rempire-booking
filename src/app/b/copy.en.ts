@@ -461,7 +461,7 @@ export const en: Copy = {
     monthsFor: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
     owedFor: (m: string) => `Due to REMPIRE for ${m}`,
     client: (n: number) => `Sales to clients · ${n} pcs`,
-    commission: (pct: string) => `Minus your ${pct}`,
+    commission: (pct: string) => `Your ${pct} of sales`,
     self: (n: number) => `Products for me · ${n} pcs`,
     rent: "Chair rent",
     owed: "Total",

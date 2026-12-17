@@ -32,6 +32,16 @@ test.describe("«Ещё»", () => {
     expect(await smallTargets(page)).toEqual([]);
   });
 
+  test("«Мои расчёты» from here: his share said as his, in green (round 22, board 17)", async ({ page }) => {
+    await page.goto("/b/more");
+    await hydrated(page);
+    await page.getByRole("link", { name: B.money.title }).click();
+    await page.waitForURL((u) => u.pathname === "/b/money");
+    const line = page.locator(".bx-dl dt.is-ok");
+    await expect(line).toHaveText(new RegExp(`^${B.money.commission("PCT").replace("PCT", "[\\d,. /]+%")}$`));
+    await expect(page.locator(".bx-dl dd.is-ok")).toBeVisible();
+  });
+
   test("Eesti, then Русский again: the whole app follows his login", async ({ page }) => {
     await page.goto("/b/more");
     await hydrated(page);

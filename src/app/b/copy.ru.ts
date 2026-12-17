@@ -509,7 +509,8 @@ export const ru = {
     monthsFor: ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"],
     owedFor: (m: string) => `К оплате REMPIRE за ${m}`,
     client: (n: number) => `Продажи клиентам · ${n} шт.`,
-    commission: (pct: string) => `Минус ваши ${pct}`,
+    // his share, said as his (round 22, board 17); green on purpose: it is in his favour (money/page.tsx)
+    commission: (pct: string) => `Ваши ${pct} с продаж`,
     self: (n: number) => `Товары себе · ${n} шт.`,
     rent: "Аренда места",
     owed: "Итого",

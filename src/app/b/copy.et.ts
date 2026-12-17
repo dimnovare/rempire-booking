@@ -462,7 +462,7 @@ export const et: Copy = {
     monthsFor: ["jaanuari", "veebruari", "märtsi", "aprilli", "mai", "juuni", "juuli", "augusti", "septembri", "oktoobri", "novembri", "detsembri"],
     owedFor: (m: string) => `REMPIRE-le tasuda ${m} eest`,
     client: (n: number) => `Müük klientidele · ${n} tk`,
-    commission: (pct: string) => `Miinus sinu ${pct}`,
+    commission: (pct: string) => `Sinu ${pct} müükidelt`,
     self: (n: number) => `Tooted endale · ${n} tk`,
     rent: "Töökoha üür",
     owed: "Kokku",
