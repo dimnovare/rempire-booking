@@ -14,4 +14,6 @@ export const E2E_HTTPS_URL = `https://${E2E_HOST}:${E2E_HTTPS_PORT}`;
 /** Where e2e/server.mjs writes the server's log (the login codes are in it). */
 export const OUT = path.join(__dirname, ".out");
 export const SERVER_LOG = path.join(OUT, "server.log");
+/** The e2e server's WHATSAPP_APP_SECRET (e2e/server.mjs, the same words): a test value, for signing the webhook's statuses. */
+export const E2E_WHATSAPP_SECRET = "e2e-only-whatsapp-app-secret-not-real";
 export const authFile = (who: string) => path.join(OUT, "auth", `${who}.json`);

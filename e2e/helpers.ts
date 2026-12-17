@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test as base, expect, type APIRequestContext, type APIResponse, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { ru as A } from "../src/app/admin/copy.ru";
@@ -6,7 +6,7 @@ import { ru as B } from "../src/app/b/copy.ru";
 import { LOGIN } from "../src/components/login/words";
 import { GROUPS, rightDef, type RightKey } from "../src/lib/auth/rights-catalogue";
 import { addDays, DEMO, demoWorkday } from "../tools/demo-structure.mjs";
-import { authFile, SERVER_LOG } from "./env";
+import { authFile, E2E_WHATSAPP_SECRET, SERVER_LOG } from "./env";
 
 /** The login page's words (one set for both apps). */
 export const L = LOGIN.ru;
@@ -170,6 +170,45 @@ export function bookingCode(phone: string, from = 0): string | null {
   }
   return code;
 }
+/** How many SMS went to that number after `from`. */
+export function smsCount(phone: string, from = 0): number {
+  return readFileSync(SERVER_LOG, "utf8").slice(from).split(`[sms:console] to=${e164(phone)} `).length - 1;
+}
+
+/**
+ * The booking code that went by WhatsApp (src/lib/whatsapp.ts): the e2e
+ * server prints it «[whatsapp:console] to=+372… template=… wamid=…», then
+ * the template's parameters (the code). The newest after `from`.
+ */
+export function whatsappCode(phone: string, from = 0): { code: string; wamid: string } | null {
+  const text = readFileSync(SERVER_LOG, "utf8").slice(from);
+  const marker = `[whatsapp:console] to=${e164(phone)} `;
+  let out: { code: string; wamid: string } | null = null;
+  for (let at = text.indexOf(marker); at >= 0; at = text.indexOf(marker, at + marker.length)) {
+    const head = text.indexOf("\n", at);
+    if (head < 0) break;
+    const end = text.indexOf("\n", head + 1);
+    const wamid = /wamid=(\S+)/.exec(text.slice(at, head))?.[1];
+    const code = /^(\d{4})\s*$/.exec(text.slice(head + 1, end < 0 ? undefined : end))?.[1];
+    if (wamid && code) out = { code, wamid };
+  }
+  return out;
+}
+export async function waitWhatsAppCode(phone: string, from: number): Promise<{ code: string; wamid: string }> {
+  let out: { code: string; wamid: string } | null = null;
+  await expect.poll(() => (out = whatsappCode(phone, from)), { message: `a WhatsApp code to ${phone}` }).not.toBeNull();
+  return out!;
+}
+
+/** Meta's webhook telling one message's status, signed as Meta signs it (with the e2e server's test secret). */
+export async function postWhatsAppStatus(request: APIRequestContext, wamid: string, status: "sent" | "delivered" | "read" | "failed"): Promise<APIResponse> {
+  const s: Record<string, unknown> = { id: wamid, status, timestamp: String(Math.floor(Date.now() / 1000)), recipient_id: "37255550000" };
+  if (status === "failed") s.errors = [{ code: 131026, title: "Message undeliverable" }];
+  const body = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "0", changes: [{ field: "messages", value: { messaging_product: "whatsapp", statuses: [s] } }] }] });
+  const sig = createHmac("sha256", E2E_WHATSAPP_SECRET).update(body).digest("hex");
+  return request.post("/api/webhooks/whatsapp", { headers: { "content-type": "application/json", "x-hub-signature-256": `sha256=${sig}` }, data: body });
+}
+
 /** Wait for a new code to that number, printed after `from`. */
 export async function waitBookingCode(phone: string, from: number): Promise<string> {
   let code: string | null = null;
