@@ -19,15 +19,12 @@ test.describe("«Ещё»", () => {
     const kinds = push.getByRole("switch");
     // «Праздник через месяц» since round 20 (holiday_ahead)
     await expect(kinds).toHaveCount(6);
-    // a kind switched off stays off after a reload, and back on
-    const plan = push.getByRole("switch", { name: B.push.kinds.day_plan });
-    await expect(plan).toBeChecked();
-    await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), plan.uncheck()]);
-    await page.reload();
-    await expect(page.getByRole("switch", { name: B.push.kinds.day_plan })).not.toBeChecked();
-    await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), page.getByRole("switch", { name: B.push.kinds.day_plan }).check()]);
-    await page.reload();
-    await expect(page.getByRole("switch", { name: B.push.kinds.day_plan })).toBeChecked();
+    // round 22 (board 17): without the keys the kinds stay listed with what is chosen, greyed and not to be
+    // changed, and a line says why (a kind's choice is kept by the server: tests/push.test.ts, setNotify)
+    for (const k of await kinds.all()) await expect(k).toBeDisabled();
+    await expect(push.getByRole("switch", { name: B.push.kinds.day_plan })).toBeChecked();
+    await expect(push.getByText(B.push.kindsOff)).toBeVisible();
+    await expect(push.getByRole("group", { name: B.push.kindsTitle })).toHaveAccessibleDescription(B.push.kindsOff);
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
   });

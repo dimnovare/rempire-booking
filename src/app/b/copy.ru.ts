@@ -408,6 +408,8 @@ export const ru = {
     denied: "Уведомления запрещены в настройках телефона. Разрешите их для REMPIRE Team и нажмите ещё раз.",
     failed: "Не получилось включить. Попробуйте ещё раз.",
     kindsTitle: "Что присылать",
+    // under «Что присылать» while the server has no keys: the switches are there, greyed (round 22, board 17)
+    kindsOff: "Выбрать можно, когда уведомления подключат.",
     phones: (n: number) => `Телефонов с уведомлениями: ${n}`,
     kinds: {
       visit_new: "Новая запись ко мне",
@@ -442,8 +444,8 @@ export const ru = {
     demoShop: "Демо-товары",
     client: "Клиенту",
     self: "Себе",
+    // the search field says what to type (round 22, board 17): no «или …» before it
     search: "Название товара",
-    searchHint: "или название товара",
     scan: "Сканировать штрихкод",
     photo: "Фото",
     photoHint: "Фото: снимите товар, если нет штрихкода.",

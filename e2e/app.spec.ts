@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { COPY } from "../src/lib/i18n";
 import { DEMO_REVIEWS } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asBarber, B, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, test } from "./helpers";
+import { A, asBarber, B, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, smallTargets, test } from "./helpers";
 
 /**
  * The client app (docs/apps.md): the booking site with its own manifest and
@@ -510,5 +510,26 @@ test.describe("a product by photo", () => {
     const [picture] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: B.sell.gallery }).click()]);
     expect(await picture.element().getAttribute("capture")).toBeNull();
     await expectNoSideScroll(page);
+  });
+});
+
+/** «Продать» (round 22, board 17): the field says «Название товара»; today's sales with their time, the day's count and sum, «Отменить». */
+test.describe("today's sales", () => {
+  test.use(asBarber);
+
+  test("a sale shows under «Сегодня» with its time, the day adds it up, «Отменить» takes it back", async ({ page }) => {
+    await page.goto("/b/sell");
+    await hydrated(page);
+    await page.getByPlaceholder(B.sell.search, { exact: true }).fill("pocket comb");
+    await page.locator(".bx-sell-find .bx-row", { hasText: "Pocket Comb" }).click();
+    await page.getByRole("button", { name: new RegExp(`^${B.sell.sellFor("").trim()}`) }).click();
+    await expect(page.locator(".bx-sell-msg")).toContainText(B.sell.sold);
+    const row = page.locator(".bx-sale", { hasText: "Pocket Comb × 1" }).first();
+    await expect(row.locator("small").first()).toHaveText(new RegExp(`^\\d\\d:\\d\\d · ${B.money.mode.client}`));
+    await expect(page.locator(".bx-sell-foot > span").first()).toHaveText(new RegExp(`^\\d+ [а-я]+ · \\d+,\\d\\d €$`));
+    await row.getByRole("button", { name: B.sell.undo, exact: true }).click();
+    await expect(row.locator("small").first()).toContainText(B.sell.undone);
+    await expectNoSideScroll(page);
+    expect(await smallTargets(page)).toEqual([]);
   });
 });

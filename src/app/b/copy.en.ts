@@ -366,6 +366,7 @@ export const en: Copy = {
     denied: "Notifications are blocked in the phone's settings. Allow them for REMPIRE Team and tap again.",
     failed: "Could not turn them on. Try again.",
     kindsTitle: "What to send",
+    kindsOff: "You can choose once notifications are connected.",
     phones: (n: number) => `Phones with notifications: ${n}`,
     kinds: {
       visit_new: "A new visit with me",
@@ -399,7 +400,6 @@ export const en: Copy = {
     client: "To a client",
     self: "For me",
     search: "Product name",
-    searchHint: "or the product name",
     scan: "Scan a barcode",
     photo: "Photo",
     photoHint: "Photo: take a picture of the product if it has no barcode.",

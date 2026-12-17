@@ -5,13 +5,16 @@
  * test, and choose which kinds come. The button is never lime when the
  * server has no VAPID keys: «on» must mean something can reach the phone.
  * An iPhone gets push only in the installed app (iOS 16.4+); in Safari the
- * panel says so and points to the install guide.
+ * panel says so and points to the install guide. While the server has no
+ * keys the kinds are still listed with what is chosen, greyed and not to
+ * be changed (round 22, board 17): nothing would come either way.
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useB } from "../../lang";
 import { swRegistration } from "../../sw-register";
 import { detectPlatform, isStandalone } from "../../use-install";
+import "./more.css";
 import { setPushKind, subscribePush, testPush, unsubscribePush } from "./push-actions";
 
 type Props = { configured: boolean; publicKey: string; endpoints: string[]; kinds: { kind: string; on: boolean }[]; owner: boolean };
@@ -166,8 +169,13 @@ export function PushPanel({ configured, publicKey, endpoints, kinds, owner }: Pr
       )}
       {endpoints.length > 0 && <p className="adm-meta">{P.phones(endpoints.length)}</p>}
 
-      <fieldset className="bx-kinds">
+      <fieldset className="bx-kinds" disabled={!configured} aria-describedby={configured ? undefined : "bx-kinds-off"}>
         <legend className="adm-h2">{P.kindsTitle}</legend>
+        {!configured && (
+          <p className="adm-meta bx-kinds-off" id="bx-kinds-off">
+            {P.kindsOff}
+          </p>
+        )}
         {kinds.map((k) => (
           <label key={k.kind} className="adm-check bx-kind">
             <span>{P.kinds[k.kind] ?? k.kind}</span>

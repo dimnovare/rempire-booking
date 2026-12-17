@@ -366,6 +366,7 @@ export const et: Copy = {
     denied: "Teavitused on telefoni seadetes keelatud. Lubage need REMPIRE Teamile ja vajutage uuesti.",
     failed: "Sisselülitamine ei õnnestunud. Proovige uuesti.",
     kindsTitle: "Mida saata",
+    kindsOff: "Valida saab siis, kui teavitused on ühendatud.",
     phones: (n: number) => `Teavitustega telefone: ${n}`,
     kinds: {
       visit_new: "Uus broneering minule",
@@ -399,7 +400,6 @@ export const et: Copy = {
     client: "Kliendile",
     self: "Endale",
     search: "Toote nimi",
-    searchHint: "või toote nimi",
     scan: "Skanni vöötkood",
     photo: "Foto",
     photoHint: "Foto: pildista toodet, kui vöötkoodi pole.",

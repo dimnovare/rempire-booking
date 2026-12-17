@@ -1,7 +1,8 @@
 /**
  * /b/sell «Продать» (Phase C, C3 and C7): scan, search or photograph a shop
  * product, to a client or for himself, see the price and his 17 % before
- * the tap, and undo within a few minutes. Today's sales are under it.
+ * the tap, and undo within a few minutes. Today's sales are under it, each
+ * with its time, and the day's count and sum (round 22, board 17).
  */
 import { Suspense } from "react";
 import { requireStaff } from "@/lib/auth/current";
