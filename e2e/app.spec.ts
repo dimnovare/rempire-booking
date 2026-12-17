@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { COPY } from "../src/lib/i18n";
 import { DEMO_REVIEWS } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asBarber, B, expect, expectNoSideScroll, hydrated, keyboardDown, logMark, passBookingCode, smallTargets, test } from "./helpers";
+import { A, asBarber, B, demoId, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, postBooking, smallTargets, tallinnDate, test, workdayFrom } from "./helpers";
 
 /**
  * The client app (docs/apps.md): the booking site with its own manifest and
@@ -57,7 +57,6 @@ async function bookMilena(page: Page, phone: string, dayIndex = 3, snap: (name: 
   await expect(page.getByRole("heading", { level: 1, name: c.visitDetails })).toBeVisible();
   await page.locator("#f-name").fill("App Test Client");
   await page.locator("#f-phone").fill(phone);
-  await keyboardDown(page);
   await page.getByRole("button", { name: c.book, exact: true }).click();
   await expect(page.getByText(c.errConsent)).toBeVisible();
   // the policy's link opens the policy in a new tab and leaves the tick and the form as they were
@@ -70,8 +69,8 @@ async function bookMilena(page: Page, phone: string, dayIndex = 3, snap: (name: 
   await page.locator("#f-consent").click();
   await expect(page.locator("#f-consent")).toHaveAttribute("aria-checked", "true");
   await snap("4-details");
-  // the «Записаться» bar with the step's one «Итого»: rounded on top, as the services bar (round 20, board 19)
-  expect(await page.locator(".pay-in").evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
+  // the «Записаться» panel: rounded on top, as the services bar (round 20)
+  expect(await page.locator(".foot").evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
   if (tooManyFirst) {
     // many bookings from this address lately (src/lib/booking-limit.ts): «call the salon», with the call
     await page.route("**/api/bookings", (r) => r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "too_many" }) }), { times: 1 });
@@ -554,5 +553,63 @@ test.describe("today's sales", () => {
     await expect(row.locator("small").first()).toContainText(B.sell.undone);
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
+  });
+});
+
+/**
+ * «REMPIRE на экране телефона» at the foot of the visit page only on a phone (Dim, 17.12.2026): a computer
+ * (a fine pointer, a wide window) never gets it, whatever its browser calls itself. A visit of Milena's far
+ * ahead, booked through the API as the page books it, then cancelled.
+ */
+test.describe("the visit page: the install card only on a phone", () => {
+  async function openVisit(page: Page, project: string, desk: boolean) {
+    // six to eight weeks ahead (the horizon is 60 days), a day of its own for each phone and screen
+    const day = workdayFrom("milena", tallinnDate(44 + (project === "iphone" ? 6 : 0) + (desk ? 3 : 0)));
+    const staff = demoId("staff", "milena");
+    const service = demoId("service", "clip");
+    const res = await page.request.get(`/api/slots?services=${service}&staff=${staff}&from=${day}&days=1`);
+    const slots = ((await res.json()) as { days: { d: string; s: [number, string, number][] }[] }).days[0]?.s ?? [];
+    expect(slots.length, `Milena's free times on ${day}`).toBeGreaterThan(0);
+    const slot = slots[slots.length - 1];
+    const r = await postBooking(page.request, `e2e-install-card-${project}-${desk ? "desk" : "phone"}-${day}`, {
+      serviceIds: [service],
+      staffId: staff,
+      startsAt: new Date(slot[0]).toISOString(),
+      extraCents: slot[2] ?? 0,
+      name: "Install Card Client",
+      phone: `+372 5555 06${project === "iphone" ? "2" : "1"}${desk ? "2" : "1"}`,
+      locale: "ru",
+      smsReminder: false,
+    });
+    expect([200, 201]).toContain(r.status());
+    await page.goto(((await r.json()) as { manageUrl: string }).manageUrl);
+    await hydrated(page);
+    await expect(page.getByRole("heading", { level: 2, name: c.services, exact: true })).toBeVisible();
+  }
+  async function cancel(page: Page) {
+    await page.getByRole("button", { name: c.cancel }).click();
+    await page.getByRole("button", { name: c.cancelYes }).click();
+    await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
+  }
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    test("shown at the foot", async ({ page }, info) => {
+      await openVisit(page, info.project.name, false);
+      await expect(page.getByRole("region", { name: c.install.title })).toBeVisible();
+      await cancel(page);
+    });
+  });
+
+  test.describe("on a computer", () => {
+    test.use({ viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false });
+    test("never shown", async ({ page }, info) => {
+      await openVisit(page, info.project.name, true);
+      // the browser still calls itself a phone here (the project's device), so the card is made; the screen hides it
+      await expect(page.locator(".install")).toHaveCount(1);
+      await expect(page.locator(".install")).toBeHidden();
+      await expect(page.getByRole("region", { name: c.install.title })).toHaveCount(0);
+      await cancel(page);
+    });
   });
 });

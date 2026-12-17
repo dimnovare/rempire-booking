@@ -7,9 +7,10 @@
      - «Ваши данные» with the header «Детали записи» has, no rule under it;
        «Услуги» a 16 px label inside the first card;
      - the extra fee as an add-on under the services;
-     - the consent row as one target after a hairline;
-     - one «Итого», in a bar at the screen's bottom beside «Записаться»,
-       in the white panel of the services step's basket. */
+     - the consent row as one target after a hairline.
+   The total and «Записаться» stay as they were (Dim: «итог оставить как
+   есть»): globals.css .sum-total, .total-blk, .foot. The bar below is the
+   code step's, with «Подтвердить». */
 
 /* the visit: «Услуги» as a label, the extra fee as an add-on */
 .dt .blk.top { padding-bottom: 20px; }
@@ -55,16 +56,11 @@
 .agree.err .check { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 .agree .ferr { margin: 4px 0 0 36px; }
 
-/* «Итого» and «Записаться»: fixed at the screen's bottom, the basket's white panel */
+/* the code step's «Подтвердить»: fixed at the screen's bottom, the basket's white panel */
 .app.has-pay { padding-bottom: calc(104px + var(--safe-b)); }
-.pay { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; justify-content: center; pointer-events: none; transition: transform .18s ease-out, visibility .18s; }
+.pay { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; justify-content: center; pointer-events: none; }
 .pay-in { pointer-events: auto; width: 100%; max-width: 600px; display: flex; align-items: center; gap: 16px; background: var(--surface); border-top: 1px solid var(--line); border-radius: 24px 24px 0 0; box-shadow: 0 12px 48px rgba(6, 19, 51, .24); padding: 12px var(--gut-r) calc(24px + var(--safe-b)) var(--gut-l); }
-.pay-sum { flex: none; min-width: 84px; display: flex; flex-direction: column; }
-.pay-sum small { font-size: 12px; line-height: 16px; color: var(--ink-2); }
-.pay-sum b { font: 700 20px/24px var(--body); font-variant-numeric: tabular-nums; }
 .pay .btn { flex: 1; width: auto; }
-/* a phone's keyboard is up: the bar steps away, so it never covers the field */
-.pay.away { transform: translateY(110%); visibility: hidden; }
 
 /* The code step («Подтвердите номер», Dim 17.12.2026): one card, the code
    in the middle as four rounded boxes drawn over ONE real input (so the

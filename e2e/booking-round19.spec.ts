@@ -4,7 +4,7 @@ import { COPY } from "../src/lib/i18n";
 import { localParts, zonedToUtc } from "../src/lib/tz";
 import { addDays, DEMO, demoHours } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, keyboardDown, logMark, passBookingCode, tallinnDate, test, toast, TZ } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, tallinnDate, test, toast, TZ } from "./helpers";
 
 /**
  * The booking form after Dim's round 19 (12.12.2026, docs/client-flow.md):
@@ -14,8 +14,8 @@ import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, keyboardDown,
  * barbers to choose from behind the barber's pencil, and the reminder as a
  * short list. Board 19 (Dim, 17.12.2026) at the end: the reminder as a
  * field (the page's own list on a computer, the OS one on a phone) with its
- * line, one «Итого» in the bar, the bar away while a phone types, the whole
- * consent row as the tick's target.
+ * line, the whole consent row as the tick's target; the total and
+ * «Записаться» as they were (Dim: «итог оставить как есть»).
  *
  * Fake clients only. Days two weeks and more ahead, so the visits the other
  * specs make stand in nobody's way; the one visit booked here (Milena's,
@@ -387,8 +387,7 @@ test.describe("the booking form, round 19", () => {
     await expect(details(page)).toBeVisible();
     await expect(who(page)).toHaveText(name);
     expect((await when(page).innerText()).slice(0, 5)).toBe(t0.slice(0, 5));
-    // the step's one «Итого», in the bar beside «Записаться» (board 19)
-    await expect(page.locator(".pay-sum")).toContainText(price);
+    await expect(page.locator(".sum-total")).toContainText(price);
     await formKept(page, phone);
 
     // the pencil again: he is the one ticked; «Назад» leaves him
@@ -472,7 +471,6 @@ test.describe("the booking form, round 19", () => {
     await page.locator("#f-comment").fill("E2E: the reminder now");
     await expect(remindList(page)).toHaveCount(0);
     await shot(page, "6-no-reminder");
-    await keyboardDown(page);
     const from = logMark();
     await page.getByRole("button", { name: c.book, exact: true }).click();
     await passBookingCode(page, phone, from, c);
@@ -674,30 +672,10 @@ test.describe("the details step, board 19", () => {
     expect(body.reminderMin).toBe(60);
   });
 
-  test("one «Итого», in the bar at the screen's bottom; the bar steps away while a field has the keyboard; the whole consent row ticks the box", async ({ page }, info) => {
+  test("the whole consent row ticks the box; the policy's link only opens the policy", async ({ page }, info) => {
     const day = dayWhere(tallinnDate(info.project.name === "iphone" ? 18 : 16), ["milena"]);
     await toDetails(page, { b: "milena", services: [CLIP], date: day });
-    const bar = page.locator(".pay");
-    // one «Итого» on the step, the bar's, beside «Записаться»: none in the services' card, no card of its own
-    await expect(page.getByText(c.total, { exact: true })).toHaveCount(1);
-    await expect(bar.getByText(c.total, { exact: true })).toBeVisible();
-    await expect(bar.getByRole("button", { name: c.book, exact: true })).toBeVisible();
-    await expect(page.locator(".sum-total")).toHaveCount(0);
-    // at the screen's bottom, rounded on top as the services' basket
-    const vh = page.viewportSize()!.height;
-    const panel = page.locator(".pay-in");
-    const pb = (await panel.boundingBox())!;
-    expect(Math.abs(pb.y + pb.height - vh)).toBeLessThanOrEqual(1);
-    expect(await panel.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
     await expectNoSideScroll(page);
-
-    // a field with the keyboard: the bar steps away, so it never covers the field
-    for (const id of ["#f-phone", "#f-comment"]) {
-      await page.locator(id).click();
-      await expect(page.locator(id)).toBeFocused();
-      await expect(bar).toBeHidden();
-    }
-    await shot(page, "b19-phone-typing");
 
     // the consent: after a hairline, one row of 48 px or more; a press anywhere in it ticks the box
     const row = page.locator(".ag");
@@ -707,8 +685,6 @@ test.describe("the details step, board 19", () => {
     // the row's far end, above the words: neither the box nor the words, still the row
     await row.click({ position: { x: rb.width - 4, y: 4 } });
     await expect(tick(page)).toHaveAttribute("aria-checked", "true");
-    // the keyboard gone, the bar is back
-    await expect(bar).toBeVisible();
     // the words untick it, the box ticks it again
     await page.locator("#f-consent-words").click({ position: { x: 4, y: 4 } });
     await expect(tick(page)).toHaveAttribute("aria-checked", "false");
@@ -796,12 +772,7 @@ test.describe("the details step, board 19, on a computer", () => {
     const start = zonedToUtc(day, (await when(page).innerText()).slice(0, 5), TZ);
     await expect(remindHint(page)).toHaveText(remindLine(start, 60, Date.now()));
 
-    // the bar: one «Итого», and on a computer it stays while a field has the focus
-    const bar = page.locator(".pay");
-    await expect(page.getByText(c.total, { exact: true })).toHaveCount(1);
     await page.locator("#f-name").fill("Board Nineteen Desk");
-    await expect(page.locator("#f-name")).toBeFocused();
-    await expect(bar).toBeVisible();
     await page.locator("#f-phone").fill(`+372 5555 049${info.project.name === "iphone" ? "4" : "3"}`);
     await tick(page).click();
     await expectNoSideScroll(page);
