@@ -265,6 +265,9 @@ test.describe("schedule", () => {
       await who.getByRole("menuitemcheckbox", { name: "Slava Krasytel" }).click();
       await expect(rowOf(page, "slava")).toHaveCount(0);
       await expect(root(page).locator(".sc-badge")).toHaveText("4");
+      // «Фильтры» is the funnel alone, the word its name and tooltip; set, it says so with a badge (Dim's review of board 18)
+      await expect(bar(page).getByRole("button", { name: `${S.filters} · 1`, exact: true }).locator(".rb-fbadge")).toHaveText("1");
+      await expect(bar(page).getByRole("button", { name: `${S.filters} · 1`, exact: true })).toHaveAttribute("title", S.filters);
       await who.getByRole("menuitem", { name: S.everyone }).click();
       await expect(rowOf(page, "slava")).toHaveCount(1);
       await expect(root(page).locator(".sc-badge")).toHaveText("5");

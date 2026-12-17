@@ -7,8 +7,9 @@
  * and whose rows open the invoice; the foot with the rows a page.
  *
  * A phone (round 21, board 7): «+» and «⋯» in the page's bar (IvTop), the
- * search beside «Фильтры · N» (the status and the period, in a sheet), the
- * status again as three chips with their counts, the invoices as cards.
+ * search beside the funnel (the status and the period, in a sheet; «Фильтры ·
+ * N» its name, N a badge on it), the status again as three chips with their
+ * counts, the invoices as cards.
  * A wide screen keeps the toolbar in one row from 1200px.
  *
  * The rows come whole with the page; filtering, sorting and paging are
@@ -22,6 +23,7 @@ import { useMemo, useState } from "react";
 import { filterRows, nextSort, pageOf, PAGE_SIZES, sortRows, STATUS_FILTERS, summaryOf, type ListQuery, type ListRow, type SortKey, type StatusFilter, type Sum } from "@/lib/billing/list";
 import { euroText } from "@/lib/money";
 import { NextIcon, PlusIcon, PrevIcon } from "../../icons";
+import { FilterButton } from "../report-bar";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
 import { Sheet } from "../sheet";
@@ -112,9 +114,8 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
           {statusField}
           <Period value={period} today={today} onChange={first(setPeriod)} />
         </div>
-        <button type="button" className="iv-btn iv-fbtn only-narrow" aria-haspopup="dialog" onClick={() => setFiltering(true)}>
-          {A.inv.filterBtn(inSheet)}
-        </button>
+        {/* the funnel alone, «Фильтры · N» its name; N as a badge on it (Dim's review of board 18) */}
+        <FilterButton word={A.inv.filterBtn(0)} label={A.inv.filterBtn(inSheet)} n={inSheet} className="iv-btn iv-fbtn only-narrow" onClick={() => setFiltering(true)} />
       </div>
       <div className="iv-stchips only-narrow" role="group" aria-label={A.inv.statusLabel}>
         {CHIPS.map((c) => (

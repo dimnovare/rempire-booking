@@ -33,9 +33,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MESSAGE_CHANNEL_FILTERS, MESSAGE_KIND_GROUPS, MESSAGE_PAGE_SIZES, MESSAGE_Q_MAX, MESSAGE_STATUSES, type MessageQuery } from "@/lib/admin/message-filter";
 import type { MessageList, MessageRow, MessagesMay } from "@/lib/admin/message-log";
-import { FunnelIcon, NextIcon, PrevIcon, SearchIcon } from "../../icons";
+import { NextIcon, PrevIcon, SearchIcon } from "../../icons";
 import { useA } from "../../lang";
-import { CountChip, ListFoot, PeriodPick, type Span } from "../report-bar";
+import { CountChip, FilterButton, ListFoot, PeriodPick, setCount, type Span } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { listMessagesAction } from "./actions";
@@ -225,10 +225,8 @@ export function MessagesView({ initial, first, today, tz, may }: MessagesViewPro
             )}
           </p>
         </div>
-        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters}>
-          <FunnelIcon />
-          {V.filters}
-        </button>
+        {/* the sheet's filters: the funnel alone, how many are set as its badge (chips the row above shows are not counted) */}
+        <FilterButton word={V.filters} n={setCount(asked, first, [["from", "to"], ["kind"], ["status"], ["q"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
       </div>
 
       <div

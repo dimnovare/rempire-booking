@@ -59,3 +59,8 @@
 .mo-find-none b { font: 600 15px/20px var(--body); overflow-wrap: anywhere; }
 .mo-find-none span { font: 400 13px/18px var(--body); color: var(--mute); }
 .mo-find-none .adm-btn { width: auto; margin-top: 8px; }
+
+/* the guesses (Dim's review of board 18): «Возможно, вы искали» over a list of its own; what led to each in grey */
+.mo-maybe-h { margin: 6px 2px -4px; color: var(--mute); font: 600 13px/18px var(--body); }
+.mo-why { color: var(--mute); }
+.mo-find-all { align-self: center; }

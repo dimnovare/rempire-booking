@@ -227,8 +227,13 @@ test.describe("invoices", () => {
     await expect(card).toContainText(who);
     await expect(card.locator(".inv-st")).toHaveText(cap(I.status.issued));
     await expect(card.locator("small")).toContainText(`${I.lcols.due}: `);
-    // the rest of the filters in a sheet: the full status select, the period
-    await page.getByRole("button", { name: I.filterBtn(0) }).click();
+    // the rest of the filters in a sheet behind the funnel alone: no word on it, «Фильтры» its name and tooltip, the field's
+    // 56px square; nothing set there yet (the status is a chip), so no badge (Dim's review of board 18)
+    const funnel = page.getByRole("button", { name: I.filterBtn(0), exact: true });
+    await expect(funnel).toHaveText("");
+    await expect(funnel).toHaveAttribute("title", I.filterBtn(0));
+    expect(await funnel.evaluate((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height].map(Math.round))).toEqual([56, 56]);
+    await funnel.click();
     const filters = page.getByRole("dialog", { name: I.filterBtn(0) });
     await expect(filters.getByRole("combobox", { name: I.statusLabel })).toHaveValue("unpaid");
     await expect(filters.getByRole("combobox", { name: I.period })).toBeVisible();

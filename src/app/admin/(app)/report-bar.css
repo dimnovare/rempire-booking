@@ -29,6 +29,14 @@
 .rb-scroll { display: flex; align-items: center; gap: 6px; min-width: 0; padding-right: 36px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, black calc(100% - 36px), transparent); mask-image: linear-gradient(to right, black calc(100% - 36px), transparent); }
 .rb-scroll::-webkit-scrollbar { display: none; }
 
+/* the filters' button (FilterButton, FilterMark; Dim's review of board 18): the funnel alone, the word in its
+   name and its tooltip, how many filters are set as a badge on its corner. A phone's is 44px square; a menu's
+   in a 32px bar (.rb-fpop) reaches 40px with an invisible edge */
+.rb-fbtn { position: relative; flex: none; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; gap: 0; }
+.rb-fbadge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--sel); color: var(--raise); font: 600 11px/18px var(--body); font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
+.rb-fpop { position: relative; }
+.rb-fpop::before { content: ""; position: absolute; inset: -5px; }
+
 @media (min-width: 900px) {
   .rc .rb-title { align-items: baseline; }
   /* «Найдено 663»: words beside the title, not a badge over the table */

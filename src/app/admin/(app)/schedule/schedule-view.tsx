@@ -39,10 +39,11 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import type { ScheduleCell, ScheduleData, ScheduleStaff } from "@/lib/admin/schedule";
 import { monthStart, totalsOf } from "@/lib/admin/schedule-plan";
 import { addDays, isoWeekday } from "@/lib/tz";
-import { Ava, CaretIcon, CogIcon, DotsIcon, NextIcon, PrevIcon, PrintIcon, TickIcon } from "../../icons";
+import { Ava, CogIcon, DotsIcon, NextIcon, PrevIcon, PrintIcon, TickIcon } from "../../icons";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
 import { Pop } from "../pop";
+import { FilterMark, filterName } from "../report-bar";
 import { Titled } from "../star";
 import { useTabState } from "../tab-state";
 import { CopyDialog, EditPanel, type Picked } from "./schedule-panel";
@@ -177,18 +178,16 @@ export function ScheduleView({ data, holidays, view, date, today, may }: Schedul
       </div>
 
       <div className="sc-bar" role="toolbar" aria-label={S.title}>
+        {/* «Фильтры»: the funnel alone, the word its name and tooltip; barbers hidden are one filter set, a badge on it (Dim's review of board 18) */}
         <Pop
           kind="menu"
           name={S.filterTitle}
+          label={filterName(S.filters, hidden.length > 0 ? 1 : 0)}
+          title={S.filters}
+          icon
           place="left"
-          className="sc-filter"
-          marked={hidden.length > 0}
-          button={
-            <>
-              <span>{S.filters}</span>
-              <CaretIcon size={10} />
-            </>
-          }
+          className="sc-filter rb-fpop"
+          button={<FilterMark n={hidden.length > 0 ? 1 : 0} size={14} />}
         >
           {() => (
             <>

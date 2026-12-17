@@ -55,12 +55,12 @@ import {
 import type { RecordList, RecordRow, RecordsMay, VisitForSheet } from "@/lib/admin/records";
 import { shownName } from "@/lib/client-anon";
 import { cap } from "../../copy.shared";
-import { Ava, CaretIcon, FunnelIcon, InfoIcon, NextIcon, PencilIcon, PrevIcon, SearchIcon, TickIcon, XIcon } from "../../icons";
+import { Ava, CaretIcon, InfoIcon, NextIcon, PencilIcon, PrevIcon, SearchIcon, TickIcon, XIcon } from "../../icons";
 import { useA } from "../../lang";
 import { VisitWindow } from "../visit-window";
 import { useFrame } from "../frame";
 import { Pop } from "../pop";
-import { CountChip, DateKindPick, ListFoot, PeriodPick, type DateKind, type Span } from "../report-bar";
+import { CountChip, DateKindPick, FilterButton, ListFoot, PeriodPick, setCount, type DateKind, type Span } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { cancelRecordsAction, listRecordsAction, openVisitAction } from "./actions";
@@ -306,10 +306,8 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
           )}
           <ExcelMenu may={may.export} question={asked} />
         </div>
-        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters}>
-          <FunnelIcon />
-          {R.filters}
-        </button>
+        {/* the sheet's filters: the funnel alone, how many are set as its badge (chips the row above shows are not counted) */}
+        <FilterButton word={R.filters} n={setCount(asked, first, [["visitFrom", "visitTo", "createdFrom", "createdTo"], ["staffId"], ["by"], ["serviceIds"], ["q"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
       </div>
 
       <div

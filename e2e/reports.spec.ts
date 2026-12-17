@@ -53,6 +53,21 @@ async function oneBar(page: Page, name: string, show: string) {
   await expectNoSideScroll(page);
 }
 
+/**
+ * A phone's filter button (Dim's review of board 18): the funnel alone, no word on it; the word its name and
+ * its tooltip, «Фильтры · N» with N set, N a badge on it; at least 40px square.
+ */
+async function funnel(page: Page, word: string, n = 0) {
+  const button = page.getByRole("button", { name: n ? `${word} · ${n}` : word, exact: true });
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("title", word);
+  if (n) await expect(button.locator(".rb-fbadge")).toHaveText(String(n));
+  else await expect(button).toHaveText("");
+  const b = (await button.boundingBox())!;
+  expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(40);
+  return button;
+}
+
 const checks = (wide: boolean) => {
   if (wide)
     test("«Основные показатели»: sales, attendance and fill rate", async ({ page }) => {
@@ -60,6 +75,10 @@ const checks = (wide: boolean) => {
       for (const h of [D.sales, D.attendance, D.fill]) {
         await expect(page.getByRole("heading", { level: 2, name: h })).toBeVisible();
       }
+      // «Фильтры» is the funnel alone: the word its name and its tooltip (Dim's review of board 18)
+      const funnel = page.getByRole("button", { name: D.filters, exact: true });
+      await expect(funnel).toHaveText("");
+      await expect(funnel).toHaveAttribute("title", D.filters);
       await expectNoSideScroll(page);
       await shot(page, "kpi", wide);
     });
@@ -231,6 +250,7 @@ const checks = (wide: boolean) => {
     await expectNoSideScroll(page);
     await shot(page, "reviews", wide);
     if (wide) await oneBar(page, A.reviews.filters, A.reviews.show);
+    else await funnel(page, A.reviews.filters);
   });
 
   test("«Сообщения»: the log of what was sent", async ({ page }) => {
@@ -283,7 +303,7 @@ const checks = (wide: boolean) => {
     } else {
       // the chip row is above the cards, and the sheet no longer has the channel
       if (n > 0) expect((await page.locator(".rb-scroll:visible").boundingBox())!.y).toBeLessThan((await page.locator(".msg-rows li:visible").first().boundingBox())!.y);
-      await page.getByRole("button", { name: M.filters }).click();
+      await (await funnel(page, M.filters)).click();
       const sheet = page.locator("form#msg-f");
       await expect(sheet.getByLabel(M.channel)).toHaveCount(0);
       // the period, the type, the status and the search are there, a draft until «Показать»
@@ -294,6 +314,8 @@ const checks = (wide: boolean) => {
       await asked;
       await expect(sheet).toHaveCount(0);
       await expect(found).toBeVisible();
+      // the type is one filter set: a badge on the funnel
+      await funnel(page, M.filters, 1);
     }
     await expectNoSideScroll(page);
     await shot(page, "messages", wide);
@@ -313,6 +335,7 @@ const checks = (wide: boolean) => {
     await expectNoSideScroll(page);
     await shot(page, "changes", wide);
     if (wide) await oneBar(page, A.changes.filters, A.changes.show);
+    else await funnel(page, A.changes.filters);
   });
 };
 

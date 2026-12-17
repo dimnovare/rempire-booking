@@ -436,8 +436,15 @@ test.describe("records", () => {
     await expect(chip(R.chipAll)).toHaveAttribute("aria-pressed", "true");
     await expect(root(page).locator(".rc-found b")).toHaveText(String(total));
 
-    // the filters are a sheet: this phone's own barber
-    await root(page).getByRole("button", { name: R.filters, exact: true }).click();
+    // the filters are a sheet behind the funnel alone: no word on it, the word its name and its tooltip, 44px square (Dim's review of board 18)
+    const funnel = root(page).getByRole("button", { name: R.filters, exact: true });
+    await expect(funnel).toHaveText("");
+    await expect(funnel).toHaveAttribute("title", R.filters);
+    await expect(funnel.locator(".rb-fbadge")).toHaveCount(0);
+    const fb = (await funnel.boundingBox())!;
+    expect(Math.min(fb.width, fb.height)).toBeGreaterThanOrEqual(40);
+    // this phone's own barber
+    await funnel.click();
     const sheet = page.getByRole("dialog", { name: R.filters });
     await expect(sheet).toBeVisible();
     await sheet.getByLabel(R.staff, { exact: true }).selectOption({ label: barber.name });
@@ -449,6 +456,11 @@ test.describe("records", () => {
     const his = Number(await root(page).locator(".rc-found b").innerText());
     expect(his).toBeGreaterThan(0);
     expect(his).toBeLessThan(total);
+    // one filter set: a badge «1» on the funnel, «Фильтры · 1» its name
+    const set = root(page).getByRole("button", { name: `${R.filters} · 1`, exact: true });
+    await expect(set.locator(".rb-fbadge")).toHaveText("1");
+    await expect(set).toHaveAttribute("title", R.filters);
+    await shot(page, `${info.project.name}-records-funnel-badge`);
     await expect(items).toHaveCount(Math.min(his, 25));
     for (const text of await items.allInnerTexts()) expect(text).toContain(barber.name);
     expect(new URL(page.url()).search).toBe("");

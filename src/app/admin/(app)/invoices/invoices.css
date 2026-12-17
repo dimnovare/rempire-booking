@@ -43,10 +43,12 @@
 
 /* ---------- the list ---------- */
 
-/* a phone: the search and «Фильтры · N» side by side; the status and the period live in the sheet */
+/* a phone: the search and the funnel side by side (a 56px square, the field's height; «Фильтры · N» its name, N a
+   badge on it); the status and the period live in the sheet */
 .iv-tools > .iv-tools-wide { display: contents; }
 .iv-tools > .iv-tools-wide > .f-sel { flex: 1 1 200px; }
 .iv-fbtn { height: 56px; }
+.iv-fbtn.rb-fbtn { width: 56px; min-width: 56px; height: 56px; }
 @media (max-width: 899.98px) {
   .iv-tools.is-row { flex-wrap: nowrap; gap: 8px; }
   .iv-tools.is-row > .f-search { flex: 1 1 auto; }
