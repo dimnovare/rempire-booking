@@ -33,11 +33,13 @@ import {
   listClients,
   PAGE_SIZE,
   saveClient,
+  segmentCounts,
   type ClientAnonymised,
   type ClientDeleted,
   type ClientInput,
   type ClientList,
   type ClientSaved,
+  type SegmentCounts,
 } from "@/lib/admin/clients";
 import { PHOTO_MAX_BYTES } from "@/lib/admin/staff";
 import { requireAdmin } from "@/lib/auth/current";
@@ -56,6 +58,13 @@ export async function listClientsAction(f: ClientQuery): Promise<ClientList> {
   // the section itself: «Клиентская база»
   if (!canGroup(user, "clients")) return { rows: [], total: 0, page: 1, pages: 1, size: PAGE_SIZE, labels: [] };
   return listClients(query, business.id, filterOf(f), Date.now(), business.timezone, user);
+}
+
+/** The numbers on the list's chips: the whole base this login sees, and each segment today. */
+export async function segmentCountsAction(): Promise<SegmentCounts | null> {
+  const { user, business } = await requireAdmin();
+  if (!canGroup(user, "clients")) return null;
+  return segmentCounts(query, business.id, Date.now(), business.timezone, user);
 }
 
 /** The columns this login keeps in the table; answers with them as they are kept. */

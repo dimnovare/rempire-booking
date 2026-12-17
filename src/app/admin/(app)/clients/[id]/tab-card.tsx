@@ -9,15 +9,17 @@
  * no price anywhere.
  *
  * Right, what saves by itself, each thing at once: the photo (shrunk in the
- * browser before it is sent), the comments (a dated history beside the one
- * note), and his numbers, which nobody types.
+ * browser before it is sent) and the comments (a dated history beside the
+ * one note). His numbers, which nobody types, are tiles under his name on
+ * every tab (drawer.tsx; round 22).
  *
  * «Удалить» asks first; a client with visits or purchases is refused,
  * plainly, and stays. Then the card offers «Обезличить» instead (a client
  * who asked to be erased): its question says what stays and what goes, and
  * that it cannot be undone. A client with a visit ahead is refused until
  * the salon cancels or moves it. An anonymised client's card has no form:
- * only the line saying so, his numbers and the way to his history.
+ * only the line saying so and the way to his history (his numbers are on
+ * top, as on every card).
  */
 import Link from "next/link";
 import { useCallback, useId, useRef, useState } from "react";
@@ -25,7 +27,7 @@ import type { ClientComment } from "@/lib/admin/client-card";
 import { parseBirthday } from "@/lib/birthday";
 import { LOCALES } from "@/lib/i18n";
 import { normalizePhone } from "@/lib/phone";
-import { eur, LANG_NAMES } from "../../../copy";
+import { LANG_NAMES } from "../../../copy";
 import { PlusIcon, XIcon } from "../../../icons";
 import { useA } from "../../../lang";
 import { useFrame } from "../../frame";
@@ -36,7 +38,6 @@ import { Ask, Switch, useCard, useFmt, useForgetOnLeave, useGuard } from "./part
 
 /** The library's limits (src/lib/admin/), handed down by the page. */
 export type CardLimits = { note: number; label: number; labels: number; cardNo: number; comment: number; message: number };
-export type CardNumbers = { soldCents: number; soldVisits: number; firstVisit: number | null; lastVisit: number | null };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const WHOLE_RE = /^\d{1,3}$/;
@@ -48,7 +49,6 @@ export function CardTab({
   limits,
   photoV,
   comments,
-  numbers,
   today,
   onSaved,
   anonymisedAt,
@@ -58,7 +58,6 @@ export function CardTab({
   limits: CardLimits;
   photoV: string | null;
   comments: ClientComment[];
-  numbers: CardNumbers;
   today: string;
   onSaved: (name: string) => void;
   /** when he was anonymised, ms; null: he was not */
@@ -99,7 +98,6 @@ export function CardTab({
             <p className="cc-meta">{K.anonNote(fmt.long(anonymisedAt))}</p>
           </div>
           <div className="cc-right">
-            <Numbers n={numbers} />
             <button type="button" className="cc-link" onClick={() => card.go("history")}>
               {K.seeHistory}
             </button>
@@ -259,7 +257,6 @@ export function CardTab({
           <div className="cc-right">
             <Photo v={photoV} name={base.name} />
             {card.may.comments && <Comments comments={comments} max={limits.comment} />}
-            <Numbers n={numbers} />
             <button type="button" className="cc-link" onClick={() => card.go("history")}>
               {K.seeHistory}
             </button>
@@ -510,29 +507,5 @@ function Comments({ comments, max }: { comments: ClientComment[]; max: number })
         />
       )}
     </section>
-  );
-}
-
-/** What nobody types: how much he has bought and when he came. */
-function Numbers({ n }: { n: CardNumbers }) {
-  const A = useA();
-  const C = A.clients;
-  const K = C.card;
-  const fmt = useFmt(useCard().tz);
-  return (
-    <dl className="cc-sums">
-      <div>
-        <dt>{K.sold}</dt>
-        <dd>{K.soldFor(eur(n.soldCents), n.soldVisits)}</dd>
-      </div>
-      <div>
-        <dt>{C.cols.first}</dt>
-        <dd>{n.firstVisit == null ? "—" : fmt.long(n.firstVisit)}</dd>
-      </div>
-      <div>
-        <dt>{C.cols.last}</dt>
-        <dd>{n.lastVisit == null ? "—" : fmt.long(n.lastVisit)}</dd>
-      </div>
-    </dl>
   );
 }

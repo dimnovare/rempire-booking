@@ -2,22 +2,28 @@
 
 /**
  * The client base's segments and conditions (the owner, 19.11.2026; the
- * design board «Клиенты, список»; docs/reference-looks.md, «Клиенты»).
+ * design board «Клиенты, список»; docs/reference-looks.md, «Клиенты»;
+ * round 22, the board «Клиенты»: one row, no «Найти»).
  *
- *   «Сегменты:»  three links. One fills the conditions in for today
- *                (src/lib/admin/client-filter.ts, `segmentConds`) and the
- *                list is asked at once; picked again, it is taken off. A
- *                phone has only these.
- *   «Фильтры:»   from 900px: two dropdowns that add a condition, a bin that
- *                takes them all off, and the lime «Найти». Each condition
- *                is a row with its own fields and a cross; with two or
- *                more, one switch says «И» or «Или» for the whole set.
+ *   The segments  four chips, each with how many clients it holds: «Все»
+ *                 and the three segments. A segment fills the conditions
+ *                 in for today (src/lib/admin/client-filter.ts,
+ *                 `segmentConds`) and the list is asked at once; picked
+ *                 again, or «Все», it is taken off. A phone has only these.
+ *   The filters   from 900px, in the same row: two dropdowns that add a
+ *                 condition and a bin that takes them all off. Each
+ *                 condition is a row under them with its own fields and a
+ *                 cross; with two or more, one switch says «И» or «Или» for
+ *                 the whole set. The list follows as they are filled in
+ *                 (list-view.tsx); a condition that is not whole yet waits,
+ *                 marked, and is left out of the question.
  *
  * A condition here is what will be sent, every field as it is typed
  * (`CondInput`); the server reads it with the same unit that the list
  * checks it with before asking.
  */
-import { CLIENT_CONDS, CONDS_MAX, SEGMENTS, VISIT_CONDS, type CondInput, type CondKind, type Join, type Segment } from "@/lib/admin/client-filter";
+import { CLIENT_CONDS, cleanCond, CONDS_MAX, SEGMENTS, VISIT_CONDS, type CondInput, type CondKind, type Join, type Segment } from "@/lib/admin/client-filter";
+import type { SegmentCounts } from "@/lib/admin/clients";
 import { cap } from "../../copy.shared";
 import { BinIcon, CaretIcon, TickIcon, XIcon } from "../../icons";
 import { useA } from "../../lang";
@@ -42,47 +48,43 @@ export const draftOf = (c: CondInput): Draft => ({ key: ++made, kind: c.kind as 
 export const newDraft = (kind: CondKind): Draft => draftOf({ kind, ...START[kind] });
 /** The condition as it is sent. */
 export const inputOf = (d: Draft): CondInput => ({ kind: d.kind, value: d.value, mode: d.mode, from: d.from, to: d.to, min: d.min, max: d.max, ids: d.ids });
+/** Is it whole, so the list asks with it? (The same unit the server reads it with.) */
+export const isWhole = (d: Draft) => cleanCond(inputOf(d)) !== null;
 
 /** What the conditions pick from: the barbers, the services, the categories in use. */
 export type CondOptions = { staff: { id: string; name: string }[]; services: { id: string; name: string }[]; labels: string[] };
 
-export function Segments({ value, onPick }: { value: Segment | null; onPick: (s: Segment | null) => void }) {
+/**
+ * «Все · Новые · Повторные · Потерянные», each with its number. «Все» is
+ * lit while no segment and no condition narrows the list; a segment picked
+ * again is taken off, as «Все» does.
+ */
+export function Segments({ value, all, counts, onPick }: { value: Segment | null; all: boolean; counts: SegmentCounts | null; onPick: (s: Segment | null) => void }) {
   const B = useA().clients.base;
+  const n = (k: keyof SegmentCounts) => counts && <span className="cb-chip-n">{counts[k]}</span>;
   return (
     <div className="cb-segs" role="group" aria-label={B.segments}>
-      <b>{B.segments}</b>
+      <button type="button" className="cb-chip" aria-pressed={all} onClick={() => onPick(null)}>
+        {B.all}
+        {n("all")}
+      </button>
       {SEGMENTS.map((s) => (
-        <button key={s} type="button" className="cb-seg" aria-pressed={value === s} title={B.segmentHint[s]} onClick={() => onPick(value === s ? null : s)}>
+        <button key={s} type="button" className="cb-chip" aria-pressed={value === s} title={B.segmentHint[s]} onClick={() => onPick(value === s ? null : s)}>
           {B.segment[s]}
+          {n(s)}
         </button>
       ))}
     </div>
   );
 }
 
-export function FilterBar({
-  rows,
-  join,
-  bad,
-  options,
-  onRows,
-  onJoin,
-  onClear,
-  onFind,
-}: {
-  rows: Draft[];
-  join: Join;
-  /** the rows that are not whole, by their keys: marked after «Найти» */
-  bad: ReadonlySet<number>;
-  options: CondOptions;
-  onRows: (rows: Draft[]) => void;
-  onJoin: (j: Join) => void;
-  onClear: () => void;
-  onFind: () => void;
-}) {
+/**
+ * From 900px, in the segments' row: «По визитам ▾» and «По клиентам ▾» add
+ * a condition; the bin takes them all off.
+ */
+export function FilterMenus({ count, onAdd, onClear }: { count: number; onAdd: (kind: CondKind) => void; onClear: () => void }) {
   const B = useA().clients.base;
-  const full = rows.length >= CONDS_MAX;
-  const add = (kind: CondKind) => !full && onRows([...rows, newDraft(kind)]);
+  const full = count >= CONDS_MAX;
   const menu = (name: string, kinds: readonly CondKind[]) => (
     <Pop
       kind="menu"
@@ -106,7 +108,7 @@ export function FilterBar({
             disabled={full}
             onClick={() => {
               close();
-              add(k);
+              if (!full) onAdd(k);
             }}
           >
             <span>{B.kinds[k]}</span>
@@ -117,51 +119,51 @@ export function FilterBar({
   );
 
   return (
-    <div className="cb-filterpart only-wide">
-      <div className="cb-filters">
-        <b>{B.filters}</b>
-        {menu(B.byVisits, VISIT_CONDS)}
-        {menu(B.byClients, CLIENT_CONDS)}
-        <button type="button" className="jr-btn jr-ibtn" aria-label={B.clear} title={B.clear} onClick={onClear}>
-          <BinIcon />
-        </button>
-        <span className="cb-space" />
-        <button type="button" className="jr-btn jr-main cb-find" onClick={onFind}>
-          {B.find}
-        </button>
-      </div>
-      {rows.length > 0 && (
-        <div className="cb-conds">
-          {rows.length > 1 && (
-            <div className="cb-join" role="group" aria-label={B.join}>
-              {(["and", "or"] as const).map((j) => (
-                <button key={j} type="button" className="jr-btn" aria-pressed={join === j} onClick={() => onJoin(j)}>
-                  {B[j]}
-                </button>
-              ))}
-            </div>
-          )}
-          <ul aria-label={B.conds}>
-            {rows.map((r) => (
-              <li key={r.key}>
-                <div className={`cb-cond${bad.has(r.key) ? " is-bad" : ""}`} role="group" aria-label={B.kinds[r.kind]}>
-                  <b>{B.kinds[r.kind]}</b>
-                  <CondFields d={r} options={options} set={(patch) => onRows(rows.map((x) => (x.key === r.key ? { ...x, ...patch } : x)))} />
-                  <button type="button" className="cb-x" aria-label={B.condRemove(B.kinds[r.kind])} title={B.condRemove(B.kinds[r.kind])} onClick={() => onRows(rows.filter((x) => x.key !== r.key))}>
-                    <XIcon size={14} />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {bad.size > 0 && (
-            <p className="adm-err" role="alert">
-              {B.condBad}
-            </p>
-          )}
-          {full && <p className="adm-meta">{B.condsFull(CONDS_MAX)}</p>}
+    <div className="cb-filters only-wide" role="group" aria-label={B.filters}>
+      {menu(B.byVisits, VISIT_CONDS)}
+      {menu(B.byClients, CLIENT_CONDS)}
+      <button type="button" className="jr-btn jr-ibtn" aria-label={B.clear} title={B.clear} onClick={onClear}>
+        <BinIcon />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The conditions, a row each under the filters' row (from 900px). A row
+ * that is not whole yet is marked and waits: the list leaves it out.
+ */
+export function CondRows({ rows, join, options, onRows, onJoin }: { rows: Draft[]; join: Join; options: CondOptions; onRows: (rows: Draft[]) => void; onJoin: (j: Join) => void }) {
+  const B = useA().clients.base;
+  if (!rows.length) return null;
+  const waiting = rows.some((r) => !isWhole(r));
+  return (
+    // cb-filterpart: the 32px fields of admin.css (the rule the old filter part had)
+    <div className="cb-filterpart cb-conds only-wide">
+      {rows.length > 1 && (
+        <div className="cb-join" role="group" aria-label={B.join}>
+          {(["and", "or"] as const).map((j) => (
+            <button key={j} type="button" className="jr-btn" aria-pressed={join === j} onClick={() => onJoin(j)}>
+              {B[j]}
+            </button>
+          ))}
         </div>
       )}
+      <ul aria-label={B.conds}>
+        {rows.map((r) => (
+          <li key={r.key}>
+            <div className={`cb-cond${isWhole(r) ? "" : " is-wait"}`} role="group" aria-label={B.kinds[r.kind]}>
+              <b>{B.kinds[r.kind]}</b>
+              <CondFields d={r} options={options} set={(patch) => onRows(rows.map((x) => (x.key === r.key ? { ...x, ...patch } : x)))} />
+              <button type="button" className="cb-x" aria-label={B.condRemove(B.kinds[r.kind])} title={B.condRemove(B.kinds[r.kind])} onClick={() => onRows(rows.filter((x) => x.key !== r.key))}>
+                <XIcon size={14} />
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {waiting && <p className="adm-meta">{B.condWaits}</p>}
+      {rows.length >= CONDS_MAX && <p className="adm-meta">{B.condsFull(CONDS_MAX)}</p>}
     </div>
   );
 }

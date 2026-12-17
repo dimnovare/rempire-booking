@@ -82,7 +82,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/clients/[id]">, "params
       photoV={d.photoV}
       comments={comments}
       may={may}
-      numbers={{ soldCents: d.soldCents, soldVisits: d.soldVisits, firstVisit: d.firstVisit, lastVisit: d.lastVisit }}
+      numbers={{ visits: d.visits, noShows: d.noShows, soldCents: d.soldCents, soldVisits: d.soldVisits, firstVisit: d.firstVisit, lastVisit: d.lastVisit }}
       history={d.history}
       capped={d.history.length >= VISITS_MAX ? VISITS_MAX : 0}
       stats={stats}

@@ -167,7 +167,7 @@ export function ServiceWindow({ service, board, may, onClose }: { service?: Boar
 
   const why = sum.nobody
     ? S.whyNobody
-    : `${sum.price.kind === "from" ? S.whyFrom(priceText(A, sum.price)) : S.whyOne(priceText(A, sum.price))} ${sum.time.kind === "each" ? S.whyEach : S.whyTime(timeText(A, sum.time))}`;
+    : `${sum.price.kind === "from" ? S.whyFrom(priceText(A, sum.price)) : S.whyOne(priceText(A, sum.price))} ${sum.time.kind === "each" ? S.whyEach(timeText(A, sum.time)) : S.whyTime(timeText(A, sum.time))}`;
 
   const save = async () => {
     const bad = wrong(A, d, lang, board.barbers);

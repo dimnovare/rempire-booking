@@ -511,13 +511,11 @@ export const ru = {
    */
   services: {
     // the page is its categories, the breadcrumb the section (Dim, round 13: as the admin we follow)
-    title: "Категории услуг",
+    title: "Услуги",
     crumb: "Услуги",
     search: "Название услуги",
     add: "Добавить услугу",
     cols: { name: "Название", online: "Онлайн-запись", price: "Цена", time: "Длительность", barbers: "Сотрудники" },
-    on: "Вкл",
-    off: "Выкл",
     servicesN: (n: number) => `${n} ${plural(n, "услуга", "услуги", "услуг")}`,
     noCategory: "Без категории",
     fold: (name: string) => `Свернуть «${name}»`,
@@ -527,9 +525,17 @@ export const ru = {
     open: (name: string) => `Открыть услугу «${name}»`,
     onlineOf: (name: string) => `Онлайн-запись: ${name}`,
     priceOf: (name: string) => `Цена: ${name}`,
-    from: (price: string) => `от ${price}`,
-    each: "Индивидуально",
     nobody: "Не назначены",
+    // round 22: the barbers' range instead of «Индивидуально», faces with «4 из 5», the side panel
+    minRange: (from: number, to: number) => `${from}–${to} мин`,
+    byBarbers: (price: string) => `у барберов ${price}`,
+    eachOwn: "у каждого своя",
+    nOfM: (n: number, m: number) => `${n} из ${m}`,
+    onlineOn: "онлайн-запись включена",
+    baseIs: (v: string) => `базовая: ${v}`,
+    notDoing: (names: string) => `Не оказывают: ${names}`,
+    editFull: "Изменить услугу",
+    openFull: "Все настройки услуги",
     nothing: "Ничего не нашлось. Проверьте название.",
     none: "Услуг пока нет. Нажмите «Добавить услугу».",
     offline: "только в салоне",
@@ -569,7 +575,7 @@ export const ru = {
     totalTime: "Итоговая длительность",
     whyFrom: (price: string) => `Цены у сотрудников разные, поэтому в списке «${price}».`,
     whyOne: (price: string) => `Цена у всех сотрудников одна: «${price}».`,
-    whyEach: "Длительность разная, поэтому «Индивидуально».",
+    whyEach: (time: string) => `Длительность у сотрудников разная, поэтому в списке «${time}».`,
     whyTime: (time: string) => `Длительность у всех одна: «${time}».`,
     whyNobody: "Услугу пока никто не оказывает: в списке её базовая цена и длительность.",
     onlineSwitch: "Клиенты видят услугу и записываются на неё на сайте",
@@ -658,6 +664,7 @@ export const ru = {
       xlsx: { sold: "Продано, €", discount: "Скидка, %" },
       // the segments
       segments: "Сегменты:",
+      all: "Все",
       segment: { new: "Новые", returning: "Повторные", lost: "Потерянные" } as Record<string, string>,
       segmentHint: {
         new: "Первый визит был в последние 30 дней",
@@ -669,13 +676,12 @@ export const ru = {
       byVisits: "По визитам",
       byClients: "По клиентам",
       clear: "Сбросить фильтры",
-      find: "Найти",
       conds: "Условия",
       join: "Как соединить условия",
       and: "И",
       or: "Или",
       condRemove: (name: string) => `Убрать условие «${name}»`,
-      condBad: "Заполните условие или уберите его.",
+      condWaits: "Незаполненное условие пока не учитывается: список считает без него.",
       condsFull: (n: number) => `Больше ${n} условий не добавить.`,
       kinds: {
         hasVisits: "Наличие визитов",
@@ -712,10 +718,9 @@ export const ru = {
       // the table
       cols: { name: "Имя", phone: "Телефон", email: "Email", sold: "Продано", visits: "Визиты", discount: "Скидка", last: "Последний визит", first: "Первый визит" },
       columns: "Столбцы",
+      blank: "пусто на странице",
       tickAll: "Выбрать всех на странице",
       tick: (name: string) => `Выбрать: ${name}`,
-      /** «31 октября 2026 г. в 12:30» */
-      at: (date: string, time: string) => `${date} в ${time}`,
       // the bottom bar
       perPage: "результатов на странице",
       perPageLabel: "Клиентов на странице",
@@ -799,6 +804,9 @@ export const ru = {
       commentAsk: "Удалить этот комментарий? Вернуть будет нельзя.",
       sold: "Продано услуг",
       soldFor: (sum: string, n: number) => `${sum} за ${n} ${plural(n, "посещение", "посещения", "посещений")}`,
+      numbers: "Цифры клиента",
+      noShows: "Не пришёл",
+      forVisits: (n: number) => `за ${n} ${plural(n, "посещение", "посещения", "посещений")}`,
       seeHistory: "Посмотреть историю посещений",
       deleteTitle: "Удалить клиента",
       deleteAsk: (name: string) => `Удалить клиента «${name}»? Его комментарии, файлы и фото тоже удалятся. Вернуть будет нельзя.`,

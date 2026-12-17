@@ -100,7 +100,7 @@ export function ExcelMenu({ owner, question }: { owner: boolean; question: Clien
 
 /* ---------- the table's columns ---------- */
 
-export function ColumnsMenu({ columns, onChange }: { columns: readonly ClientColumn[]; onChange: (next: ClientColumn[]) => void }) {
+export function ColumnsMenu({ columns, blank, onChange }: { columns: readonly ClientColumn[]; blank?: ReadonlySet<ClientColumn>; onChange: (next: ClientColumn[]) => void }) {
   const B = useA().clients.base;
   return (
     <Pop kind="menu" name={B.columns} label={B.columns} title={B.columns} icon className="cb-cog" button={<CogIcon />}>
@@ -113,6 +113,8 @@ export function ColumnsMenu({ columns, onChange }: { columns: readonly ClientCol
                 <TickIcon size={10} />
               </span>
               <span>{B.cols[c]}</span>
+              {/* chosen, but nobody in view has one: said, so the column is not looked for in vain */}
+              {on && blank?.has(c) && <small>{B.blank}</small>}
             </button>
           );
         })

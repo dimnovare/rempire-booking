@@ -4,8 +4,12 @@
  * One client's card (the owner, 19.11.2026; the design board «Карточка
  * клиента», docs/reference-looks.md): from 900px a 900px drawer on the
  * right, over the list, which stays in view and marks the open row; on a
- * phone the card is the page. The client's name is its title, then a row
- * of chip tabs that scrolls sideways, then the open tab.
+ * phone the card is the page. The client's name is its title, then his
+ * numbers as tiles (visits, sold, no-shows, first and last visit; round 22,
+ * the board «Клиенты»), then a row of chip tabs that scrolls sideways, then
+ * the open tab. «Отправить сообщение» is a button beside the name rather
+ * than a tab of its own: it opens its form where the tabs' content is, and
+ * again (or any tab) goes back.
  *
  * A tab has its own address (?tab=history), set without asking the server
  * again: everything the tabs show came with the page. The address is what
@@ -29,11 +33,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ClientComment, ClientFile, ClientMessage, ClientReach, ClientStats } from "@/lib/admin/client-card";
 import type { CardMay } from "@/lib/admin/client-scope";
 import type { ClientVisit } from "@/lib/admin/clients";
+import { eur } from "../../../copy";
 import { PrevIcon, XIcon } from "../../../icons";
 import { useA } from "../../../lang";
 import { isTab, TABS, type CardFields, type NotifyFields, type TabKey } from "../card-fields";
-import { Ask, CardProvider, type Card } from "./parts";
-import { CardTab, type CardLimits, type CardNumbers } from "./tab-card";
+import { Ask, CardProvider, useFmt, type Card } from "./parts";
+import { CardTab, type CardLimits } from "./tab-card";
 import { FilesTab, type FileRules } from "./tab-files";
 import { HistoryTab } from "./tab-history";
 import { MessagesTab, SendTab } from "./tab-messages";
@@ -69,6 +74,9 @@ export type DrawerProps = {
   anonymisedAt: number | null;
 };
 
+/** His numbers, which nobody types (src/lib/admin/clients.ts): the tiles under his name. */
+export type CardNumbers = { visits: number; noShows: number; soldCents: number; soldVisits: number; firstVisit: number | null; lastVisit: number | null };
+
 /** What an anonymised client's card still has: nothing to send, to switch or to keep (src/lib/admin/clients.ts, anonymiseClient). */
 const ANON_TABS: readonly TabKey[] = ["card", "history", "stats", "messages"];
 
@@ -89,6 +97,9 @@ export function ClientDrawer(p: DrawerProps) {
     [p.may, anonymised],
   );
   const tab: TabKey = isTab(asked) && tabs.includes(asked) ? asked : "card";
+  // «Отправить сообщение» is the head's button, not one of the chips
+  const chips = tabs.filter((t) => t !== "send");
+  const canSend = tabs.includes("send");
   // the tabs drawn so far: each stays once it has been opened
   const [seen, setSeen] = useState<readonly TabKey[]>([tab]);
   if (!seen.includes(tab)) setSeen([...seen, tab]);
@@ -205,12 +216,20 @@ export function ClientDrawer(p: DrawerProps) {
           </button>
           <div className="cc-title">
             <h1>{name}</h1>
-            <button type="button" className="cc-x" aria-label={A.close} title={A.close} onClick={close}>
-              <XIcon size={18} />
-            </button>
+            <div className="cc-title-end">
+              {canSend && (
+                <button type="button" id="cc-tab-send" className="cc-sendbtn" aria-pressed={tab === "send"} aria-controls="cc-panel-send" onClick={() => go(tab === "send" ? "card" : "send")}>
+                  {K.tabs.send}
+                </button>
+              )}
+              <button type="button" className="cc-x" aria-label={A.close} title={A.close} onClick={close}>
+                <XIcon size={18} />
+              </button>
+            </div>
           </div>
+          <Tiles n={p.numbers} tz={p.tz} />
           <div className="cc-tabs" role="tablist" aria-label={K.tabsLabel}>
-            {tabs.map((t) => (
+            {chips.map((t) => (
               <button
                 key={t}
                 type="button"
@@ -230,7 +249,7 @@ export function ClientDrawer(p: DrawerProps) {
           </div>
         </header>
 
-        {panel("card", <CardTab initial={p.card} used={p.used} limits={p.limits} photoV={p.photoV} comments={p.comments} numbers={p.numbers} today={p.today} onSaved={setName} anonymisedAt={p.anonymisedAt} />)}
+        {panel("card", <CardTab initial={p.card} used={p.used} limits={p.limits} photoV={p.photoV} comments={p.comments} today={p.today} onSaved={setName} anonymisedAt={p.anonymisedAt} />)}
         {panel("history", <HistoryTab visits={p.history} capped={p.capped} />)}
         {panel("stats", <StatsTab initial={p.stats} today={p.today} />)}
         {panel("messages", <MessagesTab messages={p.messages} />)}
@@ -240,5 +259,39 @@ export function ClientDrawer(p: DrawerProps) {
       </section>
       {ask && <Ask title={K.unsavedTitle} text={K.unsaved} yes={K.leave} no={K.stay} onYes={leaveNow} onClose={() => setAsk(null)} />}
     </CardProvider>
+  );
+}
+
+/** His numbers as tiles under his name, on every tab: visits, sold, no-shows, the first and the last visit. */
+function Tiles({ n, tz }: { n: CardNumbers; tz: string }) {
+  const A = useA();
+  const C = A.clients;
+  const K = C.card;
+  const fmt = useFmt(tz);
+  const date = (at: number | null) => (at == null ? "—" : fmt.short(at));
+  return (
+    <dl className="cc-tiles" aria-label={K.numbers}>
+      <div className="cc-tile">
+        <dt>{C.cols.visits}</dt>
+        <dd>{n.visits}</dd>
+      </div>
+      <div className="cc-tile">
+        <dt>{K.sold}</dt>
+        <dd>{eur(n.soldCents)}</dd>
+        <dd className="cc-tile-sub">{K.forVisits(n.soldVisits)}</dd>
+      </div>
+      <div className="cc-tile">
+        <dt>{K.noShows}</dt>
+        <dd>{n.noShows}</dd>
+      </div>
+      <div className="cc-tile">
+        <dt>{C.cols.first}</dt>
+        <dd className="is-date">{date(n.firstVisit)}</dd>
+      </div>
+      <div className="cc-tile">
+        <dt>{C.cols.last}</dt>
+        <dd className="is-date">{date(n.lastVisit)}</dd>
+      </div>
+    </dl>
   );
 }
