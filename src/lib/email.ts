@@ -32,7 +32,23 @@ export type EmailTransport = "resend" | "console" | "disabled";
 
 /** A file sent along: a text one such as the visit's .ics, or bytes such as an invoice PDF (Phase C). */
 export type Attachment = { filename: string; content: string | Uint8Array; contentType: string };
-export type LetterBody = { text: string; html?: string; attachments?: Attachment[] };
+/**
+ * `headers`: extra header lines nobody reads in the letter itself, such as
+ * staging's X-Original-To (src/lib/test-run.ts mailGuard). Names are plain
+ * `X-…` words; a value loses its line breaks, so no header is forged.
+ */
+export type LetterBody = { text: string; html?: string; attachments?: Attachment[]; headers?: Record<string, string> };
+
+/** The extra headers as they may go: X- names only, values on one line, none empty. */
+export function cleanHeaders(headers: Record<string, string> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    // eslint-disable-next-line no-control-regex
+    const v = String(value ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 300);
+    if (/^X-[A-Za-z0-9-]+$/.test(name) && v) out[name] = v;
+  }
+  return out;
+}
 
 type Env = Record<string, string | undefined>;
 
@@ -83,11 +99,12 @@ export async function sendEmail(
   const transport = emailTransport(env);
   if (transport === "disabled") throw new EmailDisabled();
   const from = fromHeader(env.EMAIL_FROM, opts.fromName);
+  const headers = cleanHeaders(letter.headers);
   if (transport === "console") {
-    sentToConsole.push({ to, subject, from, ...letter });
+    sentToConsole.push({ to, subject, from, ...letter, ...(letter.headers ? { headers } : {}) });
     if (sentToConsole.length > 50) sentToConsole.shift();
     if (env.VITEST !== "true") {
-      const extra = [letter.html ? "html" : "", ...(letter.attachments ?? []).map((a) => a.filename)].filter(Boolean).join(", ");
+      const extra = [letter.html ? "html" : "", ...(letter.attachments ?? []).map((a) => a.filename), ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join(", ");
       console.log(`[email:console] to=${to} subject=${JSON.stringify(subject)}${extra ? ` (+ ${extra})` : ""}\n${letter.text}`);
     }
     return { provider: "console", ref: null };
@@ -102,6 +119,7 @@ export async function sendEmail(
       subject,
       text: letter.text,
       ...(letter.html ? { html: letter.html } : {}),
+      ...(Object.keys(headers).length ? { headers } : {}),
       ...(letter.attachments?.length
         ? {
             attachments: letter.attachments.map((a) => ({

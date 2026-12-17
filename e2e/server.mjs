@@ -56,6 +56,7 @@ const env = {
   EMAIL_FROM: "",
   RESEND_WEBHOOK_SECRET: "",
   TEST_MAIL_TO: "",
+  MAIL_TEST_TO: "",
   MESSAGGIO_LOGIN: "",
   MESSAGGIO_SENDER: "",
   SMS_TEST_TO: "",

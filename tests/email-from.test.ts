@@ -6,7 +6,7 @@
  * the provider. Fake addresses and a fake key only.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_FROM_NAME, fromHeader, sendEmail, sentToConsole } from "@/lib/email";
+import { cleanHeaders, DEFAULT_FROM_NAME, fromHeader, sendEmail, sentToConsole } from "@/lib/email";
 
 const ADDR = "noreply@example.test";
 const CONSOLE = { NODE_ENV: "test", VITEST: "true", EMAIL_FROM: ADDR };
@@ -74,5 +74,27 @@ describe("sendEmail's sender", () => {
     expect(calls[0].url).toBe("https://api.resend.com/emails");
     expect(calls[0].body).toMatchObject({ from: "REMPIRE <noreply@example.test>", to: ["client@example.test"], subject: "Subject" });
     expect(calls[1].body.from).toBe('"Барбершоп Õun" <noreply@example.test>');
+  });
+});
+
+describe("extra headers (staging's X-Original-To, src/lib/test-run.ts)", () => {
+  it("go to the provider as X- names on one line; anything else is dropped, and none means no field at all", async () => {
+    expect(cleanHeaders({ "X-Original-To": " anna@example.test ", "X-Evil": "a\r\nBcc: victim@example.test", Bcc: "victim@example.test", "X-Empty": " " })).toEqual({
+      "X-Original-To": "anna@example.test",
+      "X-Evil": "a Bcc: victim@example.test",
+    });
+    expect(cleanHeaders(undefined)).toEqual({});
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+      calls.push(JSON.parse(init.body) as Record<string, unknown>);
+      return new Response(JSON.stringify({ id: "fake-id" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    await sendEmail("inbox@example.test", "Subject", { text: "t", headers: { "X-Original-To": "anna@example.test" } }, RESEND);
+    await sendEmail("inbox@example.test", "Subject", { text: "t" }, RESEND);
+    expect(calls[0].headers).toEqual({ "X-Original-To": "anna@example.test" });
+    expect(calls[1]).not.toHaveProperty("headers");
+    // the console keeps them for the tests, the letter's words never carry them
+    await sendEmail("inbox@example.test", "Subject", { text: "t", headers: { "X-Original-To": "anna@example.test" } }, CONSOLE);
+    expect(sentToConsole.at(-1)).toMatchObject({ to: "inbox@example.test", subject: "Subject", text: "t", headers: { "X-Original-To": "anna@example.test" } });
   });
 });
