@@ -547,6 +547,9 @@ test.describe("clients", () => {
       await expect(saved).toHaveCSS("color", "rgb(23, 132, 90)");
       await expect(saved).toHaveCSS("font-size", "13px");
       await expect(saved.locator("svg")).toBeVisible();
+      // only the line says so: no box at the bottom left (Dim, 17.12.2026: not a toast); «Вернуть как было» beside it
+      await expect(page.locator(".adm-savetoast")).toHaveCount(0);
+      await expect(foot.getByRole("button", { name: A.auto.undo, exact: true })).toBeVisible();
       await pc("card-saved");
       // as it was kept: the phone in full, the birthday with its zeros and still no year
       await page.reload();

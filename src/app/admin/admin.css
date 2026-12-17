@@ -787,8 +787,8 @@ button.cal-head:hover b { color: var(--accent); }
   /* in a card the button sits at the end of its part, small, on the right */
   .adm-pane .adm-savebar { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin: 2px 0 0; padding: 0; background: none; border: 0; }
   .adm-pane .adm-savebar > p, .adm-pane .adm-savebar > .adm-bar-row, .adm-pane .adm-savebar > .adm-auto { flex: 1 1 auto; }
-  /* the part's line says «Сохранено» in green here too, small (Dim, 17.12.2026: a small green note by what
-     was changed, not only the box at the bottom left) */
+  /* the part's line says «Сохранено» in green here too, small, with «Вернуть как было» (Dim, 17.12.2026:
+     a small green note by what was changed, not a toast; the box at the bottom left says only what was not saved) */
   .adm-auto-st { min-height: 40px; font-size: 13px; }
   .adm-auto-act { min-height: 40px; font-size: 13px; }
   .adm-pane .adm-savebar .adm-btn { width: auto; min-height: 40px; padding: 0 14px; font-size: 13px; }
@@ -1637,6 +1637,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
   .inv-row .inv-c-no:empty { display: block; }
   .inv-row .inv-c-err { grid-column: 1 / -1; padding: 0 10px 8px; }
   .inv-row .inv-new-acts { padding-bottom: 12px; }
+  /* «Сохранено» under a line that was changed: a slim line, so the table hardly moves */
+  .inv-line-st .adm-auto-st, .inv-line-st .adm-auto-act { min-height: 28px; }
   .inv-row > .inv-c-x { padding: 0; justify-self: center; }
   :where(.adm) .inv-row input { height: 36px; min-height: 36px; margin: 0 -8px; width: calc(100% + 16px); border-color: transparent; font-size: 14px; }
   :where(.adm) .inv-row input:hover { border-color: rgba(0, 0, 0, .23); }
@@ -3218,9 +3220,11 @@ button.sc-cell:not(.is-on):hover { background: #f0f3f8; }
   .loc-form { gap: 16px; }
   .loc-card { padding: 20px; gap: 16px; }
   .loc-h { font: 500 16px/20px var(--body); }
-  /* from 900px the line sits under the title, where it is always seen first, and the box at the
-     bottom left (SaveToast) says each save; at the window's foot the box would cover it */
+  /* from 900px the line sits under the title, where it is always seen first (what was not saved also
+     goes to the box at the bottom left, SaveToast); at the window's foot the box would cover it */
   .loc-top { order: -2; }
   .loc-bar { order: -1; position: static; margin: -10px 0 -6px; padding: 0; background: none; border: 0; }
   .loc-bar .adm-auto-st { min-height: 24px; font-size: 13px; }
+  /* «Вернуть как было» beside «Сохранено» (17.12.2026) keeps the line as tall as it was */
+  .loc-bar .adm-auto-act { min-height: 24px; }
 }

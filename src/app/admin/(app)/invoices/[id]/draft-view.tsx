@@ -479,10 +479,18 @@ function DraftLine({ line }: { line: ViewLine }) {
       >
         <XIcon size={18} />
       </button>
-      {(auto.phase === "bad" || auto.phase === "failed") && (
+      {/* what became of a change, under the row: what is wrong, or the small green «Сохранено» with
+          «Вернуть как было» for a moment (17.12.2026: the box at the bottom left says only what was not saved) */}
+      {auto.phase === "bad" || auto.phase === "failed" ? (
         <p className="iv-err inv-c-err" role="alert">
           {auto.phase === "bad" ? auto.text : A.auto.failed}
         </p>
+      ) : (
+        auto.phase === "saved" && (
+          <div className="inv-c-err inv-line-st">
+            <SaveState auto={auto} />
+          </div>
+        )
       )}
     </li>
   );

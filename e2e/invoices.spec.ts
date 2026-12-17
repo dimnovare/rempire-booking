@@ -703,10 +703,16 @@ test.describe("invoices", () => {
       // the totals are the invoice's own: 35,00 + 24,90 + 25,00
       await expect(total(page)).toHaveText(euroText(8490));
       await expect(page.locator(".inv-lines-head:visible h2")).toHaveText(`${I.linesTitle} (3)`);
-      // a line changed in place saves by itself
+      // a line changed in place saves by itself: the small green «Сохранено» under it with «Вернуть как было»,
+      // and no box at the bottom left (Dim, 17.12.2026: not a toast)
       await lines(page).nth(2).getByRole("textbox", { name: I.qty }).fill("2");
       await lines(page).nth(2).getByRole("textbox", { name: I.qty }).blur();
       await expect(total(page)).toHaveText(euroText(10990));
+      const lineSaved = lines(page).nth(2).locator(".inv-line-st [role=status]");
+      await expect(lineSaved).toHaveText(A.saved);
+      await expect(lineSaved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(lines(page).nth(2).getByRole("button", { name: A.auto.undo, exact: true })).toBeVisible();
+      await expect(page.locator(".adm-savetoast")).toHaveCount(0);
       // the note is the staff's own, never printed (Isolta's «не будет видна на инвойсе»): it shows under the totals, saying so
       await page.getByRole("button", { name: I.note, exact: true }).click();
       const note = page.getByRole("dialog", { name: I.noteTitle });
@@ -719,6 +725,8 @@ test.describe("invoices", () => {
       const noteSaved = note.locator(".adm-auto-st [role=status]");
       await expect(noteSaved).toHaveText(A.saved);
       await expect(noteSaved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(note.getByRole("button", { name: A.auto.undo, exact: true })).toBeVisible();
+      await expect(page.locator(".adm-savetoast")).toHaveCount(0);
       await wideShot(page, "note-saved");
       await note.getByRole("button", { name: A.close, exact: true }).click();
       await expect(note).toHaveCount(0);
@@ -728,9 +736,9 @@ test.describe("invoices", () => {
       await expect(page.locator(".inv-sheet:visible")).toHaveCSS("border-radius", "8px");
       await expect(page.locator(".inv-row-head:visible")).toBeVisible();
       await expectNoSideScroll(page);
-      // (the picture is the sheet as it stands: «Сохранено» has gone, and no cell is under the pointer)
+      // (the picture is the sheet as it stands: «Сохранено» has gone from under the lines, and no cell is under the pointer)
       await page.mouse.move(700, 20);
-      await expect(page.locator(".adm-savetoast")).toHaveCount(0, { timeout: 12_000 });
+      await expect(page.locator(".inv-line-st:visible, .inv-added:visible")).toHaveCount(0, { timeout: 12_000 });
       await wideShot(page, "draft");
 
       /* ---- «Посмотреть и отправить счёт»: the PDF of this draft, and back ---- */

@@ -27,8 +27,8 @@
  *     (account/actions.ts); a changed right is tagged «изменено» until then.
  *     Under the head of the group where it was made (by the tools on top for
  *     a role or a copy) a line says «Сохраняется…», the small green
- *     «Сохранено», or the server's refusal in words; «Вернуть как было» is
- *     the line's on a phone and the box's from 900px;
+ *     «Сохранено» with «Вернуть как было» for a moment, or the server's
+ *     refusal in words;
  *   - «История изменений прав»: every save, with what went on and off.
  *
  * Nothing here decides anything: the server keeps the rules of a save

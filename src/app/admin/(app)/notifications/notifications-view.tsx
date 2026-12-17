@@ -141,7 +141,7 @@ function Row({ row, confirmationSends, onChange }: { row: TypeRow; confirmationS
       <Link className="ntf-link" href={`/admin/notifications/${row.key}`} prefetch={false}>
         <span className="ntf-name">
           <b>{name}</b>
-          {/* what happened to the switch, in its own row: a phone has no box at the bottom (autosave.tsx) */}
+          {/* what happened to the switch, in its own row, on every screen: the box at the bottom left says only what was not saved (autosave.tsx) */}
           <small role="status">
             {auto.phase === "bad" || auto.phase === "failed" ? (
               <span className="ntf-bad">{auto.phase === "bad" ? auto.text : A.auto.failed}</span>

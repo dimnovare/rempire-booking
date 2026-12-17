@@ -6,16 +6,18 @@
  * sent a moment after the last keystroke, or at once when the field is left.
  * A value that cannot be saved is not sent.
  *
- * What happened is said in two places:
- * - the part's own line, where the button used to be (`SaveState`):
- *   «Сохраняется…», a tick and «Сохранено» in small green letters on every
- *   screen (Dim, 17.12.2026: a small green note by what was changed, not a
- *   toast), or what to fix. On a phone this line sits
- *   in the sheet's bottom bar with «Вернуть как было» and «Готово», so the
- *   bar is the message and nothing floats over the sheet;
- * - on a wide screen, where that line can be far below the field, one small
- *   box at the bottom left (`SaveToast`): «Сохранено» with «Вернуть как
- *   было» for a few seconds, or what was not saved, until it is fixed.
+ * What happened is said by the part's own line, where the button used to be
+ * (`SaveState`): «Сохраняется…», then a tick and «Сохранено» in small green
+ * letters with «Вернуть как было» beside it for a few seconds (UNDO_FOR), on
+ * every screen; or what to fix. Dim, 17.12.2026: «a standard green small
+ * notification (not toast)», so a save that went through is said there and
+ * nowhere else. On a phone this line sits in the sheet's bottom bar with
+ * «Готово», so the bar is the message and nothing floats over the sheet.
+ *
+ * Only what was NOT saved also goes to one small box at the bottom left of
+ * a wide screen (`SaveToast`), because the line can be far below the field:
+ * what to fix, or «Не сохранилось» with «Повторить», until it is fixed or
+ * sent. A save that went through never opens the box.
  *
  * Not for anything that creates a record or reaches a client (a new visit,
  * a move, a new login): those keep their one button.
@@ -30,14 +32,12 @@ type Phase = "idle" | "pending" | "saved" | "bad" | "failed";
 
 /** After the last change, before it is sent. */
 const DELAY = 800;
-/** How long a part's line says «Сохранено» (and, on a phone, offers «Вернуть как было»). */
+/** How long a part's line says «Сохранено» and offers «Вернуть как было». */
 const UNDO_FOR = 8000;
-/** How long the box stays; it waits while the mouse or the keyboard is on it. */
-const TOAST_FOR = 5000;
 
-/* ---------- what the box shows: at most one note per part, the newest wins ---------- */
+/* ---------- what the box shows: what was not saved, at most one note per part, the newest wins ---------- */
 
-type Note = { id: number; kind: "saved" | "bad" | "failed"; label: string; text: string; undo?: () => void; retry?: () => void; at: number };
+type Note = { id: number; kind: "bad" | "failed"; label: string; text: string; retry?: () => void; at: number };
 const NONE: Note[] = [];
 let notes: Note[] = NONE;
 let seq = 0;
@@ -174,17 +174,14 @@ export function useAutoSave<T>(value: T, set: (v: T) => void, save: (v: T) => Pr
     set(b);
   }, [set]);
 
-  // tell the box
+  // tell the box what was not saved; a save that went through, a new change or a value put back takes it away
   useEffect(() => {
     if (off) return;
     const n = id.current;
-    if (phase === "saved") put({ id: n, kind: "saved", label, text: A.saved, undo: canUndo ? undo : undefined, at: Date.now() });
-    else if (phase === "bad") put({ id: n, kind: "bad", label, text, at: Date.now() });
+    if (phase === "bad") put({ id: n, kind: "bad", label, text, at: Date.now() });
     else if (phase === "failed") put({ id: n, kind: "failed", label, text: A.auto.failed, retry, at: Date.now() });
-    // a new change takes the old news away. «Сохранено» is the box's to end
-    // (it waits while the mouse is on it); the line going quiet does not end it
-    else if (phase === "pending" || notes.some((x) => x.id === n && x.kind !== "saved")) drop(n);
-  }, [phase, canUndo, text, label, off, undo, retry]);
+    else drop(n);
+  }, [phase, text, label, off, retry]);
 
   // on the way out (another page, the phone goes to another app): send what is waiting
   useEffect(() => {
@@ -209,9 +206,9 @@ export function useAutoSave<T>(value: T, set: (v: T) => void, save: (v: T) => Pr
 }
 
 /**
- * Where «Сохранить» used to be: what happened to the last change. On a
- * phone the sheet also gets «Вернуть как было» and «Готово» (`onDone`
- * closes it); a wide screen has the part open all the time and the box.
+ * Where «Сохранить» used to be: what happened to the last change, with
+ * «Вернуть как было» for a few seconds after a save, on every screen. On a
+ * phone the sheet also gets «Готово» (`onDone` closes it).
  */
 export function SaveState({ auto, onDone }: { auto: AutoSave; onDone?: () => void }) {
   const A = useA();
@@ -232,7 +229,7 @@ export function SaveState({ auto, onDone }: { auto: AutoSave; onDone?: () => voi
           {phase === "failed" && A.auto.failed}
         </span>
         {phase === "saved" && auto.canUndo && (
-          <button type="button" className="adm-auto-act only-narrow" onClick={auto.undo}>
+          <button type="button" className="adm-auto-act" onClick={auto.undo}>
             {A.auto.undo}
           </button>
         )}
@@ -259,10 +256,12 @@ export function SaveState({ auto, onDone }: { auto: AutoSave; onDone?: () => voi
 }
 
 /**
- * The box, once in the admin's layout; wide screens only. Bottom left,
- * always the same spot (on «Барберы» that is the empty end of the list),
- * one at a time, and it never takes the cursor out of a field. The part's
- * own line is the live region, so a screen reader hears each save once.
+ * The box, once in the admin's layout; wide screens only, and only for
+ * what was not saved (a save that went through is said by the part's own
+ * line alone). Bottom left, always the same spot (on «Барберы» that is the
+ * empty end of the list), one at a time, until it is fixed or sent; it
+ * never takes the cursor out of a field. The part's own line is the live
+ * region, so a screen reader hears each news once.
  */
 export function SaveToast() {
   const A = useA();
@@ -271,49 +270,13 @@ export function SaveToast() {
     () => notes,
     () => NONE,
   );
-  const [held, setHeld] = useState(false);
   const top = list.length ? list.reduce((a, b) => (b.at > a.at ? b : a)) : null;
-
-  useEffect(() => {
-    if (!top) return setHeld(false);
-    if (top.kind !== "saved" || held) return;
-    const t = window.setTimeout(() => drop(top.id), Math.max(1200, top.at + TOAST_FOR - Date.now()));
-    return () => window.clearTimeout(t);
-  }, [top, held]);
 
   if (!top) return null;
   return (
-    <div
-      key={`${top.id}:${top.at}`}
-      className={`adm-savetoast only-wide is-${top.kind}`}
-      onMouseEnter={() => setHeld(true)}
-      onMouseLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
-      onBlur={() => setHeld(false)}
-    >
-      {top.kind === "saved" ? (
-        <span className="m">
-          <TickIcon size={14} />
-          {top.text}
-        </span>
-      ) : (
-        <>
-          <span className="m">{A.auto.notSaved(top.label)}</span>
-          <small>{top.text}</small>
-        </>
-      )}
-      {top.undo && (
-        <button
-          type="button"
-          onClick={() => {
-            top.undo?.();
-            setHeld(false);
-            drop(top.id);
-          }}
-        >
-          {A.auto.undo}
-        </button>
-      )}
+    <div key={`${top.id}:${top.at}`} className={`adm-savetoast only-wide is-${top.kind}`}>
+      <span className="m">{A.auto.notSaved(top.label)}</span>
+      <small>{top.text}</small>
       {top.retry && (
         <button type="button" onClick={top.retry}>
           {A.auto.retry}

@@ -414,8 +414,10 @@ test.describe("a login's rights", () => {
       await expect(said).toBeInViewport();
       await expect(page.locator(".rt-save")).toHaveCount(0);
       await shot(page, "pc-rights-saved");
-      // «Вернуть как было» in the box at the bottom left: the set as it was, saved again
-      await page.locator(".adm-savetoast:visible").getByRole("button", { name: A.auto.undo, exact: true }).click();
+      // a save that went through opens no box at the bottom left (Dim, 17.12.2026: not a toast); «Вернуть как было»
+      // is on the line, wide too: the set as it was, saved again
+      await expect(page.locator(".adm-savetoast")).toHaveCount(0);
+      await page.locator('.rt-group[data-group="visit"]:visible .rt-state').getByRole("button", { name: A.auto.undo, exact: true }).click();
       await expect(edit).toBeChecked({ checked: wasOn });
       await expect(said).toHaveText(A.auto.saving);
       await expect(said).toHaveText(A.saved);
