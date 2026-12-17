@@ -1,0 +1,67 @@
+/* The details step, tidied (board 19, Dim 17.12.2026; booking-flow.tsx,
+   detailsScreen, and remind-field.tsx). The look of section 4 in
+   globals.css, with:
+     - one field pattern: the label 14 px grey, 6 px above a 50 px box with
+       a 1 px border and 12 px corners, the hint 6 px under it, 20 px from
+       one field to the next; the reminder is one of them;
+     - «Ваши данные» with the header «Детали записи» has, no rule under it;
+       «Услуги» a 16 px label inside the first card;
+     - the extra fee as an add-on under the services;
+     - the consent row as one target after a hairline;
+     - one «Итого», in a bar at the screen's bottom beside «Записаться»,
+       in the white panel of the services step's basket. */
+
+/* the visit: «Услуги» as a label, the extra fee as an add-on */
+.dt .blk.top { padding-bottom: 20px; }
+.sum-h.small { min-height: 0; padding-top: 12px; }
+.sum-lb { margin: 0; font: 600 16px/24px var(--body); }
+.sum-add { margin: 10px -8px 0; padding: 8px; border-radius: 12px; background: var(--fill); display: flex; align-items: flex-start; gap: 10px; }
+.sum-add-pl { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; }
+.sum-add > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sum-add-t { font-weight: 500; }
+.sum-add > b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* the client's card: one header, every field alike */
+.blk.dt-card { padding-top: 20px; padding-bottom: 20px; }
+.blk.dt-card > .t1 { margin: 0 0 16px; }
+.dt .fields { padding: 0; gap: 20px; }
+.dt .field { gap: 6px; }
+.dt .flabel { font-size: 14px; line-height: 20px; }
+
+/* the reminder: the same box, a chevron at its end */
+.rmd-box { position: relative; }
+.input.rmd-sel { padding-right: 48px; appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; }
+.rmd-chev { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; color: var(--ink-2); pointer-events: none; }
+.rmd-trig { position: relative; width: 100%; height: 50px; padding: 0 48px 0 16px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); color: var(--ink); display: flex; align-items: center; font: 400 16px/24px var(--body); text-align: left; }
+.rmd-trig > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rmd-trig:active:not(:disabled) { opacity: 1; }
+/* focused or open: the inputs' own rounded ring, never the square outline of :focus-visible */
+.rmd-sel:focus, .rmd-sel:focus-visible,
+.rmd-trig:focus, .rmd-trig:focus-visible, .rmd-trig[aria-expanded="true"] { outline: none; border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+/* the list of a computer: a rounded panel, the chosen lead ticked */
+.rmd-list { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; margin: 0; padding: 6px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 48px rgba(6, 19, 51, .24); max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+.rmd-list.up { top: auto; bottom: calc(100% + 6px); }
+.rmd-list:focus, .rmd-list:focus-visible { outline: none; }
+.rmd-opt { min-height: 44px; padding: 10px 12px; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; user-select: none; }
+.rmd-opt.on { background: var(--fill); }
+.rmd-opt[aria-selected="true"] { font-weight: 500; }
+.rmd-opt svg { flex: none; }
+
+/* the consent: after a hairline, the whole row ticks the box */
+.agree { border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+.ag { min-height: 48px; padding: 14px 0 4px; display: flex; align-items: flex-start; gap: 12px; font-size: 14px; line-height: 20px; cursor: pointer; }
+.ag > button { flex: none; margin-top: -2px; }
+.ag > span { flex: 1; min-width: 0; }
+.agree.err .check { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+.agree .ferr { margin: 4px 0 0 36px; }
+
+/* «Итого» and «Записаться»: fixed at the screen's bottom, the basket's white panel */
+.app.has-pay { padding-bottom: calc(104px + var(--safe-b)); }
+.pay { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; justify-content: center; pointer-events: none; transition: transform .18s ease-out, visibility .18s; }
+.pay-in { pointer-events: auto; width: 100%; max-width: 600px; display: flex; align-items: center; gap: 16px; background: var(--surface); border-top: 1px solid var(--line); border-radius: 24px 24px 0 0; box-shadow: 0 12px 48px rgba(6, 19, 51, .24); padding: 12px var(--gut-r) calc(24px + var(--safe-b)) var(--gut-l); }
+.pay-sum { flex: none; min-width: 84px; display: flex; flex-direction: column; }
+.pay-sum small { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.pay-sum b { font: 700 20px/24px var(--body); font-variant-numeric: tabular-nums; }
+.pay .btn { flex: 1; width: auto; }
+/* a phone's keyboard is up: the bar steps away, so it never covers the field */
+.pay.away { transform: translateY(110%); visibility: hidden; }

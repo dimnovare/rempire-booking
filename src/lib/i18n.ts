@@ -207,6 +207,17 @@ const en = {
   remindNone: "Don't remind me",
   smsAt: (min: number) =>
     min === 1440 ? "We'll send an SMS the day before." : min % 60 === 0 ? `We'll send an SMS ${min / 60} ${min === 60 ? "hour" : "hours"} before.` : `We'll send an SMS ${min} minutes before.`,
+  /**
+   * The line under «Reminder» on the details step (board 19): when and how it comes. `wa`: WhatsApp first is
+   * on for reminders here, the SMS after it when WhatsApp does not deliver (src/lib/whatsapp.ts). `when`:
+   * «today», «tomorrow» (`rel`), or the date; `time`: «18:00».
+   */
+  remindLine: (wa: boolean, when: string, time: string, rel: boolean) => `Arrives ${wa ? "on WhatsApp (or by SMS)" : "by SMS"} ${rel ? when : `on ${when}`} at ${time}.`,
+  /** … and with «Don't remind me» */
+  remindOff: "No reminder will be sent.",
+  /** the special time's extra on the details and the confirmation: a name, and why, under the service (board 19) */
+  extraName: "Extra fee",
+  extraWhy: "visit outside working hours",
   /** the tick's words: before the link, the link to /{locale}/privacy, after it (booking-flow.tsx) */
   consent: ["I agree to my details being used for this booking, as the ", "privacy policy", " describes."] as [before: string, link: string, after: string],
   errConsent: "Tick the box to continue.",
@@ -451,6 +462,10 @@ const ru: Copy = {
       : min % 60 === 0
         ? `Напомним по SMS за ${min / 60} ${ruPlural(min / 60, "час", "часа", "часов")}.`
         : `Напомним по SMS за ${min} ${ruPlural(min, "минуту", "минуты", "минут")}.`,
+  remindLine: (wa, when, time) => `Придёт ${wa ? "в WhatsApp (или по SMS)" : "по SMS"} ${when} в ${time}.`,
+  remindOff: "Напоминание не придёт.",
+  extraName: "Доплата",
+  extraWhy: "визит вне рабочего времени",
   consent: ["Согласен на обработку моих данных для этой записи, как описано в ", "политике конфиденциальности", "."],
   errConsent: "Отметьте согласие.",
   anyTime: "Перенести или отменить можно в любое время.",
@@ -679,6 +694,10 @@ const et: Copy = {
   remindNone: "Ära tuleta meelde",
   smsAt: (min) =>
     min === 1440 ? "Saadame SMS-i päev enne külastust." : min % 60 === 0 ? `Saadame SMS-i ${min / 60} ${min === 60 ? "tund" : "tundi"} enne.` : `Saadame SMS-i ${min} minutit enne.`,
+  remindLine: (wa, when, time) => `Tuleb ${wa ? "WhatsAppi (või SMS-iga)" : "SMS-iga"} ${when} kell ${time}.`,
+  remindOff: "Meeldetuletust ei tule.",
+  extraName: "Lisatasu",
+  extraWhy: "külastus väljaspool tööaega",
   consent: ["Nõustun oma andmete kasutamisega selle broneeringu jaoks, nagu on kirjas ", "privaatsuspoliitikas", "."],
   errConsent: "Märgi nõusolek.",
   anyTime: "Aega saab muuta või tühistada igal ajal.",

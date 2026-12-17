@@ -14,6 +14,7 @@ import { clientPushOffered } from "@/lib/client-push";
 import { dbConfigured, dbKind, query } from "@/lib/db";
 import { COPY, LOCALES, type Locale } from "@/lib/i18n";
 import { pushPublicKey } from "@/lib/push";
+import { whatsappKinds } from "@/lib/whatsapp";
 import { BookingFlow } from "./booking-flow";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -75,6 +76,8 @@ export async function Booking({ locale, searchParams, about, profile }: { locale
       reminderMin={business.settings.reminder_min}
       demo={dbKind() === "pglite"}
       pushKey={clientPushOffered(business.settings) ? pushPublicKey() : ""}
+      // WhatsApp first for reminders on this deployment: the details' reminder line says so (a yes or no, never the env)
+      waReminder={whatsappKinds().includes("reminder")}
       // ?b=<slug>: a «book now» button under one barber's photo opens with him picked
       initialBarber={typeof sp.b === "string" ? sp.b : null}
       moving={null}
