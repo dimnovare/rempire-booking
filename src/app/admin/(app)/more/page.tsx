@@ -42,6 +42,7 @@ import { COPY, LANG_NAMES } from "../../copy";
 import { Wait } from "../../lang";
 import { getA } from "../../lang-server";
 import { SectionIcon } from "../sections";
+import { SwitchRow } from "../business-switch";
 import { whoAmI } from "../who";
 import { LangRow, LogoutButton, PushRow, ReportRow } from "./account-rows";
 import { MoreFind } from "./find";
@@ -115,6 +116,15 @@ async function Loaded() {
             <span>{who.role}</span>
           </div>
         </div>
+
+        {/* the business switch (docs/multi-business.md, M2): an owner always, anyone else with two businesses or more */}
+        {(who.canAdd || who.places.length > 1) && (
+          <ul className="mo-list">
+            <li>
+              <SwitchRow info={who} words={A.places} />
+            </li>
+          </ul>
+        )}
 
         {rows.mine.length > 0 && (
           <section className="mo-group" aria-labelledby="mo-mine">

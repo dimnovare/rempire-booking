@@ -121,3 +121,20 @@ export async function ownersOf(q: Querier, businessId: string): Promise<string[]
   );
   return rows.map((r) => r.user_id);
 }
+
+/**
+ * The bell rows this login has not read in each of its other businesses:
+ * the switch's dots (docs/multi-business.md, M2). The open business's own
+ * rows are the bell's.
+ */
+export async function unreadElsewhere(q: Querier, userId: string, businessId: string): Promise<Record<string, number>> {
+  if (!UUID_RE.test(String(userId))) return {};
+  const rows = await q<{ business_id: string; n: number }>(
+    `select b.business_id, count(*)::int as n from bell b
+       join memberships m on m.user_id = b.user_id and m.business_id = b.business_id and m.active and m.removed_at is null
+      where b.user_id = $1 and b.business_id <> $2 and b.read_at is null
+      group by b.business_id`,
+    [userId, businessId],
+  );
+  return Object.fromEntries(rows.map((r) => [r.business_id, Number(r.n)]));
+}

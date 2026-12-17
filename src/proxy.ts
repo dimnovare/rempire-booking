@@ -33,6 +33,8 @@ import { clientRoute, hostKind, hostRedirect, hostRole, PLATFORM_HOME_HTML, requ
 import { pickLocale } from "@/lib/i18n";
 import { indexingAllowed, NOINDEX_HEADER } from "@/lib/indexing";
 
+const SWITCH_PATH = "/admin/switch";
+
 /** /admin and the barber app /b: without a session cookie, their own login page. */
 function staffArea(request: NextRequest, root: "/admin" | "/b"): NextResponse {
   const { pathname, search } = request.nextUrl;
@@ -40,6 +42,18 @@ function staffArea(request: NextRequest, root: "/admin" | "/b"): NextResponse {
   // the barber app's install guide works before the login too
   const open = pathname === login || pathname.startsWith(`${login}/`) || pathname === "/b/install";
   let res: NextResponse;
+  // a push from another business (?biz=<slug>, src/lib/push.ts): its switch first, then the address (src/app/admin/switch)
+  const biz = request.nextUrl.searchParams.get("biz");
+  if (!open && biz && pathname !== SWITCH_PATH && request.cookies.has(SESSION_COOKIE)) {
+    const rest = request.nextUrl.clone();
+    rest.searchParams.delete("biz");
+    const url = request.nextUrl.clone();
+    url.pathname = SWITCH_PATH;
+    url.search = `?biz=${encodeURIComponent(biz)}&to=${encodeURIComponent(rest.pathname + rest.search)}`;
+    const res = NextResponse.redirect(url, 307);
+    res.headers.set("X-Robots-Tag", NOINDEX_HEADER);
+    return res;
+  }
   if (!open && !request.cookies.has(SESSION_COOKIE)) {
     const url = request.nextUrl.clone();
     url.pathname = login;

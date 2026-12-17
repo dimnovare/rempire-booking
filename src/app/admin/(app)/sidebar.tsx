@@ -26,7 +26,6 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
-import { TowerMark } from "@/components/brand";
 // staging's «Сообщить о проблеме»: the thin row at the foot opens its sheet (problem-report.tsx)
 import { openProblemReport } from "@/components/problem-report-view";
 import { FAV_HREF } from "@/lib/admin/favourites";
@@ -36,6 +35,7 @@ import { CaretIcon, NextIcon, OutIcon, PrevIcon } from "../icons";
 import { useA } from "../lang";
 import { logout } from "./account/actions";
 import { Bell } from "./bell";
+import { BrandMark, showsSwitch, SwitchHead } from "./business-switch";
 import { useFrame } from "./frame";
 import { monthLoadAction } from "./frame-actions";
 import { inInvoices } from "./invoices/common";
@@ -127,12 +127,15 @@ function SalonSidebar({ user, demo, today, load, report, find }: SidebarProps) {
   return (
     <aside className={`sb is-${mode}`} aria-label={F.sidebar}>
       <div className="sb-head">
-        <a href="/admin" className="sb-brand" aria-label="REMPIRE">
-          <span className="sb-mark">
-            <TowerMark />
-          </span>
-          <span className="sb-name">REMPIRE</span>
-        </a>
+        {/* the business's name opens the switch, for an owner always, for anyone else with two businesses or more (business-switch.tsx) */}
+        {showsSwitch(user) ? (
+          <SwitchHead info={user} words={A.places} />
+        ) : (
+          <a href="/admin" className="sb-brand" aria-label={user.business.own ? "REMPIRE" : user.business.name}>
+            <BrandMark info={user} />
+            <span className="sb-name">{user.business.own ? "REMPIRE" : user.business.name}</span>
+          </a>
+        )}
         {demo && (
           <span className="adm-tag lime" title={A.demo}>
             {A.demoTag}

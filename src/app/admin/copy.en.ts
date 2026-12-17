@@ -1964,6 +1964,24 @@ export const en: typeof ru = {
     journal: "Calendar",
   },
 
+  /** The business switch (business-switch.tsx; docs/multi-business.md, M2). */
+  places: {
+    title: "Businesses",
+    open: (name: string) => `Business: ${name}. Switch`,
+    current: "Open now",
+    draft: "Draft",
+    unread: (n: number) => `unread notifications: ${n}`,
+    add: "Add a business",
+    close: "Close",
+    switching: "Opening…",
+    failed: "Could not switch the business. Try again.",
+    moved: (name: string) => `Another tab opened «${name}». Reload the page to work there.`,
+    movedAny: "Another tab opened another business. Reload the page.",
+    reload: "Reload the page",
+    refused: "The business was switched in another tab — the change was not saved. Make it again here.",
+    row: "Switch business",
+  },
+
   bell: {
     open: (unread: number) => (unread ? `Notifications, ${unread} new` : "Notifications"),
     visits: "Bookings",

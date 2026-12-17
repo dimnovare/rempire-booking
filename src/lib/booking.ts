@@ -332,8 +332,15 @@ async function bookClean(q: Querier, business: Business, c: Clean, now: number, 
 type Mark = { unconfirmed: boolean; codeId: string | null };
 
 async function insertVisit(tx: Querier, business: Business, c: Clean, staffId: string, anyStaff: boolean, now: number, extra: number, mark: Mark = { unconfirmed: false, codeId: null }) {
-  // One booking at a time per barber: the check below and the insert see the same chair.
-  await tx("select id from staff where id = $1 and business_id = $2 for update", [staffId, business.id]);
+  // One booking at a time per barber: the check below and the insert see the same chair. A barber who
+  // works in another business too (staff.person_id, 061) has all his rows locked, in one order, so
+  // two businesses never book him at once.
+  await tx(
+    `select id from staff
+      where (id = $1 and business_id = $2) or (person_id is not null and person_id = (select person_id from staff where id = $1 and business_id = $2))
+      order by id for update`,
+    [staffId, business.id],
+  );
   const date = localParts(c.start, business.timezone).date;
   const look = await loadAvailability(tx, { business, serviceIds: c.serviceIds, staffId, from: date, days: 1, now });
   const quote = look.quotes[0];

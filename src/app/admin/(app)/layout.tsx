@@ -18,6 +18,15 @@ import { findList } from "./more/find-list";
 import { Nav, NavLinks } from "./nav";
 import { Sidebar } from "./sidebar";
 import { whoAmI } from "./who";
+import { BusinessGuard } from "./business-guard";
+import { defaultSlug } from "@/lib/default-slug";
+
+/** Another business's mark in the phone's top bar: its logo, else its initial. */
+function PlaceMark({ name, logo }: { name: string; logo: string | null }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  if (logo) return <img src={logo} alt="" className="one-logo" />;
+  return <b className="mark-initial one-initial">{(name.trim().match(/[\p{L}\p{N}]/u)?.[0] ?? "•").toUpperCase()}</b>;
+}
 
 /**
  * The logged-in admin: the salon's half of the one staff app (docs/apps.md,
@@ -55,15 +64,17 @@ async function Framed({ children }: { children: React.ReactNode }) {
   const admin = !!user && canUseAdmin(user);
   // (a list that cannot be read is an empty one: the stars are an extra, the page is not; the dot likewise)
   const [favs, waiting] = admin ? await Promise.all([listFavourites(query, user.id).catch(() => []), countWaitingRequests(query, user.businessId).catch(() => 0)]) : [[], 0];
+  // the business this device has open (docs/multi-business.md): REMPIRE keeps its tower and name
+  const open = user?.businesses?.find((m) => m.businessId === user.businessId);
+  const own = !open || open.slug === defaultSlug();
+  const A = user ? await getA() : null;
   return (
     // what the login has no right to is left out of the menus (each page refuses by itself as well)
     <FrameProvider favs={favs} off={user ? offFor(user) : []} bar={admin ? barOf(user) : undefined} waiting={waiting}>
       <header className="adm-top one-top">
-        <a href="/admin" className="one-brand" aria-label="REMPIRE">
-          <span className="one-mark">
-            <TowerMark />
-          </span>
-          <span className="one-name">REMPIRE</span>
+        <a href="/admin" className="one-brand" aria-label={own ? "REMPIRE" : open.name}>
+          <span className="one-mark">{own ? <TowerMark /> : <PlaceMark name={open.name} logo={open.logo} />}</span>
+          <span className="one-name">{own ? "REMPIRE" : open.name}</span>
         </a>
         <Suspense fallback={null}>
           <Demo />
@@ -77,6 +88,7 @@ async function Framed({ children }: { children: React.ReactNode }) {
       </Suspense>
       <div className="adm-main">{children}</div>
       <SaveToast />
+      {user && A && <BusinessGuard id={user.businessId} words={A.places} />}
     </FrameProvider>
   );
 }

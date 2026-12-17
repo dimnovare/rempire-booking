@@ -2074,6 +2074,24 @@ export const ru = {
     journal: "Журнал",
   },
 
+  /** The business switch (business-switch.tsx; docs/multi-business.md, M2). */
+  places: {
+    title: "Бизнесы",
+    open: (name: string) => `Бизнес: ${name}. Сменить`,
+    current: "Открыт сейчас",
+    draft: "Черновик",
+    unread: (n: number) => `непрочитанных уведомлений: ${n}`,
+    add: "Добавить бизнес",
+    close: "Закрыть",
+    switching: "Открываем…",
+    failed: "Не получилось сменить бизнес. Попробуйте ещё раз.",
+    moved: (name: string) => `В другой вкладке открыт бизнес «${name}». Обновите страницу, чтобы работать в нём.`,
+    movedAny: "В другой вкладке открыт другой бизнес. Обновите страницу.",
+    reload: "Обновить страницу",
+    refused: "Бизнес сменён в другой вкладке — изменение не сохранено. Повторите его здесь.",
+    row: "Сменить бизнес",
+  },
+
   /** The bell in the sidebar head (bell.tsx): what the staff pushes say, for every login. Its title is nav.notifications. */
   bell: {
     open: (unread: number) => (unread ? `Уведомления, новых: ${unread}` : "Уведомления"),

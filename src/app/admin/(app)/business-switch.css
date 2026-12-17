@@ -1,0 +1,95 @@
+/* The business switch (business-switch.tsx; docs/multi-business.md, M2).
+
+   The trigger in the sidebar's head is the brand itself (.sb-brand, admin.css), a button now, with a
+   small caret after the name and the bell's red dot while another business has unread rows. On a
+   phone it is a row of «Ещё» (.mo-row) and of the barber app's «Ещё».
+
+   The list is a white panel like the bell's (bell.css): from 900px it hangs under the sidebar's head,
+   320px wide, at the left; on a phone it rises from the bottom over a light shade. Each row: the
+   business's logo or its initial in a 32px square, its name, «Черновик» for one not finished, a lime
+   dot for unread rows, a tick on the open one. «Добавить бизнес» closes the list, in the link's blue. */
+
+.sb-switch { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; position: relative; }
+.sb-switch .bs-caret { flex: none; color: var(--sb-soft, #b1b4c3); display: grid; place-items: center; }
+.sb-switch:hover .bs-caret, .sb-switch[aria-expanded="true"] .bs-caret { color: #fff; }
+.sb-switch .sb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-switch .bs-dot { position: absolute; top: 10px; left: 20px; width: 8px; height: 8px; border-radius: 50%; background: #f72c32; box-shadow: 0 0 0 2px var(--sb-bg); pointer-events: none; }
+.sb.is-menu .sb-switch .bs-dot { box-shadow: 0 0 0 2px var(--sb-menu-bg); }
+.sb-mark.bs-logo { background: #fff; overflow: hidden; }
+.sb-mark.bs-logo img { width: 100%; height: 100%; object-fit: contain; }
+.sb-mark.bs-letter { font: 700 14px/1 var(--body); color: var(--sb-bg); }
+
+.bs-shade { position: fixed; inset: 0; z-index: 46; background: rgba(8, 8, 12, .32); }
+.bs-panel {
+  position: fixed;
+  z-index: 47;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: min(80vh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: #2b3134;
+  border-radius: 16px 16px 0 0;
+  box-shadow: rgba(0, 29, 102, .12) 0 12px 40px;
+  font: 400 14px/21px var(--body);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  outline: none;
+}
+@media (min-width: 900px) {
+  .bs-shade { background: transparent; }
+  .bs-panel { left: 8px; right: auto; top: 52px; bottom: auto; width: 320px; border-radius: 12px; max-height: calc(100vh - 64px); }
+}
+.bs-panel button, .bs-panel a { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
+.bs-panel :focus-visible { outline: 2px solid #2b3134; outline-offset: -2px; }
+.bs-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 16px 8px; }
+.bs-head h2 { margin: 0; font: 500 18px/24px var(--body); }
+.bs-panel .bs-x { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: #71757f; }
+.bs-panel .bs-x:hover { background: #f0f2f5; }
+.bs-list { list-style: none; margin: 0; padding: 0 8px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.bs-panel .bs-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 10px; box-sizing: border-box; text-align: left; }
+.bs-panel .bs-row:hover { background: #f0f2f5; }
+.bs-panel .bs-row[aria-current="true"] { background: #f5fcc4; }
+.bs-panel .bs-row:disabled { opacity: .6; cursor: progress; }
+.bs-face { flex: none; width: 32px; height: 32px; border-radius: 8px; background: #2b3134; color: #fff; display: grid; place-items: center; overflow: hidden; font: 700 15px/1 var(--body); }
+.bs-face.is-logo { background: #fff; box-shadow: inset 0 0 0 1px #e9ecf2; }
+.bs-face img { width: 100%; height: 100%; object-fit: contain; }
+.bs-face svg { height: 22px; width: auto; }
+.bs-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bs-name b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bs-name small { color: #71757f; font-size: 12px; line-height: 16px; }
+.bs-tag { flex: none; padding: 0 6px; border-radius: 6px; background: #eaeef4; color: #676a6c; font: 500 11px/18px var(--body); }
+.bs-unread { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #f72c32; }
+.bs-tick { flex: none; color: #2b3134; display: grid; place-items: center; }
+.bs-add { margin: 0 8px 12px; border-top: 1px solid #e9ecf2; padding-top: 8px; }
+.bs-panel .bs-add a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px; border-radius: 10px; color: var(--link, #003acc); font-weight: 500; }
+.bs-panel .bs-add a:hover { background: #f0f2f5; }
+.bs-plus { width: 32px; height: 32px; border-radius: 8px; border: 1px dashed currentColor; display: grid; place-items: center; box-sizing: border-box; }
+.bs-error { margin: 0 16px 12px; color: #d92d20; font-size: 13px; }
+
+/* the row in «Ещё» (admin and barber app) */
+.mo-row.bs-more { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.bs-more .bs-face { width: 28px; height: 28px; font-size: 13px; }
+.bs-more .bs-unread { margin-left: auto; }
+
+/* another tab switched: the page is the old business's; nothing on it is saved any more */
+.bs-moved { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgba(8, 8, 12, .55); }
+.bs-moved-card { max-width: 360px; padding: 20px; border-radius: 14px; background: #fff; color: #2b3134; font: 400 15px/22px var(--body); box-shadow: rgba(0, 29, 102, .2) 0 12px 40px; }
+.bs-moved-card p { margin: 0 0 16px; }
+.bs-moved-card button { width: 100%; min-height: 44px; border: 0; border-radius: 10px; background: #2b3134; color: #fff; font: 500 15px/1 var(--body); cursor: pointer; }
+.bs-note { position: fixed; z-index: 60; left: 50%; bottom: calc(var(--nav-h, 56px) + 16px); transform: translateX(-50%); max-width: min(92vw, 420px); padding: 12px 16px; border-radius: 12px; background: #2b3134; color: #fff; font: 400 14px/20px var(--body); box-shadow: rgba(0, 0, 0, .2) 0 8px 24px; }
+@media (min-width: 900px) { .bs-note { bottom: 24px; } }
+
+/* a phone's top bar for another business than REMPIRE (layout.tsx): its logo or its initial in the white square */
+.one-mark .one-initial { color: var(--chrome, #22222e); font: 700 14px/1 var(--body); }
+.one-mark .one-logo { width: 100%; height: 100%; object-fit: contain; border-radius: 7px; }
+
+/* the row on its own (the barber app's «Ещё» has no .mo-row of its own) */
+.bs-more { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 0; }
+.bs-more .tx { min-width: 0; display: flex; flex-direction: column; }
+.bs-more .tx b { font-weight: 500; }
+.bs-more .tx small { color: var(--dim, #71757f); font-size: 13px; line-height: 18px; }
+
+/* the barber's own top bar for another business than REMPIRE: its name where REMPIRE's logo is (b/(app)/layout.tsx) */
+.bx-place { display: block; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 16px/24px var(--body); color: inherit; }

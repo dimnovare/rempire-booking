@@ -25,6 +25,12 @@
 --                            booking domain is not a row either:
 --                            PLATFORM_HOST, where the path's first part
 --                            names the business.
+--   staff.person_id          one person in two businesses (M6, «Работает
+--                            также в»): his staff rows share it, the first
+--                            row's id. Null: a row of its own. Slots leave
+--                            out the times he is booked in his other rows
+--                            (src/lib/availability.ts), and a booking locks
+--                            all of them (src/lib/booking.ts).
 --
 -- Logo, address, phone and e-mail stay on the business's one location
 -- (028, 031, 034, 050).
@@ -47,3 +53,6 @@ create table business_hosts (
   created_at  timestamptz not null default now()
 );
 create index business_hosts_business_idx on business_hosts (business_id);
+
+alter table staff add column person_id uuid references staff (id) on delete set null;
+create index staff_person_idx on staff (person_id) where person_id is not null;
