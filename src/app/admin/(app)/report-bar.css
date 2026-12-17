@@ -17,6 +17,18 @@
 .rb-sg { flex: 1; min-height: 40px; padding: 0 10px; border-radius: 8px; color: var(--mute); font: 500 14px/1 var(--display); text-align: center; white-space: nowrap; }
 .rb-sg[aria-pressed="true"] { background: var(--raise); color: var(--fg); box-shadow: 0 1px 2px rgba(8, 8, 12, .1); }
 
+/* chips with their counts (CountChip, round 22, board 18): white with a line, the count grey; the pick dark */
+.rb-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--raise); color: var(--fg); font: 500 12.5px/16px var(--body); white-space: nowrap; }
+.rb-chip > .num { color: var(--mute); font-weight: 400; font-variant-numeric: tabular-nums; }
+.rb-chip[aria-pressed="true"] { border-color: var(--sel); background: var(--sel); color: var(--raise); font-weight: 600; }
+.rb-chip[aria-pressed="true"] > .num { color: inherit; }
+.rb-chip:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+@media (hover: hover) { .rb-chip:not([aria-pressed="true"]):hover { border-color: var(--dim); } }
+.rb-vsep { flex: none; align-self: center; width: 1px; height: 22px; margin: 0 6px; background: var(--line-2); }
+/* a phone: the chips in one row that scrolls sideways, fading out at the right edge */
+.rb-scroll { display: flex; align-items: center; gap: 6px; min-width: 0; padding-right: 36px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, black calc(100% - 36px), transparent); mask-image: linear-gradient(to right, black calc(100% - 36px), transparent); }
+.rb-scroll::-webkit-scrollbar { display: none; }
+
 @media (min-width: 900px) {
   .rc .rb-title { align-items: baseline; }
   /* «Найдено 663»: words beside the title, not a badge over the table */
@@ -52,6 +64,15 @@
   .rb-search { flex: 1 1 240px; position: relative; display: block; min-width: 200px; }
   .rb-search > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--dim); pointer-events: none; }
   :where(.adm) .rb-search input { width: 100%; height: 32px; min-height: 32px; padding: 0 10px 0 32px; border-color: var(--line-2); color: var(--fg); font-size: 13px; }
+
+  /* «Записи»: the status chips and the source chips, each with its word before it, a thin line between the two.
+     On a narrower screen the sources go to a line of their own: their 24px before the line is then left of the
+     bar's edge, and the clip hides it */
+  .rb-line.rb-chips { gap: 8px 24px; clip-path: inset(-6px -6px -6px 0); }
+  .rb-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  .rb-chip-row + .rb-chip-row { position: relative; margin-left: -24px; padding-left: 24px; }
+  .rb-chip-row + .rb-chip-row::before { content: ""; position: absolute; left: 11px; top: 50%; width: 1px; height: 22px; margin-top: -11px; background: var(--line-2); }
+  .rb-cl { margin-right: 2px; color: var(--mute); font: 600 12.5px/16px var(--body); }
 
   /* under the list */
   .rb-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }

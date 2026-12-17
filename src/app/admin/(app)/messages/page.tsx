@@ -39,7 +39,8 @@ async function Loaded() {
   const { user, business } = await requireAdmin();
   const may = messagesMay(user);
   if (!may.open) return <NoRights />;
-  const first = defaultMessages(todayIn(business.timezone));
+  const today = todayIn(business.timezone);
+  const first = defaultMessages(today);
   const initial = await listMessageLog(query, business, cleanMessages(first), user);
-  return <MessagesView initial={initial} first={first} tz={business.timezone} may={may} />;
+  return <MessagesView initial={initial} first={first} today={today} tz={business.timezone} may={may} />;
 }

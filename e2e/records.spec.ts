@@ -33,7 +33,14 @@ const filters = (page: Page) => root(page).getByRole("search", { name: R.filters
 const L = A.listBar;
 const period = (page: Page) => filters(page).getByRole("group", { name: L.period });
 const which = (page: Page) => filters(page).getByRole("group", { name: L.which });
-const menu = (page: Page) => page.getByRole("navigation", { name: A.sections });
+/** A chip with its count (round 22, board 18): «Записан 3», by its word alone, in the row named `row`. */
+const chipIn = (page: Page, row: string, word: string) =>
+  filters(page)
+    .getByRole("group", { name: row, exact: true })
+    .getByRole("button", { name: new RegExp(`^${word} \\d+$`) });
+/** The number a chip shows. */
+const countOf = async (chip: ReturnType<typeof chipIn>) => Number(await chip.locator(".num").innerText());
+const menu =(page: Page) => page.getByRole("navigation", { name: A.sections });
 const visitSheet = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const shot = async (page: Page, name: string) => {
   const body = await page.screenshot({ path: path.join(OUT, "screens", `${name}.png`) });
@@ -143,11 +150,25 @@ test.describe("records", () => {
       await expect(filters(page).getByRole("button", { name: R.show, exact: true })).toHaveCount(0);
       const box = async (sel: string) => (await root(page).locator(sel).first().boundingBox())!;
       expect((await box(".rb-found")).y).toBeLessThan((await box(".rb-bar")).y);
-      // on the board's 1920px: two lines of 32px, the table right under them (it was 380px down)
+      // on the board's 1920px: three lines of 32px (the period, the menus, the chips), the table right under them (it was 380px down)
       await page.setViewportSize({ width: 1920, height: 1080 });
-      expect((await box(".rb-bar")).height).toBeLessThan(80);
-      expect((await box(".rc-sheet")).y).toBeLessThan(260);
+      expect((await box(".rb-bar")).height).toBeLessThan(120);
+      expect((await box(".rc-sheet")).y).toBeLessThan(300);
+      // the status and the source chips on one line there, the status first
+      const [st, src] = [chipIn(page, R.status, R.chipAll), chipIn(page, R.source, R.chipAll)];
+      expect(Math.abs((await st.boundingBox())!.y - (await src.boundingBox())!.y)).toBeLessThan(2);
       await page.setViewportSize({ width: 1440, height: 900 });
+      // the three menus they replace are gone from the wide bar; the phone's sheet keeps them
+      for (const name of [R.status, R.cancelled, R.source]) await expect(filters(page).getByRole("combobox", { name })).toHaveCount(0);
+      // «Все» picked in both rows; its count is the list's
+      await expect(chipIn(page, R.status, R.chipAll)).toHaveAttribute("aria-pressed", "true");
+      await expect(chipIn(page, R.source, R.chipAll)).toHaveAttribute("aria-pressed", "true");
+      expect(await countOf(chipIn(page, R.status, R.chipAll))).toBe(total);
+      expect(await countOf(chipIn(page, R.source, R.chipAll))).toBe(total);
+      await expect(filters(page).getByRole("group", { name: R.status, exact: true }).getByRole("button")).toHaveText(
+        [R.chipAll, R.chipLive, R.chips.waiting, R.chips.confirmed, R.chips.arrived, R.chips.no_show, R.chips.cancelled].map((w) => new RegExp(`^${w} \\d+$`)),
+      );
+      await expect(filters(page).getByRole("group", { name: R.source, exact: true }).getByRole("button")).toHaveText([R.chipAll, R.sources.online, R.sources.admin, R.sources.import].map((w) => new RegExp(`^${w} \\d+$`)));
       // the status and the source as chips
       await expect(rows(page).first().locator('td[data-col="status"] .rb-st')).toBeVisible();
       await expect(rows(page).first().locator('td[data-col="source"] .rb-src')).toBeVisible();
@@ -173,6 +194,9 @@ test.describe("records", () => {
       await expect(rows(page)).toHaveCount(Math.min(hers, 50));
       expect(new Set(await rows(page).locator('td[data-col="staff"] b').allInnerTexts())).toEqual(new Set(["Milena Orehhova"]));
       await expect(rows(page).first().locator('td[data-col="staff"] small')).toHaveText("Барбер");
+      // the chips count her visits now
+      expect(await countOf(chipIn(page, R.status, R.chipAll))).toBe(hers);
+      expect(await countOf(chipIn(page, R.source, R.chipAll))).toBe(hers);
       // what is asked is not in the address: a client's name or phone never is
       expect(new URL(page.url()).search).toBe("");
 
@@ -191,6 +215,12 @@ test.describe("records", () => {
       // by the phone's digits too
       await ask(page, () => filters(page).getByLabel(R.client, { exact: true }).fill("5555 0611"));
       await expect(rows(page)).toHaveCount(4);
+      // the chips follow the search: four online, all «Записан», the row's own word (round 22, board 18)
+      expect(R.chips.waiting).toBe(A.visit.status.booked);
+      expect(await countOf(chipIn(page, R.source, R.sources.online))).toBe(4);
+      expect(await countOf(chipIn(page, R.source, R.sources.admin))).toBe(0);
+      expect(await countOf(chipIn(page, R.status, R.chips.waiting))).toBe(4);
+      expect(await countOf(chipIn(page, R.status, R.chips.arrived))).toBe(0);
       await shot(page, "pc-records-filters");
 
       /* ---- the period's date: the switch moves the period to the day the visit was made, and back ---- */
@@ -242,21 +272,41 @@ test.describe("records", () => {
       await page.keyboard.press("Escape");
       await expect(sheet).toHaveCount(0);
 
-      /* ---- a filter by status ---- */
-      const status = (label: string) => ask(page, () => filters(page).getByLabel(R.status, { exact: true }).selectOption({ label }));
-      await status(R.statuses.arrived);
+      /* ---- a filter by status: a chip with its count, applied at once (round 22, board 18) ---- */
+      const status = (word: string) => ask(page, () => chipIn(page, R.status, word).click());
+      expect(await countOf(chipIn(page, R.status, R.chips.arrived))).toBe(1);
+      await status(R.chips.arrived);
+      await expect(chipIn(page, R.status, R.chips.arrived)).toHaveAttribute("aria-pressed", "true");
+      await expect(chipIn(page, R.status, R.chipAll)).toHaveAttribute("aria-pressed", "false");
       await expect(found(page)).toHaveText("1");
       await expect(rows(page)).toHaveCount(1);
       await expect(rows(page).first()).toHaveAttribute("data-id", id!);
+      // the chip and the row's pill say one word
+      await expect(rows(page).first().locator('td[data-col="status"]')).toHaveText(R.chips.arrived);
+      // each row leaves out its own pick: the statuses still count all four, the sources only the one that came
+      expect(await countOf(chipIn(page, R.status, R.chipAll))).toBe(4);
+      expect(await countOf(chipIn(page, R.status, R.chips.waiting))).toBe(3);
+      expect(await countOf(chipIn(page, R.source, R.chipAll))).toBe(1);
+      expect(await countOf(chipIn(page, R.source, R.sources.online))).toBe(1);
       // «Пришёл» is a dark chip
       expect(await rows(page).first().locator(".rb-st").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(43, 49, 52)");
-      await status(R.statuses.waiting);
+      await status(R.chips.waiting);
       await expect(rows(page)).toHaveCount(3);
-      await expect(rows(page).locator('td[data-col="status"]')).toHaveText([A.visit.status.booked, A.visit.status.booked, A.visit.status.booked]);
-      await status(R.statuses.no_show);
+      await expect(rows(page).locator('td[data-col="status"]')).toHaveText([R.chips.waiting, R.chips.waiting, R.chips.waiting]);
+      await status(R.chips.no_show);
       await expect(found(page)).toHaveText("0");
       await expect(root(page).getByText(R.none)).toBeVisible();
-      await status(R.allStatuses);
+      // the picked chip again is its row's «Все»
+      await status(R.chips.no_show);
+      await expect(chipIn(page, R.status, R.chipAll)).toHaveAttribute("aria-pressed", "true");
+      await expect(rows(page)).toHaveCount(4);
+      await status(R.chips.waiting);
+      await status(R.chipAll);
+      await expect(rows(page)).toHaveCount(4);
+      // a source chip: «Салон» has none of these online bookings
+      await ask(page, () => chipIn(page, R.source, R.sources.admin).click());
+      await expect(found(page)).toHaveText("0");
+      await ask(page, () => chipIn(page, R.source, R.chipAll).click());
       await expect(rows(page)).toHaveCount(4);
 
       /* ---- «Отменить выбранные»: it asks first, then cancels the two ticked visits ---- */
@@ -294,14 +344,16 @@ test.describe("records", () => {
       await expect(visitSheet(page, CLIENT).getByRole("button", { name: A.visit.cancelVisit })).toHaveCount(0);
       await expect(visitSheet(page, CLIENT).getByRole("button", { name: A.visit.saveChanges })).toHaveCount(0);
       await visitSheet(page, CLIENT).getByRole("button", { name: A.win.close }).click();
-      // cancelled, not cancelled, or both
-      const cancelled = (label: string) => ask(page, () => filters(page).getByLabel(R.cancelled, { exact: true }).selectOption({ label }));
-      await cancelled(R.cancelledOf.yes);
+      // cancelled, not cancelled, or both: «Отменён», «Без отменённых», «Все» in the status row
+      expect(await countOf(chipIn(page, R.status, R.chips.cancelled))).toBe(2);
+      expect(await countOf(chipIn(page, R.status, R.chipLive))).toBe(2);
+      await status(R.chips.cancelled);
       await expect(rows(page)).toHaveCount(2);
-      await cancelled(R.cancelledOf.no);
+      await expect(rows(page).locator('td[data-col="status"]')).toHaveText([R.chips.cancelled, R.chips.cancelled]);
+      await status(R.chipLive);
       await expect(rows(page)).toHaveCount(2);
       await expect(root(page).locator(".rc-table tbody tr.is-cancelled")).toHaveCount(0);
-      await cancelled(R.cancelledOf.all);
+      await status(R.chipAll);
       await expect(rows(page)).toHaveCount(4);
 
       /* ---- «Операции с Excel» → «Выгрузить в Excel»: the filtered list as a real file ---- */
@@ -361,6 +413,28 @@ test.describe("records", () => {
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
     await shot(page, `${info.project.name}-records`);
+
+    // the status and the source as one row of chips above the list that scrolls sideways, one «Все» (round 22, board 18)
+    const strip = root(page).getByRole("group", { name: R.chipsBoth });
+    const chip = (word: string) => strip.getByRole("button", { name: new RegExp(`^${word} \\d+$`) });
+    await expect(strip.getByRole("button")).toHaveText(
+      [R.chipAll, R.chipLive, R.chips.waiting, R.chips.confirmed, R.chips.arrived, R.chips.no_show, R.chips.cancelled, R.sources.online, R.sources.admin, R.sources.import].map((w) => new RegExp(`^${w} \\d+$`)),
+    );
+    await expect(chip(R.chipAll)).toHaveAttribute("aria-pressed", "true");
+    expect(Number(await chip(R.chipAll).locator(".num").innerText())).toBe(total);
+    expect((await strip.boundingBox())!.y).toBeLessThan((await items.first().boundingBox())!.y);
+    expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const salon = Number(await chip(R.sources.admin).locator(".num").innerText());
+    await chip(R.sources.admin).click();
+    await expect(chip(R.sources.admin)).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(R.chipAll)).toHaveAttribute("aria-pressed", "false");
+    await expect(root(page).locator(".rc-found b")).toHaveText(String(salon));
+    await expectNoSideScroll(page);
+    await shot(page, `${info.project.name}-records-chips`);
+    // «Все» clears both rows
+    await chip(R.chipAll).click();
+    await expect(chip(R.chipAll)).toHaveAttribute("aria-pressed", "true");
+    await expect(root(page).locator(".rc-found b")).toHaveText(String(total));
 
     // the filters are a sheet: this phone's own barber
     await root(page).getByRole("button", { name: R.filters, exact: true }).click();

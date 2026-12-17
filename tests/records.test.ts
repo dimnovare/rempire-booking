@@ -6,7 +6,7 @@
  * file never leaves memory.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { addMonths, cleanRecords, defaultRecords, type RecordQuery } from "@/lib/admin/record-filter";
+import { addMonths, cleanRecords, defaultRecords, NO_RECORD_COUNTS, RECORD_STATUS_CHIPS, recordStatusOf, statusChipAsks, statusChipOf, type RecordQuery } from "@/lib/admin/record-filter";
 import { cancelRecords, exportRecords, listRecords, recordsMay, visitForSheet, type RecordWords } from "@/lib/admin/records";
 import { saveClient } from "@/lib/admin/clients";
 import { adminCancelVisit, adminCreateVisit, adminSetStatus } from "@/lib/admin/visits";
@@ -233,6 +233,89 @@ describe("the list", () => {
   });
 });
 
+describe("the chips' counts (round 22, board 18)", () => {
+  const counts = async (q: RecordQuery, who: Who = owner) => (await listRecords(query, demo.business, { ...ALL, ...q }, who, NOW)).counts;
+
+  it("each status and each source, with the list", async () => {
+    const list = await listRecords(query, demo.business, ALL, owner, NOW);
+    expect(list.total).toBe(6);
+    expect(list.counts).toEqual({
+      any: 6,
+      status: { all: 6, live: 5, waiting: 4, confirmed: 0, arrived: 1, no_show: 0, cancelled: 1 },
+      source: { all: 6, online: 1, admin: 4, import: 1 },
+    });
+  });
+
+  it("each row leaves out its own pick and keeps the other's", async () => {
+    // «Записан» picked: the statuses as before, the sources recount to the waiting visits
+    const waiting = await listRecords(query, demo.business, { ...ALL, status: "waiting" }, owner, NOW);
+    expect(waiting.total).toBe(4);
+    expect(waiting.counts.status).toEqual({ all: 6, live: 5, waiting: 4, confirmed: 0, arrived: 1, no_show: 0, cancelled: 1 });
+    expect(waiting.counts.source).toEqual({ all: 4, online: 1, admin: 2, import: 1 });
+    // «Салон» picked: the sources as before, the statuses recount to the salon's own
+    const salon = await listRecords(query, demo.business, { ...ALL, source: "admin" }, owner, NOW);
+    expect(salon.total).toBe(4);
+    expect(salon.counts.status).toEqual({ all: 4, live: 3, waiting: 2, confirmed: 0, arrived: 1, no_show: 0, cancelled: 1 });
+    expect(salon.counts.source).toEqual({ all: 6, online: 1, admin: 4, import: 1 });
+    // both: the list is what both leave; each row still counts without its own pick; a phone's «Все» without either
+    const both = await listRecords(query, demo.business, { ...ALL, status: "waiting", source: "admin" }, owner, NOW);
+    expect(both.total).toBe(2);
+    expect(both.counts).toEqual({ any: 6, status: salon.counts.status, source: waiting.counts.source });
+    // «Без отменённых» and «Отменён» are the status row too
+    expect((await counts({ cancelled: "no" })).source).toEqual({ all: 5, online: 1, admin: 3, import: 1 });
+    expect((await counts({ cancelled: "yes" })).source).toEqual({ all: 1, online: 0, admin: 1, import: 0 });
+    // a chip's count is what the list shows when it is picked
+    for (const k of RECORD_STATUS_CHIPS) expect((await listRecords(query, demo.business, { ...ALL, ...statusChipAsks(k) }, owner, NOW)).total, k).toBe((await counts({})).status[k]);
+  });
+
+  it("they follow the period, the barber, who made it, the services and the search", async () => {
+    expect(await counts({ staffId: demo.staff.renat })).toEqual({
+      any: 3,
+      status: { all: 3, live: 2, waiting: 2, confirmed: 0, arrived: 0, no_show: 0, cancelled: 1 },
+      source: { all: 3, online: 1, admin: 2, import: 0 },
+    });
+    expect((await counts({ visitFrom: "2026-11-21", visitTo: "2026-11-24" })).status).toMatchObject({ all: 3, arrived: 1, cancelled: 1, waiting: 1 });
+    expect((await counts({ by: "client" })).source).toEqual({ all: 1, online: 1, admin: 0, import: 0 });
+    expect((await counts({ serviceIds: [demo.services.beard] })).status).toMatchObject({ all: 1, arrived: 1 });
+    expect((await counts({ q: "анна" })).status).toMatchObject({ all: 2, waiting: 2 });
+    // and what the login may see: another barber's visits are in no count
+    expect((await counts({}, scoped(owner, { "journal.staff": [demo.staff.jevgeni] }))).status).toMatchObject({ all: 2, waiting: 1, arrived: 1, cancelled: 0 });
+    expect((await counts({}, without(owner, "reports.bookings"))).any).toBe(0);
+  });
+
+  it("«Клиент подтвердил»: its own chip and its own word on the row", async () => {
+    expect(await adminSetStatus(demo.business, v.online, "booked", owner.id, {}, true)).toBe(true);
+    const list = await listRecords(query, demo.business, ALL, owner, NOW);
+    expect(list.counts.status).toMatchObject({ waiting: 3, confirmed: 1 });
+    const row = list.rows.find((r) => r.id === v.online)!;
+    expect(row).toMatchObject({ status: "booked", confirmed: true });
+    expect(recordStatusOf(row.status, row.confirmed)).toBe("confirmed");
+    expect(recordStatusOf("booked", false)).toBe("waiting");
+    expect(recordStatusOf("pending", false)).toBe("waiting");
+    expect(recordStatusOf("done", false)).toBe("arrived");
+    expect(recordStatusOf("cancelled", false)).toBe("cancelled");
+    // the file says it as the row does
+    const r = await exportRecords(demo.business, owner, { ...ALL, by: "client" }, { ...WORDS, status: { ...WORDS.status, confirmed: "Клиент подтвердил" } }, NOW);
+    if (!r.ok) throw new Error(r.code);
+    expect(readXlsx(r.bytes).rows[1][7]).toBe("Клиент подтвердил");
+  });
+
+  it("a chip is the status and the cancelled filter together, one pick", () => {
+    expect(statusChipAsks("all")).toEqual({ status: "", cancelled: "all" });
+    expect(statusChipAsks("live")).toEqual({ status: "", cancelled: "no" });
+    expect(statusChipAsks("cancelled")).toEqual({ status: "", cancelled: "yes" });
+    expect(statusChipAsks("arrived")).toEqual({ status: "arrived", cancelled: "all" });
+    expect(statusChipOf({ status: "", cancelled: "all" })).toBe("all");
+    expect(statusChipOf({ status: "", cancelled: "no" })).toBe("live");
+    expect(statusChipOf({ status: "", cancelled: "yes" })).toBe("cancelled");
+    expect(statusChipOf({ status: "waiting", cancelled: "no" })).toBe("waiting");
+    // a status and «only cancelled» is nothing: no chip is pressed
+    expect(statusChipOf({ status: "waiting", cancelled: "yes" })).toBe(null);
+    expect(statusChipOf({})).toBe("all");
+    for (const k of RECORD_STATUS_CHIPS) expect(statusChipOf(statusChipAsks(k))).toBe(k);
+  });
+});
+
 describe("what a login may see", () => {
   it("nothing without «Просматривать список записей», and nothing with its group off", async () => {
     expect((await listRecords(query, demo.business, ALL, without(owner, "reports.bookings"), NOW)).total).toBe(0);
@@ -268,7 +351,8 @@ describe("what a login may see", () => {
     // Renat has three visits here; to this login the answer is the same as for a barber who does not exist
     const hidden = await listRecords(query, demo.business, { ...ALL, staffId: demo.staff.renat }, one, NOW);
     const nobody = await listRecords(query, demo.business, { ...ALL, staffId: "00000000-0000-4000-8000-000000000000" }, one, NOW);
-    expect(hidden).toEqual({ rows: [], total: 0, page: 1, pages: 1, size: 25 });
+    // the chips' counts say nothing of him either
+    expect(hidden).toEqual({ rows: [], total: 0, page: 1, pages: 1, size: 25, counts: NO_RECORD_COUNTS });
     expect(nobody).toEqual(hidden);
     // and no other filter brings his visits back
     expect(await ids({ q: "Carl" }, one)).toEqual([]);

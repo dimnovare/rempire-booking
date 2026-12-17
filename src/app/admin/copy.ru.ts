@@ -1680,6 +1680,13 @@ export const ru = {
     statuses: { waiting: "Ожидание", confirmed: "Клиент подтвердил", arrived: "Пришёл", done: "Пришёл", no_show: "Не пришёл" } as Record<string, string>,
     source: "Источник",
     allSources: "Все источники записей",
+    // the status and the source as chips with their counts (round 22, board 18); «Без отменённых» is «Не отменённые»
+    chipsStatus: "Статус",
+    // one word for a status chip and the pill of the rows it finds: «Записан» (the pill's), not «Ожидание»
+    chips: { waiting: "Записан", confirmed: "Клиент подтвердил", arrived: "Пришёл", no_show: "Не пришёл", cancelled: "Отменён" } as Record<string, string>,
+    chipAll: "Все",
+    chipLive: "Без отменённых",
+    chipsBoth: "Статус визита и источник",
     sources: { online: "Онлайн-запись", admin: "Салон", import: "Импорт" } as Record<string, string>,
     client: "Клиент",
     clientPh: "Введите имя или телефон клиента",
@@ -2006,6 +2013,17 @@ export const ru = {
     language: "Язык",
     logout: "Выйти на этом телефоне",
     andBarber: (role: string) => `${role} и барбер`,
+    // «Найти раздел» on top of «Ещё» (round 22, board 18): any part of a page's name or its group, ё = е
+    find: "Найти раздел",
+    findClear: "Очистить поиск",
+    findResults: "Найденные разделы",
+    findCount: (n: number) => `${n} ${plural(n, "раздел", "раздела", "разделов")} · по названию и группе`,
+    findNone: (q: string) => `Раздела «${q}» нет`,
+    findHow: "Ищем по названию раздела и его группе.",
+    findAll: "Показать все разделы",
+    // the group of a tab of the bottom bar; «Отчёты» is the page «Основные показатели»
+    findTab: "вкладка внизу",
+    findTabOf: (tab: string) => `${tab} · вкладка внизу`,
   },
 
   /**

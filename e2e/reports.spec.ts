@@ -240,22 +240,59 @@ const checks = (wide: boolean) => {
     const n = Number(await found.locator("b").textContent());
     if (n > 0) await expect(page.locator(wide ? ".msg-table tbody tr:visible" : ".msg-rows li:visible").first()).toBeVisible();
     else await expect(page.getByText(A.messages.none)).toBeVisible();
+    // the channel as chips with their counts (round 21), applied at once: «WhatsApp» lists the SMS that went WhatsApp first.
+    // From 900px they are in the bar; on a phone one row above the cards that scrolls sideways (round 22, board 18)
+    const M = A.messages;
+    const chips = page.getByRole("group", { name: M.channel, exact: true }).getByRole("button");
+    const chip = (word: string) => chips.filter({ hasText: new RegExp(`^${word} \\d+$`) });
+    await expect(chips).toHaveText([M.chipAll, M.channels.sms, M.channels.whatsapp, M.channels.email, M.channels.push].map((w) => new RegExp(`^${w} \\d+$`)));
+    await expect(chip(M.chipAll)).toHaveAttribute("aria-pressed", "true");
+    // «Все» counts what «Найдено» says
+    expect(Number(await chip(M.chipAll).locator(".num").innerText())).toBe(n);
+    const wa = Number(await chip(M.channels.whatsapp).locator(".num").innerText());
+    const answer = () => page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
+    let asked = answer();
+    await chip(M.channels.whatsapp).click();
+    await asked;
+    await expect(chip(M.channels.whatsapp)).toHaveAttribute("aria-pressed", "true");
+    await expect(found.locator("b")).toHaveText(String(wa));
+    asked = answer();
+    await chip(M.chipAll).click();
+    await asked;
+    await expect(chip(M.chipAll)).toHaveAttribute("aria-pressed", "true");
+    await expect(found.locator("b")).toHaveText(String(n));
     if (wide) {
-      // the channel as chips with their counts (round 21): «WhatsApp» lists the SMS that went WhatsApp first
-      const chips = page.locator(".msg-chip");
-      await expect(chips).toHaveCount(5);
-      await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
-      await chips.filter({ hasText: A.messages.channels.whatsapp }).click();
-      await expect(chips.filter({ hasText: A.messages.channels.whatsapp })).toHaveAttribute("aria-pressed", "true");
-      await expect(found).toBeVisible();
-      await chips.first().click();
-      await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
+      const bar = page.getByRole("search", { name: M.filters });
+      // the period first, then the search; the type, the status and the channel under them
+      await expect(bar.getByRole("group", { name: A.listBar.period })).toBeVisible();
+      await expect(bar.getByRole("searchbox", { name: M.search })).toBeVisible();
+      for (const name of [M.kind, M.status]) await expect(bar.getByRole("combobox", { name })).toBeVisible();
+      // the page size and the pager under the list, not in the bar
+      await expect(bar.getByRole("combobox", { name: M.perPageLabel })).toHaveCount(0);
+      if (n > 0) expect((await page.getByRole("combobox", { name: M.perPageLabel }).boundingBox())!.y).toBeGreaterThan((await page.locator(".msg-table").boundingBox())!.y);
+      // a type asks at once, no «Показать»
+      asked = answer();
+      await bar.getByRole("combobox", { name: M.kind }).selectOption("login_code");
+      await asked;
+      await expect(found.locator("b")).toHaveText(/^[0-9]+$/);
+      asked = answer();
+      await bar.getByRole("combobox", { name: M.kind }).selectOption("");
+      await asked;
+      await expect(found.locator("b")).toHaveText(String(n));
+      await oneBar(page, M.filters, M.show);
     } else {
-      // a phone: the channel in the filters' sheet, WhatsApp too
-      await page.getByRole("button", { name: A.messages.filters }).click();
-      await page.locator("form#msg-f").getByLabel(A.messages.channel).selectOption("whatsapp");
+      // the chip row is above the cards, and the sheet no longer has the channel
+      if (n > 0) expect((await page.locator(".rb-scroll:visible").boundingBox())!.y).toBeLessThan((await page.locator(".msg-rows li:visible").first().boundingBox())!.y);
+      await page.getByRole("button", { name: M.filters }).click();
+      const sheet = page.locator("form#msg-f");
+      await expect(sheet.getByLabel(M.channel)).toHaveCount(0);
+      // the period, the type, the status and the search are there, a draft until «Показать»
+      await expect(sheet.getByRole("group", { name: A.listBar.period })).toBeVisible();
+      await sheet.getByLabel(M.kind).selectOption("login_code");
+      asked = answer();
       await page.locator("button[form=msg-f]").click();
-      await expect(page.locator("form#msg-f")).toHaveCount(0);
+      await asked;
+      await expect(sheet).toHaveCount(0);
       await expect(found).toBeVisible();
     }
     await expectNoSideScroll(page);
