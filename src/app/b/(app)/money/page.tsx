@@ -113,6 +113,7 @@ async function Money({ searchParams }: { searchParams: PageProps<"/b/money">["se
         <dl className="bx-dl">
           <dt>{M.client(st.clientCount)}</dt>
           <dd>{euroText(st.clientCents)}</dd>
+          {/* «Ваши 17 % с продаж» in green on purpose: it is in his favour (round 22, board 17) */}
           <dt className="is-ok">{M.commission(pct)}</dt>
           <dd className="is-ok">{st.commissionCents ? `−${euroText(st.commissionCents)}` : euroText(0)}</dd>
           <dt>{M.self(selfCount)}</dt>

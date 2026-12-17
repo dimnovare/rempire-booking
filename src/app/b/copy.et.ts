@@ -111,6 +111,8 @@ export const et: Copy = {
     busy: (n: number) => `${n} % hõivatud`,
     spTitle: (extra: string) => `Eriaeg ${extra}`,
     spFree: "vaba",
+    next: (t: string) => `Järgmine ${t}`,
+    inMin: (m: number) => (m < 60 ? `${m} min pärast` : `${Math.floor(m / 60)} t${m % 60 ? ` ${m % 60} min` : ""} pärast`),
   },
 
   time: {
@@ -213,7 +215,7 @@ export const et: Copy = {
     dayOff: "Sel päeval teil tööaega pole: valige «Tunnid».",
   },
 
-  week: { title: "Nädal", total: "Nädal kokku", off: "puhkepäev", weeks: "Nädalad", thisWeek: "see nädal" },
+  week: { title: "Nädal", total: "Nädal kokku", off: "puhkepäev", weeks: "Nädalad", thisWeek: "see nädal", more: (n: number) => `veel ${n}` },
 
   visit: {
     status: { booked: "Broneeritud", arrived: "Saabus", done: "Saabus", no_show: "Ei tulnud", pending: "Ootab", cancelled: "Tühistatud" },
@@ -364,6 +366,7 @@ export const et: Copy = {
     denied: "Teavitused on telefoni seadetes keelatud. Lubage need REMPIRE Teamile ja vajutage uuesti.",
     failed: "Sisselülitamine ei õnnestunud. Proovige uuesti.",
     kindsTitle: "Mida saata",
+    kindsOff: "Valida saab siis, kui teavitused on ühendatud.",
     phones: (n: number) => `Teavitustega telefone: ${n}`,
     kinds: {
       visit_new: "Uus broneering minule",
@@ -397,7 +400,6 @@ export const et: Copy = {
     client: "Kliendile",
     self: "Endale",
     search: "Toote nimi",
-    searchHint: "või toote nimi",
     scan: "Skanni vöötkood",
     photo: "Foto",
     photoHint: "Foto: pildista toodet, kui vöötkoodi pole.",
@@ -460,7 +462,7 @@ export const et: Copy = {
     monthsFor: ["jaanuari", "veebruari", "märtsi", "aprilli", "mai", "juuni", "juuli", "augusti", "septembri", "oktoobri", "novembri", "detsembri"],
     owedFor: (m: string) => `REMPIRE-le tasuda ${m} eest`,
     client: (n: number) => `Müük klientidele · ${n} tk`,
-    commission: (pct: string) => `Miinus sinu ${pct}`,
+    commission: (pct: string) => `Sinu ${pct} müükidelt`,
     self: (n: number) => `Tooted endale · ${n} tk`,
     rent: "Töökoha üür",
     owed: "Kokku",

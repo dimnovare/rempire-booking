@@ -111,6 +111,8 @@ export const en: Copy = {
     busy: (n: number) => `${n} % booked`,
     spTitle: (extra: string) => `Special time ${extra}`,
     spFree: "free",
+    next: (t: string) => `Next ${t}`,
+    inMin: (m: number) => (m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`),
   },
 
   time: {
@@ -213,7 +215,7 @@ export const en: Copy = {
     dayOff: "You have no working hours that day: choose «Hours».",
   },
 
-  week: { title: "Week", total: "Week total", off: "day off", weeks: "Weeks", thisWeek: "this week" },
+  week: { title: "Week", total: "Week total", off: "day off", weeks: "Weeks", thisWeek: "this week", more: (n: number) => `${n} more` },
 
   visit: {
     status: { booked: "Booked", arrived: "Arrived", done: "Arrived", no_show: "No-show", pending: "Waiting", cancelled: "Cancelled" },
@@ -364,6 +366,7 @@ export const en: Copy = {
     denied: "Notifications are blocked in the phone's settings. Allow them for REMPIRE Team and tap again.",
     failed: "Could not turn them on. Try again.",
     kindsTitle: "What to send",
+    kindsOff: "You can choose once notifications are connected.",
     phones: (n: number) => `Phones with notifications: ${n}`,
     kinds: {
       visit_new: "A new visit with me",
@@ -397,7 +400,6 @@ export const en: Copy = {
     client: "To a client",
     self: "For me",
     search: "Product name",
-    searchHint: "or the product name",
     scan: "Scan a barcode",
     photo: "Photo",
     photoHint: "Photo: take a picture of the product if it has no barcode.",
@@ -459,7 +461,7 @@ export const en: Copy = {
     monthsFor: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
     owedFor: (m: string) => `Due to REMPIRE for ${m}`,
     client: (n: number) => `Sales to clients · ${n} pcs`,
-    commission: (pct: string) => `Minus your ${pct}`,
+    commission: (pct: string) => `Your ${pct} of sales`,
     self: (n: number) => `Products for me · ${n} pcs`,
     rent: "Chair rent",
     owed: "Total",

@@ -1,0 +1,4 @@
+/* «Что присылать» while the server has no push keys (round 22, board 17): the kinds stay listed with what is
+   chosen, greyed and not to be changed; the line under the title says why */
+.bx-kinds:disabled .bx-kind { color: var(--mute); cursor: default; }
+.bx-kinds-off { margin: 0 0 6px; }

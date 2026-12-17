@@ -1,0 +1,6 @@
+/* «Неделя» (round 22, board 17): each day's card says how full the day is, with the head row's own bar
+   (day-grid.css, .bx-cal-load), and lists its first three visits, then «ещё N» */
+.bx-wk-meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; min-width: 0; }
+.bx-wk-meta > small { flex: 0 1 auto; min-width: 0; color: var(--dim); font-size: 13px; line-height: 18px; }
+.bx-wk .bx-cal-load small { color: var(--dim); font-size: 13px; line-height: 18px; }
+.bx-wk-more { color: var(--link); font-size: 13px; line-height: 18px; }

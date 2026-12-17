@@ -1,0 +1,28 @@
+/* «Ещё» on a phone (round 22, board 17 «Phones»): the salon's sections and his own as tiles, on one screen; «Мой
+   вход» stays the list of admin.css (.mo-list, .mo-row). A tile: the section's icon in a pale square, its name, a
+   few words under it. «Сотрудники», «Настройки» and «Отчёты» fold their pages: open, the tile takes the whole row
+   and lists them under it. */
+.mo-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-flow: row dense; gap: 10px; }
+.mo-tiles > li { min-width: 0; display: flex; }
+.adm-more .mo-tiles .mo-row.mo-tile { position: relative; flex: 1 1 auto; min-width: 0; min-height: 76px; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); color: var(--fg); text-align: left; }
+.adm-more .mo-tiles .mo-tile::after { content: none; }
+.adm-more .mo-tile .tx { flex: none; width: 100%; padding: 0; gap: 2px; }
+.adm-more .mo-tile b { font: 600 14px/18px var(--body); }
+.adm-more .mo-tile small { font: 400 12px/16px var(--body); color: var(--dim); }
+.mo-ic { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--raise-2); color: var(--fg); }
+@media (hover: hover) { .adm-more .mo-tiles .mo-row.mo-tile:hover { background: var(--ink); } }
+
+/* «Запросы»: how many wait, in the tile's corner */
+.mo-tiles .mo-count { position: absolute; top: 10px; right: 10px; }
+
+/* a fold: the card is the <details>, the tile its summary; a small chevron says it opens */
+.mo-tile-fold > details { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); overflow: hidden; }
+.adm-more .mo-tiles .mo-tile-fold .mo-row.mo-tile { border: 0; border-radius: 0; }
+.adm-more .mo-tiles .mo-tile-fold .mo-tile::after { content: "›"; position: absolute; top: 10px; right: 12px; color: var(--dim); font: 400 16px/20px var(--body); transform: rotate(90deg); transition: transform .15s ease-out; }
+/* open: across the row, the tile a head over its pages */
+.mo-tiles > li.mo-tile-fold:has(> details[open]) { grid-column: 1 / -1; }
+.adm-more .mo-tiles .mo-tile-fold > details[open] > .mo-row.mo-tile { min-height: 56px; flex-direction: row; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.adm-more .mo-tiles .mo-tile-fold > details[open] > .mo-tile::after { top: 50%; margin-top: -10px; transform: rotate(-90deg); }
+.mo-tile-fold .mo-subs { padding: 0; }
+.mo-tile-fold .mo-subs > li + li { border-top: 1px solid var(--line); }
+.adm-more .mo-tile-fold .adm-item.mo-row.mo-sub { min-height: 48px; padding-left: 52px; }

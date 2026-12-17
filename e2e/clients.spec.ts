@@ -57,9 +57,9 @@ test.describe("clients", () => {
     await hydrated(page);
     await expect(page.getByRole("heading", { level: 1, name: A.more.title })).toBeVisible();
     const others = page.locator(".adm-more .adm-item:visible");
-    // the sidebar's order and folds (the last one is the sidebar's tile on a wide screen: e2e/frame.spec.ts); «Запросы» is a row, «Основные показатели» the tab «Отчёты»
+    // tiles, «Продажа товара» first (round 22, board 17), and the sidebar's folds; «Основные показатели» is the tab «Отчёты»
     await openFolds(page);
-    await expect(others.locator("b")).toHaveText([A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.requests, A.more.notifySalon, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.sale.title]);
+    await expect(others.locator("b")).toHaveText([A.sale.title, A.nav.requests, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.notifications, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
     await expect(bar(page).getByRole("link", { name: A.nav.more })).toHaveAttribute("aria-current", "page");
     await expect(bar(page).locator('a[aria-current="page"]:visible')).toHaveCount(1);
     await expect(page).toHaveTitle(`${A.nav.more} · REMPIRE`);
@@ -420,7 +420,7 @@ test.describe("clients", () => {
       await page.goto("/admin/more");
       await hydrated(page);
       await openFolds(page);
-      await expect(page.locator(".adm-more .adm-item:visible b")).toHaveText([A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.requests, A.more.notifySalon, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.sale.title]);
+      await expect(page.locator(".adm-more .adm-item:visible b")).toHaveText([A.sale.title, A.nav.requests, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.notifications, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
     });
 
     test("a client's card is a 900px drawer over the list: its seven tabs, «Сохранить», the question before leaving, a comment, a file, a message", async ({ page, browser }, info) => {

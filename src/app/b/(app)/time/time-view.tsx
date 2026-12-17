@@ -2,13 +2,14 @@
 
 /**
  * «Моё время» on the barber's phone (B4; the design board «Моё время»,
- * 25.11): on top, what applies at once and what after approval (the
- * login's rights); four buttons for a break, a vacation, sick days and
- * special time; what is ahead, his own entries removable and his waiting
+ * 25.11): on top, four buttons for a break, a vacation, sick days and
+ * special time (round 22, board 17: the actions first, the month under
+ * them); what applies at once and what after approval (the login's
+ * rights); what is ahead, his own entries removable and his waiting
  * requests withdrawable, each after a question; his weekly hours; his
  * prices (a tap changes one only with the right: the salon sets them,
  * Renat 16.12.2026); and one button for his requests of the last 30 days.
- * Round 20 (board 6): a month calendar on top (his special days filled
+ * Round 20 (board 6): a month calendar (his special days filled
  * lime, the salon's holidays ringed red; a tap opens the sheet), special
  * time on several days or the whole working day, «Изменить» on each window,
  * and the holidays ahead he has not marked yet.
@@ -250,21 +251,7 @@ export function TimeView({
     <main className="adm-page bx-time">
       <h1 className="adm-h1">{T.title}</h1>
 
-      <MonthCal
-        today={today}
-        holidays={holidays}
-        specialOn={specialOn}
-        onDay={(d) => {
-          const own = (specialOn.get(d) ?? []).find((x) => x.mine || viewing);
-          setOpen(own ? { kind: "special", edit: own } : { kind: "special", dates: [d] });
-        }}
-      />
-
-      <div className="adm-card bx-rules">
-        <Rule mode={timeMode} text={`${T.applies.time}: ${T.when[timeMode]}`} />
-        <Rule mode={priceMode} text={priceMode === "no" ? T.pricesBySalon : `${T.applies.price}: ${T.when[priceMode]}`} />
-      </div>
-
+      {/* the actions first (round 22, board 17), the month under them, then what applies when */}
       <div className="bx-time-add" role="group" aria-label={T.title}>
         {ADD.map(({ k, icon }) => (
           <button
@@ -282,6 +269,21 @@ export function TimeView({
             <small id={`${subId}-${k}`}>{T.addSub[k]}</small>
           </button>
         ))}
+      </div>
+
+      <MonthCal
+        today={today}
+        holidays={holidays}
+        specialOn={specialOn}
+        onDay={(d) => {
+          const own = (specialOn.get(d) ?? []).find((x) => x.mine || viewing);
+          setOpen(own ? { kind: "special", edit: own } : { kind: "special", dates: [d] });
+        }}
+      />
+
+      <div className="adm-card bx-rules">
+        <Rule mode={timeMode} text={`${T.applies.time}: ${T.when[timeMode]}`} />
+        <Rule mode={priceMode} text={priceMode === "no" ? T.pricesBySalon : `${T.applies.price}: ${T.when[priceMode]}`} />
       </div>
 
       <section className="bx-sec">

@@ -203,9 +203,9 @@ test.describe("an owner who cuts too, on a phone", () => {
     const group = (name: string) => more.getByRole("region", { name });
     await expect(group(M.mineGroup).locator(".mo-row b")).toHaveText([M.time, M.sell, M.money]);
     await expect(group(M.mineGroup).locator(".mo-row small").first()).toHaveText(M.timeHint);
-    // «Салон» in the sidebar's order and folds; «Основные показатели» is the tab «Отчёты»; «Запросы» a row
+    // «Салон» as tiles, «Продажа товара» first (round 22, board 17), the sidebar's folds; «Основные показатели» is the tab «Отчёты»
     await openFolds(page);
-    await expect(group(M.salonGroup).locator(".mo-row b")).toHaveText([A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.requests, A.nav.invoices, M.notifySalon, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.sale.title]);
+    await expect(group(M.salonGroup).locator(".mo-row b")).toHaveText([A.sale.title, A.nav.requests, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.invoices, A.nav.notifications, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
     await expect(group(M.accountGroup).locator(".mo-row b")).toHaveText([M.access, M.notify, M.language]);
     // the way out: apart from the lists, in red
     await expect(more.getByRole("button", { name: M.logout })).toBeVisible();
@@ -219,7 +219,14 @@ test.describe("an owner who cuts too, on a phone", () => {
     expect(await look(more.locator(".mo-group h2"))).toMatchObject({ color: "rgb(113, 117, 127)", font: "600 12px/16px" });
     expect(await look(more.locator(".mo-list"))).toMatchObject({ bg: "rgb(255, 255, 255)", radius: "12px" });
     expect(await look(more.locator(".mo-row", { hasText: M.language }))).toMatchObject({ h: 48 });
-    expect(await look(more.locator(".mo-row b"))).toMatchObject({ color: "rgb(43, 49, 52)", font: "500 15px/20px" });
+    expect(await look(more.locator(".mo-list .mo-row b"))).toMatchObject({ color: "rgb(43, 49, 52)", font: "500 15px/20px" });
+    // round 22 (board 17): the sections are tiles, two to a row on a phone; an open fold takes the whole row
+    const tiles = group(M.salonGroup).locator(".mo-tiles > li");
+    const [t1, t2] = await Promise.all([tiles.nth(0).boundingBox(), tiles.nth(1).boundingBox()]);
+    expect(Math.abs(t1!.y - t2!.y)).toBeLessThan(2);
+    expect(t2!.x).toBeGreaterThan(t1!.x + t1!.width);
+    const [fold, grid] = await Promise.all([group(M.salonGroup).locator(".mo-tile-fold").first().boundingBox(), group(M.salonGroup).locator(".mo-tiles").boundingBox()]);
+    expect(Math.round(fold!.width)).toBe(Math.round(grid!.width));
     await shot(page, "more");
 
     /** Open a row of «Ещё» and expect its page, in the frame, with «Ещё» lit. */
@@ -249,7 +256,7 @@ test.describe("an owner who cuts too, on a phone", () => {
     await opens(A.nav.invoices, /\/admin\/invoices$/);
     // «Мой вход»
     await opens(M.access, /\/admin\/account$/, A.account.title);
-    // this phone's pushes, apart from the salon's «Уведомления клиентам»
+    // this phone's pushes, apart from the salon's «Уведомления» (letters and SMS to clients)
     await opens(M.notify, /\/b\/more$/, B.push.title);
     await expect(page.getByRole("region", { name: B.push.title })).toBeVisible();
     // (the language and the way out are not on this page any more: they are rows of «Ещё»)
@@ -397,7 +404,7 @@ test.describe("an owner who does not cut, on a phone", () => {
     await expect(more.locator(".mo-who span:not(.mo-ava)")).toHaveText(PRESETS.OW.ru);
     await expect(more.getByRole("heading", { level: 2 })).toHaveText([M.salonGroup, M.accountGroup]);
     await openFolds(page);
-    await expect(more.getByRole("region", { name: M.salonGroup }).locator(".mo-row b")).toHaveText([A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.requests, M.notifySalon, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.sale.title]);
+    await expect(more.getByRole("region", { name: M.salonGroup }).locator(".mo-row b")).toHaveText([A.sale.title, A.nav.requests, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.notifications, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
     await expect(more.getByRole("region", { name: M.accountGroup }).locator(".mo-row b")).toHaveText([M.access, M.notify, M.language]);
     await expect(more.locator('a[href^="/b/time"], a[href^="/b/sell"], a[href^="/b/money"]')).toHaveCount(0);
     await expectNoSideScroll(page);

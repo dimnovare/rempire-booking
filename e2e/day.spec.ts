@@ -52,6 +52,31 @@ test.describe("his day", () => {
     expect(await smallTargets(page)).toEqual([]);
   });
 
+  test("today: who is next over his row (round 22), a tap opens that visit; not on another day", async ({ page }) => {
+    // the phone's clock early this morning: the whole day is still ahead, so someone is next
+    await page.clock.install({ time: new Date(`${tallinnDate()}T03:00:00Z`) });
+    await page.goto("/b");
+    await hydrated(page);
+    const next = page.locator(".bx-cal .bx-next");
+    await expect(next).toHaveText(new RegExp(`^${B.day.next("\\d\\d:\\d\\d")}· .+${B.day.inMin(5).replace("5", "\\d+").replace(/ мин$/, "")}`));
+    const time = (await next.locator("b").innerText()).replace(B.day.next(""), "").trim();
+    const name = (await next.locator(".who").innerText()).replace(/^·\s*/, "").trim();
+    // above his row, under the bar
+    const [line, row] = await Promise.all([next.boundingBox(), page.locator(".bx-cal-sum").boundingBox()]);
+    expect(line!.y + line!.height).toBeLessThanOrEqual(row!.y + 1);
+    await next.click();
+    const s = sheet(page);
+    await expect(s.getByRole("heading", { name })).toBeVisible();
+    await expect(s.locator(".vs-time")).toHaveText(new RegExp(`^${time}–`));
+    await s.getByRole("button", { name: B.close }).click();
+    await expect(s).toHaveCount(0);
+    // another day has no «Дальше»
+    await page.goto(`/b?d=${tallinnDate(1)}`);
+    await hydrated(page);
+    await expect(page.locator(".bx-cal-sum")).toBeVisible();
+    await expect(page.locator(".bx-cal .bx-next")).toHaveCount(0);
+  });
+
   test("another day: the strip, or the date in the bar for another week; the visits, the lunch break; «Сегодня» back", async ({ page, barber }) => {
     // his next working day: the second day of the demo visits
     const day = nextWorkday(barber.slug);
@@ -133,9 +158,21 @@ test.describe("his day", () => {
     await expect(bar.getByRole("button", { name: B.day.today, exact: true })).toHaveCount(0);
     // his row: the week's visits and money, how full it is
     await expect(page.locator(".bx-wkv .bx-cal-sum p")).toContainText(new RegExp(`^${B.week.total}: \\d+ `));
-    await expect(page.locator(".bx-wkv .bx-cal-load")).toBeVisible();
+    await expect(page.locator(".bx-wkv .bx-cal-sum .bx-cal-load")).toBeVisible();
     // seven days, today marked; «Мой день» in the tabs stays lit
     await expect(page.locator(".bx-wk > li")).toHaveCount(7);
+    // round 22 (board 17): a card lists its first three visits, then «ещё N»; a working day says how full it is
+    for (const li of await page.locator(".bx-wk > li").all()) {
+      const lines = li.locator(".bx-wk-list > span:not(.bx-wk-more)");
+      expect(await lines.count()).toBeLessThanOrEqual(3);
+      if (await li.locator(".bx-wk-more").count()) {
+        await expect(lines).toHaveCount(3);
+        await expect(li.locator(".bx-wk-more")).toHaveText(new RegExp(`^${B.week.more(9).replace("9", "\\d+")}$`));
+      }
+      const load = li.locator(".bx-cal-load small");
+      if (await load.count()) await expect(load).toHaveText(new RegExp(`^${B.day.busy(0).replace("0", "\\d+")}$`));
+    }
+    expect(await page.locator(".bx-wk .bx-cal-load").count()).toBeGreaterThan(0);
     await expect(page.locator(".bx-wk > li.is-today .bx-wk-now")).toHaveText(B.day.today);
     await expect(page.getByRole("navigation", { name: B.nav.label }).getByRole("link", { name: B.nav.day, exact: true })).toHaveAttribute("aria-current", "page");
     await expectNoSideScroll(page);

@@ -133,6 +133,9 @@ export const ru = {
     busy: (n: number) => `занято ${n} %`,
     spTitle: (extra: string) => `Особое время ${extra}`,
     spFree: "свободно",
+    // who is next, over his row (round 22, board 17): «Дальше 14:45 · Demo client · через 12 мин»
+    next: (t: string) => `Дальше ${t}`,
+    inMin: (m: number) => (m < 60 ? `через ${m} мин` : `через ${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ""}`),
   },
 
   time: {
@@ -251,6 +254,8 @@ export const ru = {
     off: "выходной",
     weeks: "Недели",
     thisWeek: "эта неделя",
+    // a day's card shows its first three visits, then how many more (round 22, board 17)
+    more: (n: number) => `ещё ${n}`,
   },
 
   visit: {
@@ -403,6 +408,8 @@ export const ru = {
     denied: "Уведомления запрещены в настройках телефона. Разрешите их для REMPIRE Team и нажмите ещё раз.",
     failed: "Не получилось включить. Попробуйте ещё раз.",
     kindsTitle: "Что присылать",
+    // under «Что присылать» while the server has no keys: the switches are there, greyed (round 22, board 17)
+    kindsOff: "Выбрать можно, когда уведомления подключат.",
     phones: (n: number) => `Телефонов с уведомлениями: ${n}`,
     kinds: {
       visit_new: "Новая запись ко мне",
@@ -437,8 +444,8 @@ export const ru = {
     demoShop: "Демо-товары",
     client: "Клиенту",
     self: "Себе",
+    // the search field says what to type (round 22, board 17): no «или …» before it
     search: "Название товара",
-    searchHint: "или название товара",
     scan: "Сканировать штрихкод",
     photo: "Фото",
     photoHint: "Фото: снимите товар, если нет штрихкода.",
@@ -504,7 +511,8 @@ export const ru = {
     monthsFor: ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"],
     owedFor: (m: string) => `К оплате REMPIRE за ${m}`,
     client: (n: number) => `Продажи клиентам · ${n} шт.`,
-    commission: (pct: string) => `Минус ваши ${pct}`,
+    // his share, said as his (round 22, board 17); green on purpose: it is in his favour (money/page.tsx)
+    commission: (pct: string) => `Ваши ${pct} с продаж`,
     self: (n: number) => `Товары себе · ${n} шт.`,
     rent: "Аренда места",
     owed: "Итого",

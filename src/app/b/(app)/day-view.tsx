@@ -8,7 +8,9 @@
  * admin's own): his hours white on grey, breaks and time off hatched,
  * special time with its extra, the visits in the journal's colours, the
  * clock line; the week floats at the bottom above the tabs. Pull down (or
- * come back to the app) to refresh.
+ * come back to the app) to refresh. Round 22 (board 17): over that row,
+ * today, who is next («Дальше 14:45 · client · через 12 мин»); a tap opens
+ * the visit.
  *
  * B3: a tap on free time books a visit in his column at the time tapped
  * (the bar «Новый сеанс» stays there while the sheet is open), so does
@@ -177,6 +179,8 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
   const busyMin = day.visits.filter((v) => COUNTED.has(v.status)).reduce((n, v) => n + (v.end - v.start) / MIN, 0);
   const load = workMin ? Math.min(100, Math.round((busyMin / workMin) * 100)) : 0;
   const marked = sheet?.kind === "new" && sheet.prefill.date === sel && sheet.prefill.start ? sheet.prefill.start : null;
+  // who is next (round 22, board 17): today, his first visit still to begin; a tap opens it
+  const next = sel === today ? (day.visits.filter((v) => v.start > now && COUNTED.has(v.status)).sort((x, y) => x.start - y.start)[0] ?? null) : null;
 
   // open at the clock (today) or an hour before his day starts; the page scrolls, so pulling down at its top refreshes
   const gridRef = useRef<HTMLDivElement>(null);
@@ -246,6 +250,14 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
         <p className={`bx-state${online ? "" : " is-off"}`} role="status">
           {online ? B.day.refresh + "…" : B.offline}
         </p>
+      )}
+
+      {next && (
+        <button type="button" className="bx-next" onClick={() => openVisit(next.id)}>
+          <b>{B.day.next(hm(next.start, tz))}</b>
+          <span className="who">· {next.clientName}</span>
+          <span className="in">{B.day.inMin(Math.max(1, Math.ceil((next.start - now) / MIN)))}</span>
+        </button>
       )}
 
       {/* him, the day's visits and money (the sum: «Показывать статистику»), and how full the day is */}

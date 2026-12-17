@@ -267,6 +267,8 @@ export function SellView({
   const done = today.filter((t) => t.status === "done");
   const dayCount = waiting.length + done.filter((t) => !t.reversal).length;
   const dayShare = waiting.reduce((n, p) => n + (p.shareCents ?? 0), 0) + done.reduce((n, t) => n + t.commissionCents, 0);
+  // what the day's sales came to (an undone one is left out, a reversal takes its own off), as «Мои расчёты» counts a day
+  const dayTotal = waiting.reduce((n, p) => n + p.totalCents, 0) + done.reduce((n, t) => n + t.totalCents, 0);
 
   return (
     <main className="adm-page bx-sell">
@@ -353,7 +355,7 @@ export function SellView({
                 type="search"
                 enterKeyHint="search"
                 autoComplete="off"
-                placeholder={S.searchHint}
+                placeholder={S.search}
                 value={q}
                 onChange={(e) => {
                   setQ(e.target.value);
@@ -435,7 +437,7 @@ export function SellView({
                     {p.name} × {p.qty}
                   </span>
                   <small>
-                    {B.money.mode[p.mode]}
+                    {hm(p.at, tz)} · {B.money.mode[p.mode]}
                     {p.mode === "client" && p.shareCents ? ` · ${S.yours(pct, euroText(p.shareCents))}` : p.mode === "self" ? ` · ${S.selfAt}` : ""}
                   </small>
                   {/* kept on this phone, not lost: amber, not red */}
@@ -456,7 +458,7 @@ export function SellView({
                       {t.name} × {t.qty}
                     </span>
                     <small>
-                      {B.money.mode[t.mode] ?? t.mode}
+                      {hm(Date.parse(t.at), tz)} · {B.money.mode[t.mode] ?? t.mode}
                       {t.commissionCents ? ` · ${S.yours(pct, euroText(t.commissionCents))}` : t.mode === "self" ? ` · ${S.selfAt}` : ""}
                       {t.noPurchase ? ` · ${S.noPurchaseZero}` : ""}
                       {t.sync === "test" ? ` · ${S.testSale}` : ""}
@@ -480,7 +482,9 @@ export function SellView({
         )}
         {dayCount > 0 && (
           <div className="bx-sell-foot">
-            <span>{S.count(dayCount)}</span>
+            <span>
+              {S.count(dayCount)} · {euroText(dayTotal)}
+            </span>
             <span>
               {S.dayShare(pct)}: <b>{euroText(dayShare)}</b>
             </span>
