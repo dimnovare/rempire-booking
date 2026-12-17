@@ -19,7 +19,7 @@
  */
 import { addMonths } from "@/lib/admin/record-filter";
 import { addDays, isoWeekday } from "@/lib/tz";
-import { CaretIcon } from "../icons";
+import { CaretIcon, FunnelIcon } from "../icons";
 import { useA } from "../lang";
 import { Pager } from "./clients/base-actions";
 import { Pop } from "./pop";
@@ -155,6 +155,47 @@ export function CountChip({ label, n, on, onClick, className }: { label: string;
       {label} <span className="num">{n}</span>
     </button>
   );
+}
+
+/**
+ * The filters' button (round 22, Dim's review of board 18): the funnel
+ * alone, no word. The word is its name and its tooltip («Фильтры», or
+ * «Фильтры · 2» with two set); how many are set is a small badge on the
+ * icon. A phone's button is 44px square. `label` names it when the page has
+ * its own words for the count (Счета's «Фильтры · N»).
+ */
+export function FilterButton({ word, n, onClick, className, label }: { word: string; n: number; onClick: () => void; className?: string; label?: string }) {
+  return (
+    <button type="button" className={`${className ?? "adm-btn adm-btn-line adm-btn-sm"} rb-fbtn`} aria-label={label ?? filterName(word, n)} title={word} aria-haspopup="dialog" onClick={onClick}>
+      <FilterMark n={n} />
+    </button>
+  );
+}
+
+/** The funnel and its badge: for a menu's own button (a `Pop`) as well. */
+export function FilterMark({ n, size }: { n: number; size?: number }) {
+  return (
+    <>
+      <FunnelIcon size={size} />
+      {n > 0 && (
+        <span className="rb-fbadge" aria-hidden="true">
+          {n}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** «Фильтры», or «Фильтры · 2» with two set: the button's name. */
+export const filterName = (word: string, n: number) => (n > 0 ? `${word} · ${n}` : word);
+
+/**
+ * How many of the filters are set: the parts of a question that are not
+ * the page's own first question's. `groups` lists the parts a sheet holds;
+ * a group counts once (the period's two days are one filter).
+ */
+export function setCount<T extends object>(asked: T, first: T, groups: readonly (readonly (keyof T)[])[]): number {
+  return groups.filter((g) => g.some((k) => JSON.stringify(asked[k]) !== JSON.stringify(first[k]))).length;
 }
 
 /** Under the list, from 900px: «1–25 из 663», how many a page, and the pager. */

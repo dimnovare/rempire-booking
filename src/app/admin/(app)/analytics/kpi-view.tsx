@@ -35,10 +35,11 @@ import type { Figure, KpiClientKind, KpiClients, KpiReport } from "@/lib/admin/d
 import { addMonths } from "@/lib/admin/record-filter";
 import { addDays } from "@/lib/tz";
 import { cap } from "../../copy.shared";
-import { CaretIcon, FunnelIcon, InfoIcon } from "../../icons";
+import { CaretIcon, InfoIcon } from "../../icons";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
 import { Pop } from "../pop";
+import { FilterMark, filterName } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { kpiClientsAction } from "./actions";
@@ -355,19 +356,8 @@ function FiltersPicker({ staff, picked, onPick }: { staff: Option[]; picked: str
   const D = useA().dash;
   const [who, setWho] = useState(picked ?? "");
   return (
-    <Pop
-      kind="dialog"
-      name={D.filters}
-      place="left"
-      marked={!!picked}
-      className="dsk-filters"
-      button={
-        <>
-          <FunnelIcon size={14} />
-          <span>{D.filters}</span>
-        </>
-      }
-    >
+    // the funnel alone, the word its name and tooltip; a barber picked is one filter set, a badge on it (Dim's review of board 18)
+    <Pop kind="dialog" name={D.filters} label={filterName(D.filters, picked ? 1 : 0)} title={D.filters} icon place="left" className="dsk-filters rb-fpop" button={<FilterMark n={picked ? 1 : 0} size={14} />}>
       {(close) => (
         <form
           className="dsk-pop"

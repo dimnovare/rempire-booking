@@ -29,10 +29,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { REVIEW_COMPANY, REVIEW_PAGE_SIZES, REVIEW_SHOWN, type ReviewQuery } from "@/lib/admin/review-filter";
 import type { ReviewList, ReviewRow, ReviewsMay } from "@/lib/reviews";
-import { Ava, FunnelIcon, NextIcon, PrevIcon } from "../../icons";
+import { Ava, NextIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
-import { ListFoot, PeriodPick } from "../report-bar";
+import { FilterButton, ListFoot, PeriodPick, setCount } from "../report-bar";
 import { Sheet } from "../sheet";
 import { StarShape, Titled } from "../star";
 import { listReviewsAction, setReviewHiddenAction } from "./actions";
@@ -261,10 +261,8 @@ export function ReviewsView({ initial, first, today, tz, may, staff }: ReviewsVi
             </p>
           )}
         </div>
-        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters}>
-          <FunnelIcon />
-          {V.filters}
-        </button>
+        {/* the sheet's filters: the funnel alone, how many are set as its badge (chips the row above shows are not counted) */}
+        <FilterButton word={V.filters} n={setCount(asked, first, [["from", "to"], ["staffId"], ["rating"], ["shown"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
       </div>
 
       <div className="rb-bar only-wide" role="search" aria-label={V.filters}>

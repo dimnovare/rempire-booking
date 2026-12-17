@@ -23,10 +23,10 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { CHANGE_ENTITIES, CHANGE_PAGE_SIZES, type ChangeQuery } from "@/lib/admin/change-filter";
 import { isRoleCode, PRESETS } from "@/lib/auth/rights-catalogue";
 import type { ChangeList, ChangeRow, ChangeValue } from "@/lib/admin/change-log";
-import { FunnelIcon, NextIcon, PrevIcon } from "../../icons";
+import { NextIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
 import { eur } from "../../copy";
-import { ListFoot, PeriodPick } from "../report-bar";
+import { FilterButton, ListFoot, PeriodPick, setCount } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { listChangesAction } from "./actions";
@@ -249,10 +249,8 @@ export function ChangesView({ initial, first, today, tz, authors }: ChangesViewP
             )}
           </p>
         </div>
-        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters}>
-          <FunnelIcon />
-          {V.filters}
-        </button>
+        {/* the sheet's filters: the funnel alone, how many are set as its badge (chips the row above shows are not counted) */}
+        <FilterButton word={V.filters} n={setCount(asked, first, [["from", "to"], ["author"], ["entity"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
       </div>
 
       <div className="rb-bar only-wide" role="search" aria-label={V.filters}>
