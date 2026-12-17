@@ -475,7 +475,7 @@ test.describe("invoices", () => {
           statShadow: cs(q(".iv-stat")).boxShadow,
           tiles: tiles.map((t) => [Math.round(t.b.width), Math.round(t.b.height)]),
           tileRows: [...new Set(tiles.map((t) => Math.round(t.b.top - t0)))],
-          tileGap: [Math.round(tiles[1].b.left - tiles[0].b.right), Math.round(tiles[3].b.top - tiles[0].b.bottom)],
+          tileGap: [Math.round(tiles[1].b.left - tiles[0].b.right), Math.round(tiles[4].b.left - tiles[3].b.right)],
           chip: [tiles[0].ico.width, tiles[0].ico.height, Math.round(tiles[0].ico.top - tiles[0].b.top)],
           label: [Math.round(tiles[0].txt.height), Math.round(tiles[0].txt.top - tiles[0].b.top)],
           plan: { w: box(plan).width, h: Math.round(box(plan).height), main: Math.round(main.height), gap: Math.round(box(plan).left - main.right), band: box(plan.querySelector(".iv-plan-head")!).height, btn: [btn.height, cs(plan.querySelector(".iv-btn")!).backgroundColor, Math.round(box(plan).bottom - btn.bottom)] },
@@ -499,13 +499,14 @@ test.describe("invoices", () => {
         statGap: 16,
         caption: ["center", "12px", "1px"],
         statShadow: "rgba(18, 63, 99, 0.08) 0px 4px 16px -1px, rgba(18, 63, 99, 0.24) 0px 0px 1px 0px",
-        // three a row under 1536px: two rows, 24px apart
-        tiles: Array(5).fill([255, 126]),
-        tileRows: [80 + 104 + 24, 80 + 104 + 24 + 126 + 24],
-        tileGap: [16, 24],
+        // round 22 (board 16): the five share one row, 16px apart: (796 − 4 × 16) / 5 = 146 (was three a row, 3 + 2)
+        tiles: Array(5).fill([146, 126]),
+        tileRows: [80 + 104 + 24],
+        tileGap: [16, 16],
         chip: [32, 32, 26],
         label: [40, 61],
-        plan: { w: 336, h: 104 + 24 + 126 + 24 + 126, main: 404, gap: 24, band: 88, btn: [40, "rgb(49, 46, 107)", 24] },
+        // (with one row of tiles the month's card is the taller, 264px, and the column beside it stretches to it)
+        plan: { w: 336, h: 264, main: 264, gap: 24, band: 88, btn: [40, "rgb(49, 46, 107)", 24] },
         // 5/12 and 7/12 of the column, as the tool's grid makes them: (1156 + 24) × 5/12 − 24
         row3: { w: [468, 664], gap: 24, same: true, tall: true, top: 24 },
         th: [m.th[0], 100, 100],
