@@ -2,22 +2,23 @@
 
 /**
  * «Отзывы»: the clients' reviews, as the reviews report of the tool we
- * follow (docs/altegio-pages.md, «Отзывы»), in the controls «Записи» uses:
- * 32px, 8px corners, a 1px #e0e3eb line, lime for «Показать».
+ * follow (docs/altegio-pages.md, «Отзывы»), with the one filter bar of
+ * «Записи» since round 22 (board 12, report-bar.tsx).
  *
- * **From 900px:** the title with its star and the breadcrumb «Отчёты»; the
- * filters (the review's dates, about whom: every review, «О компании» or a
- * barber, the rating, on the booking page or hidden, the page size and the
- * lime «Показать»); «Найдено N» with the average; the table: date,
- * client (his card when he is known, the phone under the name), the
- * barber, five stars, the text, and «Скрыть» / «Показать» at the end.
+ * **From 900px:** the title with its star, the breadcrumb «Отчёты»,
+ * «Найдено N» and the average beside it; the bar: the period first
+ * («Сегодня · Неделя · Месяц» or the review's dates), about whom (every
+ * review, «О компании» or a barber), the rating, on the booking page or
+ * hidden; every change asks at once. The table: date, client (his card
+ * when he is known, the phone under the name), the barber, five stars, the
+ * text, and «Скрыть» / «Показать» at the end; under it «1–25 из N», the
+ * page size and the pager.
  *
- * **A phone:** a card per review, the filters in a sheet.
+ * **A phone:** a card per review, the filters in a sheet with «Показать».
  *
  * «Скрыть» is ours for the tool's «Удалить»: the review leaves the booking
  * page and the barber's average, and stays here, pale, to be shown again.
- * The filters are a draft until «Показать»; every question after the
- * page's own first is asked by an action.
+ * Every question after the page's own first is asked by an action.
  *
  * A review a client sent from the salon's page (salon-review.tsx) waits
  * here, first in the list with «Новый», until it is looked at: «Одобрить»
@@ -30,8 +31,8 @@ import { REVIEW_COMPANY, REVIEW_PAGE_SIZES, REVIEW_SHOWN, type ReviewQuery } fro
 import type { ReviewList, ReviewRow, ReviewsMay } from "@/lib/reviews";
 import { Ava, FunnelIcon, NextIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
-import { Pager } from "../clients/base-actions";
 import { useFrame } from "../frame";
+import { ListFoot, PeriodPick } from "../report-bar";
 import { Sheet } from "../sheet";
 import { StarShape, Titled } from "../star";
 import { listReviewsAction, setReviewHiddenAction } from "./actions";
@@ -44,6 +45,8 @@ export type ReviewsViewProps = {
   initial: ReviewList;
   /** the page's own first question: what `initial` answers */
   first: Asked;
+  /** the salon's day: what «Сегодня», «Неделя» and «Месяц» are counted from */
+  today: string;
   tz: string;
   may: ReviewsMay;
   /** the barbers the filter picks from */
@@ -65,12 +68,13 @@ function Stars({ n, label }: { n: number; label: string }) {
   );
 }
 
-export function ReviewsView({ initial, first, tz, may, staff }: ReviewsViewProps) {
+export function ReviewsView({ initial, first, today, tz, may, staff }: ReviewsViewProps) {
   const A = useA();
   const V = A.reviews;
   const frame = useFrame();
-  const [draft, setDraft] = useState<Asked>(first);
+  // what the list was last asked for; the phone's sheet sets its own copy until «Показать»
   const [asked, setAsked] = useState<Asked>(first);
+  const [draft, setDraft] = useState<Asked>(first);
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -113,9 +117,16 @@ export function ReviewsView({ initial, first, tz, may, staff }: ReviewsViewProps
     };
   }, [asked]);
 
+  /** A part of the bar changed: asked at once, from the first page. */
+  const change = (patch: Partial<Asked>) => setAsked({ ...asked, ...patch, page: 1 });
+  /** «Показать» in the phone's sheet. */
   const show = () => {
     setFiltersOpen(false);
     setAsked({ ...draft, page: 1 });
+  };
+  const openFilters = () => {
+    setDraft(asked);
+    setFiltersOpen(true);
   };
   const turnPage = (page: number) => {
     setAsked({ ...asked, page });
@@ -147,39 +158,43 @@ export function ReviewsView({ initial, first, tz, may, staff }: ReviewsViewProps
   const nameOf = (v: ReviewRow) => v.authorName || V.noName;
   const aboutOf = (v: ReviewRow) => (v.staffName ? V.about(v.staffName) : V.aboutCompany);
 
-  /* ---------- the filters' fields: one set, for a wide screen's form and a phone's sheet ---------- */
+  /* ---------- the filters' fields: one set, for the wide bar (applied at once) and a phone's sheet (a draft) ---------- */
 
-  const staffPick = (
-    <select aria-label={V.staff} value={draft.staffId} onChange={(e) => set({ staffId: e.target.value })}>
-      <option value="">{V.allReviews}</option>
-      <option value={REVIEW_COMPANY}>{V.company}</option>
-      {staff.map((s) => (
-        <option key={s.id} value={s.id}>
-          {s.name}
-        </option>
-      ))}
-    </select>
-  );
-  const ratingPick = (
-    <select aria-label={V.rating} value={draft.rating} onChange={(e) => set({ rating: e.target.value })}>
-      <option value="">{V.anyRating}</option>
-      {[5, 4, 3, 2, 1].map((n) => (
-        <option key={n} value={String(n)}>
-          {V.stars(n)}
-        </option>
-      ))}
-    </select>
-  );
-  const shownPick = (
-    <select aria-label={V.shown} value={draft.shown} onChange={(e) => set({ shown: e.target.value })}>
-      {REVIEW_SHOWN.map((k) => (
-        <option key={k} value={k}>
-          {V.shownOf[k]}
-        </option>
-      ))}
-    </select>
-  );
-  const dateField = (key: "from" | "to") => <input type="date" aria-label={key === "from" ? V.fromLabel : V.toLabel} value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} />;
+  const picks = (q: Asked, put: (patch: Partial<Asked>) => void) => ({
+    staff: (
+      <select aria-label={V.staff} value={q.staffId} onChange={(e) => put({ staffId: e.target.value })}>
+        <option value="">{V.allReviews}</option>
+        <option value={REVIEW_COMPANY}>{V.company}</option>
+        {staff.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    ),
+    rating: (
+      <select aria-label={V.rating} value={q.rating} onChange={(e) => put({ rating: e.target.value })}>
+        <option value="">{V.anyRating}</option>
+        {[5, 4, 3, 2, 1].map((n) => (
+          <option key={n} value={String(n)}>
+            {V.stars(n)}
+          </option>
+        ))}
+      </select>
+    ),
+    shown: (
+      <select aria-label={V.shown} value={q.shown} onChange={(e) => put({ shown: e.target.value })}>
+        {REVIEW_SHOWN.map((k) => (
+          <option key={k} value={k}>
+            {V.shownOf[k]}
+          </option>
+        ))}
+      </select>
+    ),
+  });
+  const wide = picks(asked, change);
+  const narrow = picks(draft, set);
+  const dateLabels = { from: V.fromLabel, to: V.toLabel };
 
   // the new ones alone, from the line over the list
   const showWaiting = () => {
@@ -222,68 +237,44 @@ export function ReviewsView({ initial, first, tz, may, staff }: ReviewsViewProps
   return (
     <div className="rc rv">
       <div className="adm-page-head rc-top">
-        <div className="cb-titles">
-          <Titled page="reviews">
-            <h1 className="adm-h1">{V.title}</h1>
-          </Titled>
-          <p className="cb-crumb only-wide">{V.crumb}</p>
+        <div className="rb-title">
+          <div className="cb-titles">
+            <Titled page="reviews">
+              <h1 className="adm-h1">{V.title}</h1>
+            </Titled>
+            <p className="cb-crumb only-wide">{V.crumb}</p>
+          </div>
+          <p className={`rc-found rb-found${failed ? " is-bad" : ""}`} role="status">
+            {failed ? (
+              A.error
+            ) : (
+              <>
+                <span>{V.found}</span>
+                <b>{data.total}</b>
+              </>
+            )}
+          </p>
+          {!failed && data.average != null && (
+            <p className="rv-avg rb-avg">
+              <Stars n={Math.round(data.average)} label={V.average(one.format(data.average))} />
+              <span aria-hidden="true">{V.average(one.format(data.average))}</span>
+            </p>
+          )}
         </div>
-        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={() => setFiltersOpen(true)}>
+        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters}>
           <FunnelIcon />
           {V.filters}
         </button>
       </div>
 
-      <form
-        className="rc-filters only-wide"
-        role="search"
-        aria-label={V.filters}
-        onSubmit={(e) => {
-          e.preventDefault();
-          show();
-        }}
-      >
-        <div className="rc-dates">
-          <b>{V.period}</b>
-          <label className="rc-date">
-            <span>{V.from}</span>
-            {dateField("from")}
-          </label>
-          <label className="rc-date">
-            <span>{V.to}</span>
-            {dateField("to")}
-          </label>
+      <div className="rb-bar only-wide" role="search" aria-label={V.filters}>
+        <div className="rb-line">
+          <PeriodPick span={{ from: asked.from, to: asked.to }} today={today} labels={dateLabels} onChange={(p) => change(p)} />
+          {wide.staff}
+          {wide.rating}
+          {wide.shown}
         </div>
-        <div className="rc-grid">
-          {staffPick}
-          {ratingPick}
-          {shownPick}
-        </div>
-        <div className="rc-run">
-          <label className="rc-size">
-            <select
-              aria-label={V.perPageLabel}
-              value={draft.size}
-              onChange={(e) => {
-                // how many a page is no filter: it applies at once, to the question as it was last asked
-                const size = Number(e.target.value);
-                set({ size });
-                setAsked({ ...asked, size, page: 1 });
-              }}
-            >
-              {REVIEW_PAGE_SIZES.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span>{V.perPage}</span>
-          </label>
-          <button type="submit" className="jr-btn jr-main rc-show">
-            {V.show}
-          </button>
-        </div>
-      </form>
+      </div>
 
       {filtersOpen && (
         <div className="only-narrow">
@@ -304,51 +295,26 @@ export function ReviewsView({ initial, first, tz, may, staff }: ReviewsViewProps
                 show();
               }}
             >
-              <div className="adm-row">
-                <label className="adm-field">
-                  <span>{V.fromLabel}</span>
-                  {dateField("from")}
-                </label>
-                <label className="adm-field">
-                  <span>{V.toLabel}</span>
-                  {dateField("to")}
-                </label>
+              <div className="adm-field">
+                <span>{A.listBar.period}</span>
+                <PeriodPick span={{ from: draft.from, to: draft.to }} today={today} labels={dateLabels} onChange={(p) => set(p)} open />
               </div>
               <label className="adm-field">
                 <span>{V.staff}</span>
-                {staffPick}
+                {narrow.staff}
               </label>
               <label className="adm-field">
                 <span>{V.rating}</span>
-                {ratingPick}
+                {narrow.rating}
               </label>
               <label className="adm-field">
                 <span>{V.shown}</span>
-                {shownPick}
+                {narrow.shown}
               </label>
             </form>
           </Sheet>
         </div>
       )}
-
-      <div className="rv-sum">
-        <p className={`rc-found${failed ? " is-bad" : ""}`} role="status">
-          {failed ? (
-            A.error
-          ) : (
-            <>
-              <span>{V.found}</span>
-              <b>{data.total}</b>
-            </>
-          )}
-        </p>
-        {!failed && data.average != null && (
-          <p className="rv-avg">
-            <Stars n={Math.round(data.average)} label={V.average(one.format(data.average))} />
-            <span aria-hidden="true">{V.average(one.format(data.average))}</span>
-          </p>
-        )}
-      </div>
 
       {!failed && data.waiting > 0 && asked.shown !== "pending" && (
         <p className="rv-waiting" role="status">
@@ -429,11 +395,9 @@ export function ReviewsView({ initial, first, tz, may, staff }: ReviewsViewProps
         </div>
       )}
 
+      {data.total > 0 && <ListFoot total={data.total} page={data.page} pages={data.pages} size={asked.size} sizes={REVIEW_PAGE_SIZES} busy={busy} sizeLabel={V.perPageLabel} sizeWord={V.perPage} onSize={(size) => change({ size })} onTurn={turnPage} />}
       {data.pages > 1 && (
         <>
-          <div className="rc-pager only-wide">
-            <Pager page={data.page} pages={data.pages} busy={busy} onTurn={turnPage} />
-          </div>
           <nav className="cl-pages only-narrow" aria-label={A.clients.pages}>
             <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={data.page <= 1 || busy} onClick={() => turnPage(data.page - 1)}>
               <PrevIcon size={16} />

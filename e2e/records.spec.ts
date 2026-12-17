@@ -8,7 +8,8 @@ import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, openFolds, po
 
 /**
  * «Записи» (/admin/records): every visit in one table, the first page of
- * «Отчёты». On a wide screen: the filters, the table, the pencil that opens
+ * «Отчёты». On a wide screen: the one filter bar (round 22: the period first,
+ * the date it is of, applied as it changes), the table, the pencil that opens
  * the journal's own visit window, «Отменить выбранные» and the export to
  * Excel. On a phone: a row per visit and the filters in a sheet.
  *
@@ -29,7 +30,9 @@ const root = (page: Page) => page.locator(".rc:visible");
 const rows = (page: Page) => root(page).locator(".rc-table tbody tr");
 const found = (page: Page) => root(page).locator(".rc-found b");
 const filters = (page: Page) => root(page).getByRole("search", { name: R.filters });
-const show = (page: Page) => filters(page).getByRole("button", { name: R.show, exact: true });
+const L = A.listBar;
+const period = (page: Page) => filters(page).getByRole("group", { name: L.period });
+const which = (page: Page) => filters(page).getByRole("group", { name: L.which });
 const menu = (page: Page) => page.getByRole("navigation", { name: A.sections });
 const visitSheet = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const shot = async (page: Page, name: string) => {
@@ -37,11 +40,15 @@ const shot = async (page: Page, name: string) => {
   await test.info().attach(name, { body, contentType: "image/png" });
 };
 
-/** Ask again and wait for the answer: the list is busy while it is asked for. */
-async function ask(page: Page) {
-  await show(page).click();
+/** A change of the bar asks at once (the search a moment after the typing): do it, and wait for the answer. */
+async function ask(page: Page, change: () => Promise<unknown>) {
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/admin/records" && !!r.request().headers()["next-action"]);
+  await change();
+  await answer;
   await expect(root(page).locator(".rc-list.is-busy")).toHaveCount(0);
 }
+/** «16.11.2026» from «2026-11-16». */
+const ddmm = (d: string) => d.split("-").reverse().join(".");
 
 /**
  * Book `n` visits online for the fake client with a demo barber: one a day,
@@ -97,11 +104,19 @@ test.describe("records", () => {
       const star = root(page).getByRole("button", { name: A.frame.favAdd(A.nav.records) });
       await expect(star).toBeVisible();
 
-      /* ---- the first page: the last month to one month ahead ---- */
+      /* ---- the first page: the last month to one month ahead, by the visit's date ---- */
       const first = defaultRecords(tallinnDate(0));
-      await expect(filters(page).getByLabel(R.visitFrom)).toHaveValue(first.visitFrom);
-      await expect(filters(page).getByLabel(R.visitTo)).toHaveValue(first.visitTo);
-      await expect(filters(page).getByLabel(R.createdFrom)).toHaveValue("");
+      const own = period(page).getByRole("button", { name: new RegExp(ddmm(first.visitFrom)) });
+      await expect(own).toHaveText(`${ddmm(first.visitFrom)} – ${ddmm(first.visitTo)}`);
+      await expect(own).toHaveAttribute("aria-pressed", "true");
+      for (const k of [L.today, L.week, L.month]) await expect(period(page).getByRole("button", { name: k, exact: true })).toHaveAttribute("aria-pressed", "false");
+      await expect(which(page).getByRole("button", { name: L.byVisit })).toHaveAttribute("aria-pressed", "true");
+      await own.click();
+      const dates = filters(page).getByRole("dialog", { name: L.dates });
+      await expect(dates.getByLabel(R.visitFrom)).toHaveValue(first.visitFrom);
+      await expect(dates.getByLabel(R.visitTo)).toHaveValue(first.visitTo);
+      await page.keyboard.press("Escape");
+      await expect(dates).toHaveCount(0);
       await expect(root(page).locator(".rc-table thead th[scope=col]")).toHaveText([R.cols.staff, R.cols.services, R.cols.client, R.cols.visit, R.cols.by, R.cols.status, R.cols.source]);
       // the demo visits of today and of each barber's next day: more than one page of them
       const total = Number(await found(page).innerText());
@@ -120,10 +135,22 @@ test.describe("records", () => {
             const cs = getComputedStyle(el);
             return { h: Math.round(el.getBoundingClientRect().height), radius: cs.borderTopLeftRadius, line: `${cs.borderTopWidth} ${cs.borderTopColor}`, bg: cs.backgroundColor };
           });
-      expect(await look(".rc-grid select")).toMatchObject({ h: 32, radius: "8px", line: "1px rgb(224, 227, 235)" });
-      expect(await look(".rc-date input")).toMatchObject({ h: 32, radius: "8px", line: "1px rgb(224, 227, 235)" });
-      expect(await look(".rc-show")).toMatchObject({ h: 32, radius: "8px", bg: "rgb(233, 252, 83)" });
+      expect(await look(".rb-bar select")).toMatchObject({ h: 32, radius: "8px", line: "1px rgb(223, 227, 234)" });
+      expect(await look(".rb-search input")).toMatchObject({ h: 32, radius: "8px", line: "1px rgb(223, 227, 234)" });
+      expect(await look(".rb-bar .rb-seg")).toMatchObject({ h: 32 });
       expect(await look(".rc-head-btns .jr-btn")).toMatchObject({ h: 32, radius: "8px", line: "1px rgb(224, 227, 235)" });
+      // one compact bar: no «Показать», «Найдено N» beside the title, the table right under the bar
+      await expect(filters(page).getByRole("button", { name: R.show, exact: true })).toHaveCount(0);
+      const box = async (sel: string) => (await root(page).locator(sel).first().boundingBox())!;
+      expect((await box(".rb-found")).y).toBeLessThan((await box(".rb-bar")).y);
+      // on the board's 1920px: two lines of 32px, the table right under them (it was 380px down)
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      expect((await box(".rb-bar")).height).toBeLessThan(80);
+      expect((await box(".rc-sheet")).y).toBeLessThan(260);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      // the status and the source as chips
+      await expect(rows(page).first().locator('td[data-col="status"] .rb-st')).toBeVisible();
+      await expect(rows(page).first().locator('td[data-col="source"] .rb-src')).toBeVisible();
       await expectNoSideScroll(page);
       await shot(page, "pc-records");
 
@@ -133,13 +160,13 @@ test.describe("records", () => {
       await pager.getByRole("button", { name: A.clients.base.pageN(2) }).click();
       await expect(pager.getByRole("button", { name: A.clients.base.pageN(2) })).toHaveAttribute("aria-current", "page");
       await expect(rows(page).first()).not.toHaveAttribute("data-id", firstRow!);
-      // 50 a page, at once: all of them, or fifty
-      await filters(page).getByLabel(R.perPageLabel).selectOption("50");
+      // under the list: «26–50 из N»; 50 a page, at once: all of them, or fifty
+      await expect(root(page).locator(".rb-range")).toHaveText(L.range(26, Math.min(50, total), total));
+      await root(page).locator(".rb-foot").getByLabel(R.perPageLabel).selectOption("50");
       await expect(rows(page)).toHaveCount(Math.min(total, 50));
 
-      /* ---- a filter by barber ---- */
-      await filters(page).getByLabel(R.staff, { exact: true }).selectOption({ label: "Milena Orehhova" });
-      await ask(page);
+      /* ---- a filter by barber: asked as it is picked ---- */
+      await ask(page, () => filters(page).getByLabel(R.staff, { exact: true }).selectOption({ label: "Milena Orehhova" }));
       const hers = Number(await found(page).innerText());
       expect(hers).toBeGreaterThanOrEqual(4);
       expect(hers).toBeLessThan(total);
@@ -149,9 +176,8 @@ test.describe("records", () => {
       // what is asked is not in the address: a client's name or phone never is
       expect(new URL(page.url()).search).toBe("");
 
-      /* ---- the client by name: this file's own four visits, booked online by the client himself ---- */
-      await filters(page).getByLabel(R.client, { exact: true }).fill("e2e rec");
-      await ask(page);
+      /* ---- the client by name, asked a moment after the typing: this file's own four visits, booked online by the client himself ---- */
+      await ask(page, () => filters(page).getByLabel(R.client, { exact: true }).fill("e2e rec"));
       await expect(found(page)).toHaveText("4");
       await expect(rows(page)).toHaveCount(4);
       await expect(rows(page).locator('td[data-col="client"] span')).toHaveText([CLIENT, CLIENT, CLIENT, CLIENT]);
@@ -163,10 +189,32 @@ test.describe("records", () => {
       await expect(rows(page).first().locator('td[data-col="services"]')).not.toBeEmpty();
       expect(new URL(page.url()).search).toBe("");
       // by the phone's digits too
-      await filters(page).getByLabel(R.client, { exact: true }).fill("5555 0611");
-      await ask(page);
+      await ask(page, () => filters(page).getByLabel(R.client, { exact: true }).fill("5555 0611"));
       await expect(rows(page)).toHaveCount(4);
       await shot(page, "pc-records-filters");
+
+      /* ---- the period's date: the switch moves the period to the day the visit was made, and back ---- */
+      // made today, all four (online, by this test): «по дате создания» keeps the period, then «Сегодня»
+      await ask(page, () => which(page).getByRole("button", { name: L.byCreated }).click());
+      await expect(which(page).getByRole("button", { name: L.byCreated })).toHaveAttribute("aria-pressed", "true");
+      await expect(rows(page)).toHaveCount(4);
+      await ask(page, () => period(page).getByRole("button", { name: L.today, exact: true }).click());
+      await expect(period(page).getByRole("button", { name: L.today, exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(rows(page)).toHaveCount(4);
+      await period(page).locator('button[aria-haspopup="dialog"]').click();
+      await expect(filters(page).getByRole("dialog", { name: L.dates }).getByLabel(R.createdFrom)).toHaveValue(tallinnDate(0));
+      await page.keyboard.press("Escape");
+      // «Сегодня» by the visit's date: they are twelve days ahead and on, none today
+      await ask(page, () => which(page).getByRole("button", { name: L.byVisit }).click());
+      await expect(found(page)).toHaveText("0");
+      await expect(root(page).getByText(R.none)).toBeVisible();
+      // own dates: the page's first ones again
+      await period(page).locator('button[aria-haspopup="dialog"]').click();
+      const own2 = filters(page).getByRole("dialog", { name: L.dates });
+      await ask(page, () => own2.getByLabel(R.visitTo).fill(first.visitTo));
+      await ask(page, () => own2.getByLabel(R.visitFrom).fill(first.visitFrom));
+      await page.keyboard.press("Escape");
+      await expect(rows(page)).toHaveCount(4);
 
       /* ---- the pencil: the journal's own visit window; «Клиент пришёл» there is the row's status here ---- */
       const one = rows(page).nth(3);
@@ -195,21 +243,20 @@ test.describe("records", () => {
       await expect(sheet).toHaveCount(0);
 
       /* ---- a filter by status ---- */
-      await filters(page).getByLabel(R.status, { exact: true }).selectOption({ label: R.statuses.arrived });
-      await ask(page);
+      const status = (label: string) => ask(page, () => filters(page).getByLabel(R.status, { exact: true }).selectOption({ label }));
+      await status(R.statuses.arrived);
       await expect(found(page)).toHaveText("1");
       await expect(rows(page)).toHaveCount(1);
       await expect(rows(page).first()).toHaveAttribute("data-id", id!);
-      await filters(page).getByLabel(R.status, { exact: true }).selectOption({ label: R.statuses.waiting });
-      await ask(page);
+      // «Пришёл» is a dark chip
+      expect(await rows(page).first().locator(".rb-st").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(43, 49, 52)");
+      await status(R.statuses.waiting);
       await expect(rows(page)).toHaveCount(3);
       await expect(rows(page).locator('td[data-col="status"]')).toHaveText([A.visit.status.booked, A.visit.status.booked, A.visit.status.booked]);
-      await filters(page).getByLabel(R.status, { exact: true }).selectOption({ label: R.statuses.no_show });
-      await ask(page);
+      await status(R.statuses.no_show);
       await expect(found(page)).toHaveText("0");
       await expect(root(page).getByText(R.none)).toBeVisible();
-      await filters(page).getByLabel(R.status, { exact: true }).selectOption({ label: R.allStatuses });
-      await ask(page);
+      await status(R.allStatuses);
       await expect(rows(page)).toHaveCount(4);
 
       /* ---- «Отменить выбранные»: it asks first, then cancels the two ticked visits ---- */
@@ -248,15 +295,13 @@ test.describe("records", () => {
       await expect(visitSheet(page, CLIENT).getByRole("button", { name: A.visit.saveChanges })).toHaveCount(0);
       await visitSheet(page, CLIENT).getByRole("button", { name: A.win.close }).click();
       // cancelled, not cancelled, or both
-      await filters(page).getByLabel(R.cancelled, { exact: true }).selectOption({ label: R.cancelledOf.yes });
-      await ask(page);
+      const cancelled = (label: string) => ask(page, () => filters(page).getByLabel(R.cancelled, { exact: true }).selectOption({ label }));
+      await cancelled(R.cancelledOf.yes);
       await expect(rows(page)).toHaveCount(2);
-      await filters(page).getByLabel(R.cancelled, { exact: true }).selectOption({ label: R.cancelledOf.no });
-      await ask(page);
+      await cancelled(R.cancelledOf.no);
       await expect(rows(page)).toHaveCount(2);
       await expect(root(page).locator(".rc-table tbody tr.is-cancelled")).toHaveCount(0);
-      await filters(page).getByLabel(R.cancelled, { exact: true }).selectOption({ label: R.cancelledOf.all });
-      await ask(page);
+      await cancelled(R.cancelledOf.all);
       await expect(rows(page)).toHaveCount(4);
 
       /* ---- «Операции с Excel» → «Выгрузить в Excel»: the filtered list as a real file ---- */

@@ -1551,6 +1551,21 @@ export const en: typeof ru = {
       log: "What went and what did not: the report «Messages».",
     },
   },
+  /** «Записи», «Отзывы», «Изменения»: the one filter bar over the list, applied as it is changed (round 22, board 12). */
+  listBar: {
+    period: "Period",
+    today: "Today",
+    week: "Week",
+    month: "Month",
+    dates: "Own dates",
+    anyDates: "Any dates",
+    since: (d: string) => `from ${d}`,
+    until: (d: string) => `until ${d}`,
+    which: "Which date",
+    byVisit: "by visit date",
+    byCreated: "by date created",
+    range: (a: number, b: number, n: number) => `${a}–${b} of ${n}`,
+  },
   /** «Записи» (records/): every visit in one table, the first page of «Отчёты». */
   records: {
     title: "Bookings",
@@ -2182,6 +2197,16 @@ export const en: typeof ru = {
     takeAll: "Remove all",
     locked: "not in the system",
     lockedHint: "The system does not have this function yet. The right starts working when it does.",
+    // round 22, board 15: the groups beside their rights, a bar that saves
+    groups: "Rights groups",
+    laterGroups: "Not in the system yet",
+    works: (n: number, m: number) => `${n} working${m ? ` · ${m} coming later` : ""}`,
+    moreLater: (n: number) => `${n} more ${pl(n, "right", "rights")} coming later`,
+    ownerRole: "owner only",
+    ownerRoleHint: "This page is open to the owner only, whatever the rights say.",
+    changesN: (n: number) => `${n} ${pl(n, "change", "changes")}`,
+    undo: "Undo",
+    changedTag: "changed",
     notYours: "You do not hold this right yourself, so you cannot grant it.",
     staffAll: "All team members",
     staffChosen: "Chosen team members",

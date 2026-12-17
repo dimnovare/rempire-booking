@@ -11,11 +11,13 @@ import { DoneButton } from "./done";
 /**
  * What the testers sent with «Сообщить о проблеме» (docs/test-run.md):
  * Renat's, and Claude's, to read the test run back. Staging only; owner
- * only. The banner links here (src/components/test-banner.tsx).
+ * only. The banner links here (src/components/test-banner.tsx). Left and
+ * as wide as the other admin pages (round 22, board 12), not a centred
+ * column.
  */
 export default function ReportsPage() {
   return (
-    <main className="adm-page">
+    <main className="adm-page adm-wide">
       <Suspense fallback={<Wait />}>
         <Loaded />
       </Suspense>

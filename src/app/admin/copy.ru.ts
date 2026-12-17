@@ -1634,6 +1634,21 @@ export const ru = {
       log: "Что ушло и что нет — в отчёте «Сообщения».",
     },
   },
+  /** «Записи», «Отзывы», «Изменения»: the one filter bar over the list, applied as it is changed (round 22, board 12). */
+  listBar: {
+    period: "Период",
+    today: "Сегодня",
+    week: "Неделя",
+    month: "Месяц",
+    dates: "Свои даты",
+    anyDates: "Любые даты",
+    since: (d: string) => `с ${d}`,
+    until: (d: string) => `до ${d}`,
+    which: "По какой дате",
+    byVisit: "по дате визита",
+    byCreated: "по дате создания",
+    range: (a: number, b: number, n: number) => `${a}–${b} из ${n}`,
+  },
   /** «Записи» (records/): every visit in one table, the first page of «Отчёты». */
   records: {
     title: "Записи",
@@ -2297,6 +2312,16 @@ export const ru = {
     takeAll: "Убрать все",
     locked: "нет в системе",
     lockedHint: "Этой функции в системе пока нет. Право заработает, когда она появится.",
+    // round 22, board 15: the groups beside their rights, a bar that saves
+    groups: "Группы прав",
+    laterGroups: "Пока нет в системе",
+    works: (n: number, m: number) => `${n} ${plural(n, "работает", "работают", "работают")}${m ? ` · ${m} ${plural(m, "появится", "появятся", "появятся")} позже` : ""}`,
+    moreLater: (n: number) => `Ещё ${n} ${plural(n, "право появится", "права появятся", "прав появятся")} позже`,
+    ownerRole: "только у владельца",
+    ownerRoleHint: "Эта страница открыта только владельцу, что бы ни стояло в правах.",
+    changesN: (n: number) => `${n} ${plural(n, "изменение", "изменения", "изменений")}`,
+    undo: "Отменить",
+    changedTag: "изменено",
     notYours: "У вас самого нет этого права, поэтому выдать его нельзя.",
     staffAll: "Всех сотрудников",
     staffChosen: "Выбранных сотрудников",

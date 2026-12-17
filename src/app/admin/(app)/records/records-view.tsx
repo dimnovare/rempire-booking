@@ -1,23 +1,28 @@
 "use client";
 
 /**
- * «Записи»: every visit in one table (the owner, 19.11.2026; laid out as
- * the design board «Записи», in the new-style controls the client base
- * uses: 32px, 8px corners, a 1px #e0e3eb line, lime for the main action).
+ * «Записи»: every visit in one table (the owner, 19.11.2026; one filter bar
+ * since round 22, board 12: report-bar.tsx).
  *
- * **From 900px:** the title with its star and the breadcrumb «Отчёты», and
- * on the right «Отменить выбранные» and «Операции с Excel»; the filters
- * (two rows of dates, the selects, the client and the services, the page
- * size and the lime «Показать»); «Найдено N»; the table with a tick per
- * row and a pencil at its end; the pager at the bottom right.
+ * **From 900px:** the title with its star, the breadcrumb «Отчёты» and
+ * «Найдено N» beside it; on the right «Отменить выбранные» and «Операции с
+ * Excel». Then the bar: the period first («Сегодня · Неделя · Месяц» or the
+ * dates), «по дате визита / по дате создания», the client's name or phone;
+ * under it the barber, who made it, cancelled or not, the status, the
+ * source and the services. Every change asks at once (the search a moment
+ * after the typing stops); there is no «Показать». The table: a tick per
+ * row, the status and the source as chips, a pencil at its end; under it
+ * «1–25 из N», the page size and the pager.
  *
- * **A phone:** a row per visit, the filters in a sheet behind «Фильтры»,
- * no ticks, no file.
+ * **A phone:** a row per visit, the filters in a sheet behind «Фильтры»
+ * with «Показать», no ticks, no file.
  *
- * The filters are a draft until «Показать». The first page comes from the
- * server with the page; every other question is asked by an action and
- * kept here: what is typed is a client's name or phone, and those stay out
- * of the address.
+ * The first page comes from the server with the page; every other question
+ * is asked by an action and kept here: what is typed is a client's name or
+ * phone, and those stay out of the address.
+ *
+ * The period is of one date at a time: the switch moves it from the visit's
+ * date to the day it was made and back.
  *
  * The pencil opens the journal's own visit window (visit-window.tsx,
  * VisitWindow) with the visit as the server cut it for this login: from
@@ -32,12 +37,12 @@ import { RECORD_CANCELLED, RECORD_PAGE_SIZES, RECORD_SOURCES, RECORD_STATUSES, t
 import type { RecordList, RecordRow, RecordsMay, VisitForSheet } from "@/lib/admin/records";
 import { shownName } from "@/lib/client-anon";
 import { cap } from "../../copy.shared";
-import { Ava, CaretIcon, FunnelIcon, InfoIcon, NextIcon, PencilIcon, PrevIcon, TickIcon, XIcon } from "../../icons";
+import { Ava, CaretIcon, FunnelIcon, InfoIcon, NextIcon, PencilIcon, PrevIcon, SearchIcon, TickIcon, XIcon } from "../../icons";
 import { useA } from "../../lang";
 import { VisitWindow } from "../visit-window";
-import { Pager } from "../clients/base-actions";
 import { useFrame } from "../frame";
 import { Pop } from "../pop";
+import { DateKindPick, ListFoot, PeriodPick, type DateKind, type Span } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { cancelRecordsAction, listRecordsAction, openVisitAction } from "./actions";
@@ -50,6 +55,8 @@ export type RecordsViewProps = {
   initial: RecordList;
   /** the page's own first question: what `initial` answers */
   first: Asked;
+  /** the salon's day: what «Сегодня», «Неделя» and «Месяц» are counted from */
+  today: string;
   tz: string;
   /** what the login may do here (its rights) */
   may: RecordsMay;
@@ -60,14 +67,26 @@ export type RecordsViewProps = {
 };
 
 const same = (a: Asked, b: Asked) => JSON.stringify(a) === JSON.stringify(b);
+/** How long the search waits after the last key before it asks. */
+const TYPE_WAIT = 350;
 
-export function RecordsView({ initial, first, tz, may, staff, services, makers }: RecordsViewProps) {
+/** The period of a question, of the date the switch says. */
+const spanOf = (q: Asked, kind: DateKind): Span => (kind === "visit" ? { from: q.visitFrom, to: q.visitTo } : { from: q.createdFrom, to: q.createdTo });
+const withSpan = (q: Asked, kind: DateKind, s: Span): Asked => (kind === "visit" ? { ...q, visitFrom: s.from, visitTo: s.to } : { ...q, createdFrom: s.from, createdTo: s.to });
+/** A question's date: the day it was made when only that is set, else the visit's. */
+const kindOf = (q: Asked): DateKind => ((q.createdFrom || q.createdTo) && !(q.visitFrom || q.visitTo) ? "created" : "visit");
+
+export function RecordsView({ initial, first, today, tz, may, staff, services, makers }: RecordsViewProps) {
   const A = useA();
   const R = A.records;
   const frame = useFrame();
-  // the filters as they are being set, and what the list was last asked for
-  const [draft, setDraft] = useState<Asked>(first);
+  // what the list was last asked for; the phone's sheet sets its own copy until «Показать»
   const [asked, setAsked] = useState<Asked>(first);
+  const [draft, setDraft] = useState<Asked>(first);
+  const [kind, setKind] = useState<DateKind>(() => kindOf(first));
+  // the search as it is typed: asked a moment after the typing stops
+  const [typed, setTyped] = useState(first.q);
+  const [typedFor, setTypedFor] = useState(first.q);
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -78,7 +97,7 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
   const [opening, setOpening] = useState<string | null>(null);
   // «Отменить выбранные»: the visits it was pressed for
   const [cancelling, setCancelling] = useState<string[] | null>(null);
-  const r = useRef({ seq: 0, started: false });
+  const r = useRef({ seq: 0, started: false, typing: false });
 
   // the server sent the first page anew (a visit changed, the section was opened again):
   // that is the list as long as the question is still the page's own
@@ -86,6 +105,11 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
   if (sent !== initial) {
     setSent(initial);
     if (same(asked, first)) setData(initial);
+  }
+  // the search was asked from elsewhere (the phone's sheet): the field shows it
+  if (asked.q !== typedFor) {
+    setTypedFor(asked.q);
+    setTyped(asked.q);
   }
 
   useEffect(() => {
@@ -119,6 +143,19 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
     };
   }, [asked]);
 
+  // the search: asked a moment after the last key, as the rest of the bar is at once
+  useEffect(() => {
+    const s = r.current;
+    if (!s.typing) return;
+    const t = window.setTimeout(() => {
+      s.typing = false;
+      const q = typed.trim();
+      setAsked((cur) => (cur.q === q ? cur : { ...cur, q, page: 1 }));
+      setTicks((cur) => (cur.size ? new Set() : cur));
+    }, TYPE_WAIT);
+    return () => window.clearTimeout(t);
+  }, [typed]);
+
   /** A new question: the ticks were of the rows of the old one. */
   const ask = (next: Asked) => {
     setTicks(new Set());
@@ -126,10 +163,22 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
   };
   /** The same question again: a visit was changed or cancelled. */
   const again = () => setAsked((cur) => ({ ...cur }));
-  /** «Показать»: the filters as they stand, from the first page. */
+  /** A part of the bar changed: asked at once, from the first page. */
+  const change = (patch: Partial<Asked>) => ask({ ...asked, ...patch, page: 1 });
+  /** The period's date switched: the period moves to the other date. */
+  const switchKind = (next: DateKind) => {
+    const span = spanOf(asked, kind);
+    setKind(next);
+    if (span.from || span.to) ask({ ...withSpan(withSpan(asked, kind, { from: "", to: "" }), next, span), page: 1 });
+  };
+  /** «Показать» in the phone's sheet: its filters as they stand, from the first page. */
   const show = () => {
     setFiltersOpen(false);
     ask({ ...draft, q: draft.q.trim(), page: 1 });
+  };
+  const openFilters = () => {
+    setDraft(asked);
+    setFiltersOpen(true);
   };
   const turn = (page: number) => {
     ask({ ...asked, page });
@@ -169,11 +218,11 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
     setTicks(next);
   };
 
-  /* ---------- the filters' fields: one set, drawn for a wide screen's form and for a phone's sheet ---------- */
+  /* ---------- the filters' fields: one set, drawn for the wide bar (applied at once) and for a phone's sheet (a draft) ---------- */
 
-  const pick = (label: string, value: string, onChange: (v: string) => void, none: string, options: (readonly [string, string])[]) => (
+  const pick = (label: string, value: string, onChange: (v: string) => void, none: string | null, options: (readonly [string, string])[]) => (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{none}</option>
+      {none !== null && <option value="">{none}</option>}
       {options.map(([v, text]) => (
         <option key={v} value={v}>
           {text}
@@ -181,49 +230,39 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
       ))}
     </select>
   );
-  const staffPick = pick(
-    R.staff,
-    draft.staffId,
-    (staffId) => set({ staffId }),
-    R.allStaff,
-    staff.map((s) => [s.id, s.name] as const),
-  );
-  const byPick = pick(R.by, draft.by, (by) => set({ by }), R.byAll, [["client", R.byClient] as const, ...makers.map((m) => [m.id, m.name] as const)]);
-  const cancelledPick = (
-    <select aria-label={R.cancelled} value={draft.cancelled} onChange={(e) => set({ cancelled: e.target.value })}>
-      {RECORD_CANCELLED.map((c) => (
-        <option key={c} value={c}>
-          {R.cancelledOf[c]}
-        </option>
-      ))}
-    </select>
-  );
-  const statusPick = pick(
-    R.status,
-    draft.status,
-    (status) => set({ status }),
-    R.allStatuses,
-    RECORD_STATUSES.map((s) => [s, R.statuses[s]] as const),
-  );
-  const sourcePick = pick(
-    R.source,
-    draft.source,
-    (source) => set({ source }),
-    R.allSources,
-    RECORD_SOURCES.map((s) => [s, R.sources[s]] as const),
-  );
-  const toggleService = (id: string) => set({ serviceIds: draft.serviceIds.includes(id) ? draft.serviceIds.filter((x) => x !== id) : [...draft.serviceIds, id] });
-  const dateField = (key: "createdFrom" | "createdTo" | "visitFrom" | "visitTo") => <input type="date" aria-label={R[key]} value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} />;
-  const clientField = <input type="search" enterKeyHint="search" autoComplete="off" maxLength={60} aria-label={R.client} placeholder={R.clientPh} value={draft.q} onChange={(e) => set({ q: e.target.value })} />;
+  /** The menus, for a question and what a change does to it. */
+  const menus = (q: Asked, put: (patch: Partial<Asked>) => void) => ({
+    staff: pick(R.staff, q.staffId, (staffId) => put({ staffId }), R.allStaff, staff.map((s) => [s.id, s.name] as const)),
+    by: pick(R.by, q.by, (by) => put({ by }), R.byAll, [["client", R.byClient] as const, ...makers.map((m) => [m.id, m.name] as const)]),
+    cancelled: pick(R.cancelled, q.cancelled, (cancelled) => put({ cancelled }), null, RECORD_CANCELLED.map((c) => [c, R.cancelledOf[c]] as const)),
+    status: pick(R.status, q.status, (status) => put({ status }), R.allStatuses, RECORD_STATUSES.map((s) => [s, R.statuses[s]] as const)),
+    source: pick(R.source, q.source, (source) => put({ source }), R.allSources, RECORD_SOURCES.map((s) => [s, R.sources[s]] as const)),
+  });
+  const wideMenus = menus(asked, change);
+  const sheetMenus = menus(draft, set);
+  const toggled = (ids: string[], id: string) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  const periodLabels = kind === "visit" ? { from: R.visitFrom, to: R.visitTo } : { from: R.createdFrom, to: R.createdTo };
 
   return (
     <div className="rc">
       <div className="adm-page-head rc-top">
-        <div className="cb-titles">
-          <Titled page="records">
-            <h1 className="adm-h1">{R.title}</h1>
-          </Titled>
-          <p className="cb-crumb only-wide">{R.crumb}</p>
+        <div className="rb-title">
+          <div className="cb-titles">
+            <Titled page="records">
+              <h1 className="adm-h1">{R.title}</h1>
+            </Titled>
+            <p className="cb-crumb only-wide">{R.crumb}</p>
+          </div>
+          <p className={`rc-found rb-found${failed ? " is-bad" : ""}`} role="status">
+            {failed ? (
+              A.error
+            ) : (
+              <>
+                <span>{R.found}</span>
+                <b>{data.total}</b>
+              </>
+            )}
+          </p>
         </div>
         <div className="rc-head-btns only-wide">
           {may.cancel && (
@@ -234,47 +273,50 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
           )}
           <ExcelMenu may={may.export} question={asked} />
         </div>
-        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={() => setFiltersOpen(true)}>
+        <button type="button" className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters}>
           <FunnelIcon />
           {R.filters}
         </button>
       </div>
 
-      <form
-        className="rc-filters only-wide"
+      <div
+        className="rb-bar only-wide"
         role="search"
         aria-label={R.filters}
-        onSubmit={(e) => {
-          e.preventDefault();
-          show();
+        onKeyDown={(e) => {
+          // Enter in the search asks at once
+          if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.type === "search") {
+            r.current.typing = false;
+            change({ q: typed.trim() });
+          }
         }}
       >
-        <div className="rc-dates">
-          <b>{R.created}</b>
-          <label className="rc-date">
-            <span>{R.from}</span>
-            {dateField("createdFrom")}
-          </label>
-          <label className="rc-date">
-            <span>{R.to}</span>
-            {dateField("createdTo")}
-          </label>
-          <b>{R.visit}</b>
-          <label className="rc-date">
-            <span>{R.from}</span>
-            {dateField("visitFrom")}
-          </label>
-          <label className="rc-date">
-            <span>{R.to}</span>
-            {dateField("visitTo")}
+        <div className="rb-line">
+          <PeriodPick span={spanOf(asked, kind)} today={today} labels={periodLabels} onChange={(s) => ask({ ...withSpan(asked, kind, s), page: 1 })} />
+          <DateKindPick value={kind} onChange={switchKind} />
+          <label className="rb-search">
+            <SearchIcon size={14} />
+            <input
+              type="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              maxLength={60}
+              aria-label={R.client}
+              placeholder={R.clientPh}
+              value={typed}
+              onChange={(e) => {
+                r.current.typing = true;
+                setTyped(e.target.value);
+              }}
+            />
           </label>
         </div>
-        <div className="rc-grid">
-          {staffPick}
-          {byPick}
-          {cancelledPick}
-          {statusPick}
-          {sourcePick}
+        <div className="rb-line">
+          {wideMenus.staff}
+          {wideMenus.by}
+          {wideMenus.cancelled}
+          {wideMenus.status}
+          {wideMenus.source}
           <Pop
             kind="menu"
             name={R.services}
@@ -282,16 +324,16 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
             className="rc-drop"
             button={
               <>
-                <span>{draft.serviceIds.length ? R.servicesN(draft.serviceIds.length) : R.pickServices}</span>
+                <span>{asked.serviceIds.length ? R.servicesN(asked.serviceIds.length) : R.pickServices}</span>
                 <CaretIcon size={10} />
               </>
             }
           >
             {() =>
               services.map((s) => {
-                const on = draft.serviceIds.includes(s.id);
+                const on = asked.serviceIds.includes(s.id);
                 return (
-                  <button key={s.id} type="button" role="menuitemcheckbox" aria-checked={on} className="jr-item" onClick={() => toggleService(s.id)}>
+                  <button key={s.id} type="button" role="menuitemcheckbox" aria-checked={on} className="jr-item" onClick={() => change({ serviceIds: toggled(asked.serviceIds, s.id) })}>
                     <span className={`jr-box${on ? " is-on" : ""}`}>
                       <TickIcon size={10} />
                     </span>
@@ -301,33 +343,8 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
               })
             }
           </Pop>
-          <div className="rc-client">{clientField}</div>
         </div>
-        <div className="rc-run">
-          <label className="rc-size">
-            <select
-              aria-label={R.perPageLabel}
-              value={draft.size}
-              onChange={(e) => {
-                // how many a page is no filter: it applies at once, to the question as it was last asked
-                const size = Number(e.target.value);
-                set({ size });
-                ask({ ...asked, size, page: 1 });
-              }}
-            >
-              {RECORD_PAGE_SIZES.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span>{R.perPage}</span>
-          </label>
-          <button type="submit" className="jr-btn jr-main rc-show">
-            {R.show}
-          </button>
-        </div>
-      </form>
+      </div>
 
       {filtersOpen && (
         <div className="only-narrow">
@@ -348,55 +365,50 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
                 show();
               }}
             >
-              <div className="adm-row">
-                <label className="adm-field">
-                  <span>{R.visitFrom}</span>
-                  {dateField("visitFrom")}
-                </label>
-                <label className="adm-field">
-                  <span>{R.visitTo}</span>
-                  {dateField("visitTo")}
-                </label>
+              <div className="adm-field">
+                <span>{A.listBar.period}</span>
+                <PeriodPick span={spanOf(draft, kind)} today={today} labels={periodLabels} onChange={(s) => setDraft((cur) => withSpan(cur, kind, s))} open />
               </div>
-              <div className="adm-row">
-                <label className="adm-field">
-                  <span>{R.createdFrom}</span>
-                  {dateField("createdFrom")}
-                </label>
-                <label className="adm-field">
-                  <span>{R.createdTo}</span>
-                  {dateField("createdTo")}
-                </label>
+              <div className="adm-field">
+                <span>{A.listBar.which}</span>
+                <DateKindPick
+                  value={kind}
+                  onChange={(next) => {
+                    const span = spanOf(draft, kind);
+                    setKind(next);
+                    setDraft((cur) => withSpan(withSpan(cur, kind, { from: "", to: "" }), next, span));
+                  }}
+                />
               </div>
               <label className="adm-field">
                 <span>{R.client}</span>
-                {clientField}
+                <input type="search" enterKeyHint="search" autoComplete="off" maxLength={60} placeholder={R.clientPh} value={draft.q} onChange={(e) => set({ q: e.target.value })} />
               </label>
               <label className="adm-field">
                 <span>{R.staff}</span>
-                {staffPick}
+                {sheetMenus.staff}
               </label>
               <label className="adm-field">
                 <span>{R.by}</span>
-                {byPick}
+                {sheetMenus.by}
               </label>
               <label className="adm-field">
                 <span>{R.cancelled}</span>
-                {cancelledPick}
+                {sheetMenus.cancelled}
               </label>
               <label className="adm-field">
                 <span>{R.status}</span>
-                {statusPick}
+                {sheetMenus.status}
               </label>
               <label className="adm-field">
                 <span>{R.source}</span>
-                {sourcePick}
+                {sheetMenus.source}
               </label>
               <fieldset className="rc-svcs">
                 <legend>{R.services}</legend>
                 {services.map((s) => (
                   <label key={s.id} className="adm-check">
-                    <input type="checkbox" checked={draft.serviceIds.includes(s.id)} onChange={() => toggleService(s.id)} />
+                    <input type="checkbox" checked={draft.serviceIds.includes(s.id)} onChange={() => set({ serviceIds: toggled(draft.serviceIds, s.id) })} />
                     <span>{s.name}</span>
                   </label>
                 ))}
@@ -405,17 +417,6 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
           </Sheet>
         </div>
       )}
-
-      <p className={`rc-found${failed ? " is-bad" : ""}`} role="status">
-        {failed ? (
-          A.error
-        ) : (
-          <>
-            <span>{R.found}</span>
-            <b>{data.total}</b>
-          </>
-        )}
-      </p>
 
       {data.total === 0 ? (
         <p className="adm-meta rc-none">{R.none}</p>
@@ -476,8 +477,12 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
                         <span>{madeBy(v)}</span>
                         <small>{when(v.createdAt)}</small>
                       </td>
-                      <td data-col="status">{statusOf(v)}</td>
-                      <td data-col="source">{sourceOf(v)}</td>
+                      <td data-col="status">
+                        <span className={`rb-st is-${v.status}`}>{statusOf(v)}</span>
+                      </td>
+                      <td data-col="source">
+                        <span className={`rb-src is-${v.source}`}>{sourceOf(v)}</span>
+                      </td>
                       <td className="rc-act">
                         <button type="button" className="jr-btn jr-ibtn" aria-label={R.open(shownName(v.clientName, A.clients.anonName), at)} title={R.open(shownName(v.clientName, A.clients.anonName), at)} disabled={opening === v.id} onClick={() => void open(v.id)}>
                           {gone ? <InfoIcon /> : <PencilIcon />}
@@ -511,23 +516,19 @@ export function RecordsView({ initial, first, tz, may, staff, services, makers }
         </div>
       )}
 
+      {data.total > 0 && <ListFoot total={data.total} page={data.page} pages={data.pages} size={asked.size} sizes={RECORD_PAGE_SIZES} busy={busy} sizeLabel={R.perPageLabel} sizeWord={R.perPage} onSize={(size) => change({ size })} onTurn={turn} />}
       {data.pages > 1 && (
-        <>
-          <div className="rc-pager only-wide">
-            <Pager page={data.page} pages={data.pages} busy={busy} onTurn={turn} />
-          </div>
-          <nav className="cl-pages only-narrow" aria-label={A.clients.pages}>
-            <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={data.page <= 1 || busy} onClick={() => turn(data.page - 1)}>
-              <PrevIcon size={16} />
-              {A.clients.prev}
-            </button>
-            <span>{A.clients.page(data.page, data.pages)}</span>
-            <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={data.page >= data.pages || busy} onClick={() => turn(data.page + 1)}>
-              {A.clients.next}
-              <NextIcon size={16} />
-            </button>
-          </nav>
-        </>
+        <nav className="cl-pages only-narrow" aria-label={A.clients.pages}>
+          <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={data.page <= 1 || busy} onClick={() => turn(data.page - 1)}>
+            <PrevIcon size={16} />
+            {A.clients.prev}
+          </button>
+          <span>{A.clients.page(data.page, data.pages)}</span>
+          <button type="button" className="adm-btn adm-btn-line adm-btn-sm" disabled={data.page >= data.pages || busy} onClick={() => turn(data.page + 1)}>
+            {A.clients.next}
+            <NextIcon size={16} />
+          </button>
+        </nav>
       )}
 
       {win && (

@@ -11,7 +11,9 @@
  *   on      the role presets that start with it switched on
  *   built   true: our system has the function, so the switch works;
  *           false: shown, locked («нет в системе»), and comes alive when
- *           the function is built: flip the flag and wire a check.
+ *           the function is built: flip the flag and wire a check. (One
+ *           function that is there for the owner's role alone, whatever
+ *           the switch, stays false and says so: OWNER_ROLE_RIGHTS.)
  *           A group's `built` follows its rights, but for «Онлайн-запись»,
  *           whose own switch is the right (the list: it «gives almost all
  *           online-booking settings»).
@@ -68,7 +70,10 @@ export const GROUPS: Record<GroupKey, Words & { size: number; on: string; built:
   visit: { ru: "Окно записи", et: "Broneeringu aken", en: "Appointment window", size: 31, on: "SM VW SP AD CC MG OW", built: true },
   // the list's 38 and ours, «Счета и компании» (round 20), the one that works
   finance: { ru: "Финансы", et: "Rahandus", en: "Finance", size: 39, on: ALL, built: true },
-  goods: { ru: "Товары", et: "Tooted", en: "Products", size: 39, on: "SM VW AD CC AC MG OW", built: false },
+  // the list's «Товары»: its 39 rights are the stock (stores, moves, stocktakes, stock reports, the stock's own
+  // product cards), none of which we have. Named «Склад» (round 22): as «Товары» it read as if the catalogue were
+  // missing, and the catalogue and selling are ours, under «Продажа товара» (visit.sell)
+  goods: { ru: "Склад", et: "Ladu", en: "Inventory", size: 39, on: "SM VW AD CC AC MG OW", built: false },
   staff: { ru: "Сотрудники", et: "Töötajad", en: "Team", size: 8, on: "SM MG OW", built: true },
   services: { ru: "Услуги", et: "Teenused", en: "Services", size: 12, on: "SM MG OW", built: true },
   notify: { ru: "Уведомления", et: "Teavitused", en: "Notifications", size: 3, on: "SM MG OW", built: true },
@@ -344,6 +349,7 @@ const ROWS = [
   ["reports.calls.export", "reports.calls", ADM3, 0, "Доступ к выгрузке звонков Excel", "Export calls to Excel", "Kõnede eksport Excelisse"],
   ["reports.calls.phones", "reports.calls", REP, 0, "Показывать номера телефонов клиентов", "Show phone numbers in calls", "Näidata klientide telefoninumbreid"],
   ["reports.exports", null, REP, 0, "Экспорт данных", "Data exports", "Andmete eksport"],
+  // the page is there (/admin/changes), the owner's role alone: OWNER_ROLE_RIGHTS
   ["reports.changes", null, REP, 0, "Журнал изменений данных", "Data changes", "Andmemuudatuste logi"],
 
   // ---- 11. Лояльность (8)
@@ -371,6 +377,18 @@ export type RightKey = (typeof ROWS)[number][0];
 
 /** The rights that are ours and not the list's (docs/altegio-rights.md has none of them): each the last of its group. */
 export const OUR_RIGHTS: readonly RightKey[] = ["finance.invoices"];
+
+/**
+ * A right whose function we have, but for the owner's role alone, whatever
+ * its switch says (round 22): «Журнал изменений данных» is the page
+ * «Изменения» (/admin/changes, decision 29), which changesMay
+ * (src/lib/admin/change-log.ts) opens for an owner's login and for nobody
+ * else. Its row stays `built: 0`, so the switch hands nothing out (can() is
+ * false for it, the backfill leaves it to the preset, «Выдать все» skips
+ * it); the rights screen shows it as it is: on for an owner's login, off
+ * for any other, locked, «только у владельца» instead of «нет в системе».
+ */
+export const OWNER_ROLE_RIGHTS: readonly RightKey[] = ["reports.changes"];
 
 /**
  * A right that carries a value instead of a plain switch:

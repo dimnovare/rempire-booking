@@ -1550,6 +1550,21 @@ export const et: typeof ru = {
       log: "Mis läks ja mis mitte — aruandes «Sõnumid».",
     },
   },
+  /** «Записи», «Отзывы», «Изменения»: the one filter bar over the list, applied as it is changed (round 22, board 12). */
+  listBar: {
+    period: "Periood",
+    today: "Täna",
+    week: "Nädal",
+    month: "Kuu",
+    dates: "Oma kuupäevad",
+    anyDates: "Kõik kuupäevad",
+    since: (d: string) => `alates ${d}`,
+    until: (d: string) => `kuni ${d}`,
+    which: "Millise kuupäeva järgi",
+    byVisit: "külastuse kuupäeva järgi",
+    byCreated: "loomise kuupäeva järgi",
+    range: (a: number, b: number, n: number) => `${a}–${b} / ${n}`,
+  },
   /** «Записи» (records/): every visit in one table, the first page of «Отчёты». */
   records: {
     title: "Broneeringud",
@@ -2181,6 +2196,16 @@ export const et: typeof ru = {
     takeAll: "Eemalda kõik",
     locked: "süsteemis puudub",
     lockedHint: "Seda funktsiooni süsteemis veel pole. Õigus hakkab tööle, kui see valmib.",
+    // round 22, board 15: the groups beside their rights, a bar that saves
+    groups: "Õiguste rühmad",
+    laterGroups: "Süsteemis veel pole",
+    works: (n: number, m: number) => `${n} töötab${m ? ` · ${m} tuleb hiljem` : ""}`,
+    moreLater: (n: number) => `Veel ${n} ${pl(n, "õigus tuleb", "õigust tuleb")} hiljem`,
+    ownerRole: "ainult omanikul",
+    ownerRoleHint: "See leht on avatud ainult omanikule, olenemata õigustest.",
+    changesN: (n: number) => `${n} ${pl(n, "muudatus", "muudatust")}`,
+    undo: "Tühista",
+    changedTag: "muudetud",
     notYours: "Teil endal seda õigust pole, seega ei saa seda anda.",
     staffAll: "Kõik töötajad",
     staffChosen: "Valitud töötajad",

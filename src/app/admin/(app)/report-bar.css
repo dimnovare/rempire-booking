@@ -1,0 +1,73 @@
+/*
+ * The one filter bar of «Записи», «Отзывы» and «Изменения» (report-bar.tsx),
+ * round 22, board 12. From 900px: «Найдено N» beside the title; the period
+ * first, as a grey track of pressed-in buttons («Сегодня · Неделя · Месяц ·
+ * the dates»), then «по дате визита / по дате создания» on «Записи», the
+ * page's menus at their own width and the search taking what is left; the
+ * list right under it; «1–25 из 663», the page size and the pager under the
+ * list. On «Записи» the status and the source are chips: the status by
+ * shape and word, as «Визиты» has it (round 21). A phone keeps its sheet.
+ * Its own classes (rb-); admin.css keeps the rc- rules the other report
+ * pages use.
+ */
+.rb-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-width: 0; }
+.rb-avg { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 14px; }
+/* a grey track of buttons, the chosen one pressed in white (as «Доступ» and the login page have it) */
+.rb-seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--raise-2); }
+.rb-sg { flex: 1; min-height: 40px; padding: 0 10px; border-radius: 8px; color: var(--mute); font: 500 14px/1 var(--display); text-align: center; white-space: nowrap; }
+.rb-sg[aria-pressed="true"] { background: var(--raise); color: var(--fg); box-shadow: 0 1px 2px rgba(8, 8, 12, .1); }
+
+@media (min-width: 900px) {
+  .rc .rb-title { align-items: baseline; }
+  /* «Найдено 663»: words beside the title, not a badge over the table */
+  .rc .rb-found { align-self: auto; margin: 0; gap: 4px; border: 0; border-radius: 0; background: none; color: var(--mute); font: 400 14px/20px var(--body); }
+  .rc .rb-found > span, .rc .rb-found > b { padding: 0; background: none; color: inherit; }
+  .rc .rb-found > b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rc .rb-found.is-bad { padding: 0; color: var(--warn); }
+  .rb-avg { font-size: 13px; }
+
+  .rb-bar { display: flex; flex-direction: column; gap: 8px; }
+  .rb-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+
+  /* the track at the bar's size: 32px high with its line */
+  .rb-bar .rb-seg { flex: none; align-items: center; padding: 2px; border: 1px solid var(--line-2); border-radius: 9px; }
+  .rb-seg > .jr-pop-wrap { display: flex; }
+  .rb-bar .rb-sg, .rb-seg .jr-btn.rb-sg { flex: none; height: 26px; min-height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--mute); font: 500 12px/16px var(--body); white-space: nowrap; }
+  .rb-sg:hover, .rb-seg .jr-btn.rb-sg:hover { color: var(--fg); }
+  .rb-sg[aria-pressed="true"], .rb-seg .jr-btn.rb-sg[aria-pressed="true"] { background: var(--raise); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(20, 22, 40, .14); }
+  .rb-own { font-variant-numeric: tabular-nums; }
+  .rb-own > svg { color: var(--dim); }
+
+  /* the dates' own two fields */
+  .rb-dates { display: flex; flex-direction: column; gap: 10px; }
+  .rb-date { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 8px; color: var(--mute); font-size: 12px; }
+  :where(.adm) .rb-date input { width: 100%; height: 32px; min-height: 32px; padding: 0 8px; border-color: var(--line-2); font-size: 13px; }
+  .rb-any { align-self: flex-start; min-height: 28px; font-size: 12px; }
+
+  /* the menus at their own width; the search takes the rest of its line */
+  :where(.adm) .rb-bar select { flex: none; width: auto; max-width: 200px; height: 32px; min-height: 32px; padding: 0 26px 0 10px; text-overflow: ellipsis; border-color: var(--line-2); color: var(--fg); font-size: 12px; }
+  .rb-bar :is(input, select):focus-visible { outline: none; }
+  .rb-bar .rc-drop { max-width: 220px; }
+  .rb-bar .rc-drop > span { overflow: hidden; text-overflow: ellipsis; }
+  .rb-search { flex: 1 1 240px; position: relative; display: block; min-width: 200px; }
+  .rb-search > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--dim); pointer-events: none; }
+  :where(.adm) .rb-search input { width: 100%; height: 32px; min-height: 32px; padding: 0 10px 0 32px; border-color: var(--line-2); color: var(--fg); font-size: 13px; }
+
+  /* under the list */
+  .rb-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .rb-size { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 12px; }
+  .rb-range { color: var(--fg); font-variant-numeric: tabular-nums; }
+  :where(.adm) .rb-size select { width: auto; height: 32px; min-height: 32px; padding: 0 26px 0 9px; border-color: var(--line-2); font-size: 12px; }
+
+  /* «Записи»: the status and the source as chips (the table's cells stack their parts: these stay their own width) */
+  .rc-table td > .rb-st, .rc-table td > .rb-src { display: inline-flex; }
+  .rb-st { align-items: center; gap: 4px; height: 24px; padding: 0 9px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); color: var(--fg); font: 600 12px/1 var(--body); white-space: nowrap; }
+  .rb-st.is-pending { border-style: dashed; color: var(--mute); }
+  .rb-st:is(.is-arrived, .is-done) { border-color: var(--fg); background: var(--fg); color: var(--raise); }
+  .rb-st.is-no_show { border-color: color-mix(in srgb, var(--warn) 35%, transparent); color: var(--warn); }
+  .rb-st.is-cancelled { border-color: color-mix(in srgb, var(--warn) 35%, transparent); background: transparent; color: inherit; }
+  .rb-src { align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: var(--raise-2); color: var(--fg); font: 500 12px/1 var(--body); white-space: nowrap; }
+  .rb-src.is-online { background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .rb-src.is-import { background: none; color: var(--mute); }
+  .rc-table td[data-col="status"], .rc-table td[data-col="source"] { white-space: nowrap; }
+}

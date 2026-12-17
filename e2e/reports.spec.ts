@@ -34,6 +34,25 @@ const open = async (page: Page, url: string, title: string) => {
 
 const K = A.kpiPhone;
 
+/**
+ * «Отзывы» and «Изменения» from 900px: the one filter bar of «Записи»
+ * (round 22): «Найдено N» beside the title, the period first, applied as it
+ * is pressed, no «Показать»; the page size under the list.
+ */
+async function oneBar(page: Page, name: string, show: string) {
+  const bar = page.getByRole("search", { name });
+  await expect(bar.getByRole("button", { name: show, exact: true })).toHaveCount(0);
+  expect((await page.locator(".rb-found:visible").boundingBox())!.y).toBeLessThan((await bar.boundingBox())!.y);
+  const month = bar.getByRole("group", { name: A.listBar.period }).getByRole("button", { name: A.listBar.month, exact: true });
+  await expect(month).toHaveAttribute("aria-pressed", "false");
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
+  await month.click();
+  await answer;
+  await expect(month).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".rc-found:visible b")).toHaveText(/^[0-9]+$/);
+  await expectNoSideScroll(page);
+}
+
 const checks = (wide: boolean) => {
   if (wide)
     test("«Основные показатели»: sales, attendance and fill rate", async ({ page }) => {
@@ -211,6 +230,7 @@ const checks = (wide: boolean) => {
     else await expect(page.getByText(A.reviews.none)).toBeVisible();
     await expectNoSideScroll(page);
     await shot(page, "reviews", wide);
+    if (wide) await oneBar(page, A.reviews.filters, A.reviews.show);
   });
 
   test("«Сообщения»: the log of what was sent", async ({ page }) => {
@@ -255,6 +275,7 @@ const checks = (wide: boolean) => {
     } else await expect(page.getByText(A.changes.none)).toBeVisible();
     await expectNoSideScroll(page);
     await shot(page, "changes", wide);
+    if (wide) await oneBar(page, A.changes.filters, A.changes.show);
   });
 };
 

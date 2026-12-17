@@ -10,7 +10,9 @@ import { A, asOwner, B, expect, expectNoSideScroll, hydrated, loginByCode, nextW
  * with its counter, switches a right and saves; the barber's own app then
  * shows what the right says. A role fills in its defaults only after the
  * question; «Скопировать права» copies; a right whose function we do not
- * have cannot be switched; every save is in the history.
+ * have cannot be switched; every save is in the history. Round 22: the
+ * groups beside their rights from 900px, the groups we have nothing of
+ * last, what does not work yet folded, a bar that comes with a change.
  *
  * Whatever a test changes on a demo barber's login it puts back. What needs
  * a login of its own (a role, a copy) adds one, with this phone's name in
@@ -19,9 +21,17 @@ import { A, asOwner, B, expect, expectNoSideScroll, hydrated, loginByCode, nextW
 const R = A.rights;
 const PHONES = rightDef("journal.phones")!.ru;
 const shot = (page: Page, name: string, fullPage = false) => page.screenshot({ fullPage, path: path.join(OUT, "screens", `${name}.png`) });
-const counter = (page: Page, group: keyof typeof GROUPS) => page.locator(`.rt-group[data-group="${group}"]:visible [data-count]`);
+const counter = (page: Page, group: keyof typeof GROUPS) => page.locator(`.rt-gitem[data-group="${group}"]:visible [data-count]`);
 const sw = (block: ReturnType<Page["locator"]>, right: string) => block.locator(`[data-right="${right}"]`).getByRole("switch");
+/** The bar a change brings up, and its words. */
+const bar = (page: Page) => page.locator(".rt-save:visible");
 const dirty = (page: Page) => page.locator(".rt-save:visible .rt-note");
+/** «Ещё N прав появятся позже» of a group, unfolded. */
+async function unfold(block: ReturnType<Page["locator"]>, n: number) {
+  const fold = block.getByRole("button", { name: R.moreLater(n) });
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+}
 
 /** Add a front-desk login on «Доступ», for a test that changes a login's role or whole set. */
 async function addLogin(page: Page, email: string): Promise<void> {
@@ -60,8 +70,8 @@ test.describe("a login's rights", () => {
 
       // the owner: every group with its counter, the journal's one counted right fewer after the switch
       await openRights(page, barber.email);
-      await expect(page.locator(".rt-group:visible")).toHaveCount(14);
-      await expect(page.locator(".rt-group:visible [data-count]")).toHaveCount(14);
+      await expect(page.locator(".rt-gitem:visible")).toHaveCount(14);
+      await expect(page.locator(".rt-gitem:visible [data-count]")).toHaveCount(14);
       await expect(counter(page, "visit")).toHaveText(/^\d+ из 31 прав$/);
       // the list's 38 and ours, «Счета и компании» (round 20): a barber's login has the list's two, locked
       await expect(counter(page, "finance")).toHaveText(R.count(2, 39));
@@ -70,11 +80,15 @@ test.describe("a login's rights", () => {
       const journal = await rightsGroup(page, "journal");
       const phones = journal.getByRole("switch", { name: PHONES, exact: true });
       await expect(phones).toBeChecked();
-      await expect(dirty(page)).toHaveText("");
+      // no bar before a change; with one: what changed, «Отменить», «Сохранить», and the row marked
+      await expect(bar(page)).toHaveCount(0);
       await phones.uncheck();
       await expect(counter(page, "journal")).toHaveText(R.count(was - 1, 8));
-      await expect(dirty(page)).toHaveText(R.unsaved);
+      await expect(dirty(page)).toHaveText(`${R.changesN(1)} · ${GROUPS.journal.ru}: ${PHONES}`);
+      await expect(bar(page).getByRole("button", { name: R.undo, exact: true })).toBeVisible();
+      await expect(journal.locator('[data-right="journal.phones"] .rt-changed')).toHaveText(R.changedTag);
       await saveRights(page);
+      await expect(journal.locator(".rt-changed")).toHaveCount(0);
 
       // the barber: no number to call on his day or in the visit, and the real one is not on the page at all
       const s = await openVisit();
@@ -130,7 +144,7 @@ test.describe("a login's rights", () => {
     await ask.getByRole("button", { name: A.cancel, exact: true }).click();
     await expect(role).toHaveValue("AD");
     await expect(counter(page, "clients")).toHaveText(before);
-    await expect(dirty(page)).toHaveText("");
+    await expect(bar(page)).toHaveCount(0);
 
     // «Заполнить»: the manager's defaults, as the list gives them
     await role.selectOption("MG");
@@ -141,7 +155,7 @@ test.describe("a login's rights", () => {
     await expect(counter(page, "clients")).toHaveText(R.count(24, 26));
     await expect(counter(page, "settings")).toHaveText(R.count(8, 10));
     await expect(counter(page, "single")).toHaveText(R.count(3, 4));
-    await expect(dirty(page)).toHaveText(R.unsaved);
+    await expect(dirty(page)).toContainText(`${R.role}: ${PRESETS.MG.ru}`);
     await saveRights(page);
     await expect(page.locator(".rt-hist:visible li").first()).toContainText(R.roleChanged(PRESETS.AD.ru, PRESETS.MG.ru));
 
@@ -164,17 +178,16 @@ test.describe("a login's rights", () => {
     await openRights(page, from);
     const journal = await rightsGroup(page, "journal");
     await sw(journal, "journal.move").uncheck();
-    const staff = page.locator('.rt-group[data-group="staff"]:visible');
     await expect(counter(page, "staff")).toHaveText(R.count(4, 8));
-    await staff.getByRole("button", { name: R.menu(GROUPS.staff.ru) }).click();
-    await staff.getByRole("menuitem", { name: R.takeAll }).click();
+    // «Выдать все» · «Убрать все» on top of the group's rights, beside «4 работают · 4 появятся позже»
+    const staff = await rightsGroup(page, "staff");
+    await expect(page.locator('.rt-group[data-group="staff"]:visible .rt-phead small')).toHaveText(R.works(4, 4));
+    await staff.getByRole("button", { name: R.takeAll, exact: true }).click();
     await expect(counter(page, "staff")).toHaveText(R.count(0, 8));
     // «Выдать все» gives the four that work, never the four we have no function for
-    await staff.getByRole("button", { name: R.menu(GROUPS.staff.ru) }).click();
-    await staff.getByRole("menuitem", { name: R.giveAll }).click();
+    await staff.getByRole("button", { name: R.giveAll, exact: true }).click();
     await expect(counter(page, "staff")).toHaveText(R.count(4, 8));
-    await staff.getByRole("button", { name: R.menu(GROUPS.staff.ru) }).click();
-    await staff.getByRole("menuitem", { name: R.takeAll }).click();
+    await staff.getByRole("button", { name: R.takeAll, exact: true }).click();
     await saveRights(page);
     const journalCount = await counter(page, "journal").innerText();
 
@@ -205,6 +218,11 @@ test.describe("a login's rights", () => {
     await openRights(page, barber.email);
     // a whole group we have nothing of: its switch is locked, and so is every right in it
     // («Товары»; «Финансы» has «Счета и компании» since round 20)
+    // they stand last, under «Пока нет в системе»: «Склад», «Лояльность», «Лицензия»
+    await expect(page.locator(".rt-gitem:visible")).toHaveCount(14);
+    const order = await page.locator(".rt-gitem:visible").evaluateAll((els) => els.map((el) => el.getAttribute("data-group")));
+    expect(order.slice(-3)).toEqual(["goods", "loyalty", "licence"]);
+    await expect(page.locator(".rt-later-h:visible")).toHaveText(R.laterGroups);
     const goods = await rightsGroup(page, "goods");
     await expect(goods.locator(".rt-gtitle .rt-lock")).toHaveText(R.locked);
     await expect(goods.getByRole("switch", { name: R.groupOn(GROUPS.goods.ru) })).toBeDisabled();
@@ -213,8 +231,10 @@ test.describe("a login's rights", () => {
     await expect(moves.locator(".rt-lock")).toHaveText(R.locked);
     await expect(sw(goods, "goods.moves")).toBeDisabled();
     await expect(goods.locator(".rt-row .rt-sw:enabled")).toHaveCount(0);
-    // one locked right among working ones: a tap changes nothing, and nothing waits to be saved
+    // one locked right among working ones: folded under «Ещё 2 права появятся позже»; a tap changes nothing, and nothing waits to be saved
     const journal = await rightsGroup(page, "journal");
+    await expect(journal.locator('[data-right="journal.waitlist"]')).toHaveCount(0);
+    await unfold(journal, 2);
     const wait = sw(journal, "journal.waitlist");
     await expect(wait).toBeDisabled();
     const state = await wait.isChecked();
@@ -223,15 +243,25 @@ test.describe("a login's rights", () => {
     await wait.click({ force: true });
     await journal.locator('[data-right="journal.waitlist"] .rt-toggle').click({ force: true });
     expect(await wait.isChecked()).toBe(state);
-    await expect(dirty(page)).toHaveText("");
-    // the menu of a group we have nothing of is not offered at all
-    await expect(goods.getByRole("button", { name: R.menu(GROUPS.goods.ru) })).toHaveCount(0);
-    // «Финансы»: the list's rights stay locked, ours works
+    await expect(bar(page)).toHaveCount(0);
+    // «Выдать все» of a group we have nothing of is not offered at all
+    await expect(goods.getByRole("button", { name: R.giveAll })).toHaveCount(0);
+    // «Финансы»: the list's rights stay locked (folded), ours works
     const finance = await rightsGroup(page, "finance");
     await expect(finance.locator(".rt-gtitle .rt-lock")).toHaveCount(0);
+    await expect(finance.locator(".rt-row")).toHaveCount(1);
+    await unfold(finance, 38);
     await expect(finance.locator('[data-right="finance.flow"]')).toHaveClass(/is-locked/);
     await expect(finance.locator('[data-right="finance.invoices"]')).not.toHaveClass(/is-locked/);
     await expect(finance.locator(".rt-row .rt-sw:enabled")).toHaveCount(1);
+    // «Журнал изменений данных» works for the owner's login alone: shown by the role, «только у владельца», never switched
+    const reports = await rightsGroup(page, "reports");
+    await expect(page.locator('.rt-group[data-group="reports"]:visible .rt-phead small')).toHaveText(R.works(11, 14));
+    const changes = reports.locator('[data-right="reports.changes"]');
+    await expect(changes).not.toHaveClass(/is-locked/);
+    await expect(changes.locator(".rt-lock")).toHaveText(R.ownerRole);
+    await expect(changes.getByRole("switch")).toBeDisabled();
+    await expect(changes.getByRole("switch")).not.toBeChecked();
 
     // the search: only the groups with a match, opened, with what the match is nested under
     const search = page.locator(".rt:visible").getByRole("searchbox", { name: R.search });
@@ -242,7 +272,7 @@ test.describe("a login's rights", () => {
     await search.fill("такого права нет");
     await expect(page.locator(".rt:visible")).toContainText(R.nothing);
     await search.fill("");
-    await expect(page.locator(".rt-group:visible")).toHaveCount(14);
+    await expect(page.locator(".rt-gitem:visible")).toHaveCount(14);
   });
 
   test("a value: whose columns a login sees is a select and a chip per barber", async ({ page }, info) => {
@@ -292,15 +322,20 @@ test.describe("a login's rights", () => {
       // a switch is 42 × 24, and the lime one is on
       const box = await sw(journal, "journal.stats").boundingBox();
       expect([Math.round(box!.width), Math.round(box!.height)]).toEqual([42, 24]);
-      // a group's menu opens inside the screen
+      // «Выдать все» · «Убрать все» on top of a group's rights, inside the screen
       const visit = page.locator('.rt-group[data-group="visit"]:visible');
-      await visit.getByRole("button", { name: R.menu(GROUPS.visit.ru) }).click();
-      await expect(visit.getByRole("menuitem", { name: R.giveAll })).toBeVisible();
+      await expect(visit.getByRole("button", { name: R.giveAll, exact: true })).toBeVisible();
+      await expect(visit.getByRole("button", { name: R.takeAll, exact: true })).toBeVisible();
+      // a change brings the bar up, above the bottom bar; «Отменить» puts it back and takes the bar away
+      await expect(bar(page)).toHaveCount(0);
+      await sw(journal, "journal.stats").uncheck();
+      await expect(bar(page).getByRole("button", { name: A.save, exact: true })).toBeInViewport();
       await expectNoSideScroll(page);
-      await page.keyboard.press("Escape");
-      await expect(visit.getByRole("menu")).toHaveCount(0);
-      // «Сохранить» stays in reach above the bottom bar
-      await expect(page.locator(".rt-save:visible").getByRole("button", { name: A.save, exact: true })).toBeInViewport();
+      expect(await smallTargets(page)).toEqual([]);
+      if (info.project.name === "android") await shot(page, "android-rights-bar");
+      await bar(page).getByRole("button", { name: R.undo, exact: true }).click();
+      await expect(bar(page)).toHaveCount(0);
+      await expect(sw(journal, "journal.stats")).toBeChecked();
       if (info.project.name === "android") {
         // the nested rights of «Окно записи», as a phone shows them
         await page.locator('[data-right="visit.edit"]:visible').scrollIntoViewIfNeeded();
@@ -312,27 +347,51 @@ test.describe("a login's rights", () => {
   test.describe("on a wide screen", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test("the rights page: 32px controls, the groups in one column, a group open", async ({ page, barber }, info) => {
+    test("the rights page: 32px controls, the groups on the left, the chosen one's rights beside them, the history beside those", async ({ page, barber }, info) => {
       test.skip(info.project.name !== "android", "one wide run is enough");
       await openRights(page, barber.email);
-      await expect(page.locator(".rt-group:visible")).toHaveCount(14);
+      await expect(page.locator(".rt-gitem:visible")).toHaveCount(14);
+      // as wide as the page (it stopped at 860px), one group's rights at a time: the journal's first
+      expect((await page.locator(".rt:visible").boundingBox())!.width).toBeGreaterThan(1000);
+      await expect(page.locator(".rt-group:visible")).toHaveCount(1);
+      await expect(page.locator('.rt-gitem[data-group="journal"]:visible')).toHaveClass(/is-chosen/);
+      await expect(page.getByRole("navigation", { name: R.groups }).locator(".rt-later-h")).toHaveText(R.laterGroups);
+      await expect(page.locator(".rt-save:visible")).toHaveCount(0);
       await expectNoSideScroll(page);
       const role = page.locator(".rt:visible").getByLabel(R.role, { exact: true });
       expect(Math.round((await role.boundingBox())!.height)).toBe(32);
       expect(Math.round((await page.locator(".rt:visible .rt-tools").getByRole("button", { name: R.copy, exact: true }).boundingBox())!.height)).toBe(32);
       await shot(page, "pc-rights");
       const journal = await rightsGroup(page, "journal");
-      await rightsGroup(page, "visit");
+      // a switch that is on is lime
+      expect(await sw(journal, "journal.stats").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(233, 252, 83)");
+      // three columns, side by side, from the same line
+      const nav = (await page.locator(".rt-nav:visible").boundingBox())!;
+      const pane = (await page.locator('.rt-group[data-group="journal"]:visible').boundingBox())!;
+      const hist = (await page.locator(".rt-hist:visible").boundingBox())!;
+      expect(pane.x).toBeGreaterThan(nav.x + nav.width);
+      expect(hist.x).toBeGreaterThan(pane.x + pane.width);
+      expect(Math.abs(pane.y - nav.y)).toBeLessThan(2);
+      expect(Math.abs(hist.y - nav.y)).toBeLessThan(2);
+      await shot(page, "pc-rights-group");
+      // another group: its rights in place of the journal's
+      const visit = await rightsGroup(page, "visit");
+      await expect(page.locator(".rt-group:visible")).toHaveCount(1);
+      // «Ещё 16 прав появятся позже» unfolded: the paid visit's right, two steps in, is one of them
+      await unfold(visit, 16);
       // a nested right stands under its parent, further in
       const parent = (await page.locator('[data-right="visit.edit"]:visible .rt-sw').boundingBox())!;
       const child = (await page.locator('[data-right="visit.edit.arrived"]:visible .rt-sw').boundingBox())!;
       const grandchild = (await page.locator('[data-right="visit.edit.arrived.paid"]:visible .rt-sw').boundingBox())!;
       expect(child.x).toBeGreaterThan(parent.x + 10);
       expect(grandchild.x).toBeGreaterThan(child.x + 10);
-      // a switch that is on is lime
-      expect(await sw(journal, "journal.stats").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(233, 252, 83)");
-      await journal.scrollIntoViewIfNeeded();
-      await shot(page, "pc-rights-group");
+      // a change: the dark bar along the page's foot, «Отменить» and «Сохранить» in it
+      await sw(visit, "visit.edit").click();
+      await expect(bar(page)).toBeInViewport();
+      expect(Math.round((await bar(page).boundingBox())!.y + (await bar(page).boundingBox())!.height)).toBe(900);
+      await shot(page, "pc-rights-bar");
+      await bar(page).getByRole("button", { name: R.undo, exact: true }).click();
+      await expect(bar(page)).toHaveCount(0);
       await expectNoSideScroll(page);
     });
   });

@@ -57,16 +57,21 @@ export async function openRights(owner: Page, email: string): Promise<void> {
   await hydrated(owner);
 }
 
-/** A group's block on the rights page, opened. */
+/**
+ * A group on the rights page, opened: from 900px picked in the list on the
+ * left, its rights beside it; on a phone opened under its name (round 22).
+ * What it returns holds both, the group in the list (its name, counter and
+ * switch) and its rights.
+ */
 export async function rightsGroup(page: Page, group: keyof typeof GROUPS) {
-  const block = page.locator(`.rt-group[data-group="${group}"]:visible`);
-  const head = block.locator(".rt-gtitle");
+  const head = page.locator(`.rt-gitem[data-group="${group}"]:visible .rt-gtitle`);
   if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
   await expect(head).toHaveAttribute("aria-expanded", "true");
-  return block;
+  await expect(page.locator(`.rt-group[data-group="${group}"]:visible`)).toBeVisible();
+  return page.locator(`[data-group="${group}"]:visible`);
 }
 
-/** «Сохранить» on the rights page, and the line that says it is saved. */
+/** «Сохранить» in the bar a change brings up on the rights page, and the line that says it is saved. */
 export async function saveRights(page: Page): Promise<void> {
   await page.locator(".rt-save:visible").getByRole("button", { name: A.save, exact: true }).click();
   await expect(page.locator(".rt-save:visible .rt-note")).toHaveText(A.saved);
