@@ -163,7 +163,9 @@ test.describe("the frame", () => {
       expect(await look(".sb-foot")).toMatchObject({ w: 220, h: 30, color: "rgb(154, 163, 177)", font: "400 11px/14px" });
       // the foot ends at the bottom of the screen
       expect(await page.locator(".sb-foot").evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom)).toBe(0);
-      // the thin row's «Сообщить о проблеме» opens the test line's own sheet
+      // staging's thin row: «Сообщить о проблеме» opens the report sheet (no test line over the page any more, Dim 17.12)
+      await expect(page.locator(".test-banner")).toHaveCount(0);
+      expect(await sb(page).evaluate((el) => el.getBoundingClientRect().top)).toBe(0);
       await sb(page).getByRole("button", { name: A.test.report }).click();
       const report = page.getByRole("dialog", { name: A.test.report });
       await expect(report.getByRole("textbox")).toBeVisible();
@@ -217,7 +219,10 @@ test.describe("the frame", () => {
       expect(await page.locator(".sb-menu > a.sb-row").first().evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0.15s, 0.15s");
       await page.emulateMedia({ reducedMotion: "no-preference" });
       expect(await look(".sb-bar")).toMatchObject({ w: 220, h: 44, bg: "rgb(233, 252, 83)" });
-      expect(await page.locator(".sb-bar").evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom)).toBe(0);
+      // staging: the thin row with «Сообщить о проблеме» under the bar in this mode too, so a tester reaches it from
+      // every page; it ends at the bottom of the screen (in production, without it, the bar does)
+      expect(await page.locator(".sb-bar").evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom)).toBe(30);
+      expect(await page.locator(".sb-foot").evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom)).toBe(0);
       // on its page the group's row is white and heavier
       await menu(page).getByRole("link", { name: A.nav.clientBase }).click();
       await page.waitForURL(/\/admin\/clients$/);

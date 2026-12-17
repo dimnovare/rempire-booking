@@ -5,9 +5,11 @@
  * and the way out under them: «Пуш на этом телефоне» says whether this
  * phone gets pushes, «Язык» opens the three languages in a sheet, «Выйти на
  * этом телефоне» ends this device's session (apart, in red: design
- * artifact 53PfD3DxCRkbDyjwLVvBHB, 25.11.2026).
+ * artifact 53PfD3DxCRkbDyjwLVvBHB, 25.11.2026). On staging only, «Сообщить
+ * о проблеме» opens the report sheet (src/components/problem-report.tsx).
  */
 import { useEffect, useState, useTransition } from "react";
+import { openProblemReport } from "@/components/problem-report-view";
 import { LangSwitch, useA } from "../../lang";
 import { OutIcon } from "../../icons";
 import { logoutDevice, setMyLang } from "../account/actions";
@@ -42,6 +44,18 @@ export function LangSheet({ onClose }: { onClose: () => void }) {
         }}
       />
     </Sheet>
+  );
+}
+
+/** «Сообщить о проблеме» (staging only): a plain row, the last before «Выйти»; the sheet is the frame's. */
+export function ReportRow() {
+  const A = useA();
+  return (
+    <button type="button" className="mo-row" aria-haspopup="dialog" onClick={openProblemReport}>
+      <span className="tx">
+        <b>{A.test.report}</b>
+      </span>
+    </button>
   );
 }
 

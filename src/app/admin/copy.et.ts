@@ -2713,7 +2713,6 @@ export const et: typeof ru = {
     toSettings: "Täida «Seadetes»",
   },
   test: {
-    line: "Testversioon",
     report: "Teata probleemist",
     ask: "Mis läks valesti? Mida tegid ja mida nägid.",
     send: "Saada",

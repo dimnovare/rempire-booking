@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import { openProblemReport } from "@/components/problem-report-view";
 import { LOCALES, type Locale } from "@/lib/i18n";
 import { OutIcon } from "../../../admin/icons";
 import { LANG_NAMES } from "../../copy";
@@ -20,6 +21,16 @@ export function LangSwitch({ current }: { current: Locale }) {
         </button>
       ))}
     </div>
+  );
+}
+
+/** «Сообщить о проблеме» (staging only, src/components/problem-report.tsx): the sheet is the frame's. */
+export function ReportButton() {
+  const B = useB();
+  return (
+    <button type="button" className="adm-btn adm-btn-ghost" aria-haspopup="dialog" onClick={openProblemReport}>
+      {B.test.report}
+    </button>
   );
 }
 

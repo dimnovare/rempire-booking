@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { reportDoneAction } from "@/components/test-banner-actions";
+import { reportDoneAction } from "@/components/problem-report-actions";
 import { useA } from "../../lang";
 
 /** «Готово» on a report, or «Вернуть» on one already ticked off. */

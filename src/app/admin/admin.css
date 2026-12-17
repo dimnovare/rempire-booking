@@ -56,9 +56,7 @@
   --top-h: 52px;
   /* the admin's sidebar on a wide screen: 0 where there is none */
   --side-w: 0px;
-  /* the test-run line above the top bar (staging and local only): 0 when it is not there */
-  --test-h: 0px;
-  /* everything that stays at the top of the screen: the test line, the top bar, the notch */
+  /* everything that stays at the top of the screen: the top bar, the notch */
   --head-h: calc(var(--top-h) + env(safe-area-inset-top, 0px));
   --panel-w: 400px;
   color-scheme: light;
@@ -92,15 +90,6 @@ html, body { background: var(--ink); }
 /* ---------- shell ---------- */
 .adm-app { min-height: 100dvh; }
 .adm-top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; height: calc(var(--top-h) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); background: var(--chrome); color: var(--chrome-fg); }
-/*
- * «Тестовая версия» (src/components/test-banner.tsx): one row above the top bar.
- * Its place and height are set here, its look by its own block below. Whatever
- * is measured from the top of the screen uses --head-h, so nothing else needs
- * to know about the line; it takes the notch's inset over from the top bar.
- */
-.adm:has(.test-banner) { --test-h: calc(36px + env(safe-area-inset-top, 0px)); --head-h: calc(var(--top-h) + var(--test-h)); }
-.adm .test-banner { position: sticky; top: 0; z-index: 31; box-sizing: border-box; height: var(--test-h); padding-top: env(safe-area-inset-top, 0px); overflow: hidden; white-space: nowrap; }
-.adm:has(.test-banner) .adm-top { top: var(--test-h); height: var(--top-h); padding-top: 0; }
 .adm-brand { display: flex; align-items: center; min-height: 44px; }
 /* One app for an owner or the front desk (docs/apps.md, «One app for Renat»; the design boards «A»): on a
    phone the top bar keeps the mark and the name only, 56px, and the same in both halves of the app (the
@@ -143,7 +132,7 @@ html, body { background: var(--ink); }
    left at the top, so --top-h is 0 and the page, the calendar and the panels get the whole height. */
 @media (min-width: 900px) {
   :root:has(.adm-top:not(.bx-top)) { --top-h: 0px; --side-w: 220px; }
-  .adm-top:not(.bx-top), .adm:has(.test-banner) .adm-top:not(.bx-top) { display: none; }
+  .adm-top:not(.bx-top) { display: none; }
   .adm-top:not(.bx-top) ~ .adm-main { margin-left: var(--side-w); }
   .adm-savetoast { left: calc(var(--side-w) + 16px); }
 }
@@ -180,7 +169,7 @@ html, body { background: var(--ink); }
   .adm-star[aria-pressed="true"] { color: var(--lime-line); }
   .adm-star[aria-pressed="true"] svg { fill: var(--lime); }
 
-  .sb { position: fixed; top: var(--test-h); left: 0; bottom: 0; z-index: 30; width: var(--side-w); display: flex; flex-direction: column; overflow: hidden; background: var(--sb-bg); color: #fff; font: 500 12px/16px var(--body); }
+  .sb { position: fixed; top: 0; left: 0; bottom: 0; z-index: 30; width: var(--side-w); display: flex; flex-direction: column; overflow: hidden; background: var(--sb-bg); color: #fff; font: 500 12px/16px var(--body); }
   .sb.is-menu { background: var(--sb-menu-bg); }
   .sb a { text-decoration: none; }
   /* 47px and a 1px line under it, in both modes (Dim's video of the admin we follow, 24.11, at 1920 × 1080):
@@ -274,7 +263,8 @@ html, body { background: var(--ink); }
   .sb-sub:hover { color: #fff; }
   .sb-sub[aria-current="page"] { color: #fff; font-weight: 600; }
 
-  /* the foot: who is signed in (the name, the e-mail; no picture) and the way out, the lime bar, the thin row */
+  /* the foot: who is signed in (the name, the e-mail; no picture) and the way out, the lime bar; on staging
+     only, the thin row with «Сообщить о проблеме» under it, in both modes (src/components/problem-report.tsx) */
   .sb-me { flex: none; height: 49px; display: flex; align-items: center; gap: 8px; padding: 0 8px; }
   .sb-me .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .sb-me .who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -417,7 +407,7 @@ html, body { background: var(--ink); }
 /* One login page for both apps (src/components/login/panel.tsx; design
    artifact 53PfD3DxCRkbDyjwLVvBHB, «Вход»): white on a phone; from 600px a
    white card on Altegio's night-black. */
-.lp { min-height: calc(100dvh - var(--test-h)); background: var(--raise); }
+.lp { min-height: 100dvh; background: var(--raise); }
 .lp-card { max-width: 400px; margin: 0 auto; padding: max(40px, calc(env(safe-area-inset-top, 0px) + 24px)) 20px max(32px, env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 16px; }
 .lp .logo { align-self: center; height: 28px; filter: invert(1); }
 .lp-box { display: flex; flex-direction: column; gap: 16px; }
@@ -462,7 +452,6 @@ html, body { background: var(--ink); }
    bar on the journal (the mark and the name), so the date sits where the name was, and the grid
    starts right under it. The week floats at the bottom, above the tabs. */
 .cal-bar { position: fixed; z-index: 31; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 6px; height: calc(var(--top-h) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); background: var(--chrome); color: var(--chrome-fg); }
-.adm:has(.test-banner) .cal-bar { top: var(--test-h); height: var(--top-h); padding-top: 0; }
 .cal-title { position: relative; flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; border-radius: 10px; font: 600 16px/1 var(--display); white-space: nowrap; cursor: pointer; }
 .cal-title span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cal-title .is-short { display: none; }
@@ -2510,16 +2499,6 @@ th.n .iv-sort { flex-direction: row-reverse; }
   .cat-table td { height: 56px; }
   .dw-narrow:has(.cat-card) { width: 420px; }
 }
-
-/* ---------- the test line (staging only; src/components/test-banner.tsx, Phase C) ----------
- * Its place and height are in the shell block above; this is its look. Loud
- * lime, so nobody takes staging for the real thing. One row: the words
- * give way (ellipsis), the button never does, and it stays a 28px target.
- */
-.test-banner { display: flex; align-items: center; justify-content: center; gap: 12px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); background: #e9fc53; color: #000; font: 600 13px/1.2 var(--body); }
-.test-banner > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.test-banner > button { flex: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 6px; margin: 0 -6px; background: none; border: 0; color: #000; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.test-banner > button:focus-visible { outline: 2px solid #000; outline-offset: -2px; }
 
 /* ---------- A login's access rights («Доступ» → the login): src/app/admin/(app)/account/[id]/ ----------
    The new-style look (docs/reference-looks.md): 8px corners, a 1px #e0e3eb line, lime for the one main action,

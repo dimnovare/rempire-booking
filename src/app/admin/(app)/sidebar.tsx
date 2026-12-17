@@ -27,8 +27,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { TowerMark } from "@/components/brand";
-// the test line's own sheet: the row at the foot opens it
-import { REPORT_EVENT } from "@/components/test-banner-view";
+// staging's «Сообщить о проблеме»: the thin row at the foot opens its sheet (problem-report.tsx)
+import { openProblemReport } from "@/components/problem-report-view";
 import { FAV_HREF } from "@/lib/admin/favourites";
 import { monthGrid, shiftMonth, type MonthLoad } from "@/lib/admin/month-load";
 import { isLocalDate } from "@/lib/tz";
@@ -74,7 +74,7 @@ export type SidebarProps = {
   today: string;
   /** this month's load, with the page; null if it could not be read (the month then asks for it itself) */
   load: MonthLoad | null;
-  /** staging: the row with «Сообщить о проблеме» */
+  /** staging (src/lib/test-run.ts): the thin row at the foot with «Сообщить о проблеме», in both modes */
   report: boolean;
   /** every page this login may open, for «Найти раздел» at the top (side-find.tsx; more/find-list.ts) */
   find: FindEntry[];
@@ -222,9 +222,10 @@ function SalonSidebar({ user, demo, today, load, report, find }: SidebarProps) {
           <span>{F.journal}</span>
         </Link>
       )}
-      {mode === "till" && report && (
+      {/* staging only, under the account and the lime bar: quiet, gone in production with the switch */}
+      {report && (
         <div className="sb-foot">
-          <button type="button" onClick={() => window.dispatchEvent(new Event(REPORT_EVENT))}>
+          <button type="button" aria-haspopup="dialog" onClick={openProblemReport}>
             {A.test.report}
           </button>
         </div>

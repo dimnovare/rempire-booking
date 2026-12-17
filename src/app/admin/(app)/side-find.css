@@ -20,11 +20,11 @@
 .sf-pop {
   position: fixed;
   z-index: 40;
-  /* under the field: the test line, the 48px head, the 8px band, the 36px field, 6px apart */
-  top: calc(var(--test-h) + 48px + 8px + 36px + 6px);
+  /* under the field: the 48px head, the 8px band, the 36px field, 6px apart */
+  top: calc(48px + 8px + 36px + 6px);
   left: 8px;
   width: 380px;
-  max-height: calc(100vh - var(--test-h) - 48px - 8px - 36px - 6px - 16px);
+  max-height: calc(100vh - 48px - 8px - 36px - 6px - 16px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;

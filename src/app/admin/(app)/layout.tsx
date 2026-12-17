@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { TowerMark } from "@/components/brand";
-import { TestBanner } from "@/components/test-banner";
+import { ProblemReport } from "@/components/problem-report";
 import { barOf, offFor } from "@/lib/admin/app-nav";
 import { listFavourites } from "@/lib/admin/favourites";
 import { monthLoad } from "@/lib/admin/month-load";
@@ -35,12 +35,14 @@ import { whoAmI } from "./who";
  * (src/app/b/(app)/layout.tsx).
  *
  * Around all of it, the frame (frame.tsx): the login's starred pages and
- * the drawers that the sidebar's tiles open.
+ * the drawers that the sidebar's tiles open. On staging, the sheet of
+ * «Сообщить о проблеме» (src/components/problem-report.tsx), which the
+ * sidebar's foot and «Ещё» open; nothing of it shows by itself.
  */
 export default function AdminApp({ children }: { children: React.ReactNode }) {
   return (
     <div className="adm-app">
-      <TestBanner app="admin" report />
+      <ProblemReport app="admin" />
       <Suspense fallback={null}>
         <Framed>{children}</Framed>
       </Suspense>
