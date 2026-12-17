@@ -137,6 +137,23 @@ test.describe("the SMS code for a new number", () => {
     await expect(input).toHaveAttribute("autocomplete", "one-time-code");
     await expect(input).toBeFocused();
     const first = await waitBookingCode(phone, from);
+    // one card; the code as four rounded boxes in the middle, drawn over that one input; «Подтвердить» in the bar
+    const boxes = page.locator(".otp-box");
+    await expect(boxes).toHaveCount(4);
+    const card = (await page.locator(".code-card").boundingBox())!;
+    const row = (await page.locator(".otp-boxes").boundingBox())!;
+    expect(Math.abs(row.x + row.width / 2 - (card.x + card.width / 2))).toBeLessThanOrEqual(2);
+    expect(await boxes.first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("12px");
+    await expect(page.locator(".pay").getByRole("button", { name: c.codeConfirm, exact: true })).toBeVisible();
+    // two digits typed: two boxes filled, nothing sent; «Подтвердить» says four are needed
+    await input.pressSequentially(wrongOf(first).slice(0, 2));
+    await expect(boxes.nth(0)).toHaveText(wrongOf(first)[0]);
+    await expect(boxes.nth(1)).toHaveText(wrongOf(first)[1]);
+    await expect(boxes.nth(2)).toHaveText("");
+    await shot(page, "two-digits");
+    await page.getByRole("button", { name: c.codeConfirm, exact: true }).click();
+    await expect(page.locator("#f-code-line")).toHaveText(c.codeEmpty);
+    await input.fill("");
 
     // «Отправить ещё раз» waits its minute, counting down
     const resend = page.getByRole("button", { name: /^Отправить ещё раз/ });
@@ -149,12 +166,15 @@ test.describe("the SMS code for a new number", () => {
     await expectNoSideScroll(page);
     await shot(page, "step");
 
-    // a wrong code: one line under the field, the tries left; nothing booked
+    // a wrong code, sent by its fourth digit: one line right under the boxes, centred, the tries left; nothing booked
     await input.fill(wrongOf(first));
-    await page.getByRole("button", { name: c.codeConfirm, exact: true }).click();
     await expect(page.locator("#f-code-line")).toHaveText(c.codeWrong(4));
+    await expect(page.locator("#f-code-line")).toHaveCSS("text-align", "center");
     await expect(codeStep(page)).toBeVisible();
     await shot(page, "wrong");
+    // «Подтвердить» sends it again, by hand: one try fewer
+    await page.getByRole("button", { name: c.codeConfirm, exact: true }).click();
+    await expect(page.locator("#f-code-line")).toHaveText(c.codeWrong(3));
 
     // «Изменить номер»: the details, everything as typed
     await page.getByRole("button", { name: c.codeChange, exact: true }).click();
@@ -179,13 +199,10 @@ test.describe("the SMS code for a new number", () => {
     await expect(resend).toBeDisabled();
     if (second !== first) {
       await input.fill(first);
-      await page.getByRole("button", { name: c.codeConfirm, exact: true }).click();
       await expect(page.locator("#f-code-line")).toHaveText(/^Код неверный/);
     }
-    // pasted with words around it, the four digits stay
+    // pasted with words around it, the four digits stay, and they go by themselves
     await input.fill(`Code ${second}.`);
-    await expect(input).toHaveValue(second);
-    await page.getByRole("button", { name: c.codeConfirm, exact: true }).click();
     await expect(booked(page)).toBeVisible();
     await expect(page.locator(".sum-row").first()).toContainText("Renat");
     await shot(page, "booked");

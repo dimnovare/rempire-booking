@@ -305,6 +305,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const [codeAsking, setCodeAsking] = useState(false); // «Не пришло? Отправить SMS» on its way
   // the «Book» that asked for the code: «Send again» and «Confirm» send the same request with the same key
   const codeAsk = useRef<{ body: Record<string, unknown>; key: string } | null>(null);
+  // the code step's form and its one input (drawn as four boxes); the code «Confirm» sent last, which its
+  // fourth digit does not send again by itself; and «the fourth digit is in: send it»
+  const codeForm = useRef<HTMLFormElement | null>(null);
+  const codeInput = useRef<HTMLInputElement | null>(null);
+  const codeTried = useRef("");
+  const codeGo = useRef(false);
   const [done, setDone] = useState<Done | null>(null);
   const [remembered, setRemembered] = useState(false);
   const [mine, setMine] = useState<string | null>(null); // the latest visit's own link
@@ -423,6 +429,16 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     const id = setInterval(() => setTick(Date.now()), 1000);
     return () => clearInterval(id);
   }, [screen]);
+
+  // the fourth digit typed or pasted: the code goes by itself, as «Confirm» sends it (Dim, 17.12.2026)
+  useEffect(() => {
+    if (!codeGo.current) return;
+    codeGo.current = false;
+    const f = codeForm.current;
+    if (!f) return;
+    if (typeof f.requestSubmit === "function") f.requestSubmit();
+    else f.querySelector<HTMLButtonElement>("button[type=submit]")?.click();
+  }, [code]);
 
   // A code that went by WhatsApp: ask where it stands every few seconds, until it arrived or its SMS went.
   // The server sends the SMS itself on the first ask past its wait, or once Meta says it failed.
@@ -917,6 +933,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       document.getElementById("f-code")?.focus();
       return;
     }
+    codeTried.current = code;
     await post("confirm");
   };
   // «Send again»: the same «Book» without a code; a new code replaces the old one
@@ -1028,6 +1045,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
         });
         setTick(now);
         setCode("");
+        codeTried.current = "";
         if (why === "resend") setCodeNote(c.codeResent);
         else if (why === "book") {
           setCodeError("");
@@ -1047,7 +1065,11 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
         if (onCode) changeNumber();
         requestAnimationFrame(() => document.getElementById("f-phone")?.focus());
       } else if (onCode) {
-        if (j.error === "code_wrong") setCodeError(c.codeWrong(Number(j.left) || 0));
+        if (j.error === "code_wrong") {
+          setCodeError(c.codeWrong(Number(j.left) || 0));
+          // the digits stay to see, all selected: the next one typed starts the code again
+          requestAnimationFrame(() => codeInput.current?.select());
+        }
         else if (j.error === "code_expired") {
           setCodeError(c.codeExpired);
           setCodeTo((t) => (t ? { ...t, resendAt: 0 } : t));
@@ -1825,23 +1847,27 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     const to = phoneText(codeTo.to);
     // «Не пришло? Отправить SMS»: a WhatsApp code with no SMS yet, after its first seconds
     const noArrive = wa && !codeTo.sms && tick - codeTo.sentAt >= CODE_SMS_LINK_MS;
+    // the box the next digit goes into (the last one once all four are in)
+    const cur = Math.min(code.length, 3);
     return (
-      <form id="bf-code" noValidate onSubmit={confirmCode}>
-        <div className="blk top">
+      <form id="bf-code" ref={codeForm} noValidate onSubmit={confirmCode}>
+        {/* one card (Dim, 17.12.2026): the title, where the code went, the four boxes in the middle, the quiet
+            actions under them; «Подтвердить» in the bar at the screen's bottom, as the details' «Записаться» */}
+        <div className="blk top code-card">
           <h1 className="t1">{c.codeTitle}</h1>
           <p className="lead" data-via={wa ? (codeTo.sms ? "both" : "whatsapp") : "sms"}>
             {wa ? (codeTo.sms ? c.codeSentBoth(to) : c.codeSentWa(to)) : c.codeSent(to)}
           </p>
-        </div>
-        <div className="blk form">
-          <div className="fields">
-            <div className={`field${codeError ? " err" : ""}`}>
-              <label className="flabel" htmlFor="f-code">
-                {wa && !codeTo.sms ? c.codeLabelWa : c.codeLabel}
-              </label>
-              {/* no maxLength: a pasted «… code is 1234 …» keeps its four digits */}
+          <div className={`otp-field${codeError ? " err" : ""}`}>
+            <label className="flabel" htmlFor="f-code">
+              {wa && !codeTo.sms ? c.codeLabelWa : c.codeLabel}
+            </label>
+            {/* ONE real input, drawn as four boxes, so the phone's «code from Messages / SMS» and a paste work as on
+                any field; no maxLength: a pasted «… code is 1234 …» keeps its four digits (onChange takes them) */}
+            <div className="otp">
               <input
-                className="input code-in"
+                ref={codeInput}
+                className="otp-in"
                 id="f-code"
                 name="code"
                 type="text"
@@ -1853,16 +1879,30 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
                 aria-invalid={!!codeError}
                 aria-describedby="f-code-line"
                 onChange={(e) => {
-                  setCode(e.target.value.replace(/\D/g, "").slice(0, 4));
+                  const v = e.target.value.replace(/\D/g, "").slice(0, 4);
+                  // new digits: the old line under the boxes goes (a wrong code's, «enter four digits»)
+                  if (v !== code) setCodeError("");
+                  setCode(v);
                   setCodeNote("");
+                  // the fourth digit sends it, unless it is the code just tried («Подтвердить» still can)
+                  if (v.length === 4 && v !== codeTried.current) codeGo.current = true;
                 }}
               />
-              <span id="f-code-line" className={codeError ? "ferr" : "hint"} role={codeError ? "alert" : "status"}>
-                {codeError || codeNote}
+              <span className="otp-boxes" aria-hidden="true">
+                {[0, 1, 2, 3].map((i) => (
+                  <span key={i} className={`otp-box${i === cur ? " cur" : ""}`}>
+                    {code[i] ?? (i === cur ? <i className="otp-caret" /> : null)}
+                  </span>
+                ))}
               </span>
             </div>
+            <span id="f-code-line" className={codeError ? "ferr" : "hint"} role={codeError ? "alert" : "status"}>
+              {codeError || codeNote}
+            </span>
+          </div>
+          <div className="code-acts">
             {noArrive && (
-              <button type="button" className="btn btn-text code-sms" disabled={codeAsking} onClick={() => void askCode(true)}>
+              <button type="button" className="code-q code-sms" disabled={codeAsking} onClick={() => void askCode(true)}>
                 {c.codeNoArrive}
               </button>
             )}
@@ -1871,20 +1911,20 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
                 {c.callSalon}
               </a>
             )}
+            <button type="button" className="code-q" disabled={submitting || wait > 0} onClick={resendCode}>
+              {wait > 0 ? c.codeResendIn(wait) : c.codeResend}
+            </button>
+            <button type="button" className="code-q code-change" onClick={changeNumber}>
+              {c.codeChange}
+            </button>
           </div>
         </div>
-        <div className="blk btns code-more">
-          <button type="button" className="btn btn-soft" disabled={submitting || wait > 0} onClick={resendCode}>
-            {wait > 0 ? c.codeResendIn(wait) : c.codeResend}
-          </button>
-          <button type="button" className="btn btn-text" onClick={changeNumber}>
-            {c.codeChange}
-          </button>
-        </div>
-        <div className="foot">
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? c.codeChecking : c.codeConfirm}
-          </button>
+        <div className="pay">
+          <div className="pay-in">
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? c.codeChecking : c.codeConfirm}
+            </button>
+          </div>
         </div>
       </form>
     );
@@ -2292,7 +2332,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
 
   const ground = screen === "details" || screen === "code" || screen === "done";
   // the details' bar at the screen's bottom (board 19); a field's focus does not outlive the step
-  const hasPay = !over && screen === "details" && !!slot;
+  const hasPay = !over && ((screen === "details" && !!slot) || (screen === "code" && !!codeTo));
   if (screen !== "details" && typing) setTyping(false);
   const timePicked = !!slot && !!ready && localParts(slot.t, tz).date === (shownDay ?? "");
   const hasCta = !over && (screen === "barber" || (screen === "time" && timePicked));

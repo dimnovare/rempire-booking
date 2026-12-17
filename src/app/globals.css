@@ -206,16 +206,11 @@ textarea.input { height: auto; min-height: 84px; padding-block: 12px; resize: ve
 .ferr { font-size: 12px; line-height: 16px; color: var(--danger); }
 .hint { font-size: 12px; line-height: 16px; color: var(--ink-2); }
 .welcome { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
-/* the code step's «Подтвердить» panel: rounded on top, as the services bar (Dim, round 20); the details
-   step has its bar instead (booking-details.css, board 19) */
-.foot { margin-top: 12px; background: var(--surface); border-radius: 24px 24px 0 0; padding: 28px var(--gut-r) calc(24px + var(--safe-b)) var(--gut-l); }
 .taken { border: 1px solid var(--danger); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .taken h3 { margin: 0; font: 600 16px/24px var(--body); color: var(--danger); }
 .taken p { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
 .taken .slots { padding: 0; }
-/* the SMS code for a new number (booking-flow.tsx, «code»): four digits, wide apart */
-.input.code-in { max-width: 200px; font: 600 24px/32px var(--body); letter-spacing: 0.4em; font-variant-numeric: tabular-nums; }
-.blk.code-more { padding-top: 12px; padding-bottom: 12px; }
+/* the SMS code for a new number (booking-flow.tsx, «code»): booking-details.css, with the details' bar */
 
 /* 5. booked; the visit page */
 .mark { width: 48px; height: 48px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; }

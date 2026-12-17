@@ -83,9 +83,9 @@ async function toCode(page: Page, phone: string, date: string, nth: number): Pro
   return key;
 }
 
+/** The code typed in: its fourth digit sends it (Dim, 17.12.2026). */
 async function confirm(page: Page, code: string) {
   await page.locator("#f-code").fill(code);
-  await page.getByRole("button", { name: c.codeConfirm, exact: true }).click();
   await expect(booked(page)).toBeVisible();
 }
 

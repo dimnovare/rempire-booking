@@ -65,3 +65,36 @@
 .pay .btn { flex: 1; width: auto; }
 /* a phone's keyboard is up: the bar steps away, so it never covers the field */
 .pay.away { transform: translateY(110%); visibility: hidden; }
+
+/* The code step («Подтвердите номер», Dim 17.12.2026): one card, the code
+   in the middle as four rounded boxes drawn over ONE real input (so the
+   phone's SMS autofill and a paste work), its line under them, the quiet
+   actions under that; «Подтвердить» in the bar above. */
+.blk.code-card { padding-bottom: 20px; }
+.otp-field { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.otp-field .flabel { font-size: 14px; line-height: 20px; }
+.otp { position: relative; }
+.otp-boxes { display: flex; gap: 10px; }
+.otp-box { width: 56px; height: 64px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); display: grid; place-items: center; font: 600 28px/32px var(--body); font-variant-numeric: tabular-nums; }
+/* the box the next digit goes into: the inputs' own rounded ring */
+.otp:focus-within .otp-box.cur { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.otp-field.err .otp-box { border-color: var(--danger); }
+.otp-field.err .otp:focus-within .otp-box.cur { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+.otp-caret { width: 2px; height: 28px; background: var(--ink); animation: otp-blink 1s steps(1) infinite; }
+.otp:not(:focus-within) .otp-caret { display: none; }
+@keyframes otp-blink { 50% { opacity: 0; } }
+/* the real input lies over the boxes: it takes the taps, the typing and the autofill; its own text and caret unseen */
+.otp-in { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 12px; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: transparent; font: 400 16px/1 var(--body); outline: none; }
+.otp-in:focus, .otp-in:focus-visible { outline: none; }
+.otp-in::selection { background: transparent; }
+.otp-in:-webkit-autofill { -webkit-text-fill-color: transparent; transition: background-color 9999s 0s; }
+.otp-field .ferr, .otp-field .hint { min-height: 16px; max-width: 340px; }
+.code-acts { margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.code-acts .btn { margin: 4px 0; }
+/* quiet text buttons: «Не пришло? Отправить SMS», «Отправить ещё раз (через 42 с)», «Изменить номер» */
+.code-q { min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: 14px; line-height: 20px; font-weight: 500; text-align: center; }
+.code-q:disabled { color: var(--ink-3); }
+.code-q:active:not(:disabled) { opacity: .7; }
+.code-change { font-weight: 400; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.code-q:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }
+@media (prefers-reduced-motion: reduce) { .otp-caret { animation: none; } }
