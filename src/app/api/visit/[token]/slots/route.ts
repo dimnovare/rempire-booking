@@ -3,13 +3,13 @@
  * visit could move to: the same barber and services, with the visit itself
  * out of the way. The answer has the shape of /api/slots, a page of days at
  * a time with `next` (src/lib/slot-pages.ts), so the booking flow's time
- * step reads both (src/app/[locale]/booking-flow.tsx, `moving`).
+ * step reads both (src/app/[biz]/[locale]/booking-flow.tsx, `moving`).
  *
  *   200 { tz, offered, days: [{ d, open, s: [[startMs, staffId, extraCents], …] }], next }
  *   400 from        `from` is not a day
  *   404 not_found   no such visit, or it can no longer change
  */
-import { currentBusiness } from "@/lib/business";
+import { businessOfVisitToken } from "@/lib/business";
 import { moveSlots } from "@/lib/client-move";
 import { dbConfigured } from "@/lib/db";
 import { nextPage, pageDays } from "@/lib/slot-pages";
@@ -23,7 +23,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/visit/[token
   const days = pageDays(params.get("days"));
   const from = params.get("from");
   if (from && !isLocalDate(from)) return Response.json({ error: "from" }, { status: 400, headers: HEADERS });
-  const business = dbConfigured() ? await currentBusiness() : null;
+  const business = dbConfigured() ? await businessOfVisitToken(token) : null;
   const now = Date.now();
   const r = business ? await moveSlots(business, token, days, now, from) : null;
   if (!business || !r) return Response.json({ error: "not_found" }, { status: 404, headers: HEADERS });

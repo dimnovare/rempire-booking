@@ -48,7 +48,10 @@ const TODAY = "(select (now() at time zone timezone)::date from businesses where
  * that point at rows not copied; `invoices` marks the invoice setup.
  */
 export const SETUP = [
-  { table: "businesses", where: "id = $1" },
+  // (who made a business, and the business whose company bills for it, 061: neither comes along)
+  { table: "businesses", where: "id = $1", empty: ["created_by", "issuer_from"] },
+  // its own addresses (061), as the business has them
+  { table: "business_hosts", where: OF_BUSINESS },
   { table: "locations", where: OF_BUSINESS },
   { table: "location_images", where: "location_id in (select id from locations where business_id = $1)" },
   { table: "service_categories", where: OF_BUSINESS },
@@ -76,7 +79,7 @@ export const DATA = [
   // staging's test rows: time off, special time, requests, sales, invoices
   "time_off", "special_time", "staff_requests", "product_sales", "invoices", "invoice_lines", "invoice_counters",
   // logins and their traces (production gets its own: D4)
-  "users", "sessions", "login_codes", "auth_attempts", "push_subscriptions",
+  "users", "memberships", "sessions", "login_codes", "auth_attempts", "push_subscriptions",
   // messages, the bell, logs, the test run, rate limits and the booking codes (051), Renat's questions page (D7)
   "notifications", "bell", "holiday_notices", "audit", "problem_reports", "heartbeats", "booking_limit", "booking_codes", "booking_code_alerts", "geocoder_gate",
   "qa_forms", "qa_answers", "qa_answer_log",

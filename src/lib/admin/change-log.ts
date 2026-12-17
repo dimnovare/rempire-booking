@@ -140,7 +140,7 @@ const uuidOf = (expr: string) => `(case when ${expr} ~* ${UUID_SQL} then (${expr
 
 /** Every login of the business, for the author filter: the inactive ones too, they may have changed something. */
 export async function changeAuthors(q: Querier, businessId: string): Promise<{ id: string; name: string }[]> {
-  const rows = await q<{ id: string; name: string | null; email: string }>("select id, name, coalesce(deleted_was->>'email', email) as email from users where business_id = $1 order by lower(coalesce(nullif(name, ''), deleted_was->>'email', email)), id", [businessId]);
+  const rows = await q<{ id: string; name: string | null; email: string }>("select id, name, coalesce(deleted_was->>'email', email) as email from member_logins where business_id = $1 order by lower(coalesce(nullif(name, ''), deleted_was->>'email', email)), id", [businessId]);
   return rows.map((r) => ({ id: r.id, name: r.name || r.email.split("@")[0] }));
 }
 
@@ -212,7 +212,7 @@ export async function listChanges(
             iv.number as invoice_number, coalesce(ir.legal_name, ii.legal_name) as party_name,
             lc.name as location_name
        from audit au
-       left join users u on u.business_id = ${biz}::uuid and u.id::text = au.actor
+       left join member_logins u on u.business_id = ${biz}::uuid and u.id::text = au.actor
        left join appointments ap on au.entity = 'appointment' and ap.id = au.entity_id
        left join clients cl on au.entity = 'client' and cl.id = au.entity_id
        left join special_time sp on au.entity = 'special_time' and sp.id = au.entity_id

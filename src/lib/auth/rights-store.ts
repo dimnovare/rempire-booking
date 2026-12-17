@@ -126,8 +126,8 @@ type UserRow = { id: string; business_id: string; role: Role; staff_id: string |
 const storedOf = (u: Pick<UserRow, "rights_preset" | "rights" | "rights_values">): StoredRights | null =>
   u.rights && isRoleCode(u.rights_preset) ? normalizeRights({ preset: u.rights_preset, on: u.rights, values: u.rights_values }) : null;
 
-async function writeSet(q: Querier, userId: string, s: StoredRights): Promise<void> {
-  await q("update users set rights_preset = $2, rights = $3::text[], rights_values = $4::jsonb where id = $1", [userId, s.preset, s.on, JSON.stringify(s.values)]);
+async function writeSet(q: Querier, businessId: string, userId: string, s: StoredRights): Promise<void> {
+  await q("update memberships set rights_preset = $3, rights = $4::text[], rights_values = $5::jsonb where user_id = $1 and business_id = $2", [userId, businessId, s.preset, s.on, JSON.stringify(s.values)]);
 }
 
 /**
@@ -136,12 +136,12 @@ async function writeSet(q: Querier, userId: string, s: StoredRights): Promise<vo
  * login that has a set is never touched.
  */
 export async function backfillRights(q: Querier, businessId: string): Promise<number> {
-  const users = await q<UserRow>("select id, business_id, role, staff_id, active, rights_preset, rights, rights_values from users where business_id = $1 and rights is null", [businessId]);
+  const users = await q<UserRow>("select id, business_id, role, staff_id, active, rights_preset, rights, rights_values from member_logins where business_id = $1 and rights is null", [businessId]);
   if (!users.length) return 0;
   const [biz] = await q<{ settings: LegacySwitches | null }>("select settings from businesses where id = $1", [businessId]);
   for (const u of users) {
     const s = legacyRights(u.role, biz?.settings, u.staff_id);
-    await q("update users set rights_preset = $2, rights = $3::text[], rights_values = $4::jsonb where id = $1 and rights is null", [u.id, s.preset, s.on, JSON.stringify(s.values)]);
+    await q("update memberships set rights_preset = $3, rights = $4::text[], rights_values = $5::jsonb where user_id = $1 and business_id = $2 and rights is null", [u.id, businessId, s.preset, s.on, JSON.stringify(s.values)]);
   }
   return users.length;
 }
@@ -149,7 +149,7 @@ export async function backfillRights(q: Querier, businessId: string): Promise<nu
 /** One login's set, backfilled first if it has none. Null: no such login in this business. */
 export async function loadRights(q: Querier, businessId: string, userId: string): Promise<StoredRights | null> {
   if (!UUID_RE.test(String(userId))) return null;
-  const read = () => q<UserRow>("select id, business_id, role, staff_id, active, rights_preset, rights, rights_values from users where id = $1 and business_id = $2 and deleted_at is null", [userId, businessId]);
+  const read = () => q<UserRow>("select id, business_id, role, staff_id, active, rights_preset, rights, rights_values from member_logins where id = $1 and business_id = $2 and deleted_at is null", [userId, businessId]);
   let [u] = await read();
   if (!u) return null;
   if (!u.rights) {
@@ -163,7 +163,7 @@ export async function loadRights(q: Querier, businessId: string, userId: string)
 export async function loadHolder(q: Querier, businessId: string, userId: string): Promise<(Holder & { id: string }) | null> {
   const s = await loadRights(q, businessId, userId);
   if (!s) return null;
-  const [u] = await q<{ role: Role; staff_id: string | null }>("select role, staff_id from users where id = $1 and business_id = $2", [userId, businessId]);
+  const [u] = await q<{ role: Role; staff_id: string | null }>("select role, staff_id from member_logins where id = $1 and business_id = $2", [userId, businessId]);
   return u ? { id: userId, role: u.role, staffId: u.staff_id, rights: toRights(s) } : null;
 }
 
@@ -239,7 +239,7 @@ export async function startingSet(q: Querier, businessId: string, actor: Holder,
 
 /** Write a new login's starting set (`startingSet`) over what its role gave it. */
 export async function writeStartingSet(q: Querier, businessId: string, userId: string, set: StoredRights): Promise<void> {
-  await q("update users set rights_preset = $3, rights = $4::text[], rights_values = $5::jsonb where id = $1 and business_id = $2", [userId, businessId, set.preset, set.on, JSON.stringify(set.values)]);
+  await q("update memberships set rights_preset = $3, rights = $4::text[], rights_values = $5::jsonb where user_id = $1 and business_id = $2", [userId, businessId, set.preset, set.on, JSON.stringify(set.values)]);
 }
 
 /** The whole set of one login, written at once. */
@@ -252,7 +252,9 @@ export async function saveRights(business: Business, actor: Holder & { id: strin
   const role = PRESETS[preset].role;
   return withTx<RightsSaved>(async (tx) => {
     await backfillRights(tx, business.id);
-    const [t] = await tx<UserRow>("select id, business_id, role, staff_id, active, rights_preset, rights, rights_values from users where id = $1 and business_id = $2 and deleted_at is null for update", [targetId, business.id]);
+    const [t] = await tx<UserRow>("select id, business_id, role, staff_id, active, rights_preset, rights, rights_values from member_logins where id = $1 and business_id = $2 and deleted_at is null", [targetId, business.id]);
+    // one save at a time per login and business
+    await tx("select 1 from memberships where user_id = $1 and business_id = $2 for update", [targetId, business.id]);
     const before = t ? storedOf(t) : null;
     if (!t || !before) return { ok: false, code: "not_found" };
     // an owner's login, and making an owner, are an owner's alone
@@ -261,15 +263,16 @@ export async function saveRights(business: Business, actor: Holder & { id: strin
     if (beyond.length) return { ok: false, code: "beyond", keys: beyond };
     if (t.id === actor.id && !can({ role, staffId: t.staff_id, rights: toRights(next) }, "settings.users.rights")) return { ok: false, code: "own_right" };
     if (t.role === "owner" && role !== "owner" && t.active) {
-      const [others] = await tx<{ n: number }>("select count(*)::int as n from users where business_id = $1 and role = 'owner' and active and id <> $2", [business.id, t.id]);
+      const [others] = await tx<{ n: number }>("select count(*)::int as n from member_logins where business_id = $1 and role = 'owner' and active and deleted_at is null and id <> $2", [business.id, t.id]);
       if (others.n === 0) return { ok: false, code: "last_owner" };
     }
     if (role === "staff" && !t.staff_id) return { ok: false, code: "needs_barber" };
     const d = diffRights(before, next);
     const changed = d.on.length + d.off.length + d.values.length > 0 || before.preset !== next.preset || t.role !== role;
     if (!changed) return { ok: true, role, changed: false };
-    await writeSet(tx, t.id, next);
-    await tx("update users set role = $2, updated_at = now() where id = $1", [t.id, role]);
+    await writeSet(tx, business.id, t.id, next);
+    await tx("update memberships set role = $3 where user_id = $1 and business_id = $2", [t.id, business.id, role]);
+    await tx("update users set updated_at = now() where id = $1", [t.id]);
     await tx(`insert into audit (actor, entity, entity_id, action, before, after) values ($1, 'user', $2, 'rights', $3::jsonb, $4::jsonb)`, [
       actor.id,
       t.id,
@@ -290,7 +293,7 @@ export async function saveRights(business: Business, actor: Holder & { id: strin
 export async function rightsToCopy(q: Querier, businessId: string, fromId: string, toId: string): Promise<StoredRights | null> {
   const src = await loadRights(q, businessId, fromId);
   if (!src) return null;
-  const rows = await q<{ id: string; staff_id: string | null }>("select id, staff_id from users where business_id = $1 and id = any($2::uuid[])", [businessId, [fromId, toId].filter((id) => UUID_RE.test(String(id)))]);
+  const rows = await q<{ id: string; staff_id: string | null }>("select id, staff_id from member_logins where business_id = $1 and id = any($2::uuid[])", [businessId, [fromId, toId].filter((id) => UUID_RE.test(String(id)))]);
   const from = rows.find((r) => r.id === fromId)?.staff_id ?? null;
   const to = rows.find((r) => r.id === toId)?.staff_id ?? null;
   if (!rows.some((r) => r.id === toId)) return null;
@@ -321,7 +324,7 @@ export async function listRightsHistory(q: Querier, businessId: string, userId: 
   if (!UUID_RE.test(String(userId))) return [];
   const rows = await q<{ id: string; at: Date; by_name: string | null; by_email: string | null; before: { preset?: string } | null; after: { preset?: string; on?: string[]; off?: string[]; values?: Record<string, unknown> } | null }>(
     `select a.id::text as id, a.at, w.name as by_name, coalesce(w.deleted_was->>'email', w.email) as by_email, a.before, a.after
-       from audit a join users u on u.id = a.entity_id and u.business_id = $1
+       from audit a join member_logins u on u.id = a.entity_id and u.business_id = $1
        left join users w on w.id::text = a.actor
       where a.entity = 'user' and a.action = 'rights' and a.entity_id = $2
       order by a.at desc, a.id desc limit $3`,

@@ -165,6 +165,7 @@ const en = {
   reviews: "reviews",
   loading: "Loading…",
   noDb: "Online booking opens here soon.",
+  soon: "Booking opens soon.",
   demo: "Demo: example data, bookings are not kept.",
   // the change-or-cancel page; also the card on top of the booking page (docs/apps.md)
   yourVisit: "Your visit",
@@ -416,6 +417,7 @@ const ru: Copy = {
   reviews: "отзывов",
   loading: "Загружаем…",
   noDb: "Скоро здесь будет онлайн-запись.",
+  soon: "Запись скоро откроется.",
   demo: "Демо: данные-примеры, записи не сохраняются.",
   yourVisit: "Ваш визит",
   cancelled: "Отменено",
@@ -656,6 +658,7 @@ const et: Copy = {
   reviews: "arvustust",
   loading: "Laadin…",
   noDb: "Varsti saab siin aega broneerida.",
+  soon: "Broneerimine avaneb peagi.",
   demo: "Demo: näidisandmed, broneeringuid ei salvestata.",
   yourVisit: "Sinu külastus",
   cancelled: "Tühistatud",

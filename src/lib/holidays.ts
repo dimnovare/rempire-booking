@@ -249,13 +249,13 @@ export async function holidayNotices(q: Querier, business: { id: string; timezon
          insert into holiday_notices (holiday_id, staff_id)
          select $2, s.id from staff s
           where s.business_id = $1 and s.active and (s.schedule_until is null or s.schedule_until >= $3::date)
-            and exists (select 1 from users u where u.staff_id = s.id and u.business_id = $1 and u.active)
+            and exists (select 1 from member_logins u where u.staff_id = s.id and u.business_id = $1 and u.active)
          on conflict do nothing
          returning staff_id
        ), logins as (
          select u.id, u.locale, coalesce((u.notify ->> 'holiday_ahead')::boolean, $6::boolean) as wants,
                 exists (select 1 from push_subscriptions p where p.user_id = u.id and p.retired_at is null) as phone
-           from users u join told t on t.staff_id = u.staff_id
+           from member_logins u join told t on t.staff_id = u.staff_id
           where u.business_id = $1 and u.active
        ), bell_rows as (
          insert into bell (business_id, user_id, kind, payload, created_at)

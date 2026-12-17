@@ -9,7 +9,7 @@
  * in the list too, in its place by length.
  *
  * The booking page offers these, those whose time is still ahead for the
- * chosen time (src/app/[locale]/booking-flow.tsx), and the booking takes
+ * chosen time (src/app/[biz]/[locale]/booking-flow.tsx), and the booking takes
  * them; a whole number off the list, from a page opened before the salon
  * changed its own lead, gets the salon's lead now (src/lib/booking.ts,
  * review of round 19). The visit keeps the lead in

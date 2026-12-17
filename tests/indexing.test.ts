@@ -28,7 +28,7 @@ async function load() {
 }
 
 it("the root layout takes its robots meta from the switch", () => {
-  const src = readFileSync(new URL("../src/app/[locale]/layout.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/app/[biz]/[locale]/layout.tsx", import.meta.url), "utf8");
   expect(src).toContain("robots: robotsMeta()");
 });
 

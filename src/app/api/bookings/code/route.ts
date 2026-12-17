@@ -17,7 +17,7 @@
  * Never the code, the client's name or anything from his card.
  */
 import { codeStatus } from "@/lib/booking-code";
-import { currentBusiness } from "@/lib/business";
+import { requestBusiness } from "@/lib/business";
 import { dbConfigured, query } from "@/lib/db";
 import { normalizePhone } from "@/lib/phone";
 
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   if (key.length < 16 || key.length > 200) return Response.json({ error: "invalid", field: "key" }, { status: 400, headers: NO_STORE });
   const phone = normalizePhone(String(body.phone ?? ""));
   if (!phone) return Response.json({ error: "invalid", field: "phone" }, { status: 400, headers: NO_STORE });
-  const business = await currentBusiness();
+  const business = await requestBusiness(new URL(request.url).searchParams.get("biz"));
   if (!business) return Response.json({ error: "unavailable" }, { status: 503, headers: NO_STORE });
   const s = await codeStatus(query, business, { phone, key }, { asked: body.sms === true });
   if (!s) return Response.json({ error: "none" }, { status: 404, headers: NO_STORE });

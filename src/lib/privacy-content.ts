@@ -5,7 +5,7 @@
  * holds them in step).
  *
  * Every line is written from the code, not from guesses: what the database
- * keeps (db/migrations), what the browser keeps (src/app/[locale]), who
+ * keeps (db/migrations), what the browser keeps (src/app/[biz]/[locale]), who
  * gets what (docs/accounts.md). Anything not settled yet carries a visible
  * «[to confirm …]» marker; the page shows it highlighted, and Dim and Renat
  * clear each one before the launch.

@@ -3,7 +3,7 @@
  * staff app's, and the visit the booking page shows on top.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { GET as clientManifest } from "@/app/[locale]/manifest.webmanifest/route";
+import { GET as clientManifest } from "@/app/[biz]/[locale]/manifest.webmanifest/route";
 import { GET as visitNow } from "@/app/api/visit/[token]/route";
 import { GET as staffManifest } from "@/app/b/manifest.webmanifest/route";
 import { GET as clientIcon } from "@/app/icons/[name]/route";
@@ -20,7 +20,7 @@ beforeEach(async () => {
 });
 afterAll(closeDb);
 
-const manifestOf = async (locale: string) => clientManifest(new Request(`http://x/${locale}/manifest.webmanifest`), { params: Promise.resolve({ locale }) } as never);
+const manifestOf = async (locale: string) => clientManifest(new Request(`http://x/${locale}/manifest.webmanifest`), { params: Promise.resolve({ biz: "rempire", locale }) } as never);
 
 describe("the client app's manifest", () => {
   it("is one app in three languages, starting on the booking page of its language", async () => {

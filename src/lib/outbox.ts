@@ -140,7 +140,7 @@ import { query, type Querier } from "./db";
 import { emailTransport, sendEmail, type LetterBody } from "./email";
 import { holidayNotices } from "./holidays";
 import { birthdayLetter, confirmationLetter, messageLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter } from "./letters";
-import { pushConfigured, sendPushToUser, type PushSendResult } from "./push";
+import { placeTagged, pushConfigured, sendPushToUser, type PushSendResult } from "./push";
 import { DEFAULT_ON, clientPushText, pushText, type PushText } from "./push-kinds";
 import { siteUrl } from "./site";
 import { sendSms, smsTransport } from "./sms";
@@ -1018,7 +1018,7 @@ async function deliver(q: Querier, rows: OutboxRow[], now: number, env: Env, sen
         // a login's phones, or the phones turned on for this one visit
         const r = TO_CLIENT_PHONE.has(row.kind)
           ? await (senders.pushClient ?? sendPushToClient)(q, msg.visitId ?? row.appointment_id ?? "", msg.push, env)
-          : await (senders.push ?? sendPushToUser)(q, row.recipient, msg.push, env);
+          : await (senders.push ?? sendPushToUser)(q, row.recipient, await placeTagged(q, row.recipient, row.business_id, msg.push), env);
         if (!r.devices) {
           await q(`update notifications set status = 'skipped', locked_until = null, last_error = 'no phone' where id = $1`, [row.id]);
           res.skipped++;
@@ -1198,7 +1198,7 @@ async function planNumbers(q: Querier, kind: "day_plan" | "own_plan", businessId
  * $1 the business, $5 and $6 the two kinds' defaults, $7 the kinds due.
  */
 const planAudience = (phone: boolean) =>
-  `from users u
+  `from member_logins u
          cross join lateral (values ('day_plan', u.staff_id is not null), ('own_plan', u.role <> 'staff')) k(kind, fits)
         where u.business_id = $1 and u.active and k.fits and k.kind = any($7::text[])
           and coalesce((u.notify ->> k.kind)::boolean, case when k.kind = 'day_plan' then $5::boolean else $6::boolean end)` +

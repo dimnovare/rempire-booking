@@ -9,10 +9,9 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
-import type { Business } from "../availability";
-import { currentBusiness } from "../business";
+import { getBusinessById, type Business } from "../availability";
 import { query } from "../db";
-import { SESSION_COOKIE, SESSION_COOKIE_MAX_AGE, VIEW_AS_COOKIE } from "./cookie";
+import { BIZ_HEADER, SESSION_COOKIE, SESSION_COOKIE_MAX_AGE, VIEW_AS_COOKIE } from "./cookie";
 import { can } from "./rights";
 import { canUseAdmin, createSession, readSession, revokeSession, type StaffUser } from "./sessions";
 
@@ -23,13 +22,38 @@ export const currentStaffUser = cache(async (): Promise<StaffUser | null> => {
   return token ? readSession(query, token) : null;
 });
 
+/**
+ * The business this device has open (sessions.business_id, the switch:
+ * docs/multi-business.md M1–M2). The admin and the barber app read it;
+ * the client pages name theirs in the address (src/lib/business.ts,
+ * requestBusiness).
+ */
+export const sessionBusiness = cache(async (): Promise<Business | null> => {
+  const user = await currentStaffUser();
+  return user ? getBusinessById(query, user.businessId) : null;
+});
+
+/**
+ * A save from a tab that still shows the business this device has since
+ * left (another tab switched): every Server Action of the staff app
+ * carries the business its page was drawn for (BIZ_HEADER, set by
+ * business-guard.tsx). Another business than the session's is refused, so
+ * it never lands in the wrong one (docs/multi-business.md, review focus
+ * 1). Page loads carry none.
+ */
+async function refuseOtherBusiness(user: StaffUser, root: "/admin" | "/b"): Promise<void> {
+  const sent = (await headers()).get(BIZ_HEADER);
+  if (sent && sent !== user.businessId) redirect(`${root}?moved=1`);
+}
+
 /** Renat or the front desk, with the business; a barber goes to his app, anyone else to the login page. */
 export async function requireAdmin(): Promise<{ user: StaffUser; business: Business }> {
   const user = await currentStaffUser();
   if (!user) redirect("/admin/login");
   if (!canUseAdmin(user)) redirect(user.role === "staff" ? "/b" : "/admin/login?e=role");
-  const business = await currentBusiness();
+  const business = await sessionBusiness();
   if (!business || business.id !== user.businessId) redirect("/admin/login?e=role");
+  await refuseOtherBusiness(user, "/admin");
   return { user, business };
 }
 
@@ -37,8 +61,9 @@ export async function requireAdmin(): Promise<{ user: StaffUser; business: Busin
 export async function requireStaffUser(): Promise<{ user: StaffUser; business: Business }> {
   const user = await currentStaffUser();
   if (!user) redirect("/b/login");
-  const business = await currentBusiness();
+  const business = await sessionBusiness();
   if (!business || business.id !== user.businessId) redirect("/b/login?e=role");
+  await refuseOtherBusiness(user, "/b");
   return { user, business };
 }
 

@@ -13,6 +13,8 @@ const ICONS: Record<string, TowerIcon> = {
   "app-192.png": { size: 192, bg: "#000000", fg: "#ffffff", fill: 0.76 },
   "app-512.png": { size: 512, bg: "#000000", fg: "#ffffff", fill: 0.76 },
   "app-maskable-512.png": { size: 512, bg: "#000000", fg: "#ffffff", fill: 0.56 },
+  // the iPhone's home-screen icon of REMPIRE's client pages (was src/app/[biz]/[locale]/apple-icon.tsx)
+  "apple-180.png": { size: 180, bg: "#000000", fg: "#ffffff", fill: 0.7 },
 };
 
 export function generateStaticParams() {

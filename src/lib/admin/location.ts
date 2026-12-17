@@ -1,6 +1,6 @@
 /**
  * «Настройки → Локация» (Dim, 20.11.2026): the salon's page on the booking
- * site («REMPIRE ▾», src/app/[locale]/booking-flow.tsx), changed in the
+ * site («REMPIRE ▾», src/app/[biz]/[locale]/booking-flow.tsx), changed in the
  * admin instead of by SQL. Three pages, as the tool we follow has them
  * (docs/altegio-pages.md, «Настройки»): «Бренд», «Контакты», «Галерея».
  * What may be typed and how it is kept is src/lib/admin/location-form.ts.

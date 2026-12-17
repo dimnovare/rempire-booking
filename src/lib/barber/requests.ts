@@ -90,7 +90,7 @@ async function lockStaff(tx: Querier, business: Business, staffId: string): Prom
 }
 
 /** Was this row made from his column's own login (not by Renat in the admin)? */
-const byHisLogin = (col: string, staffParam: string) => `exists (select 1 from users u where u.id::text = ${col}::text and u.staff_id = ${staffParam})`;
+const byHisLogin = (col: string, staffParam: string) => `exists (select 1 from member_logins u where u.id::text = ${col}::text and u.staff_id = ${staffParam})`;
 
 async function insertRequest(
   tx: Querier,

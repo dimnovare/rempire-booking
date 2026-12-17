@@ -34,7 +34,7 @@ async function More() {
   if (!dbConfigured()) return <p className="adm-wait">{B.noDb}</p>;
   const { user } = await requireStaffUser();
   const M = B.more;
-  const [devices, [me], frame] = await Promise.all([listDevices(query, user.id), query<{ notify: Record<string, unknown> }>("select notify from users where id = $1", [user.id]), barberFrame()]);
+  const [devices, [me], frame] = await Promise.all([listDevices(query, user.id), query<{ notify: Record<string, unknown> }>("select notify from memberships where user_id = $1 and business_id = $2", [user.id, user.businessId]), barberFrame()]);
   const kinds = kindsFor(user.role, !!user.staffId).map((kind) => ({ kind, on: wants(me?.notify, kind) }));
   const push = <PushPanel configured={pushConfigured()} publicKey={pushPublicKey()} endpoints={devices.map((d) => d.endpoint)} kinds={kinds} owner={user.role !== "staff"} />;
   const install = (

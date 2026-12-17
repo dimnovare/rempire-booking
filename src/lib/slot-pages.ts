@@ -8,7 +8,7 @@
  *     most (`days`, from `from`) and say where the next page starts
  *     (`next`), null when the horizon, or the last day anyone asked for may
  *     be offered (his «График до»), ends within this one;
- *   - the booking page (src/app/[locale]/booking-flow.tsx) asks SLOT_PAGE
+ *   - the booking page (src/app/[biz]/[locale]/booking-flow.tsx) asks SLOT_PAGE
  *     days first, then one page more only while no free day has been found
  *     yet, or when its calendar shows a month past what it has (pageToAsk).
  *

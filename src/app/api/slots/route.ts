@@ -11,7 +11,7 @@
  * within this one; the booking page asks it only when it needs it.
  */
 import { loadAvailability } from "@/lib/availability";
-import { currentBusiness } from "@/lib/business";
+import { isBookable, requestBusiness } from "@/lib/business";
 import { dbConfigured, query } from "@/lib/db";
 import { nextPage, pageDays } from "@/lib/slot-pages";
 import { isLocalDate, todayIn } from "@/lib/tz";
@@ -32,8 +32,9 @@ export async function GET(request: Request) {
   if (from && !isLocalDate(from)) return Response.json({ error: "from" }, { status: 400, headers: NO_STORE });
   if (!dbConfigured()) return Response.json({ error: "unavailable" }, { status: 503, headers: NO_STORE });
 
-  const business = await currentBusiness();
+  const business = await requestBusiness(new URL(request.url).searchParams.get("biz"));
   if (!business) return Response.json({ error: "unavailable" }, { status: 503, headers: NO_STORE });
+  if (!isBookable(business)) return Response.json({ error: "unavailable" }, { status: 503, headers: NO_STORE });
   const start = from || todayIn(business.timezone);
   const r = await loadAvailability(query, {
     business,

@@ -22,11 +22,22 @@ export type Business = {
   timezone: string;
   default_locale: string;
   settings: BusinessSettings;
+  /** barber, tattoo, beauty, other (061): the staff word and the ready service list follow it */
+  kind: BusinessKind;
+  /** draft until «Открыть запись»: not bookable, its link says «Запись скоро откроется» */
+  status: "draft" | "open";
+  /** its one main colour on the booking page; null = REMPIRE's yellow */
+  brand_colour: string | null;
 };
+
+export type BusinessKind = "barber" | "tattoo" | "beauty" | "other";
+export const BUSINESS_KINDS: readonly BusinessKind[] = ["barber", "tattoo", "beauty", "other"];
+
+const BUSINESS_COLUMNS = "id, slug, name, timezone, default_locale, settings, kind, status, brand_colour";
 
 export async function getBusiness(q: Querier, slug: string): Promise<Business | null> {
   const [row] = await q<Omit<Business, "settings"> & { settings: unknown }>(
-    "select id, slug, name, timezone, default_locale, settings from businesses where slug = $1",
+    `select ${BUSINESS_COLUMNS} from businesses where slug = $1`,
     [slug],
   );
   return row ? { ...row, settings: readSettings(row.settings) } : null;
@@ -34,7 +45,7 @@ export async function getBusiness(q: Querier, slug: string): Promise<Business | 
 
 export async function getBusinessById(q: Querier, id: string): Promise<Business | null> {
   const [row] = await q<Omit<Business, "settings"> & { settings: unknown }>(
-    "select id, slug, name, timezone, default_locale, settings from businesses where id = $1",
+    `select ${BUSINESS_COLUMNS} from businesses where id = $1`,
     [id],
   );
   return row ? { ...row, settings: readSettings(row.settings) } : null;

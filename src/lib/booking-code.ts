@@ -562,7 +562,7 @@ async function alertCap(q: Querier, business: Pick<Business, "id" | "name" | "ti
     if (!first) return;
     const env = o.env ?? process.env;
     const owners = await q<{ email: string; locale: string }>(
-      "select email, locale from users where business_id = $1 and role = 'owner' and active and deleted_at is null order by created_at",
+      "select email, locale from member_logins where business_id = $1 and role = 'owner' and active and deleted_at is null order by created_at",
       [business.id],
     );
     const link = new URL("/admin/settings/online", staffUrl(env)).toString();

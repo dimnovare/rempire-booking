@@ -187,6 +187,11 @@ export async function createUser(q: Querier, businessId: string, input: UserInpu
     [businessId, email, name, input.role, input.staffId || null, pw ? await hashPassword(pw) : null],
   );
   if (!row) return { ok: false, field: "email_taken" };
+  // its place in this business (060_memberships.sql); the old columns above stay until they are dropped
+  await q(
+    `insert into memberships (user_id, business_id, role, staff_id) values ($1, $2, $3, $4) on conflict (user_id, business_id) do nothing`,
+    [row.id, businessId, input.role, input.staffId || null],
+  );
   await backfillRights(q, businessId);
   if (by) {
     await q(`insert into audit (actor, entity, entity_id, action, after) values ($1, 'user', $2, 'create', $3::jsonb)`, [
@@ -207,11 +212,12 @@ export async function createUser(q: Querier, businessId: string, input: UserInpu
  */
 export async function setUserStaff(q: Querier, businessId: string, userId: string, staffId: string | null, actor?: string): Promise<boolean> {
   const rows = await q<{ id: string; was: string | null }>(
-    `with o as (select staff_id::text as was from users where id = $1 and business_id = $2)
-     update users u set staff_id = $3::uuid, updated_at = now()
-      where u.id = $1 and u.business_id = $2 and u.role in ('owner', 'admin') and u.deleted_at is null
+    `with o as (select staff_id::text as was from memberships where user_id = $1 and business_id = $2)
+     update memberships m set staff_id = $3::uuid
+      where m.user_id = $1 and m.business_id = $2 and m.role in ('owner', 'admin') and m.removed_at is null
+        and exists (select 1 from users u where u.id = m.user_id and u.deleted_at is null)
         and ($3::uuid is null or exists (select 1 from staff s where s.id = $3::uuid and s.business_id = $2))
-      returning u.id, (select was from o)`,
+      returning m.user_id as id, (select was from o)`,
     [userId, businessId, staffId],
   );
   if (!rows.length) return false;
@@ -235,12 +241,20 @@ export async function setUserStaff(q: Querier, businessId: string, userId: strin
  */
 export async function setUserActive(q: Querier, businessId: string, userId: string, active: boolean, actor?: string): Promise<boolean> {
   const hit = await q<{ id: string; was: boolean }>(
-    `with o as (select active as was from users where id = $1 and business_id = $2)
-     update users set active = $3, updated_at = now() where id = $1 and business_id = $2 and deleted_at is null returning id, (select was from o)`,
+    `with o as (select active as was from member_logins where id = $1 and business_id = $2)
+     update memberships m set active = $3 where m.user_id = $1 and m.business_id = $2 and m.removed_at is null
+        and exists (select 1 from users u where u.id = m.user_id and u.deleted_at is null)
+      returning m.user_id as id, (select was from o)`,
     [userId, businessId, active],
   );
   if (!hit.length) return false;
-  if (!active) await revokeOtherSessions(q, userId, null);
+  // the login itself may log in while it is on in any business (users.active); off everywhere ends its sessions
+  const [left] = await q<{ on: boolean }>(
+    `update users u set active = exists (select 1 from memberships m where m.user_id = u.id and m.active and m.removed_at is null), updated_at = now()
+      where u.id = $1 returning active as on`,
+    [userId],
+  );
+  if (!left?.on) await revokeOtherSessions(q, userId, null);
   if (actor && hit[0].was !== active) {
     await q(`insert into audit (actor, entity, entity_id, action) values ($1, 'user', $2, $3)`, [actor, userId, active ? "on" : "off"]);
   }
@@ -261,18 +275,27 @@ export const RESTORE_MINUTES = 10;
  * (Whose login may be deleted is the door's rule, account/actions.ts.)
  */
 export async function deleteUser(q: Querier, businessId: string, userId: string, actorId: string): Promise<boolean> {
+  // this business's place first (060_memberships.sql); the login goes only when no place is left
   const hit = await q<{ id: string }>(
     `with d as (
-       update users
-          set deleted_at = now(),
-              deleted_was = jsonb_build_object('email', email, 'google_sub', google_sub, 'active', active),
-              email = 'deleted-' || id::text || '@deleted.invalid', google_sub = null, active = false, updated_at = now()
-        where id = $1 and business_id = $2 and deleted_at is null
-        returning id)
+       update memberships m set removed_at = now()
+        where m.user_id = $1 and m.business_id = $2 and m.removed_at is null
+          and exists (select 1 from users u where u.id = m.user_id and u.deleted_at is null)
+        returning m.user_id as id)
      insert into audit (actor, entity, entity_id, action) select $3, 'user', id, 'delete' from d returning entity_id as id`,
     [userId, businessId, actorId],
   );
   if (!hit.length) return false;
+  const [rest] = await q<{ n: number }>("select count(*)::int as n from memberships where user_id = $1 and removed_at is null", [userId]);
+  if (rest.n > 0) return true;
+  await q(
+    `update users
+        set deleted_at = now(),
+            deleted_was = jsonb_build_object('email', email, 'google_sub', google_sub, 'active', active),
+            email = 'deleted-' || id::text || '@deleted.invalid', google_sub = null, active = false, updated_at = now()
+      where id = $1 and deleted_at is null`,
+    [userId],
+  );
   await revokeOtherSessions(q, userId, null);
   return true;
 }
@@ -284,9 +307,24 @@ export async function deleteUser(q: Querier, businessId: string, userId: string,
  * login here.
  */
 export async function restoreUser(q: Querier, businessId: string, userId: string, actorId: string, now = Date.now()): Promise<"ok" | "taken" | "gone"> {
-  const [u] = await q<{ was: { email?: string; google_sub?: string | null; active?: boolean }; deleted_at: Date }>(
-    "select deleted_was as was, deleted_at from users where id = $1 and business_id = $2 and deleted_at is not null",
+  const [m] = await q<{ removed_at: Date; tombstoned: boolean }>(
+    `select m.removed_at, (u.deleted_at is not null) as tombstoned from memberships m join users u on u.id = m.user_id
+      where m.user_id = $1 and m.business_id = $2 and m.removed_at is not null`,
     [userId, businessId],
+  );
+  if (!m || now - new Date(m.removed_at).getTime() > RESTORE_MINUTES * 60_000) return "gone";
+  // the login still works elsewhere: only its place here comes back
+  if (!m.tombstoned) {
+    const back = await q<{ id: string }>(
+      `with r as (update memberships set removed_at = null where user_id = $1 and business_id = $2 and removed_at is not null returning user_id as id)
+       insert into audit (actor, entity, entity_id, action) select $3, 'user', id, 'restore' from r returning entity_id as id`,
+      [userId, businessId, actorId],
+    );
+    return back.length ? "ok" : "gone";
+  }
+  const [u] = await q<{ was: { email?: string; google_sub?: string | null; active?: boolean }; deleted_at: Date }>(
+    "select deleted_was as was, deleted_at from users where id = $1 and deleted_at is not null",
+    [userId],
   );
   if (!u || !u.was?.email || now - new Date(u.deleted_at).getTime() > RESTORE_MINUTES * 60_000) return "gone";
   try {
@@ -296,9 +334,11 @@ export async function restoreUser(q: Querier, businessId: string, userId: string
             set email = $3::text,
                 google_sub = case when exists (select 1 from users o where o.google_sub = $4::text) then null else $4::text end,
                 active = $5::boolean, deleted_at = null, deleted_was = null, updated_at = now()
-          where id = $1 and business_id = $2 and deleted_at is not null
+          where id = $1 and deleted_at is not null
+            and exists (select 1 from memberships m where m.user_id = $1 and m.business_id = $2)
             and not exists (select 1 from users o where o.email = $3::text)
-          returning id)
+          returning id),
+       p as (update memberships set removed_at = null where user_id = $1 and business_id = $2 and exists (select 1 from r) returning user_id)
        insert into audit (actor, entity, entity_id, action) select $6, 'user', id, 'restore' from r returning entity_id as id`,
       [userId, businessId, u.was.email, u.was.google_sub ?? null, u.was.active === true, actorId],
     );
@@ -315,7 +355,7 @@ export type UserListItem = { id: string; email: string; name: string; role: Role
 export async function listUsers(q: Querier, businessId: string): Promise<UserListItem[]> {
   const rows = await q<{ id: string; email: string; name: string; role: Role; staff_id: string | null; active: boolean; has_password: boolean; last_login_at: Date | null }>(
     `select id, email, name, role, staff_id, active, (password_hash is not null) as has_password, last_login_at
-       from users where business_id = $1 and deleted_at is null order by active desc, role, email`,
+       from member_logins where business_id = $1 and deleted_at is null order by active desc, role, email`,
     [businessId],
   );
   return rows.map((r) => ({

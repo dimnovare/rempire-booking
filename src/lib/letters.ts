@@ -534,7 +534,7 @@ const REVIEW: Record<Locale, ReviewCopy> = {
 
 type InviteOptions = { business: Pick<Business, "name" | "timezone">; origin: string; locale: Locale; extra?: string | null };
 
-/** Where a review is written: the salon's page, at its card «Оцените и напишите отзыв» (src/app/[locale]/booking-flow.tsx). */
+/** Where a review is written: the salon's page, at its card «Оцените и напишите отзыв» (src/app/[biz]/[locale]/booking-flow.tsx). */
 export const reviewFormUrl = (origin: string, locale: Locale) => `${origin}/${locale}/about#ab-reviews`;
 
 /**

@@ -264,7 +264,7 @@ export function transports(env: Env = process.env, pushPhones?: number): { list:
 export async function pushPhones(q: Querier, businessId: string): Promise<number> {
   const [r] = await q<{ n: number }>(
     `select count(*)::int as n
-       from push_subscriptions p join users u on u.id = p.user_id
+       from push_subscriptions p join member_logins u on u.id = p.user_id
       where u.business_id = $1 and u.active and p.retired_at is null`,
     [businessId],
   );

@@ -48,3 +48,18 @@ export const loginPageFor = (next: string) => (/^\/b([/?]|$)/.test(next) ? "/b/l
 
 /** Renat looking at the barber app as one barber (src/lib/auth/current.ts requireStaff). */
 export const VIEW_AS_COOKIE = "rb_view_as";
+
+/**
+ * The business a staff page was drawn for, sent with each of its Server
+ * Actions (src/app/admin/(app)/business-guard.tsx). The server refuses an
+ * action whose business is not the session's (src/lib/auth/current.ts).
+ */
+export const BIZ_HEADER = "x-rb-business";
+
+/**
+ * The business this device has open, readable by the page's script (only
+ * the id, never a secret): a tab drawn for another business sees at once
+ * that it is out of date (business-guard.tsx). The session decides; this
+ * only mirrors it.
+ */
+export const BIZ_COOKIE = "rb_biz";
