@@ -99,3 +99,16 @@
   .inv-lines-wrap .inv-row.inv-row-head { grid-template-columns: 120px minmax(0, 1fr) 150px 64px 64px 100px 100px 48px; }
   .inv-lines-wrap .inv-row.inv-row-head > span:nth-child(3) { white-space: nowrap; }
 }
+
+/* ---------- round 22 (board 16): «Месяц по барберам», each barber's invoice in his row ---------- */
+.mv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.mv-sum { color: var(--iv-mute); font: 400 14px/20px var(--body); }
+.mv-table :is(th, td).mv-inv { text-align: left; }
+.mv-table td.mv-inv small { display: block; margin-top: 4px; }
+.mv-table tfoot td.mv-inv small { margin: 0; font-weight: 400; }
+.mv-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.mv-table td.mv-act { width: 1%; }
+/* «Нет счёта»: the pill's shape, dashed, in the warning's colour */
+.inv-st.st-none { border-style: dashed; border-color: color-mix(in srgb, var(--warn) 55%, transparent); color: var(--warn); }
+/* who has no receiver, so no draft: a note under the table */
+.mv-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 18px; border-left: 4px solid color-mix(in srgb, var(--warn) 55%, transparent); border-radius: 8px; background: var(--raise); box-shadow: var(--iv-shadow); color: var(--iv-text); }

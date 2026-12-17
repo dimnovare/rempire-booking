@@ -14,6 +14,7 @@ import { query } from "@/lib/db";
 import { runOutbox } from "@/lib/outbox";
 import {
   addDraftLine,
+  buildDraft,
   changeDraftIssuer,
   copyInvoice,
   creditInvoice,
@@ -163,6 +164,21 @@ export async function makeDraftsAction(month: string): Promise<{ made: number; e
   const r = await makeDrafts(business, str(month, 7), user.id);
   refresh();
   return { made: r.made, exists: r.exists, nothing: r.nothing, problems: r.problems.map((p) => p.receiver) };
+}
+
+/**
+ * «Месяц по барберам» → «Сделать» in a barber's row (round 22, board 16): his draft for that month, as
+ * «Сделать черновики» makes one for each. `id` null: it was there already (`exists`), or there is
+ * nothing to bill (`nothing`).
+ */
+export async function makeMonthDraftAction(receiverId: string, month: string): Promise<{ ok: true; id: string | null; reason?: "exists" | "nothing" } | { ok: false; code: string }> {
+  const { user, business } = await requireInvoices();
+  const id = str(receiverId, 40);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, code: "no_receiver" };
+  const r = await buildDraft(business, id, str(month, 7), user.id);
+  if (!r.ok) return r;
+  refresh();
+  return r.id === null ? { ok: true, id: null, reason: r.reason } : { ok: true, id: r.id };
 }
 
 /** «Новый счёт» → the receiver: the draft to open for him (the one he has, the month's, or a free one). */

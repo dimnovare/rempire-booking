@@ -2375,6 +2375,22 @@ export const ru = {
     autoDrafts: (day: number) => `Черновики за прошлый месяц делаются сами ${day}-го числа.`,
     cols: { barber: "Барбер", client: "Клиентам", commission: "Комиссия", self: "Себе", rent: "Аренда", owed: "Итого", invoiced: "Выставлено", paid: "Оплачено", open: "Открыто" },
     noRows: "В этом месяце нет продаж, аренды и счетов.",
+    // round 22 (board 16): «Месяц по барберам», each barber's invoice in his row
+    mv: {
+      col: "Счёт",
+      none: "Нет счёта",
+      open: "Открыть",
+      make: "Сделать",
+      openFor: (who: string) => `Открыть счёт: ${who}`,
+      makeFor: (who: string) => `Сделать черновик: ${who}`,
+      summary: (made: number, n: number, sent: number, paid: number) =>
+        `${made} из ${n} ${plural(n, "счёта", "счетов", "счетов")} ${made === 1 ? "сделан" : "сделаны"} · ${sent} ${plural(sent, "отправлен", "отправлено", "отправлено")} · ${paid} ${plural(paid, "оплачен", "оплачено", "оплачено")}`,
+      total: "Всего",
+      nothing: "Выставлять нечего: в этом месяце нет ни продаж, ни аренды.",
+      exists: "Счёт за этот месяц уже есть.",
+      noReceiver: (who: string) => `Нет получателя счетов, черновик не сделать: ${who}.`,
+      addReceiver: "Создать получателя",
+    },
     noReceiver: "нет получателя",
     invoices: "Счета месяца",
     noInvoices: "Счетов за этот месяц пока нет.",
