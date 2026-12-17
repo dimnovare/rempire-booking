@@ -18,7 +18,7 @@
 /* a fold: the card is the <details>, the tile its summary; a small chevron says it opens */
 .mo-tile-fold > details { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); overflow: hidden; }
 .adm-more .mo-tiles .mo-tile-fold .mo-row.mo-tile { border: 0; border-radius: 0; }
-.adm-more .mo-tiles .mo-tile-fold .mo-tile::after { content: "›"; position: absolute; top: 10px; right: 12px; color: #9aa3b1; font: 400 16px/20px var(--body); transform: rotate(90deg); transition: transform .15s ease-out; }
+.adm-more .mo-tiles .mo-tile-fold .mo-tile::after { content: "›"; position: absolute; top: 10px; right: 12px; color: var(--dim); font: 400 16px/20px var(--body); transform: rotate(90deg); transition: transform .15s ease-out; }
 /* open: across the row, the tile a head over its pages */
 .mo-tiles > li.mo-tile-fold:has(> details[open]) { grid-column: 1 / -1; }
 .adm-more .mo-tiles .mo-tile-fold > details[open] > .mo-row.mo-tile { min-height: 56px; flex-direction: row; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
