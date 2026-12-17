@@ -59,6 +59,8 @@ test.describe("his day", () => {
     await hydrated(page);
     const next = page.locator(".bx-cal .bx-next");
     await expect(next).toHaveText(new RegExp(`^${B.day.next("\\d\\d:\\d\\d")}· .+${B.day.inMin(5).replace("5", "\\d+").replace(/ мин$/, "")}`));
+    // the server drew the line with its own clock; wait until the phone's early clock has redrawn it («через 4 ч» or so, not the server's «через 25 мин»)
+    await expect(next.locator(".in")).toHaveText(/ ([3-9]|1\d) ч/);
     const time = (await next.locator("b").innerText()).replace(B.day.next(""), "").trim();
     const name = (await next.locator(".who").innerText()).replace(/^·\s*/, "").trim();
     // above his row, under the bar
