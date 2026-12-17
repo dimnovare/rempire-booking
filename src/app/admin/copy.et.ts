@@ -2203,7 +2203,7 @@ export const et: typeof ru = {
     roleHint: "Roll täidab vaikimisi õigused; seejärel saab iga õigust eraldi muuta. Hallid õigused märkega «süsteemis puudub» hakkavad tööle, kui nende funktsioon valmib.",
     roleAsk: (role: string) => `Kas täita õigused rolli «${role}» järgi?`,
     roleYes: "Täida",
-    replaceText: "Selle konto praegune õiguste komplekt asendatakse. Muudatused salvestuvad pärast nuppu «Salvesta».",
+    replaceText: "Selle konto praegune õiguste komplekt asendatakse ja salvestatakse kohe.",
     copy: "Kopeeri õigused",
     copyFrom: "Milliselt kontolt kopeerida",
     copyAsk: (from: string) => `Kas kopeerida õigused kontolt «${from}»?`,
@@ -2469,6 +2469,13 @@ export const et: typeof ru = {
     newLine: "Uus rida",
     saveLine: "Salvesta rida",
     cancelLine: "Ära lisa",
+    lineFix: {
+      name: "Kirjutage nimetus: ilma selleta rida ei salvestu.",
+      price: "Märkige hind: ilma selleta rida ei salvestu.",
+      priceBad: "Kontrollige hinda.",
+      qty: "Kontrollige kogust: täisarv, mitte 0.",
+      discount: "Kontrollige allahindlust.",
+    },
     // a line's name: picked from the two lists, or typed (docs/one-place.md)
     pickFrom: { service: "Teenus", product: "Poe toode" } as Record<string, string>,
     pickHint: "Teenus, poe toode või oma tekst",

@@ -15,14 +15,16 @@
  *     no other is sent.
  *
  * The outbox queues nothing for him by a channel or of a kind that is off
- * here. Saved by the lime «Сохранить», like the card.
+ * here. Saved by itself a moment after a change, like the card (Dim,
+ * 17.12.2026: no «Сохранить», the small green «Сохранено» where it was).
  */
 import { useCallback, useRef, useState } from "react";
 import { CLIENT_KINDS } from "@/lib/client-notify";
 import { useA } from "../../../lang";
+import { SaveState, useAutoSave } from "../../autosave";
 import { saveNotifyAction } from "../actions";
 import type { NotifyFields } from "../card-fields";
-import { Switch, Tick, useCard, useForgetOnLeave, useGuard } from "./parts";
+import { Switch, Tick, useCard, useGuard } from "./parts";
 
 export function NotifyTab({ initial }: { initial: NotifyFields }) {
   const A = useA();
@@ -30,37 +32,23 @@ export function NotifyTab({ initial }: { initial: NotifyFields }) {
   const card = useCard();
   const [base, setBase] = useState(initial);
   const [d, setD] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const baseRef = useRef(base);
   baseRef.current = base;
-  const reset = useCallback(() => {
-    setD(baseRef.current);
-    setMsg(null);
-  }, []);
-  const changed = JSON.stringify(d) !== JSON.stringify(base);
-  useGuard("notify", changed, reset);
-  useForgetOnLeave(() => setMsg(null));
+  const reset = useCallback(() => setD(baseRef.current), []);
+  const auto = useAutoSave<NotifyFields>(
+    d,
+    setD,
+    async (v) => {
+      const r = await saveNotifyAction(card.id, v);
+      if (r.ok) setBase(v);
+      return r;
+    },
+    { label: K.tabs.notify },
+  );
+  // what could not be saved is asked about before the card is left; what is still waiting is sent as it goes
+  useGuard("notify", auto.phase === "bad" || auto.phase === "failed", reset);
 
-  const set = (patch: Partial<NotifyFields>) => {
-    setD((cur) => ({ ...cur, ...patch }));
-    setMsg(null);
-  };
-
-  const save = async () => {
-    if (busy) return;
-    setBusy(true);
-    setMsg(null);
-    const sent = d;
-    try {
-      const r = await saveNotifyAction(card.id, sent);
-      if (r.ok) setBase(sent);
-      setMsg(r.ok ? { ok: true, text: A.saved } : { ok: false, text: A.visit.invalid(r.field) });
-    } catch {
-      setMsg({ ok: false, text: A.error });
-    }
-    setBusy(false);
-  };
+  const set = (patch: Partial<NotifyFields>) => setD((cur) => ({ ...cur, ...patch }));
 
   return (
     <>
@@ -97,17 +85,9 @@ export function NotifyTab({ initial }: { initial: NotifyFields }) {
       </div>
       <footer className="cc-foot">
         <span />
+        {/* where «Сохранить» was: «Сохраняется…», the green «Сохранено», or what went wrong */}
         <div className="cc-foot-end">
-          {msg && !(msg.ok && changed) ? (
-            <p className={msg.ok ? "cc-saved" : "adm-err"} role={msg.ok ? "status" : "alert"}>
-              {msg.text}
-            </p>
-          ) : (
-            <p className="cc-saved" role="status" />
-          )}
-          <button type="button" className="cc-btn cc-btn-main" disabled={busy} onClick={() => void save()}>
-            {A.save}
-          </button>
+          <SaveState auto={auto} />
         </div>
       </footer>
     </>

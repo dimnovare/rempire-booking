@@ -1,7 +1,8 @@
 /* ---------- «Права доступа» (account/[id]/; round 22, board 15) ----------
    The base look of a switch, a field and a row is admin.css («.rt-…»). Here: the groups on the left and the
    chosen group's rights beside them from 900px, «История изменений прав» in a third column from 1440px; the
-   groups we have nothing of last; «Ещё N прав появятся позже» folded; the dark bar that comes with a change.
+   groups we have nothing of last; «Ещё N прав появятся позже» folded; the line that says a change is saved,
+   under the group where it was made.
    On a phone a group opens under its name, as before. Colours are the admin's tokens. */
 
 .rt-top { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -32,14 +33,11 @@
 .rt-fold-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
 .rt-fold .rt-rows { padding-top: 0; }
 
-/* the bar a change brings up: what changed, «Отменить», «Сохранить»; above the phone's bottom bar */
-.rt.has-bar { padding-bottom: 76px; }
-.rt .rt-save { position: fixed; z-index: 25; left: var(--side-w); right: 0; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 8px; min-height: 60px; margin: 0; padding: 8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); border-top: 0; background: var(--chrome); color: var(--chrome-fg); box-shadow: 0 -4px 16px rgba(20, 22, 40, .16); }
-.rt .rt-save p { flex: 1; min-width: 0; margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--chrome-fg); font-size: 13px; line-height: 18px; }
-.rt .rt-save p b { font-weight: 600; }
-.rt .rt-save .adm-err { padding-left: 8px; border-left: 3px solid var(--warn); }
-.rt .rt-save .rt-undo { border-color: var(--chrome-line) !important; background: transparent; color: var(--chrome-fg); }
-.rt .rt-save .rt-undo:not(:disabled):hover { border-color: var(--chrome-mute) !important; }
+/* what became of the last change (autosave.tsx; Dim, 17.12.2026: it saves by itself, no bar and no
+   «Сохранить»): «Сохраняется…», the small green «Сохранено» or the refusal, under the head of the group
+   where it was made, by the tools on top for a role or a copy */
+.rt-state { min-width: 0; padding: 0 12px; }
+.rt-top + .rt-state { padding: 0; }
 
 /* a phone: each group a card that opens under its name */
 .rt-gbox-wrap { display: flex; flex-direction: column; min-width: 0; }
@@ -55,8 +53,7 @@
 @media (min-width: 900px) {
   .rt.is-wide { gap: 16px; }
   .rt-all { margin-left: auto; }
-  .rt .rt-save { bottom: 0; min-height: 56px; padding: 8px 24px; }
-  .rt.has-bar { padding-bottom: 72px; }
+  .rt-panes .rt-state { padding: 0 16px; }
 
   .rt-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
   .rt-body > .rt-hist { grid-column: 1 / -1; }

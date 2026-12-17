@@ -81,15 +81,23 @@ async function newInvoiceFor(page: Page, who: string) {
   await hydrated(page);
 }
 
-/** A line typed into the new row: a name that is in neither list, and a price. */
+/**
+ * A line typed into the new row: a name that is in neither list, and a price. There is no button
+ * (17.12.2026): the row is left, and it saves itself; «Сохранено» under the lines says so.
+ */
 async function typeLine(page: Page, text: string, price: string) {
   const add = page.locator("form.inv-new:visible");
   if (!(await add.count())) await page.getByRole("button", { name: I.addLine }).click();
+  await expect(add.getByRole("button", { name: I.saveLine })).toHaveCount(0);
   await add.getByRole("combobox", { name: I.text }).fill(text);
   await add.getByRole("textbox", { name: I.unit }).fill(price);
-  await add.getByRole("button", { name: I.saveLine }).click();
+  await leaveRow(page);
   await expect(add).toHaveCount(0);
+  await expect(page.locator(".inv-added:visible [role=status]")).toHaveText(A.saved);
 }
+
+/** Out of the new row: a tap on the lines' title, which takes no focus. */
+const leaveRow = (page: Page) => page.locator(".inv-lines-head:visible h2").click();
 
 /** A line picked from the lists: a few letters, then the offered item from that list. */
 async function pickLine(page: Page, letters: string, source: "service" | "product", name: string): Promise<string> {
@@ -666,8 +674,23 @@ test.describe("invoices", () => {
       await expect(lines(page)).toHaveCount(1);
       expect(await pickLine(page, "matte", "product", "Demo Grooming Matte Paste 100 ml")).toBe("24,90 €");
       await expect(lines(page)).toHaveCount(2);
+      // the new row has no button: left half filled it says what is missing and stays; left empty it says nothing
+      await page.getByRole("button", { name: I.addLine }).click();
+      const row = page.locator("form.inv-new:visible");
+      await expect(row.getByRole("status")).toHaveText(A.auto.idle);
+      await leaveRow(page);
+      await expect(row.getByRole("status")).toHaveText(A.auto.idle);
+      await row.getByRole("combobox", { name: I.text }).fill("Lisatöö");
+      await leaveRow(page);
+      await expect(row.getByRole("status")).toHaveText(I.lineFix.price);
+      await expect(row.getByRole("status")).toHaveCSS("color", "rgb(217, 45, 32)");
+      await expect(lines(page)).toHaveCount(2);
+      // then the price, and out of the row: saved by itself, «Сохранено» in small green letters
       await typeLine(page, "Lisatöö", "25");
       await expect(lines(page)).toHaveCount(3);
+      const added = page.locator(".inv-added:visible [role=status]");
+      await expect(added).toHaveCSS("color", "rgb(23, 132, 90)");
+      await wideShot(page, "line-saved");
       const names = lines(page).getByRole("combobox", { name: I.text });
       await expect(names.nth(0)).toHaveValue("Детская стрижка");
       await expect(names.nth(1)).toHaveValue("Demo Grooming Matte Paste 100 ml");
@@ -689,9 +712,15 @@ test.describe("invoices", () => {
       const note = page.getByRole("dialog", { name: I.noteTitle });
       // as long as Isolta's: 4000 characters (045)
       await expect(note.getByRole("textbox", { name: I.noteLabel, exact: true })).toHaveAttribute("maxlength", "4000");
+      // no «Сохранить» (17.12.2026): it saves by itself, and the window's foot says so in small green letters
+      await expect(note.getByRole("button", { name: A.save, exact: true })).toHaveCount(0);
       await note.getByRole("textbox", { name: I.noteLabel, exact: true }).fill("Tasuda ülekandega.");
       await expect(note).toContainText(I.noteCount(18, 4000));
-      await note.getByRole("button", { name: A.save, exact: true }).click();
+      const noteSaved = note.locator(".adm-auto-st [role=status]");
+      await expect(noteSaved).toHaveText(A.saved);
+      await expect(noteSaved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await wideShot(page, "note-saved");
+      await note.getByRole("button", { name: A.close, exact: true }).click();
       await expect(note).toHaveCount(0);
       await expect(page.locator(".inv-memo:visible")).toContainText(I.noteTitle);
       await expect(page.locator(".inv-memo:visible button")).toHaveText("Tasuda ülekandega.");

@@ -71,14 +71,19 @@ export async function rightsGroup(page: Page, group: keyof typeof GROUPS) {
   return page.locator(`[data-group="${group}"]:visible`);
 }
 
-/** «Сохранить» in the bar a change brings up on the rights page, and the line that says it is saved. */
+/**
+ * The rights page saves a change by itself (17.12.2026: no «Сохранить»):
+ * wait until the line by the change says «Сохранено» and no right is marked
+ * «изменено» any more.
+ */
 export async function saveRights(page: Page): Promise<void> {
-  await page.locator(".rt-save:visible").getByRole("button", { name: A.save, exact: true }).click();
-  await expect(page.locator(".rt-save:visible .rt-note")).toHaveText(A.saved);
+  await expect(page.locator(".rt:visible .rt-state [role=status]")).toHaveText(A.saved);
+  await expect(page.locator(".rt:visible .rt-changed")).toHaveCount(0);
 }
 
 /**
- * Switch one right of a login on or off on its rights page, and save. With
+ * Switch one right of a login on or off on its rights page; it saves by
+ * itself (17.12.2026), and this waits for «Сохранено». With
  * it on, its group's switch goes on first. Nothing is saved when it is as
  * asked already.
  */

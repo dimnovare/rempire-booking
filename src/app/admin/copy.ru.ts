@@ -2324,7 +2324,7 @@ export const ru = {
     roleHint: "Роль заполняет права по умолчанию; потом каждое право можно изменить отдельно. Серые права с пометкой «нет в системе» заработают, когда появится их функция.",
     roleAsk: (role: string) => `Заполнить права по роли «${role}»?`,
     roleYes: "Заполнить",
-    replaceText: "Нынешний набор прав этого входа будет заменён. Изменения сохранятся после «Сохранить».",
+    replaceText: "Нынешний набор прав этого входа будет заменён и сразу сохранён.",
     copy: "Скопировать права",
     copyFrom: "С какого входа скопировать",
     copyAsk: (from: string) => `Скопировать права со входа «${from}»?`,
@@ -2596,6 +2596,14 @@ export const ru = {
     newLine: "Новая строка",
     saveLine: "Сохранить строку",
     cancelLine: "Не добавлять",
+    // a new line saves by itself (17.12.2026): left half filled, it says what is missing
+    lineFix: {
+      name: "Напишите название: без него строка не сохранится.",
+      price: "Укажите цену: без неё строка не сохранится.",
+      priceBad: "Проверьте цену.",
+      qty: "Проверьте количество: целое число, не 0.",
+      discount: "Проверьте скидку.",
+    },
     // a line's name: picked from the two lists, or typed (docs/one-place.md)
     pickFrom: { service: "Услуга", product: "Товар магазина" } as Record<string, string>,
     pickHint: "Услуга, товар магазина или свой текст",

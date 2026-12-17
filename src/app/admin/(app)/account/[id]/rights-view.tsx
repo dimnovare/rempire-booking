@@ -22,8 +22,13 @@
  *     системе»: it shows how the preset has it and cannot be switched. One
  *     that is the owner's role alone («Журнал изменений данных»,
  *     OWNER_ROLE_RIGHTS) shows the role and says «только у владельца»;
- *   - a change brings up a bar, «N изменений · what», with «Отменить» and
- *     «Сохранить», which writes the whole set at once (account/actions.ts);
+ *   - a change saves by itself a moment after the last one (Dim, 17.12.2026:
+ *     no «Сохранить»; autosave.tsx), the whole set at once
+ *     (account/actions.ts); a changed right is tagged «изменено» until then.
+ *     Under the head of the group where it was made (by the tools on top for
+ *     a role or a copy) a line says «Сохраняется…», the small green
+ *     «Сохранено», or the server's refusal in words; «Вернуть как было» is
+ *     the line's on a phone and the box's from 900px;
  *   - «История изменений прав»: every save, with what went on and off.
  *
  * Nothing here decides anything: the server keeps the rules of a save
@@ -38,6 +43,7 @@ import { GROUP_KEYS, GROUPS, groupKey, HISTORY_DAYS, isRoleCode, OWNER_ROLE_RIGH
 import type { RightsChange } from "@/lib/auth/rights-store";
 import { CaretIcon, PrevIcon, SearchIcon } from "../../../icons";
 import { useA } from "../../../lang";
+import { SaveState, useAutoSave } from "../../autosave";
 import { Ask } from "../../clients/[id]/parts";
 import { useWide } from "../../tab-state";
 import { copyRightsAction, saveRightsAction } from "../actions";
@@ -69,8 +75,6 @@ const works = (r: RightDef) => r.built || OWNER_ROLE.has(r.key);
 /** The groups we have, in the list's order; then the ones we have nothing of. */
 const NOW = GROUP_KEYS.filter((g) => GROUPS[g].built);
 const LATER = GROUP_KEYS.filter((g) => !GROUPS[g].built);
-/** A saved note goes after this long; a refusal stays. */
-const NOTE_MS = 6000;
 
 export function RightsView({ target, initial, logins, staff, history, owner, mine, tz }: RightsViewProps) {
   const A = useA();
@@ -87,8 +91,8 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
   const [q, setQ] = useState("");
   const [ask, setAsk] = useState<{ kind: "role"; role: RoleCode } | { kind: "copy"; from: string } | null>(null);
   const [copyFrom, setCopyFrom] = useState(logins[0]?.id ?? "");
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  // where the last change was made, and so where the line says what became of it: a group, or the tools on top
+  const [where, setWhere] = useState<GroupKey | "top" | null>(null);
   // a group that was switched off keeps what it had, until the page is left: switched on again, it is as it was
   const stash = useRef(new Map<GroupKey, string[]>());
 
@@ -100,7 +104,23 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
   const dirty = roleChanged || changed.size > 0;
   const words = (w: { ru: string; et: string; en: string }) => w[lang];
 
-  // leaving with changes that are not saved: the browser's own question
+  // the set saves by itself a moment after the last change (Dim, 17.12.2026: no «Сохранить»; autosave.tsx),
+  // the whole set at once, as «Сохранить» sent it; a refusal is said in the rights' own words
+  const auto = useAutoSave<StoredRights>(
+    cur,
+    setCur,
+    async (v) => {
+      const r = await saveRightsAction(target.id, { preset: v.preset, on: v.on, values: v.values });
+      if (r.ok) {
+        setBase(v);
+        return { ok: true };
+      }
+      return { ok: false, text: r.code === "beyond" ? R.errors.beyond(r.keys.map((k) => labelOf(k)).join("; ")) : (R.errors[r.code] ?? A.error) };
+    },
+    { label: R.title },
+  );
+
+  // leaving with changes that are not saved yet (waiting, refused, no connection): the browser's own question
   useEffect(() => {
     if (!dirty) return;
     const stop = (e: BeforeUnloadEvent) => {
@@ -111,15 +131,8 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
     return () => window.removeEventListener("beforeunload", stop);
   }, [dirty]);
 
-  // «Сохранено» goes after a moment, and the bar with it; a refusal stays until the next change
-  useEffect(() => {
-    if (!note || note.bad || dirty) return;
-    const t = window.setTimeout(() => setNote(null), NOTE_MS);
-    return () => window.clearTimeout(t);
-  }, [note, dirty]);
-
-  const put = (next: { preset?: RoleCode; on: Iterable<string>; values?: Record<string, RightValue> }) => {
-    setNote(null);
+  const put = (next: { preset?: RoleCode; on: Iterable<string>; values?: Record<string, RightValue> }, at: GroupKey | "top") => {
+    setWhere(at);
     setCur(normalizeRights({ preset: next.preset ?? cur.preset, on: [...next.on], values: next.values ?? cur.values }));
   };
 
@@ -130,7 +143,7 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
     const next = new Set(on);
     if (to) next.add(r.key);
     else for (const k of [r.key, ...under(r.key)]) next.delete(k);
-    put({ on: next });
+    put({ on: next }, r.group);
   };
 
   const toggleGroup = (g: GroupKey, to: boolean) => {
@@ -144,7 +157,7 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
       next.delete(groupKey(g));
       for (const k of keys) next.delete(k);
     }
-    put({ on: next });
+    put({ on: next }, g);
   };
 
   /** «Выдать все» / «Убрать все»: only the rights that work here, and only what the editor may hand out. */
@@ -156,49 +169,41 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
       if (to && (mayGive(r.key) || on.has(r.key))) next.add(r.key);
       if (!to) next.delete(r.key);
     }
-    put({ on: next });
+    put({ on: next }, g);
   };
 
-  const setValue = (key: string, v: RightValue) => put({ on, values: { ...cur.values, [key]: v } });
+  const setValue = (key: string, v: RightValue) => put({ on, values: { ...cur.values, [key]: v } }, rightDef(key)?.group ?? "top");
 
   const applyRole = (role: RoleCode) => {
     stash.current.clear();
     const p = presetRights(role);
-    put({ preset: role, on: p.on, values: p.values });
+    put({ preset: role, on: p.on, values: p.values }, "top");
   };
 
   const copy = async (from: string): Promise<string | null> => {
     const got = await copyRightsAction(from, target.id).catch(() => null);
     if (!got) return A.error;
     stash.current.clear();
+    setWhere("top");
     setCur(got);
-    setNote({ text: R.copied });
     return null;
   };
 
-  /** «Отменить»: the set as it was saved last. */
-  const undo = () => {
-    stash.current.clear();
-    setNote(null);
-    setCur(base);
-  };
-
-  const save = async () => {
-    setBusy(true);
-    setNote(null);
-    try {
-      const r = await saveRightsAction(target.id, { preset: cur.preset, on: cur.on, values: cur.values });
-      if (r.ok) {
-        setBase(cur);
-        setNote({ text: A.saved });
-      } else if (r.code === "beyond") {
-        setNote({ text: R.errors.beyond(r.keys.map((k) => labelOf(k)).join("; ")), bad: true });
-      } else setNote({ text: R.errors[r.code] ?? A.error, bad: true });
-    } catch {
-      setNote({ text: A.error, bad: true });
-    } finally {
-      setBusy(false);
-    }
+  /**
+   * The line that says what became of the last change («Сохраняется…», the small green «Сохранено», or the
+   * refusal), by where it was made: under that group's head, or by the tools on top for a role or a copy.
+   * From 900px a group whose rights are not on screen (its switch in the list) has it on top; on a phone a
+   * closed group has it under its name.
+   */
+  const state = (at: GroupKey | "top") => {
+    const here = where && where !== "top" && wide && !isOpen(where) ? "top" : where;
+    return (
+      here === at && (
+        <div className="rt-state">
+          <SaveState auto={auto} />
+        </div>
+      )
+    );
   };
 
   /** A key as words: a right's label, or «Раздел «…»» for a group's switch. */
@@ -209,24 +214,6 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
     }
     const d = rightDef(key);
     return d ? words(d) : key;
-  };
-
-  /** What the bar says has changed: «Роль: …», a group's switch, then «Group: right, right» per group. */
-  const changedWords = (): string => {
-    const parts: string[] = [];
-    if (roleChanged) parts.push(`${R.role}: ${words(PRESETS[cur.preset])}`);
-    const by = new Map<GroupKey, string[]>();
-    for (const k of changed) {
-      if (k.startsWith("group:")) {
-        parts.push(labelOf(k));
-        continue;
-      }
-      const d = rightDef(k);
-      if (!d) continue;
-      by.set(d.group, [...(by.get(d.group) ?? []), words(d)]);
-    }
-    for (const g of GROUP_KEYS) if (by.has(g)) parts.push(`${words(GROUPS[g])}: ${by.get(g)!.join(", ")}`);
-    return parts.join("; ");
   };
 
   const needle = q.trim().toLocaleLowerCase();
@@ -388,6 +375,7 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
             </span>
           )}
         </header>
+        {state(g)}
         {first.length > 0 && <ul className="rt-rows">{first.map((r) => row(r, gOn))}</ul>}
         {rest.length > 0 && (
           <div className="rt-fold">
@@ -453,10 +441,9 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
     </section>
   );
   const laterHead = later.length > 0 && <p className="rt-later-h">{R.laterGroups}</p>;
-  const bar = dirty || !!note;
 
   return (
-    <div className={`rt${wide ? " is-wide" : ""}${bar ? " has-bar" : ""}`}>
+    <div className={`rt${wide ? " is-wide" : ""}`}>
       <Link className="adm-back" href="/admin/account" prefetch={false}>
         <PrevIcon />
         {A.account.title}
@@ -502,7 +489,7 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
                     </option>
                   ))}
                 </select>
-                <button type="button" className="rt-btn" disabled={!copyFrom || busy} onClick={() => setAsk({ kind: "copy", from: copyFrom })}>
+                <button type="button" className="rt-btn" disabled={!copyFrom} onClick={() => setAsk({ kind: "copy", from: copyFrom })}>
                   {R.copy}
                 </button>
               </div>
@@ -517,6 +504,7 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
           </label>
         </div>
       </div>
+      {state("top")}
       {!wide && hint}
 
       {!anyShown && <p className="adm-meta">{R.nothing}</p>}
@@ -545,36 +533,13 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
                 {head && laterHead}
                 <div className="rt-gbox">
                   {item(g)}
-                  {isOpen(g) && panel(g)}
+                  {isOpen(g) ? panel(g) : state(g)}
                 </div>
               </div>
             ))}
           </div>
           {hist}
         </>
-      )}
-
-      {bar && (
-        <footer className="rt-save">
-          <p className={note?.bad ? "adm-err" : "rt-note"} role={note?.bad ? "alert" : "status"}>
-            {note ? (
-              note.text
-            ) : (
-              <>
-                <b>{R.changesN(changed.size + (roleChanged ? 1 : 0))}</b>
-                {` · ${changedWords()}`}
-              </>
-            )}
-          </p>
-          {dirty && (
-            <button type="button" className="rt-btn rt-undo" disabled={busy} onClick={undo}>
-              {R.undo}
-            </button>
-          )}
-          <button type="button" className="rt-btn rt-main" disabled={busy || !dirty} onClick={() => void save()}>
-            {A.save}
-          </button>
-        </footer>
       )}
 
       {ask?.kind === "role" && (

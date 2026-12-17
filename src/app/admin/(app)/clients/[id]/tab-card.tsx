@@ -3,10 +3,12 @@
 /**
  * «Карточка клиента»: two columns, as on the design board.
  *
- * Left, the form: every field of the client, saved together by the lime
- * «Сохранить» in the foot (the card asks before it is left with changes
- * that are not saved). The discount is stored and shown only: it changes
- * no price anywhere.
+ * Left, the form: every field of the client, saved together by itself a
+ * moment after the last change or when a field is left (autosave.tsx; Dim,
+ * 17.12.2026: no «Сохранить»). The foot says «Сохраняется…», the small
+ * green «Сохранено», or what to fix; the card asks before it is left with a
+ * change that could not be saved. The discount is stored and shown only:
+ * it changes no price anywhere.
  *
  * Right, what saves by itself, each thing at once: the photo (shrunk in the
  * browser before it is sent) and the comments (a dated history beside the
@@ -30,18 +32,18 @@ import { normalizePhone } from "@/lib/phone";
 import { LANG_NAMES } from "../../../copy";
 import { PlusIcon, XIcon } from "../../../icons";
 import { useA } from "../../../lang";
+import { SaveState, useAutoSave } from "../../autosave";
 import { useFrame } from "../../frame";
 import { shrinkPhoto } from "../../photo-shrink";
 import { addCommentAction, anonymiseClientAction, deleteClientAction, deleteCommentAction, removeClientPhotoAction, saveCardAction, uploadClientPhotoAction } from "../actions";
 import { CLIENTS_CHANGED, type CardFields } from "../card-fields";
-import { Ask, Switch, useCard, useFmt, useForgetOnLeave, useGuard } from "./parts";
+import { Ask, Switch, useCard, useFmt, useGuard } from "./parts";
 
 /** The library's limits (src/lib/admin/), handed down by the page. */
 export type CardLimits = { note: number; label: number; labels: number; cardNo: number; comment: number; message: number };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const WHOLE_RE = /^\d{1,3}$/;
-const same = (a: CardFields, b: CardFields) => JSON.stringify(a) === JSON.stringify(b);
 
 export function CardTab({
   initial,
@@ -73,22 +75,54 @@ export function CardTab({
   // what is saved, and what is in the fields
   const [base, setBase] = useState(initial);
   const [d, setD] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
-  // what to fix; with `other`, the client who has this phone already
-  const [err, setErr] = useState<{ text: string; other?: string } | null>(null);
+  // the phone was refused as another client's: who that is, for the way to his card
+  const [taken, setTaken] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   // «Обезличить», asked once «Удалить» was refused for his history
   const [anon, setAnon] = useState(false);
   const baseRef = useRef(base);
   baseRef.current = base;
-  const reset = useCallback(() => {
-    setD(baseRef.current);
-    setErr(null);
-  }, []);
-  const changed = !same(d, base);
-  useGuard("card", changed, reset);
-  useForgetOnLeave(() => setDone(false));
+  const reset = useCallback(() => setD(baseRef.current), []);
+
+  /** What cannot be saved, said before the server is asked. */
+  const check = (v: CardFields): string | null => {
+    if (!v.name.trim()) return A.auto.needName;
+    // masked for this login (no right to the card's phones and e-mail): shown, not changed, so not checked
+    if (card.may.contacts) {
+      if (v.phone.trim() && !normalizePhone(v.phone)) return A.visit.invalid("phone");
+      if (v.phone2.trim() && !normalizePhone(v.phone2)) return A.visit.invalid("phone2");
+      if (v.email.trim() && !EMAIL_RE.test(v.email.trim())) return A.visit.invalid("email");
+    }
+    if (!parseBirthday(v.birthday, today).ok) return A.visit.invalid("birthday");
+    const pct = v.discount.trim();
+    if (pct && (!WHOLE_RE.test(pct) || Number(pct) > 100)) return A.visit.invalid("discount");
+    return null;
+  };
+
+  // the form saves by itself (Dim, 17.12.2026), as the admin's other edits: no «Сохранить», the small
+  // green «Сохранено» where it was. A login that may change neither the card nor the note saves nothing
+  const may = card.may.edit || card.may.note;
+  const auto = useAutoSave<CardFields>(
+    d,
+    setD,
+    async (v) => {
+      const r = await saveCardAction(card.id, v);
+      if (!r.ok) {
+        setTaken(r.field === "phoneTaken" ? (r.clientId ?? null) : null);
+        return { ok: false, field: r.field, text: r.field === "phoneTaken" ? C.taken : undefined };
+      }
+      // as it was kept: the phone in full, the name without spare spaces (the fields keep what was typed)
+      setBase(r.card);
+      setTaken(null);
+      onSaved(r.card.name);
+      window.dispatchEvent(new Event(CLIENTS_CHANGED));
+      return { ok: true };
+    },
+    { check, label: K.tabs.card, off: !may || anonymisedAt != null },
+  );
+  // what could not be saved (a field to fix, no connection), or is waiting and cannot be, is asked about
+  // before the card is left; what is waiting and can be saved is sent as the card goes
+  useGuard("card", auto.phase === "bad" || auto.phase === "failed" || (auto.phase === "pending" && check(d) !== null), reset);
 
   if (anonymisedAt != null)
     return (
@@ -106,49 +140,7 @@ export function CardTab({
       </div>
     );
 
-  const set = (patch: Partial<CardFields>) => {
-    setD((cur) => ({ ...cur, ...patch }));
-    setDone(false);
-    setErr(null);
-  };
-
-  /** What cannot be saved, said before the server is asked. */
-  const check = (v: CardFields): string | null => {
-    if (!v.name.trim()) return A.auto.needName;
-    // masked for this login (no right to the card's phones and e-mail): shown, not changed, so not checked
-    if (card.may.contacts) {
-      if (v.phone.trim() && !normalizePhone(v.phone)) return A.visit.invalid("phone");
-      if (v.phone2.trim() && !normalizePhone(v.phone2)) return A.visit.invalid("phone2");
-      if (v.email.trim() && !EMAIL_RE.test(v.email.trim())) return A.visit.invalid("email");
-    }
-    if (!parseBirthday(v.birthday, today).ok) return A.visit.invalid("birthday");
-    const pct = v.discount.trim();
-    if (pct && (!WHOLE_RE.test(pct) || Number(pct) > 100)) return A.visit.invalid("discount");
-    return null;
-  };
-
-  const save = async () => {
-    if (busy) return;
-    const bad = check(d);
-    if (bad) return setErr({ text: bad });
-    setBusy(true);
-    setErr(null);
-    setDone(false);
-    try {
-      const r = await saveCardAction(card.id, d);
-      if (r.ok) {
-        // as it was kept: the phone in full, the name without spare spaces
-        setBase(r.card);
-        setD(r.card);
-        setDone(true);
-        onSaved(r.card.name);
-        window.dispatchEvent(new Event(CLIENTS_CHANGED));
-      } else setErr(r.field === "phoneTaken" ? { text: C.taken, other: r.clientId } : { text: A.visit.invalid(r.field) });
-    } catch {
-      setErr({ text: A.error });
-    }
-    setBusy(false);
-  };
+  const set = (patch: Partial<CardFields>) => setD((cur) => ({ ...cur, ...patch }));
 
   const remove = async () => {
     const r = await deleteClientAction(card.id);
@@ -181,9 +173,11 @@ export function CardTab({
             className="cc-left"
             noValidate
             onSubmit={(e) => {
+              // Enter sends what is waiting at once
               e.preventDefault();
-              void save();
+              auto.flush();
             }}
+            onBlur={auto.flush}
           >
             <label className="cc-field">
               <span>{A.visit.name}</span>
@@ -266,36 +260,23 @@ export function CardTab({
 
       <footer className="cc-foot">
         {card.may.del ? (
-          <button type="button" className="cc-btn" disabled={busy} onClick={() => setAsking(true)}>
+          <button type="button" className="cc-btn" onClick={() => setAsking(true)}>
             {A.remove}
           </button>
         ) : (
           <span />
         )}
-        <div className="cc-foot-end">
-          {err ? (
-            <p className="adm-err" role="alert">
-              {err.text}
-              {err.other && (
-                <>
-                  {" "}
-                  <Link href={`/admin/clients/${err.other}`} prefetch={false}>
-                    {C.openHim}
-                  </Link>
-                </>
-              )}
-            </p>
-          ) : (
-            <p className="cc-saved" role="status">
-              {done && !changed ? A.saved : ""}
-            </p>
-          )}
-          {(card.may.edit || card.may.note) && (
-            <button type="submit" form={form} className="cc-btn cc-btn-main" disabled={busy}>
-              {A.save}
-            </button>
-          )}
-        </div>
+        {/* where «Сохранить» was: «Сохраняется…», the green «Сохранено», or what to fix (with the way to the client who has the phone) */}
+        {may && (
+          <div className="cc-foot-end">
+            <SaveState auto={auto} />
+            {auto.phase === "bad" && taken && (
+              <Link className="cc-link" href={`/admin/clients/${taken}`} prefetch={false}>
+                {C.openHim}
+              </Link>
+            )}
+          </div>
+        )}
       </footer>
       {asking && <Ask title={K.deleteTitle} text={K.deleteAsk(base.name)} yes={K.deleteYes} onYes={remove} onClose={() => setAsking(false)} />}
       {anon && <Ask title={K.anonTitle} text={K.anonAsk(base.name)} yes={K.anonYes} onYes={anonymise} onClose={() => setAnon(false)} />}

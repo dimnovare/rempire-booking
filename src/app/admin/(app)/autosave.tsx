@@ -8,7 +8,9 @@
  *
  * What happened is said in two places:
  * - the part's own line, where the button used to be (`SaveState`):
- *   «Сохраняется…», «Сохранено», or what to fix. On a phone this line sits
+ *   «Сохраняется…», a tick and «Сохранено» in small green letters on every
+ *   screen (Dim, 17.12.2026: a small green note by what was changed, not a
+ *   toast), or what to fix. On a phone this line sits
  *   in the sheet's bottom bar with «Вернуть как было» and «Готово», so the
  *   bar is the message and nothing floats over the sheet;
  * - on a wide screen, where that line can be far below the field, one small
@@ -22,7 +24,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { useA } from "../lang";
 import { TickIcon } from "../icons";
 
-type Result = { ok: boolean; field?: string } | boolean;
+/** A save's answer: `field` names what to check; `text`, when the part words a refusal itself, is said as it is. */
+type Result = { ok: boolean; field?: string; text?: string } | boolean;
 type Phase = "idle" | "pending" | "saved" | "bad" | "failed";
 
 /** After the last change, before it is sent. */
@@ -94,11 +97,13 @@ export function useAutoSave<T>(value: T, set: (v: T) => void, save: (v: T) => Pr
     const sentKey = s.key;
     let ok = false;
     let field: string | undefined;
+    let said: string | undefined;
     let threw = false;
     try {
       const res = await s.save(s.value);
       ok = typeof res === "boolean" ? res : res.ok;
       field = typeof res === "object" && !res.ok ? res.field : undefined;
+      said = typeof res === "object" && !res.ok ? res.text : undefined;
     } catch {
       threw = true;
     }
@@ -115,7 +120,7 @@ export function useAutoSave<T>(value: T, set: (v: T) => void, save: (v: T) => Pr
     if (s.key !== sentKey) return void s.run();
     if (threw) return setPhase("failed");
     if (!ok) {
-      setText(field ? A.visit.invalid(field.split(":")[0]) : A.error);
+      setText(said || (field ? A.visit.invalid(field.split(":")[0]) : A.error));
       return setPhase("bad");
     }
     setPhase("saved");

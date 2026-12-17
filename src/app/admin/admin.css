@@ -787,9 +787,9 @@ button.cal-head:hover b { color: var(--accent); }
   /* in a card the button sits at the end of its part, small, on the right */
   .adm-pane .adm-savebar { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin: 2px 0 0; padding: 0; background: none; border: 0; }
   .adm-pane .adm-savebar > p, .adm-pane .adm-savebar > .adm-bar-row, .adm-pane .adm-savebar > .adm-auto { flex: 1 1 auto; }
+  /* the part's line says «Сохранено» in green here too, small (Dim, 17.12.2026: a small green note by what
+     was changed, not only the box at the bottom left) */
   .adm-auto-st { min-height: 40px; font-size: 13px; }
-  /* the box at the bottom left is the lit one here; the part's line stays grey */
-  .adm-auto-st .ok { color: var(--mute); }
   .adm-auto-act { min-height: 40px; font-size: 13px; }
   .adm-pane .adm-savebar .adm-btn { width: auto; min-height: 40px; padding: 0 14px; font-size: 13px; }
   /* «Добавить» is the quiet one: lime fills only the card that has changes to save */
@@ -1621,6 +1621,10 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .inv-new { border-top: 1px dashed rgba(0, 0, 0, .23); }
 .inv-new-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
 .inv-new-acts > p { flex: 1 1 200px; margin: 0; }
+/* the auto-save line where «Сохранить строку» was (17.12.2026), and «Сохранено» under the lines once a new one is on */
+.inv-new-acts > .adm-auto { flex: 1 1 auto; }
+.inv-added { padding: 0 12px; }
+.iv-dlg-foot > .adm-auto { flex: 1 1 auto; }
 .inv-lines-wrap > .inv-hint { padding: 8px 12px; border-bottom: 1px solid var(--iv-line); color: var(--iv-mute); }
 @container (min-width: 760px) {
   .inv-row, .inv-row.inv-row-head { display: grid; grid-template-columns: 140px minmax(0, 1fr) 130px 64px 64px 76px 100px 48px; gap: 0; align-items: center; min-height: 72px; padding: 0; }
