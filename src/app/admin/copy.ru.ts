@@ -1897,6 +1897,10 @@ export const ru = {
     visitsN: (n: number) => `записей: ${n}`,
     withBreak: "с перерывом",
     worksN: (n: number) => `работают: ${n}`,
+    // round 22 (board 14): the legend and the row at the foot
+    legendTitle: "Обозначения",
+    legend: { work: "Смена", vacation: "Отпуск", sick: "Больничный", holiday: "Праздник" },
+    onShift: "На смене",
     grid: "График смен",
     hint: "Нажмите на день, чтобы изменить его. Можно отметить несколько дней, и у разных сотрудников.",
     noStaff: "Нет работающих барберов.",

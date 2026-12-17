@@ -1801,6 +1801,10 @@ export const en: typeof ru = {
     visitsN: (n: number) => `bookings: ${n}`,
     withBreak: "with a break",
     worksN: (n: number) => `at work: ${n}`,
+    // round 22 (board 14): the legend and the row at the foot
+    legendTitle: "Legend",
+    legend: { work: "Shift", vacation: "Leave", sick: "Sick leave", holiday: "Holiday" },
+    onShift: "On shift",
     grid: "Shifts",
     hint: "Click a day to change it. Several days can be marked, of different team members too.",
     noStaff: "No working barbers.",

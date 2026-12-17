@@ -1800,6 +1800,10 @@ export const et: typeof ru = {
     visitsN: (n: number) => `broneeringuid: ${n}`,
     withBreak: "pausiga",
     worksN: (n: number) => `tööl: ${n}`,
+    // round 22 (board 14): the legend and the row at the foot
+    legendTitle: "Tähised",
+    legend: { work: "Vahetus", vacation: "Puhkus", sick: "Haigusleht", holiday: "Püha" },
+    onShift: "Tööl",
     grid: "Vahetuste graafik",
     hint: "Päeva muutmiseks vajutage sellele. Võib märkida mitu päeva, ka eri töötajatel.",
     noStaff: "Töötavaid barbereid ei ole.",

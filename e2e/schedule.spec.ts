@@ -20,7 +20,14 @@ import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, openFolds, sm
  * weeks, which other tests live in. Screenshots: e2e/.out/screens/
  * pc-schedule.png, pc-schedule-edit.png, pc-schedule-template.png and
  * <phone>-schedule.png.
+ *
+ * Round 22 (board 14): the days share the whole width (40px at the least,
+ * then the box scrolls), a shift reads «10–19» at 12px, a vacation is
+ * hatched and a sick day has a red edge, December's public holidays tint
+ * their columns, and «На смене» at the foot counts who works each day.
  */
+const hoursText = (from: string, to: string) => `${from.endsWith(":00") ? Number(from.slice(0, 2)) : from}–${to.endsWith(":00") ? Number(to.slice(0, 2)) : to}`;
+const WARN = "rgb(217, 45, 32)";
 const S = A.schedule;
 const TODAY = tallinnDate(0);
 /** The month the edits are made in: the fourth from now. */
@@ -110,37 +117,54 @@ test.describe("schedule", () => {
       expect(await look(".sc-month")).toMatchObject({ font: "500 16px/24px" });
       expect(await look('.sc-seg .jr-btn[aria-pressed="true"]')).toMatchObject({ h: 32, bg: INK, color: "rgb(255, 255, 255)" });
       expect(await look(".sc-box")).toMatchObject({ bg: "rgb(255, 255, 255)", radius: "8px" });
-      expect(await look(".sc-head .sc-staff")).toMatchObject({ w: 264, h: 83, font: "500 14px/20px" });
+      // (round 22: a 208px column of barbers and a 64px head, so the days get the width; at 1440 they are at their least, 40px)
+      expect(await look(".sc-head .sc-staff")).toMatchObject({ w: 208, h: 64, font: "500 14px/20px" });
       expect(await look(".sc-head .sc-total")).toMatchObject({ w: 91 });
       expect(await look(".sc-head .sc-total small")).toMatchObject({ font: "400 11px/14px", color: "rgb(113, 117, 127)" });
-      expect(await look(".sc-head .sc-day")).toMatchObject({ w: 38, h: 83 });
+      expect(await look(".sc-head .sc-day")).toMatchObject({ w: 40, h: 64 });
       expect(await look(".sc-chip")).toMatchObject({ w: 29, h: 40, radius: "6px" });
       expect(await look(".sc-chip b")).toMatchObject({ font: "500 14px/20px" });
       expect(await look(".sc-chip i")).toMatchObject({ font: "400 12px/16px" });
-      expect(await look(".sc-count")).toMatchObject({ font: "400 12px/16px", color: "rgb(154, 163, 177)" });
+      expect(await look(".sc-sum .sc-count")).toMatchObject({ h: 40 });
+      expect((await look(".sc-sum .sc-count")).font).toMatch(/^(600 13px|400 13px)\/16px$/);
       expect(await look(".sc-badge")).toMatchObject({ h: 20, bg: LIME_CHIP, radius: "10px" });
-      expect(await look(".sc-row:not(.sc-head) .sc-staff")).toMatchObject({ w: 264, h: 64 });
+      expect(await look(".sc-row:not(.sc-head) .sc-staff")).toMatchObject({ w: 208, h: 64 });
       expect(await look(".sc-ava")).toMatchObject({ w: 24, h: 24, radius: "4px" });
       expect(await look(".sc-name")).toMatchObject({ font: "500 12px/16px" });
       expect(await look(".sc-row:not(.sc-head) .sc-total")).toMatchObject({ w: 91, color: "rgb(113, 117, 127)", font: "400 12px/16px" });
-      expect(await look(".sc-cell")).toMatchObject({ w: 38, h: 64 });
-      expect(await look(".sc-cell.k-work .sc-shift")).toMatchObject({ w: 33, h: 60, bg: GREEN, color: GREEN_INK, radius: "4px", font: "500 8px/10px" });
+      expect(await look(".sc-cell")).toMatchObject({ w: 40, h: 64 });
+      // the hours at 12px, readable: «10–19» on one line, inside its 36px block
+      expect(await look(".sc-cell.k-work .sc-shift")).toMatchObject({ w: 36, h: 60, bg: GREEN, color: GREEN_INK, radius: "4px", font: "600 12px/16px" });
+      const fits = await root(page)
+        .locator(".sc-cell.k-work .sc-hours:not(.is-long)")
+        .first()
+        .evaluate((el) => el.scrollWidth <= (el.parentElement as HTMLElement).clientWidth);
+      expect(fits).toBe(true);
       // the line under a row
       expect(await root(page).locator(".sc-row").first().evaluate((el) => `${getComputedStyle(el).borderBottomWidth} ${getComputedStyle(el).borderBottomColor}`)).toBe("1px rgb(234, 238, 244)");
 
-      // a shift says its start and its end; a day of the demo's visits has their number at its foot
+      // a shift says its start and its end, «10–19» (minutes: «10:30» over «19:00»); a day of the demo's visits has their number at its foot
       const shift = root(page).locator(".sc-cell.k-work").first();
-      expect((await shift.locator(".sc-shift > span").allInnerTexts()).slice(0, 2).join(" ")).toMatch(/^\d{2}:\d{2} \d{2}:\d{2}$/);
+      expect(await shift.locator(".sc-hours").innerText()).toMatch(/^\d{1,2}(:\d{2})?[–\n]\d{1,2}(:\d{2})?$/);
       // any working day with visits: today may be a day the salon is closed (the demo's
       // visits are seeded today whatever the day is, and a day off shows no count)
       await expect(root(page).locator(".sc-cell.k-work .sc-n").filter({ hasText: /^\d+$/ }).first()).toHaveCSS("color", "rgb(41, 194, 53)");
-      // «Итого»: his shifts and hours of the month, and how many work each day in the head
+      // «Итого»: his shifts and hours of the month; «На смене» at the foot: how many work each day, red below four
       const renat = rowOf(page, "renat");
       const worked = await renat.locator(".sc-cell.k-work").count();
       await expect(renat.locator(".sc-total span").first()).toHaveText(S.shifts(worked));
       await expect(renat.locator(".sc-total span").last()).toHaveText(/^[\d,]+ ч$/);
-      const works = await root(page).locator(`.sc-row:not(.sc-head) .sc-cell.k-work[data-date="${TODAY}"]`).count();
-      await expect(root(page).locator(`.sc-head .sc-day[data-date="${TODAY}"] .sc-count`)).toHaveText(works ? String(works) : "–");
+      await expect(root(page).locator(".sc-sum .sc-staff")).toHaveText(S.onShift);
+      await expect(root(page).locator(".sc-sum .sc-count")).toHaveCount(days.length);
+      for (const d of [TODAY, days[0], days[days.length - 1]]) {
+        const works = await root(page).locator(`.sc-row:not(.sc-head) .sc-cell.k-work[data-date="${d}"]`).count();
+        const sum = root(page).locator(`.sc-sum .sc-count[data-date="${d}"]`);
+        await expect(sum, d).toHaveText(works ? String(works) : "–");
+        if (works && works < 4) await expect(sum, d).toHaveCSS("color", WARN);
+        if (works >= 4) await expect(sum, d).toHaveCSS("color", INK);
+      }
+      // the legend: what the four looks mean
+      await expect(bar(page).getByRole("list", { name: S.legendTitle }).getByRole("listitem")).toHaveText([S.legend.work, S.legend.vacation, S.legend.sick, S.legend.holiday]);
 
       // the barbers and «Итого» stay in place while the days scroll; the page itself does not scroll sideways
       const box = root(page).locator(".sc-box");
@@ -149,10 +173,34 @@ test.describe("schedule", () => {
       await box.evaluate((el) => el.scrollTo({ left: 400 }));
       const after = await Promise.all([renat.locator(".sc-staff").boundingBox(), renat.locator(".sc-total").boundingBox()]);
       expect(after.map((b) => Math.round(b!.x))).toEqual(before.map((b) => Math.round(b!.x)));
-      expect(Math.round(after[1]!.x - after[0]!.x)).toBe(264);
+      expect(Math.round(after[1]!.x - after[0]!.x)).toBe(208);
       await box.evaluate((el) => el.scrollTo({ left: 0 }));
       await expectNoSideScroll(page);
       await shot(page, "pc-schedule");
+
+      /* ---- Full HD: the month fills the width, no room left over, no scroll; December's holidays tint their columns ---- */
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      const dec = `${TODAY.slice(0, 4)}-12-01`;
+      await open(page, `?d=${dec}`);
+      const wide = await box.evaluate((el) => {
+        const grid = el.querySelector(".sc-grid") as HTMLElement;
+        const last = el.querySelector(".sc-head .sc-day:last-child") as HTMLElement;
+        return { scroll: el.scrollWidth - el.clientWidth, gap: Math.round(el.getBoundingClientRect().right - last.getBoundingClientRect().right), grid: Math.round(grid.getBoundingClientRect().width - el.clientWidth), day: Math.round(last.getBoundingClientRect().width) };
+      });
+      expect(wide.scroll).toBeLessThanOrEqual(0);
+      expect(Math.abs(wide.gap)).toBeLessThanOrEqual(1);
+      expect(Math.abs(wide.grid)).toBeLessThanOrEqual(1);
+      expect(wide.day).toBeGreaterThanOrEqual(42);
+      // 24, 25 and 26 December are Estonia's public holidays (src/lib/holidays.ts): the head says so, the column is pale red
+      const xmas = `${TODAY.slice(0, 4)}-12-25`;
+      const xhead = root(page).locator(`.sc-head .sc-day[data-date="${xmas}"]`);
+      await expect(xhead).toHaveClass(/is-holiday/);
+      await expect(xhead).toHaveAttribute("title", /\S/);
+      await expect(xhead.locator(".sc-chip")).toHaveCSS("color", WARN);
+      expect(await root(page).locator(`.sc-head .sc-day.is-holiday`).count()).toBeGreaterThanOrEqual(3);
+      await expect(root(page).locator(`.sc-head .sc-day[data-date="${TODAY.slice(0, 4)}-12-10"]`)).not.toHaveClass(/is-holiday/);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await open(page);
 
       /* ---- the month arrows, «Сегодня», «Неделя | Месяц» ---- */
       // (each arrow goes from the month that shows: the next click waits for it)
@@ -278,13 +326,12 @@ test.describe("schedule", () => {
       await expect(panel(page)).toHaveCount(0);
       await expect(c).toHaveAttribute("data-kind", "work");
       await expect(c).toHaveAttribute("aria-pressed", "false");
-      // green after a reload, with its hours on two lines
+      // green after a reload, its hours on one line
       await page.reload();
       await hydrated(page);
       await expect(c).toHaveAttribute("data-kind", "work");
       await expect(c.locator(".sc-shift")).toHaveCSS("background-color", GREEN);
-      await expect(c.locator(".sc-shift > span").first()).toHaveText("10:00");
-      await expect(c.locator(".sc-shift > span").nth(1)).toHaveText("18:00");
+      await expect(c.locator(".sc-hours")).toHaveText(hoursText("10:00", "18:00"));
       await expect(c.locator(".sc-dot")).toHaveCount(0);
 
       /* ---- the same day gets a break: the dot ---- */
@@ -310,7 +357,7 @@ test.describe("schedule", () => {
       await expect(c).toHaveAttribute("aria-pressed", "false");
       await expect(c.locator(".sc-dot")).toBeVisible();
 
-      /* ---- a vacation day and a sick day: their own pale colours and a short word ---- */
+      /* ---- a vacation day hatched, a sick day with a red edge, each with a short word ---- */
       const away = freeDay("milena", 1);
       await cell(page, "milena", away).click();
       await panel(page).getByLabel(S.kind).selectOption("vacation");
@@ -319,13 +366,15 @@ test.describe("schedule", () => {
       await panel(page).getByRole("button", { name: A.save, exact: true }).click();
       await expect(cell(page, "milena", away)).toHaveAttribute("data-kind", "vacation");
       await expect(cell(page, "milena", away).locator(".sc-shift")).toHaveText(S.short.vacation);
-      await expect(cell(page, "milena", away).locator(".sc-shift")).toHaveCSS("background-color", "rgb(230, 225, 253)");
+      await expect(cell(page, "milena", away).locator(".sc-shift")).toHaveCSS("background-image", /repeating-linear-gradient/);
       await cell(page, "milena", away).click();
       await expect(panel(page).getByLabel(S.kind)).toHaveValue("vacation");
       await panel(page).getByLabel(S.kind).selectOption("sick");
       await panel(page).getByRole("button", { name: A.save, exact: true }).click();
       await expect(cell(page, "milena", away).locator(".sc-shift")).toHaveText(S.short.sick);
-      await expect(cell(page, "milena", away).locator(".sc-shift")).toHaveCSS("background-color", "rgb(255, 228, 229)");
+      await expect(cell(page, "milena", away).locator(".sc-shift")).toHaveCSS("background-image", "none");
+      await expect(cell(page, "milena", away).locator(".sc-shift")).toHaveCSS("color", WARN);
+      await expect(cell(page, "milena", away).locator(".sc-shift")).toHaveCSS("box-shadow", /inset/);
       // and a day off again
       await cell(page, "milena", away).click();
       await panel(page).getByLabel(S.kind).selectOption("off");
@@ -354,15 +403,14 @@ test.describe("schedule", () => {
       await expect(panel(page)).toHaveCount(0);
       for (const d of week) {
         await expect(cell(page, "slava", d), d).toHaveAttribute("data-kind", "work");
-        await expect(cell(page, "slava", d).locator(".sc-shift > span").first()).toHaveText("11:00");
-        await expect(cell(page, "slava", d).locator(".sc-shift > span").nth(1)).toHaveText("20:00");
+        await expect(cell(page, "slava", d).locator(".sc-hours")).toHaveText(hoursText("11:00", "20:00"));
       }
       // the week after is as it was
       await expect(rowOf(page, "slava").locator(`.sc-cell[data-date="${addDays(monday, 7)}"]`)).toHaveAttribute("aria-label", before!);
       // and it is still there after a reload
       await page.reload();
       await hydrated(page);
-      await expect(rowOf(page, "slava").locator(".sc-cell.k-work").filter({ hasText: "11:00" })).toHaveCount(7);
+      await expect(rowOf(page, "slava").locator(".sc-cell.k-work").filter({ hasText: hoursText("11:00", "20:00") })).toHaveCount(7);
       // «По сменам» has its own fields
       await cell(page, "slava", monday).click();
       await panel(page).getByRole("button", { name: S.modes.shifts, exact: true }).click();
@@ -487,7 +535,9 @@ test.describe("schedule", () => {
     await expect(toast(page).filter({ hasText: S.saved(1) })).toBeVisible();
     await expect(panel(page)).toHaveCount(0);
     await expect(c).toHaveAttribute("data-kind", "work");
-    await expect(c.locator(".sc-shift > span").first()).toHaveText("12:00");
+    await expect(c.locator(".sc-hours")).toHaveText(/^12–/);
+    // the legend is under the grid on a phone
+    await expect(root(page).locator(".sc > .sc-legend").getByRole("listitem")).toHaveCount(4);
     // and «Отмена» in the bar drops a mark without opening anything
     const next = cell(page, barber.slug, freeDay(barber.slug, 1));
     await next.click();

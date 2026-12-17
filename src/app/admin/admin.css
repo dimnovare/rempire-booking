@@ -2706,8 +2706,10 @@ th.n .iv-sort { flex-direction: row-reverse; }
    work in #9aa3b1; a shift a 33 × 60 block (#cdf4cd, 4px corners, 8px/10px 500 #19803b) with the day's
    visits at its foot on the left and a 4px dot on the right for a break (#29c235). Ours: a vacation and a
    sick day in their own pale colours with a short word, a marked cell with a dark frame, the panel.
-   Its own classes (sc-). A phone: the same grid in its own box, a narrower column of barbers. */
-.sc { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+   Its own classes (sc-). A phone: the same grid in its own box, a narrower column of barbers.
+   Round 22 (board 14): the days share the width, «10–19» at 12px, kinds of days apart, «На смене» at the
+   foot; what is new is in schedule/schedule.css, the shift's green is --sc-work here. */
+.sc { --sc-work: #cdf4cd; --sc-work-ink: #19803b; --sc-work-dot: #29c235; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .sc.is-pending .sc-box { opacity: .6; transition: opacity .2s .15s; }
 .sc-top { flex-wrap: wrap; }
 .sc-print { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 2px solid #e0e3eb; border-radius: 8px; background: #fff; color: #2b3134; font: 500 12px/16px var(--body); white-space: nowrap; }
@@ -2743,10 +2745,10 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .sc-hint { margin: -4px 0 0; }
 /* the grid */
 .sc-box { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; background: #fff; border-radius: 8px; }
-.sc-grid { --staff-w: 140px; --total-w: 72px; min-width: max-content; color: #2b3134; font: 400 12px/16px var(--body); }
+.sc-grid { --staff-w: 140px; --total-w: 72px; --day-min: 40px; min-width: calc(var(--staff-w) + var(--total-w) + var(--days) * var(--day-min)); color: #2b3134; font: 400 12px/16px var(--body); }
 /* (the line is under the row's 64px, as on the board: a cell is 2 + 60 + 2) */
 .sc-row { box-sizing: content-box; display: flex; height: 64px; border-bottom: 1px solid #eaeef4; }
-.sc-row.sc-head { height: 83px; }
+.sc-row.sc-head { height: 64px; }
 .sc-staff { position: sticky; left: 0; z-index: 2; flex: 0 0 var(--staff-w); min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; background: #fff; }
 .sc-head .sc-staff { font: 500 14px/20px var(--body); }
 .sc-badge { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: var(--lime); font: 400 12px/20px var(--body); text-align: center; }
@@ -2760,28 +2762,28 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .sc-head .sc-total { color: #2b3134; }
 .sc-head .sc-total b { font: 500 14px/20px var(--body); }
 .sc-head .sc-total small { color: #71757f; font: 400 11px/14px var(--body); }
-.sc-day { flex: 0 0 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.sc-day { flex: 1 0 var(--day-min); min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .sc-chip { width: 29px; height: 40px; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .sc-chip b { font: 500 14px/20px var(--body); }
 .sc-chip i { font: normal 400 12px/16px var(--body); }
 .sc-day.is-weekend .sc-chip { color: #f96065; }
 .sc-day.is-today { background: var(--lime-faint); }
 .sc-day.is-today .sc-chip { background: var(--lime); }
-.sc-count { color: #9aa3b1; font: 400 12px/16px var(--body); }
-.sc-cell { flex: 0 0 38px; display: block; height: 100%; padding: 2px; }
+.sc-count { color: var(--fg); font: 600 13px/16px var(--body); font-variant-numeric: tabular-nums; }
+.sc-cell { flex: 1 0 var(--day-min); min-width: 0; display: block; height: 100%; padding: 2px; }
 .sc-cell.is-today { background: var(--lime-faint); }
 button.sc-cell:not(.is-on):hover { background: #f0f3f8; }
 /* a marked cell: a dark frame on a pale lime ground */
 .sc-cell.is-on { background: var(--lime-bg); box-shadow: inset 0 0 0 2px #2b3134; }
 .adm button.sc-cell:focus-visible { outline-offset: -2px; }
-.sc-shift { width: 33px; height: 60px; border-radius: 4px; padding: 6px 2px 2px; display: flex; flex-direction: column; align-items: center; background: #cdf4cd; color: #19803b; font: 500 8px/10px var(--body); }
-.sc-foot { align-self: stretch; min-height: 10px; margin-top: auto; padding: 0 2px; display: flex; justify-content: space-between; align-items: center; color: #29c235; }
+.sc-shift { width: 100%; height: 60px; border-radius: 4px; padding: 4px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--sc-work); color: var(--sc-work-ink); font: 600 12px/16px var(--body); font-variant-numeric: tabular-nums; }
+.sc-foot { min-height: 14px; display: flex; justify-content: center; align-items: center; gap: 3px; color: var(--sc-work-dot); font: 500 11px/14px var(--body); }
 .sc-n { font-style: normal; }
-.sc-dot { flex: none; width: 4px; height: 4px; margin-left: auto; border-radius: 50%; background: #29c235; }
-/* a vacation and a sick day: their own pale colours and a short word */
-.sc-cell:is(.k-vacation, .k-sick) .sc-shift { justify-content: center; padding: 2px; }
-.sc-cell.k-vacation .sc-shift { background: #e6e1fd; color: #4a32cf; }
-.sc-cell.k-sick .sc-shift { background: #ffe4e5; color: #c7252b; }
+.sc-dot { flex: none; width: 4px; height: 4px; border-radius: 50%; background: var(--sc-work-dot); }
+/* a vacation hatched, a sick day with a red edge (round 22): a day off stays empty */
+.sc-cell:is(.k-vacation, .k-sick) .sc-shift { padding: 2px; font: 500 10px/12px var(--body); }
+.sc-cell.k-vacation .sc-shift { background: repeating-linear-gradient(135deg, var(--line-2) 0 3px, var(--raise) 3px 7px); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--mute); }
+.sc-cell.k-sick .sc-shift { background: var(--raise); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--warn) 50%, transparent); color: var(--warn); }
 /* a week: the seven days share the width */
 .sc-box.is-week :is(.sc-day, .sc-cell) { flex: 1 0 38px; }
 .sc-box.is-week .sc-shift { width: 100%; }
@@ -2820,7 +2822,7 @@ button.sc-cell:not(.is-on):hover { background: #f0f3f8; }
   .sc .adm-h1 { font: 500 20px/24px var(--body); }
   .sc-bar { margin-top: 24px; }
   .sc-box { margin-top: 16px; }
-  .sc-grid { --staff-w: 264px; --total-w: 91px; }
+  .sc-grid { --staff-w: 208px; --total-w: 91px; }
   .sc-staff { padding: 0 16px; }
   .sc-total { position: sticky; left: var(--staff-w); z-index: 2; }
 }

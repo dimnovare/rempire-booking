@@ -24,6 +24,14 @@
  * the browser tab's own (tab-state.ts). The month and the view are in the
  * address: a reload shows the same grid. «Печать» is the browser's own
  * print, with a stylesheet that fits the grid on a landscape page.
+ *
+ * Round 22 (board 14, «the month, readable»): the days share the whole
+ * width (40px at the least, then the grid scrolls); a shift says «10–19»
+ * at 12px on one line (minutes on two lines), the visits under it; a
+ * vacation is hatched, a sick day has a red edge, a day off stays empty;
+ * a public holiday from «Праздники» tints its column; how many work each
+ * day is a row «На смене» at the foot (the cog's second switch), red when
+ * fewer than four (or than all shown) work. Its own CSS: schedule.css.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,12 +46,22 @@ import { Pop } from "../pop";
 import { Titled } from "../star";
 import { useTabState } from "../tab-state";
 import { CopyDialog, EditPanel, type Picked } from "./schedule-panel";
+import "./schedule.css";
 
 const noon = (date: string) => new Date(`${date}T12:00:00Z`);
 const keyOf = (c: Picked) => `${c.staffId}:${c.date}`;
+/** «10:00» → «10», «10:30» stays */
+const hourOf = (t: string) => (t.endsWith(":00") ? String(Number(t.slice(0, 2))) : t);
+/** «На смене» is red below this many (or below all the barbers shown, when fewer are) */
+const FEW_ON_SHIFT = 4;
+
+/** A day of the salon's holidays that are on: its names, and whether one is a public holiday. */
+export type ScheduleHoliday = { name: string; public: boolean };
 
 export type ScheduleViewProps = {
   data: ScheduleData;
+  /** date → the day's holidays (only days that have one) */
+  holidays: Record<string, ScheduleHoliday>;
   view: "month" | "week";
   /** the day the address names: its month or its week is shown */
   date: string;
@@ -53,7 +71,7 @@ export type ScheduleViewProps = {
   may: { edit: boolean };
 };
 
-export function ScheduleView({ data, view, date, today, may }: ScheduleViewProps) {
+export function ScheduleView({ data, holidays, view, date, today, may }: ScheduleViewProps) {
   const A = useA();
   const S = A.schedule;
   const frame = useFrame();
@@ -131,6 +149,20 @@ export function ScheduleView({ data, view, date, today, may }: ScheduleViewProps
   const menuOf = menu ? data.staff.find((s) => s.id === menu.staffId) : undefined;
   const copyFrom = copyFor ? data.staff.find((s) => s.id === copyFor) : undefined;
   const panel = shown.length > 0;
+  // a public holiday tints its column; any holiday names itself on the day's head
+  const holClass = (d: string) => (holidays[d]?.public ? " is-holiday" : "");
+  const few = Math.min(FEW_ON_SHIFT, rows.length);
+  /** what the colours mean: in the toolbar from 900px, under the grid on a phone */
+  const legend = (where: string) => (
+    <ul className={`sc-legend ${where}`} aria-label={S.legendTitle}>
+      {(["work", "vacation", "sick", "holiday"] as const).map((k) => (
+        <li key={k}>
+          <i className={`sc-sw k-${k}`} aria-hidden="true" />
+          {S.legend[k]}
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <div className={`sc${panel ? " has-panel" : ""}${pending ? " is-pending" : ""}`}>
@@ -192,6 +224,7 @@ export function ScheduleView({ data, view, date, today, may }: ScheduleViewProps
         <button type="button" className="jr-btn" onClick={() => go(today)}>
           {S.today}
         </button>
+        {legend("only-wide")}
         <span className="sc-space" />
         <div className="sc-seg" role="group" aria-label={S.view}>
           <button type="button" className="jr-btn" aria-pressed={view === "week"} onClick={() => view !== "week" && go(dates.includes(today) ? today : dates[0], "week")}>
@@ -236,19 +269,15 @@ export function ScheduleView({ data, view, date, today, may }: ScheduleViewProps
                 </div>
               )}
               {dates.map((d) => {
-                const works = rows.filter((s) => s.cells[d]?.kind === "work").length;
                 const wd = isoWeekday(d);
+                const hol = holidays[d];
                 return (
-                  <div key={d} className={`sc-day${d === today ? " is-today" : ""}${wd > 5 ? " is-weekend" : ""}`} data-date={d}>
+                  <div key={d} className={`sc-day${d === today ? " is-today" : ""}${wd > 5 ? " is-weekend" : ""}${holClass(d)}`} data-date={d} title={hol?.name}>
                     <span className="sc-chip">
                       <b>{Number(d.slice(8))}</b>
                       <i>{wdFmt.format(noon(d))}</i>
                     </span>
-                    {showCounts && (
-                      <span className="sc-count" title={S.worksN(works)}>
-                        {works || "–"}
-                      </span>
-                    )}
+                    {hol && <span className="sr">{hol.name}</span>}
                   </div>
                 );
               })}
@@ -282,14 +311,17 @@ export function ScheduleView({ data, view, date, today, may }: ScheduleViewProps
                   )}
                   {dates.map((d) => {
                     const c = s.cells[d];
-                    if (!c) return <div key={d} className="sc-cell" />;
+                    if (!c) return <div key={d} className={`sc-cell${holClass(d)}`} />;
                     const on = marked.has(`${s.id}:${d}`);
-                    const cls = `sc-cell k-${c.kind}${d === today ? " is-today" : ""}${on ? " is-on" : ""}`;
+                    const cls = `sc-cell k-${c.kind}${d === today ? " is-today" : ""}${holClass(d)}${on ? " is-on" : ""}`;
+                    // «10–19» on one line; a start or an end with minutes puts the two on two lines
+                    const from = c.kind === "work" ? hourOf(c.spans[0][0]) : "";
+                    const to = c.kind === "work" ? hourOf(c.spans[c.spans.length - 1][1]) : "";
+                    const long = from.length + to.length > 5;
                     const inner =
                       c.kind === "work" ? (
                         <span className="sc-shift">
-                          <span>{c.spans[0][0]}</span>
-                          <span>{c.spans[c.spans.length - 1][1]}</span>
+                          <span className={`sc-hours${long ? " is-long" : ""}`}>{long ? [<span key="a">{from}</span>, <span key="b">{to}</span>] : `${from}–${to}`}</span>
                           <span className="sc-foot">
                             <i className="sc-n">{c.visits || ""}</i>
                             {c.spans.length > 1 && <i className="sc-dot" />}
@@ -300,7 +332,8 @@ export function ScheduleView({ data, view, date, today, may }: ScheduleViewProps
                           <span>{S.short[c.kind]}</span>
                         </span>
                       );
-                    const label = S.cell(s.name, A.frame.day(noon(d)), cellText(c));
+                    const hol = holidays[d];
+                    const label = S.cell(s.name, A.frame.day(noon(d)), cellText(c) + (hol ? ` · ${hol.name}` : ""));
                     return may.edit ? (
                       <button key={d} type="button" className={cls} data-date={d} data-kind={c.kind} data-visits={c.visits} data-break={c.spans.length > 1 ? "" : undefined} aria-pressed={on} aria-label={label} title={label} onClick={() => toggle({ staffId: s.id, date: d })}>
                         {inner}
@@ -314,9 +347,27 @@ export function ScheduleView({ data, view, date, today, may }: ScheduleViewProps
                 </div>
               );
             })}
+            {/* «На смене»: how many of the barbers shown work each day */}
+            {showCounts && (
+              <div className="sc-sum">
+                <div className="sc-staff">
+                  <span>{S.onShift}</span>
+                </div>
+                {showTotals && <div className="sc-gap" />}
+                {dates.map((d) => {
+                  const works = rows.filter((s) => s.cells[d]?.kind === "work").length;
+                  return (
+                    <div key={d} className={`sc-day sc-count${d === today ? " is-today" : ""}${holClass(d)}${!works ? " is-none" : works < few ? " is-few" : ""}`} data-date={d} title={S.worksN(works)}>
+                      {works || "–"}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
+      {data.staff.length > 0 && legend("only-narrow")}
 
       {/* a phone: what is marked, and the way into the sheet */}
       {panel && !sheetOpen && (
