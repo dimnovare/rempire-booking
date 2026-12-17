@@ -143,6 +143,20 @@ export function DateKindPick({ value, onChange }: { value: DateKind; onChange: (
   );
 }
 
+/**
+ * A chip with its count (round 22, board 18; «Сообщения» had them first,
+ * round 21): the status and the source on «Записи», the channel on
+ * «Сообщения». Pressed is the pick, dark. From 900px a row of them wraps;
+ * on a phone they are one row that scrolls sideways (`.rb-scroll`).
+ */
+export function CountChip({ label, n, on, onClick, className }: { label: string; n: number; on: boolean; onClick: () => void; className?: string }) {
+  return (
+    <button type="button" className={`rb-chip${className ? ` ${className}` : ""}`} aria-pressed={on} onClick={onClick}>
+      {label} <span className="num">{n}</span>
+    </button>
+  );
+}
+
 /** Under the list, from 900px: «1–25 из 663», how many a page, and the pager. */
 export function ListFoot({
   total,

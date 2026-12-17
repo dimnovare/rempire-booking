@@ -8,14 +8,19 @@
  * «Найдено N» beside it; on the right «Отменить выбранные» and «Операции с
  * Excel». Then the bar: the period first («Сегодня · Неделя · Месяц» or the
  * dates), «по дате визита / по дате создания», the client's name or phone;
- * under it the barber, who made it, cancelled or not, the status, the
- * source and the services. Every change asks at once (the search a moment
- * after the typing stops); there is no «Показать». The table: a tick per
+ * under it the barber, who made it and the services; under them the status
+ * and the source as chips with their counts (round 22, board 18), one pick
+ * a row: «Все · Без отменённых · Записан · Клиент подтвердил · Пришёл · Не
+ * пришёл · Отменён» and «Все · Онлайн-запись · Салон · Импорт». A chip says
+ * the word of the pill of the rows it finds; each row's counts leave out its
+ * own pick (src/lib/admin/records.ts). Every change asks at once (the search
+ * a moment after the typing stops); there is no «Показать». The table: a tick per
  * row, the status and the source as chips, a pencil at its end; under it
  * «1–25 из N», the page size and the pager.
  *
  * **A phone:** a row per visit, the filters in a sheet behind «Фильтры»
- * with «Показать», no ticks, no file.
+ * with «Показать», no ticks, no file; above the list the same chips in one
+ * row that scrolls sideways, with one «Все» for both.
  *
  * The first page comes from the server with the page; every other question
  * is asked by an action and kept here: what is typed is a client's name or
@@ -33,7 +38,20 @@
  * did not and why.
  */
 import { useEffect, useRef, useState } from "react";
-import { RECORD_CANCELLED, RECORD_PAGE_SIZES, RECORD_SOURCES, RECORD_STATUSES, type RecordQuery } from "@/lib/admin/record-filter";
+import {
+  RECORD_CANCELLED,
+  RECORD_PAGE_SIZES,
+  RECORD_SOURCE_CHIPS,
+  RECORD_SOURCES,
+  RECORD_STATUS_CHIPS,
+  RECORD_STATUSES,
+  recordStatusOf,
+  statusChipAsks,
+  statusChipOf,
+  type RecordQuery,
+  type RecordSourceChip,
+  type RecordStatusChip,
+} from "@/lib/admin/record-filter";
 import type { RecordList, RecordRow, RecordsMay, VisitForSheet } from "@/lib/admin/records";
 import { shownName } from "@/lib/client-anon";
 import { cap } from "../../copy.shared";
@@ -42,7 +60,7 @@ import { useA } from "../../lang";
 import { VisitWindow } from "../visit-window";
 import { useFrame } from "../frame";
 import { Pop } from "../pop";
-import { DateKindPick, ListFoot, PeriodPick, type DateKind, type Span } from "../report-bar";
+import { CountChip, DateKindPick, ListFoot, PeriodPick, type DateKind, type Span } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { cancelRecordsAction, listRecordsAction, openVisitAction } from "./actions";
@@ -204,7 +222,8 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
   /** «Чт, 19.11, 18:15» */
   const when = (ms: number) => `${cap(wd.format(ms))}, ${dm.format(ms)}, ${hm.format(ms)}`;
   const madeBy = (v: RecordRow) => (v.by.kind === "client" ? R.madeByClient : v.by.kind === "user" ? v.by.name : v.by.kind === "import" ? R.madeByImport : R.madeBySalon);
-  const statusOf = (v: RecordRow) => A.visit.status[v.status] ?? v.status;
+  // the pill says what the status chip that finds the row says (round 22, board 18): «Записан», «Клиент подтвердил»…
+  const statusOf = (v: RecordRow) => (v.status === "pending" ? A.visit.status.pending : R.chips[recordStatusOf(v.status, v.confirmed)]) ?? A.visit.status[v.status] ?? v.status;
   const sourceOf = (v: RecordRow) => R.sources[v.source] ?? v.source;
   const servicesOf = (v: RecordRow) => v.services.map((s) => A.pick(s)).join("; ");
 
@@ -235,13 +254,27 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
     staff: pick(R.staff, q.staffId, (staffId) => put({ staffId }), R.allStaff, staff.map((s) => [s.id, s.name] as const)),
     by: pick(R.by, q.by, (by) => put({ by }), R.byAll, [["client", R.byClient] as const, ...makers.map((m) => [m.id, m.name] as const)]),
     cancelled: pick(R.cancelled, q.cancelled, (cancelled) => put({ cancelled }), null, RECORD_CANCELLED.map((c) => [c, R.cancelledOf[c]] as const)),
-    status: pick(R.status, q.status, (status) => put({ status }), R.allStatuses, RECORD_STATUSES.map((s) => [s, R.statuses[s]] as const)),
+    status: pick(R.status, q.status, (status) => put({ status }), R.allStatuses, RECORD_STATUSES.map((s) => [s, R.chips[s]] as const)),
     source: pick(R.source, q.source, (source) => put({ source }), R.allSources, RECORD_SOURCES.map((s) => [s, R.sources[s]] as const)),
   });
   const wideMenus = menus(asked, change);
   const sheetMenus = menus(draft, set);
   const toggled = (ids: string[], id: string) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
   const periodLabels = kind === "visit" ? { from: R.visitFrom, to: R.visitTo } : { from: R.createdFrom, to: R.createdTo };
+
+  /* ---------- the status and the source as chips with their counts (round 22, board 18) ---------- */
+
+  // one pick a row, as the filter takes one status and one source; a picked chip again is its row's «Все»
+  const statusChip = statusChipOf(asked);
+  const pickStatus = (k: RecordStatusChip) => change(statusChipAsks(k === statusChip ? "all" : k));
+  const pickSource = (k: RecordSourceChip) => change({ source: k === "all" || k === asked.source ? "" : k });
+  const chipWord = (k: RecordStatusChip) => (k === "all" ? R.chipAll : k === "live" ? R.chipLive : R.chips[k]);
+  const statusChips = (withAll: boolean) =>
+    RECORD_STATUS_CHIPS.filter((k) => withAll || k !== "all").map((k) => <CountChip key={k} label={chipWord(k)} n={data.counts.status[k]} on={statusChip === k} onClick={() => pickStatus(k)} />);
+  const sourceChips = (withAll: boolean) =>
+    RECORD_SOURCE_CHIPS.filter((k) => withAll || k !== "all").map((k) => (
+      <CountChip key={k} label={k === "all" ? R.chipAll : R.sources[k]} n={data.counts.source[k]} on={(asked.source || "all") === k} onClick={() => pickSource(k)} />
+    ));
 
   return (
     <div className="rc">
@@ -314,9 +347,6 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
         <div className="rb-line">
           {wideMenus.staff}
           {wideMenus.by}
-          {wideMenus.cancelled}
-          {wideMenus.status}
-          {wideMenus.source}
           <Pop
             kind="menu"
             name={R.services}
@@ -344,6 +374,29 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
             }
           </Pop>
         </div>
+        {/* the status and the source as chips with their counts, one pick a row */}
+        <div className="rb-line rb-chips">
+          <div className="rb-chip-row" role="group" aria-label={R.status}>
+            <span className="rb-cl" aria-hidden="true">
+              {R.chipsStatus}
+            </span>
+            {statusChips(true)}
+          </div>
+          <div className="rb-chip-row" role="group" aria-label={R.source}>
+            <span className="rb-cl" aria-hidden="true">
+              {R.source}
+            </span>
+            {sourceChips(true)}
+          </div>
+        </div>
+      </div>
+
+      {/* a phone: the same chips in one row that scrolls sideways, one «Все» for both */}
+      <div className="rb-scroll only-narrow" role="group" aria-label={R.chipsBoth}>
+        <CountChip label={R.chipAll} n={data.counts.any} on={statusChip === "all" && !asked.source} onClick={() => change({ ...statusChipAsks("all"), source: "" })} />
+        {statusChips(false)}
+        <span className="rb-vsep" aria-hidden="true" />
+        {sourceChips(false)}
       </div>
 
       {filtersOpen && (

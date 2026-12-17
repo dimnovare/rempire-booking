@@ -43,10 +43,10 @@ import { addDays, startOfDay, todayIn } from "../tz";
 import { excelSerial, writeXlsx, type XCell } from "../xlsx";
 import { calendarFor, calendarMay, loadVisitData, type CalendarData, type CalMay } from "./calendar";
 import { seenClientsSql } from "./client-scope";
-import { cleanRecords, RECORD_PAGE_SIZE, type RecordFilter } from "./record-filter";
+import { cleanRecords, NO_RECORD_COUNTS, RECORD_PAGE_SIZE, type RecordCounts, type RecordFilter, type RecordSource, type RecordStatus } from "./record-filter";
 import { adminCancelVisit, isUuid } from "./visits";
 
-export type { RecordFilter };
+export type { RecordCounts, RecordFilter };
 
 /** Who made a visit: the client himself online, a login (its name), the salon when no login is known, or the import. */
 export type RecordMaker = { kind: "client" | "user" | "salon" | "import"; name: string };
@@ -70,6 +70,8 @@ export type RecordRow = {
   by: RecordMaker;
   /** our status; «cancelled» is the pale red row */
   status: string;
+  /** «записан» with the client's confirmation (021): «Клиент подтвердил» */
+  confirmed: boolean;
   source: string;
   totalCents: number;
 };
@@ -81,6 +83,8 @@ export type RecordList = {
   page: number;
   pages: number;
   size: number;
+  /** how many visits each status and source chip would leave (round 22, board 18) */
+  counts: RecordCounts;
 };
 
 /** What the page offers a login, each a right of its own. The screen only hides by these. */
@@ -143,12 +147,39 @@ async function inScope(q: Querier, business: Business, who: Holder, ids: string[
 }
 
 /**
+ * Each status chip and each source as a WHERE part over `appointments a`:
+ * fixed words, never a value from the page. «waiting» is our «ждёт» and
+ * «записан» while the client has not confirmed; «Пришёл» is also a visit
+ * marked «done» before «Готово» left the app (Dim, decision round 11).
+ */
+const STATUS_SQL: Record<RecordStatus | "cancelled", string> = {
+  waiting: "a.status in ('pending', 'booked') and a.confirmed_at is null",
+  confirmed: "a.status = 'booked' and a.confirmed_at is not null",
+  arrived: "a.status in ('arrived', 'done')",
+  no_show: "a.status = 'no_show'",
+  cancelled: "a.status = 'cancelled'",
+};
+const SOURCE_SQL: Record<RecordSource, string> = { online: "a.source = 'online'", admin: "a.source = 'admin'", import: "a.source = 'import'" };
+
+/**
  * Which visits a question leaves, as a WHERE over `appointments a` joined
  * to its client `c`, with its values. The list, its count and the export
  * all ask with this one. With a login (`who`): only what it may see
  * (`scopeSql`), whatever the question names.
  */
 export function recordWhere(business: Business, f: RecordFilter, who?: Holder, now = Date.now()): { where: string; params: unknown[] } {
+  const { base, status, source, params } = recordParts(business, f, who, now);
+  return { where: base + status + source, params };
+}
+
+/**
+ * The same WHERE in three parts, for the chips' counts (round 22, board
+ * 18): `base` is everything but the status and the source, `status` and
+ * `source` their own parts (" and …", or ""), fixed words with no values of
+ * their own, so each can be left out of a count and the values stay the
+ * same.
+ */
+function recordParts(business: Business, f: RecordFilter, who: Holder | undefined, now: number): { base: string; status: string; source: string; params: unknown[] } {
   const tz = business.timezone;
   const params: unknown[] = [business.id];
   const p = (value: unknown) => {
@@ -165,13 +196,10 @@ export function recordWhere(business: Business, f: RecordFilter, who?: Holder, n
   if (f.staffId) where += ` and a.staff_id = ${p(f.staffId)}`;
   if (f.by === "client") where += " and a.source = 'online'";
   else if (f.by) where += ` and a.source <> 'online' and exists (select 1 from audit au where au.entity = 'appointment' and au.entity_id = a.id and au.action = 'create' and au.actor = ${p(f.by)})`;
-  if (f.cancelled === "yes") where += " and a.status = 'cancelled'";
-  if (f.cancelled === "no") where += " and a.status <> 'cancelled'";
-  if (f.status === "waiting") where += " and a.status in ('pending', 'booked') and a.confirmed_at is null";
-  else if (f.status === "confirmed") where += " and a.status = 'booked' and a.confirmed_at is not null";
-  // «Пришёл» is also a visit marked «done» before «Готово» left the app (Dim, decision round 11)
-  else if (f.status === "arrived") where += " and a.status in ('arrived', 'done')";
-  else if (f.status) where += ` and a.status = ${p(f.status)}`;
+  let status = "";
+  if (f.cancelled === "yes") status += ` and ${STATUS_SQL.cancelled}`;
+  if (f.cancelled === "no") status += " and a.status <> 'cancelled'";
+  if (f.status) status += ` and ${STATUS_SQL[f.status]}`;
   if (f.q) {
     const at = `'%' || ${p(likeText(f.q))} || '%'`;
     const digits = f.q.replace(/\D/g, "");
@@ -181,8 +209,36 @@ export function recordWhere(business: Business, f: RecordFilter, who?: Holder, n
     else where += ` and c.name ilike ${at}`;
   }
   if (f.serviceIds.length) where += ` and exists (select 1 from appointment_services l where l.appointment_id = a.id and l.service_id = any(${p(f.serviceIds)}::uuid[]))`;
-  if (f.source) where += ` and a.source = ${p(f.source)}`;
-  return { where, params };
+  const source = f.source ? ` and ${SOURCE_SQL[f.source]}` : "";
+  return { base: where, status, source, params };
+}
+
+/**
+ * The list's count and every chip's in one question (as «Сообщения» counts
+ * its channels, message-log.ts): the status chips leave out the status
+ * pick but keep the source, the source chips the other way round, `any`
+ * leaves out both.
+ */
+async function recordCounts(q: Querier, parts: { base: string; status: string; source: string; params: unknown[] }): Promise<{ total: number; counts: RecordCounts }> {
+  const { base, status, source, params } = parts;
+  const n = (where: string, as: string) => `count(*) filter (where true${where})::int as ${as}`;
+  const [r] = await q<Record<string, number>>(
+    `select ${n(status + source, "total")}, count(*)::int as any_,
+            ${n(source, "s_all")}, ${n(" and a.status <> 'cancelled'" + source, "s_live")},
+            ${(["waiting", "confirmed", "arrived", "no_show", "cancelled"] as const).map((k) => n(` and ${STATUS_SQL[k]}${source}`, `s_${k}`)).join(", ")},
+            ${n(status, "o_all")}, ${(["online", "admin", "import"] as const).map((k) => n(` and ${SOURCE_SQL[k]}${status}`, `o_${k}`)).join(", ")}
+       from appointments a join clients c on c.id = a.client_id where ${base}`,
+    params,
+  );
+  const v = (k: string) => Number(r?.[k] ?? 0);
+  return {
+    total: v("total"),
+    counts: {
+      any: v("any_"),
+      status: { all: v("s_all"), live: v("s_live"), waiting: v("s_waiting"), confirmed: v("s_confirmed"), arrived: v("s_arrived"), no_show: v("s_no_show"), cancelled: v("s_cancelled") },
+      source: { all: v("o_all"), online: v("o_online"), admin: v("o_admin"), import: v("o_import") },
+    },
+  };
 }
 
 type Row = {
@@ -198,6 +254,7 @@ type Row = {
   ends_at: Date;
   created_at: Date;
   status: string;
+  confirmed: boolean;
   source: string;
   total_cents: number;
   made_actor: string | null;
@@ -228,6 +285,7 @@ const rowOf = (r: Row, phones: boolean): RecordRow => ({
   createdAt: ms(r.created_at),
   by: makerOf(r),
   status: r.status,
+  confirmed: r.confirmed === true,
   source: r.source,
   totalCents: r.total_cents,
 });
@@ -238,7 +296,7 @@ async function recordRows(q: Querier, found: { where: string; params: unknown[] 
   const rows = await q<Row>(
     `select a.id, a.staff_id, s.display_name as staff_name, s.role as staff_role, s.photo_url as staff_photo,
             a.client_id, c.name as client_name, c.phone_e164,
-            a.starts_at, a.ends_at, a.created_at, a.status, a.source, a.total_cents,
+            a.starts_at, a.ends_at, a.created_at, a.status, a.confirmed_at is not null as confirmed, a.source, a.total_cents,
             mk.actor as made_actor, mu.name as made_name, coalesce(mu.deleted_was->>'email', mu.email) as made_email,
             (select coalesce(json_agg(l.name order by l.position), '[]'::json) from appointment_services l where l.appointment_id = a.id) as services
        from appointments a
@@ -257,7 +315,7 @@ async function recordRows(q: Querier, found: { where: string; params: unknown[] 
   return rows.map((r) => rowOf(r, phones));
 }
 
-const NONE: RecordList = { rows: [], total: 0, page: 1, pages: 1, size: RECORD_PAGE_SIZE };
+const NONE: RecordList = { rows: [], total: 0, page: 1, pages: 1, size: RECORD_PAGE_SIZE, counts: NO_RECORD_COUNTS };
 
 /**
  * One page of «Записи». `raw` is the question as the page sent it. With a
@@ -266,13 +324,13 @@ const NONE: RecordList = { rows: [], total: 0, page: 1, pages: 1, size: RECORD_P
 export async function listRecords(q: Querier, business: Business, raw: unknown, who?: Holder, now = Date.now()): Promise<RecordList> {
   if (who && !can(who, "reports.bookings")) return NONE;
   const f = cleanRecords(raw);
-  const found = recordWhere(business, f, who, now);
-  const [count] = await q<{ n: number }>(`select count(*)::int as n from appointments a join clients c on c.id = a.client_id where ${found.where}`, found.params);
-  const total = count?.n ?? 0;
+  const parts = recordParts(business, f, who, now);
+  const { total, counts } = await recordCounts(q, parts);
   const pages = Math.max(1, Math.ceil(total / f.size));
   const page = Math.min(f.page, pages);
+  const found = { where: parts.base + parts.status + parts.source, params: parts.params };
   const rows = total ? await recordRows(q, found, f.size, (page - 1) * f.size, !who || can(who, "reports.bookings.phones")) : [];
-  return { rows, total, page, pages, size: f.size };
+  return { rows, total, page, pages, size: f.size, counts };
 }
 
 /* ---------- «Выгрузить в Excel» ---------- */
@@ -287,7 +345,7 @@ export type RecordColumn = (typeof RECORD_COLUMNS)[number];
 export type RecordWords = {
   sheet: string;
   cols: Record<RecordColumn, string>;
-  /** a status by its key («cancelled» too), a source by its key */
+  /** a status by its key («cancelled» too; «confirmed»: «записан», confirmed by the client), a source by its key */
   status: Record<string, string>;
   source: Record<string, string>;
   /** who made it, when it is not a login */
@@ -312,7 +370,8 @@ function cell(r: RecordRow, col: RecordColumn, tz: string, w: RecordWords): XCel
   if (col === "visit") return { dateTime: excelSerial(r.start, tz) };
   if (col === "by") return makerText(r.by, w);
   if (col === "created") return { dateTime: excelSerial(r.createdAt, tz) };
-  if (col === "status") return w.status[r.status] ?? r.status;
+  // a visit the client confirmed says so, as its row does («Клиент подтвердил»)
+  if (col === "status") return (r.status === "booked" && r.confirmed ? w.status.confirmed : undefined) ?? w.status[r.status] ?? r.status;
   if (col === "source") return w.source[r.source] ?? r.source;
   return r.totalCents / 100;
 }

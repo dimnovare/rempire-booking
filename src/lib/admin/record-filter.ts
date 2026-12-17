@@ -45,6 +45,60 @@ export type RecordStatus = (typeof RECORD_STATUSES)[number];
 export const RECORD_SOURCES = ["online", "admin", "import"] as const;
 export type RecordSource = (typeof RECORD_SOURCES)[number];
 
+/**
+ * The status chips of «Записи» (round 22, board 18), in their order: one
+ * pick, as the filter takes one status. They stand for the two menus the
+ * status and «Отменённые или нет» were: «Все», «Без отменённых» (not
+ * cancelled), each status, and «Отменён» (only cancelled). A status with
+ * «not cancelled» is that status; a status with «only cancelled» is
+ * nothing, so no chip stands for it (a phone's sheet can still ask it).
+ */
+export const RECORD_STATUS_CHIPS = ["all", "live", ...RECORD_STATUSES, "cancelled"] as const;
+export type RecordStatusChip = (typeof RECORD_STATUS_CHIPS)[number];
+/** The source chips: «Все» and each source. */
+export const RECORD_SOURCE_CHIPS = ["all", ...RECORD_SOURCES] as const;
+export type RecordSourceChip = (typeof RECORD_SOURCE_CHIPS)[number];
+
+/**
+ * How many visits each chip would leave: the question as asked, its period,
+ * barber, maker, services and search, but each row without its own pick
+ * (src/lib/admin/records.ts). `any` is with neither pick: a phone's one
+ * «Все».
+ */
+export type RecordCounts = { any: number; status: Record<RecordStatusChip, number>; source: Record<RecordSourceChip, number> };
+export const NO_RECORD_COUNTS: RecordCounts = {
+  any: 0,
+  status: { all: 0, live: 0, waiting: 0, confirmed: 0, arrived: 0, no_show: 0, cancelled: 0 },
+  source: { all: 0, online: 0, admin: 0, import: 0 },
+};
+
+/** What a status chip asks: the status and the cancelled filter together. */
+export function statusChipAsks(chip: RecordStatusChip): { status: string; cancelled: RecordCancelled } {
+  if (chip === "all") return { status: "", cancelled: "all" };
+  if (chip === "live") return { status: "", cancelled: "no" };
+  if (chip === "cancelled") return { status: "", cancelled: "yes" };
+  return { status: chip, cancelled: "all" };
+}
+
+/** The status chip a question is: null for a pair no chip stands for (a status, only cancelled). */
+export function statusChipOf(q: { status?: string; cancelled?: string }): RecordStatusChip | null {
+  const status = oneOf(RECORD_STATUSES, q.status);
+  const cancelled = oneOf(RECORD_CANCELLED, q.cancelled) ?? "all";
+  if (status) return cancelled === "yes" ? null : status;
+  return cancelled === "yes" ? "cancelled" : cancelled === "no" ? "live" : "all";
+}
+
+/**
+ * A visit's status as the chips say it, so a row's pill and the chip that
+ * finds it are one word: «записан» (or «ждёт») without the client's
+ * confirmation is «waiting», with it «confirmed»; «готово» is «arrived».
+ * Another status is itself.
+ */
+export function recordStatusOf(status: string, confirmed: boolean): string {
+  if (status === "booked" || status === "pending") return confirmed && status === "booked" ? "confirmed" : "waiting";
+  return status === "done" ? "arrived" : status;
+}
+
 /** The question as the page sends it. */
 export type RecordQuery = {
   createdFrom?: string;

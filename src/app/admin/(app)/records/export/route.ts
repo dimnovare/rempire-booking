@@ -53,7 +53,7 @@ export async function POST(request: Request) {
   const r = await exportRecords(business, user, questionOf(asked as Parameters<typeof questionOf>[0]), {
     sheet: R.title,
     cols: R.xlsx,
-    status: A.visit.status,
+    status: { ...A.visit.status, confirmed: R.chips.confirmed },
     source: R.sources,
     byClient: R.madeByClient,
     bySalon: R.madeBySalon,
