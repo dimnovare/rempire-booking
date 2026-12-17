@@ -121,3 +121,10 @@
 .rv-without { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .rv-who { display: inline-flex; align-items: center; gap: 8px; }
 .rv-who > button.iv-link { display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 500; cursor: pointer; }
+
+/* ---------- round 22 (board 16): «Рабочий стол» ---------- */
+/* the five tiles share the row: as many columns as fit at 132px, the empty ones dropped (was 6 from
+   1536px, one always left empty, and 3 + 2 below it) */
+@media (min-width: 600px) {
+  .iv-desk .iv-tiles { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+}
