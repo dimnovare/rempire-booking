@@ -36,4 +36,10 @@
 @media print {
   .sc-gap { position: static; }
   .sc-legend { display: none !important; }
+  /* a day of a 31-day month is some 27px on A4 landscape: the hours small, and never past the day's edge */
+  .sc-grid .sc-cell { padding: 1px; }
+  .sc-grid .sc-shift { overflow: hidden; font-size: 8px; line-height: 10px; letter-spacing: -.03em; }
+  .sc-grid .sc-cell:is(.k-vacation, .k-sick) .sc-shift { font-size: 7px; line-height: 9px; }
+  .sc-grid .sc-hours.is-long { font-size: 7px; line-height: 9px; }
+  .sc-grid .sc-foot { font-size: 8px; line-height: 10px; }
 }

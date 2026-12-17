@@ -185,8 +185,12 @@ test.describe("schedule", () => {
       const wide = await box.evaluate((el) => {
         const grid = el.querySelector(".sc-grid") as HTMLElement;
         const last = el.querySelector(".sc-head .sc-day:last-child") as HTMLElement;
-        return { scroll: el.scrollWidth - el.clientWidth, gap: Math.round(el.getBoundingClientRect().right - last.getBoundingClientRect().right), grid: Math.round(grid.getBoundingClientRect().width - el.clientWidth), day: Math.round(last.getBoundingClientRect().width) };
+        const right = el.getBoundingClientRect().right;
+        // whatever sticks out of the box, for the message
+        const out = [...el.querySelectorAll("*")].filter((x) => x.getBoundingClientRect().right > right + 0.5).map((x) => `${x.tagName.toLowerCase()}.${String(x.className)} «${(x.textContent ?? "").slice(0, 16)}» +${Math.round(x.getBoundingClientRect().right - right)}`);
+        return { scroll: el.scrollWidth - el.clientWidth, gap: Math.round(right - last.getBoundingClientRect().right), grid: Math.round(grid.getBoundingClientRect().width - el.clientWidth), day: Math.round(last.getBoundingClientRect().width), out: out.slice(0, 8) };
       });
+      expect(wide.out).toEqual([]);
       expect(wide.scroll).toBeLessThanOrEqual(0);
       expect(Math.abs(wide.gap)).toBeLessThanOrEqual(1);
       expect(Math.abs(wide.grid)).toBeLessThanOrEqual(1);
@@ -537,7 +541,7 @@ test.describe("schedule", () => {
     await expect(c).toHaveAttribute("data-kind", "work");
     await expect(c.locator(".sc-hours")).toHaveText(/^12–/);
     // the legend is under the grid on a phone
-    await expect(root(page).locator(".sc > .sc-legend").getByRole("listitem")).toHaveCount(4);
+    await expect(root(page).locator(":scope > .sc-legend").getByRole("listitem")).toHaveCount(4);
     // and «Отмена» in the bar drops a mark without opening anything
     const next = cell(page, barber.slug, freeDay(barber.slug, 1));
     await next.click();

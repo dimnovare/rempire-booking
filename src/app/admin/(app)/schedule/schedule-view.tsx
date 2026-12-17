@@ -277,7 +277,6 @@ export function ScheduleView({ data, holidays, view, date, today, may }: Schedul
                       <b>{Number(d.slice(8))}</b>
                       <i>{wdFmt.format(noon(d))}</i>
                     </span>
-                    {hol && <span className="sr">{hol.name}</span>}
                   </div>
                 );
               })}
