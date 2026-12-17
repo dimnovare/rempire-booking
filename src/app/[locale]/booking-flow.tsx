@@ -183,6 +183,9 @@ const SMS_NONE_WITHIN_MS = 15 * 60_000;
 const CODE_POLL_MS = 5_000;
 /** … and when «Не пришло? Отправить SMS» shows */
 const CODE_SMS_LINK_MS = 20_000;
+/** A field that brings up a phone's keyboard: not a tick, not the reminder's list. */
+const textField = (el: EventTarget | null) =>
+  el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset"].includes(el.type));
 /** An Estonian number as people write it, «+372 5555 0123»; any other as it is. */
 const phoneText = (e164: string) => {
   const m = /^\+372(\d{3,4})(\d{4})$/.exec(e164);
@@ -271,6 +274,23 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const desk = useMedia(DESK_QUERY);
   // a text field of the details has the focus: on a phone its keyboard is up, and the bar steps away
   const [typing, setTyping] = useState(false);
+  // … and the keyboard itself, where the phone tells (visualViewport): closed while the field keeps the focus
+  // (Android's back), the bar comes back; opened again by a tap on that same field, it steps away again
+  useEffect(() => {
+    if (screen !== "details" || desk) return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let up = false;
+    const onResize = () => {
+      const now = vv.height * vv.scale < document.documentElement.clientHeight - 100;
+      if (now === up) return;
+      up = now;
+      const el = document.activeElement;
+      setTyping(now && !!el?.closest("#bf") && textField(el));
+    };
+    vv.addEventListener("resize", onResize);
+    return () => vv.removeEventListener("resize", onResize);
+  }, [screen, desk]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [taken, setTaken] = useState<Tuple[] | null>(null);
@@ -1666,17 +1686,14 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
         new Intl.DateTimeFormat(INTL[lang], lang === "et" ? { day: "numeric", month: "numeric", timeZone: "UTC" } : { day: "numeric", month: "long", timeZone: "UTC" }).format(dateOf(day));
       return c.remindLine(waReminder, date, fmtTime(at), rel !== "");
     };
-    // a field that brings up a phone's keyboard (not the tick, not the reminder's list)
-    const isText = (el: EventTarget | null) =>
-      el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset"].includes(el.type));
     return (
       <form
         id="bf"
         className="dt"
         noValidate
         onSubmit={submit}
-        onFocus={(e) => isText(e.target) && setTyping(true)}
-        onBlur={(e) => !isText(e.relatedTarget) && setTyping(false)}
+        onFocus={(e) => textField(e.target) && setTyping(true)}
+        onBlur={(e) => !textField(e.relatedTarget) && setTyping(false)}
       >
         <div className="blk top">
           <h1 className="t1">{c.visitDetails}</h1>

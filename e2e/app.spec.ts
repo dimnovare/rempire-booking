@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { COPY } from "../src/lib/i18n";
 import { DEMO_REVIEWS } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asBarber, B, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, smallTargets, test } from "./helpers";
+import { A, asBarber, B, expect, expectNoSideScroll, hydrated, keyboardDown, logMark, passBookingCode, smallTargets, test } from "./helpers";
 
 /**
  * The client app (docs/apps.md): the booking site with its own manifest and
@@ -57,6 +57,7 @@ async function bookMilena(page: Page, phone: string, dayIndex = 3, snap: (name: 
   await expect(page.getByRole("heading", { level: 1, name: c.visitDetails })).toBeVisible();
   await page.locator("#f-name").fill("App Test Client");
   await page.locator("#f-phone").fill(phone);
+  await keyboardDown(page);
   await page.getByRole("button", { name: c.book, exact: true }).click();
   await expect(page.getByText(c.errConsent)).toBeVisible();
   // the policy's link opens the policy in a new tab and leaves the tick and the form as they were

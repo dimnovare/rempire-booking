@@ -4,7 +4,7 @@ import { COPY } from "../src/lib/i18n";
 import { localParts, zonedToUtc } from "../src/lib/tz";
 import { addDays, DEMO, demoHours } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, tallinnDate, test, toast, TZ } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, keyboardDown, logMark, passBookingCode, tallinnDate, test, toast, TZ } from "./helpers";
 
 /**
  * The booking form after Dim's round 19 (12.12.2026, docs/client-flow.md):
@@ -472,6 +472,7 @@ test.describe("the booking form, round 19", () => {
     await page.locator("#f-comment").fill("E2E: the reminder now");
     await expect(remindList(page)).toHaveCount(0);
     await shot(page, "6-no-reminder");
+    await keyboardDown(page);
     const from = logMark();
     await page.getByRole("button", { name: c.book, exact: true }).click();
     await passBookingCode(page, phone, from, c);

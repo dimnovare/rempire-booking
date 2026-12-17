@@ -11,6 +11,7 @@ import {
   expect,
   expectNoSideScroll,
   hydrated,
+  keyboardDown,
   logMark,
   phoneOf,
   postBooking,
@@ -214,6 +215,7 @@ test.describe("when the SMS does not go", () => {
     // a number of a country codes do not go to: the same, its own words
     await page.locator("#f-phone").fill("+1 202 555 0123");
     await expect(line).toHaveCount(0);
+    await keyboardDown(page);
     await page.getByRole("button", { name: c.book, exact: true }).click();
     await expect(line).toHaveText(c.codeCountry);
     await expect(call).toBeVisible();
