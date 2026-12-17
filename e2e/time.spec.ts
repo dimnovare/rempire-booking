@@ -43,6 +43,9 @@ test.describe("his time", () => {
       await expect(b).toHaveAccessibleDescription(T.addSub[k]);
       expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(64);
     }
+    // the actions first, the month under them (round 22, board 17)
+    const [acts, month] = await Promise.all([add.boundingBox(), page.getByRole("region", { name: B.special.month }).boundingBox()]);
+    expect(acts!.y + acts!.height).toBeLessThanOrEqual(month!.y);
     // the history is one button, and it opens as a sheet
     const s = await openHistory(page);
     await s.getByRole("button", { name: B.close }).click();
