@@ -18,7 +18,7 @@ import { copyAction, creditAction, resendAction, setPaidAction } from "../action
 import { INV_ROOT, PAYMENTS_SHOWN, statusWord, ToolIcon, type EventLine } from "../common";
 import { MetaTable, ReceiverCard, SenderBlock, Totals, unitOf } from "../sheet-parts";
 import { Blocked, Confirm, Dialog, Field, IvTop, MenuButton } from "../ui";
-import { DocBar, LinesHead, LinesHeadRow } from "./doc-parts";
+import { DocBar, LinesHead, LinesHeadRow, topSub } from "./doc-parts";
 import type { ViewInvoice, ViewLine } from "./types";
 
 export function SentView({ inv, lines, events }: { inv: ViewInvoice; lines: ViewLine[]; events: EventLine[] }) {
@@ -122,6 +122,8 @@ export function SentView({ inv, lines, events }: { inv: ViewInvoice; lines: View
     <>
       <IvTop
         title={invoice ? A.inv.one(inv.number ?? "") : A.inv.oneCredit(inv.number ?? "")}
+        line={topSub(A, inv)}
+        status={inv.status}
         back={{ href: INV_ROOT, label: A.inv.menu.list }}
         dock={
           <a className="iv-btn is-main" href={`${pdf}?dl=1`} download>

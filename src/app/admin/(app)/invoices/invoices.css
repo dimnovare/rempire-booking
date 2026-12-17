@@ -80,3 +80,51 @@
 .iv-cards .iv-c2 b { flex: none; font-size: 15px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .iv-cards small { font-size: 12px; line-height: 16px; color: var(--iv-mute); overflow-wrap: anywhere; }
 .iv-cards + .iv-tfoot { margin-top: 8px; border-radius: 8px; }
+
+/* ---------- round 22 (board 16): an invoice's page from the inside ---------- */
+
+/* the status beside the title: the list's pill, a little larger; then whose and which month */
+.iv-title > .iv-state { flex: none; display: inline-flex; margin-left: 4px; }
+.iv-title > .iv-state .inv-st { height: 28px; padding: 0 10px; font-size: 14px; line-height: 26px; }
+.iv-title > .iv-line { flex: 0 1 auto; min-width: 0; margin-left: 4px; color: var(--iv-mute); font: 400 15px/20px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a phone: the two under the bar, as the page's first line */
+.iv-state-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 12px max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); color: var(--iv-mute); font: 400 14px/20px var(--body); }
+
+/* the receiver's card right under the sender, not pushed to the foot of the meta table's height */
+.inv-parties > .inv-who { justify-content: flex-start; gap: 16px; }
+
+/* the lines: «Цена за единицу» and «Скидка, €» each on one line (the price 150px, the discount 100px) */
+@container (min-width: 760px) {
+  .inv-lines-wrap .inv-row,
+  .inv-lines-wrap .inv-row.inv-row-head { grid-template-columns: 120px minmax(0, 1fr) 150px 64px 64px 100px 100px 48px; }
+  .inv-lines-wrap .inv-row.inv-row-head > span:nth-child(3) { white-space: nowrap; }
+}
+
+/* ---------- round 22 (board 16): «Месяц по барберам», each barber's invoice in his row ---------- */
+.mv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.mv-sum { color: var(--iv-mute); font: 400 14px/20px var(--body); }
+.mv-table :is(th, td).mv-inv { text-align: left; }
+.mv-table td.mv-inv small { display: block; margin-top: 4px; }
+.mv-table tfoot td.mv-inv small { margin: 0; font-weight: 400; }
+.mv-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.mv-table td.mv-act { width: 1%; }
+/* «Нет счёта»: the pill's shape, dashed, in the warning's colour */
+.inv-st.st-none { border-style: dashed; border-color: color-mix(in srgb, var(--warn) 55%, transparent); color: var(--warn); }
+/* who has no receiver, so no draft: a note under the table */
+.mv-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 18px; border-left: 4px solid color-mix(in srgb, var(--warn) 55%, transparent); border-radius: 8px; background: var(--raise); box-shadow: var(--iv-shadow); color: var(--iv-text); }
+
+/* ---------- round 22 (board 16): «Получатели» ---------- */
+/* the address in one column may wrap; the rest stay on their line */
+.iv-table td.rv-addr { white-space: normal; }
+.iv-table .rv-addr { padding-left: 32px; }
+/* a barber with no receiver yet: his name and «+ Создать» */
+.rv-without { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.rv-who { display: inline-flex; align-items: center; gap: 8px; }
+.rv-who > button.iv-link { display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 500; cursor: pointer; }
+
+/* ---------- round 22 (board 16): «Рабочий стол» ---------- */
+/* the five tiles share the row: as many columns as fit at 132px, the empty ones dropped (was 6 from
+   1536px, one always left empty, and 3 + 2 below it) */
+@media (min-width: 600px) {
+  .iv-desk .iv-tiles { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+}

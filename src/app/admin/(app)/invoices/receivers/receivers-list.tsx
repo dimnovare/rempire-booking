@@ -11,15 +11,22 @@ import { Pager } from "../list-view";
 import { Field, IvTop } from "../ui";
 import { ReceiverDialog, type Opt } from "./receiver-dialog";
 
-export type ReceiverRow = { id: string; name: string; contact: string; phone: string; person: boolean; active: boolean; street: string; postcode: string; town: string; invoices: number };
+export type ReceiverRow = { id: string; name: string; contact: string; phone: string; person: boolean; active: boolean; street: string; postcode: string; town: string; invoices: number; rent: string };
+
+/** The address in one line, «Mardi 1, 10145 Tallinn». */
+const addressOf = (r: ReceiverRow) => [r.street, [r.postcode, r.town].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
 const has = (text: string, q: string) => text.toLocaleLowerCase().includes(q);
 /** «5123 4567» finds «+372 5123 4567»: the digits only, from three on. */
 const digits = (s: string) => s.replace(/\D/g, "");
 const hasPhone = (phone: string, q: string) => digits(q).length >= 3 && digits(phone).includes(digits(q));
 
-/** «Получатели»: a search, the count, one table sorted by name; a row opens the receiver. */
-export function ReceiversList({ rows, staff, issuers, defaultStaff, without, startNew }: { rows: ReceiverRow[]; staff: (Opt & { active: boolean })[]; issuers: Opt[]; defaultStaff: string; without: string[]; startNew: boolean }) {
+/**
+ * «Получатели»: a search, the count, one table sorted by name; a row opens the receiver. Round 22
+ * (board 16): the receiver, the barber, his rent, the address in one column, the invoices; a barber
+ * with no receiver has «+ Создать» under it, the dialog opening with him picked.
+ */
+export function ReceiversList({ rows, staff, issuers, defaultStaff, without, startNew }: { rows: ReceiverRow[]; staff: (Opt & { active: boolean })[]; issuers: Opt[]; defaultStaff: string; without: Opt[]; startNew: boolean }) {
   const A = useA();
   const R = A.inv.rcv;
   const router = useRouter();
@@ -27,6 +34,8 @@ export function ReceiversList({ rows, staff, issuers, defaultStaff, without, sta
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(PAGE_SIZES[0]);
   const [adding, setAdding] = useState(startNew);
+  // the barber the new receiver starts with: the first without one, or the one whose «+ Создать» was tapped
+  const [forStaff, setForStaff] = useState(defaultStaff);
   const found = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase();
     const by = new Intl.Collator(["ru", "et", "en"], { sensitivity: "base", numeric: true });
@@ -78,10 +87,14 @@ export function ReceiversList({ rows, staff, issuers, defaultStaff, without, sta
                 <thead>
                   <tr>
                     <th scope="col" aria-label={R.kind} />
-                    <th scope="col">{R.cols.name}</th>
-                    <th scope="col">{R.cols.address}</th>
-                    <th scope="col">{R.cols.postcode}</th>
-                    <th scope="col">{R.cols.town}</th>
+                    <th scope="col">{R.list.receiver}</th>
+                    <th scope="col">{R.list.barber}</th>
+                    <th scope="col" className="n">
+                      {R.list.rent}
+                    </th>
+                    <th scope="col" className="rv-addr">
+                      {R.list.address}
+                    </th>
                     <th scope="col" className="n">
                       {R.cols.invoices}
                     </th>
@@ -99,11 +112,11 @@ export function ReceiversList({ rows, staff, issuers, defaultStaff, without, sta
                         <Link href={`${INV_ROOT}/receivers/${r.id}`} prefetch={false} onClick={(e) => e.stopPropagation()}>
                           {r.name}
                         </Link>
-                        {(r.contact || r.phone || !r.active) && <small>{[r.contact, r.phone, r.active ? "" : A.inv.off].filter(Boolean).join(", ")}</small>}
+                        {(r.phone || !r.active) && <small>{[r.phone, r.active ? "" : A.inv.off].filter(Boolean).join(", ")}</small>}
                       </td>
-                      <td>{r.street}</td>
-                      <td>{r.postcode}</td>
-                      <td>{r.town}</td>
+                      <td>{r.contact}</td>
+                      <td className="n">{r.rent}</td>
+                      <td className="rv-addr">{addressOf(r)}</td>
                       <td className="n">{r.invoices}</td>
                     </tr>
                   ))}
@@ -121,7 +134,7 @@ export function ReceiversList({ rows, staff, issuers, defaultStaff, without, sta
                       </span>
                       <span className="txt">
                         <b>{r.name}</b>
-                        <small>{[r.contact, r.phone, r.street, r.postcode, r.town, r.active ? "" : A.inv.off].filter(Boolean).join(", ")}</small>
+                        <small>{[r.contact, r.rent ? `${R.list.rent} ${r.rent}` : "", r.phone, addressOf(r), r.active ? "" : A.inv.off].filter(Boolean).join(", ")}</small>
                       </span>
                       <span className="end">{r.invoices}</span>
                     </Link>
@@ -133,17 +146,36 @@ export function ReceiversList({ rows, staff, issuers, defaultStaff, without, sta
           </>
         )}
         {without.length > 0 && (
-          <p className="iv-mute">
-            {A.inv.noReceiver}: {without.join(", ")}
+          <p className="rv-without">
+            <span className="iv-mute">{A.inv.noReceiver}:</span>
+            {without.map((s) => (
+              <span key={s.id} className="rv-who">
+                {s.name}
+                <button
+                  type="button"
+                  className="iv-link"
+                  aria-label={R.makeFor(s.name)}
+                  onClick={() => {
+                    setForStaff(s.id);
+                    setAdding(true);
+                  }}
+                >
+                  + {R.make}
+                </button>
+              </span>
+            ))}
           </p>
         )}
       </div>
       {adding && (
         <ReceiverDialog
-          defaultStaff={defaultStaff}
+          defaultStaff={forStaff}
           staff={staff}
           issuers={issuers}
-          onClose={() => setAdding(false)}
+          onClose={() => {
+            setAdding(false);
+            setForStaff(defaultStaff);
+          }}
           onSaved={(id) => {
             setAdding(false);
             open(id);

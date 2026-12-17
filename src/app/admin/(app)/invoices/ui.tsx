@@ -27,7 +27,7 @@ import { CaretIcon, DotsIcon, NextIcon, PlusIcon, PrevIcon, XIcon } from "../../
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
 import { PageStar } from "../star";
-import { INV_ROOT } from "./common";
+import { INV_ROOT, StatusTag } from "./common";
 import { InvBrand, InvPagesNav } from "./side";
 import "./invoices.css";
 
@@ -38,10 +38,17 @@ import "./invoices.css";
  * in place of «☰»; `add` is the «+» (the page's new thing); `more` the «⋯» menu, its items as
  * MenuButton's; `dock` the page's main button, fixed at the bottom over the tabs. With any of the three
  * the buttons in `children` are the wide screen's alone: the phone's must reach the same actions.
+ *
+ * `status` and `line` (round 22, board 16): an invoice's page says at the top what it is, a draft, sent
+ * or paid (the list's pill), and whose and which month («Valentin Nachinov · ноябрь 2026»): beside the
+ * title on a wide screen; a phone's bar has no room, so the two open the page under it. The heading
+ * stays the title alone.
  */
 export function IvTop({
   title,
   sub,
+  status,
+  line,
   star,
   back,
   add,
@@ -51,6 +58,8 @@ export function IvTop({
 }: {
   title: string;
   sub?: string;
+  status?: string;
+  line?: string;
   star?: boolean;
   back?: { href: string; label: string };
   add?: { label: string; onClick: () => void; disabled?: boolean };
@@ -78,6 +87,12 @@ export function IvTop({
           {title}
           {sub && <small>{sub}</small>}
         </h1>
+        {status && (
+          <span className="iv-state only-wide">
+            <StatusTag A={A} status={status} />
+          </span>
+        )}
+        {line && <span className="iv-line only-wide">{line}</span>}
         {star && <PageStar page="invoices" />}
         {add && (
           <button type="button" className="iv-bar-btn is-add only-narrow" aria-label={add.label} disabled={add.disabled} onClick={add.onClick}>
@@ -90,6 +105,12 @@ export function IvTop({
           </MenuButton>
         )}
       </div>
+      {(status || line) && (
+        <p className="iv-state-row only-narrow">
+          {status && <StatusTag A={A} status={status} />}
+          {line && <span>{line}</span>}
+        </p>
+      )}
       {children && <div className={`iv-acts${phoned ? " only-wide" : ""}`}>{children}</div>}
       {dock && <div className="iv-dock only-narrow">{dock}</div>}
       {pages && <PagesMenu onClose={() => setPages(false)} />}

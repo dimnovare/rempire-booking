@@ -3,8 +3,13 @@
 /** What a draft's editor and an issued invoice's sheet share: the second bar and the head of the lines. */
 import Link from "next/link";
 import { NextIcon, PrevIcon } from "../../../icons";
+import type { Copy } from "../../../copy";
 import { useA } from "../../../lang";
-import { INV_ROOT } from "../common";
+import { INV_ROOT, monthDate } from "../common";
+import type { ViewInvoice } from "./types";
+
+/** The line under an invoice's title (round 22, board 16): whose it is and the month it bills, «Valentin Nachinov · ноябрь 2026». */
+export const topSub = (A: Copy, inv: ViewInvoice) => [inv.receiver.contact, inv.free ? "" : A.inv.month(monthDate(inv.month))].filter(Boolean).join(" · ");
 
 /** «‹ Список счетов» at the left; the neighbours in the list at the right. */
 export function DocBar({ prev, next }: { prev: string | null; next: string | null }) {

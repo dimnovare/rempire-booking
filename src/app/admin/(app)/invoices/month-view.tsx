@@ -1,8 +1,39 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useA } from "../../lang";
-import { makeDraftsAction, retrySaleAction } from "./actions";
+import { useFrame } from "../frame";
+import { makeDraftsAction, makeMonthDraftAction, retrySaleAction } from "./actions";
+import { INV_ROOT } from "./common";
+
+/** «Сделать» in a barber's row of «Месяц по барберам» (round 22, board 16): his month's draft, then it opens. */
+export function MakeOne({ receiverId, month, who }: { receiverId: string; month: string; who: string }) {
+  const A = useA();
+  const M = A.inv.mv;
+  const router = useRouter();
+  const frame = useFrame();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const r = await makeMonthDraftAction(receiverId, month);
+      if (r.ok && r.id) return router.push(`${INV_ROOT}/${r.id}`);
+      if (r.ok) {
+        frame.say(r.reason === "nothing" ? M.nothing : M.exists);
+        router.refresh();
+      } else frame.say(A.inv.fail[r.code] ?? A.error, true);
+    } catch {
+      frame.say(A.error, true);
+    }
+    setBusy(false);
+  };
+  return (
+    <button type="button" className="iv-btn is-sm" disabled={busy} aria-label={M.makeFor(who)} onClick={() => void go()}>
+      {M.make}
+    </button>
+  );
+}
 
 /** «Сделать черновики»: one per receiver with something to bill; one that exists is left as it is. */
 export function MakeDrafts({ month, hint }: { month: string; hint: string }) {

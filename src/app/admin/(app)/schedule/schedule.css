@@ -1,0 +1,45 @@
+/* «График работы» (schedule-view.tsx), round 22, board 14 «the month, readable». The grid's own block is
+   in admin.css (.sc-*): there the days share the width (40px at the least), a shift is «10–19» at 12px,
+   a vacation hatched and a sick day with a red edge. Here what is new: the hours on two lines when they
+   have minutes, a public holiday's column, the legend, and the row «На смене» at the foot. */
+
+/* «10:30» / «19:00»: a start or an end with minutes takes two lines */
+.sc-hours { display: block; white-space: nowrap; text-align: center; letter-spacing: -.02em; }
+.sc-hours.is-long { display: flex; flex-direction: column; align-items: center; font-size: 11px; line-height: 13px; letter-spacing: -.02em; }
+
+/* a public holiday from «Настройки → Праздники»: its head red on a pale ground, its column pale too */
+.sc-day.is-holiday:not(.is-today) { background: color-mix(in srgb, var(--warn) 9%, var(--raise)); }
+.sc-day.is-holiday .sc-chip { color: var(--warn); }
+.sc-cell.is-holiday:not(.is-today, .is-on) { background: color-mix(in srgb, var(--warn) 5%, var(--raise)); }
+
+/* what the colours mean: beside «Сегодня» from 900px, under the grid on a phone */
+.sc-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--mute); font: 400 12px/16px var(--body); }
+.sc-legend > li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sc-sw { flex: none; width: 14px; height: 14px; border-radius: 4px; }
+.sc-sw.k-work { background: var(--sc-work); }
+.sc-sw.k-vacation { background: repeating-linear-gradient(135deg, var(--line-2) 0 2px, var(--raise) 2px 5px); box-shadow: inset 0 0 0 1px var(--line-2); }
+.sc-sw.k-sick { background: var(--raise); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--warn) 50%, transparent); }
+.sc-sw.k-holiday { background: color-mix(in srgb, var(--warn) 14%, var(--raise)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 30%, transparent); }
+.sc-bar .sc-legend { margin-left: 12px; }
+.sc > .sc-legend { margin-top: 12px; }
+
+/* «На смене»: how many work each day, red when few, «–» when none */
+.sc-sum { box-sizing: content-box; display: flex; height: 40px; background: var(--ink); }
+.sc-sum .sc-staff { background: var(--ink); color: var(--mute); font: 500 12px/16px var(--body); }
+.sc-gap { flex: 0 0 var(--total-w); background: var(--ink); }
+.sc-sum .sc-count { justify-content: center; }
+.sc-sum .sc-count.is-few { color: var(--warn); }
+.sc-sum .sc-count.is-none { color: var(--dim); font-weight: 400; }
+@media (min-width: 900px) {
+  .sc-gap { position: sticky; left: var(--staff-w); z-index: 2; }
+}
+@media print {
+  .sc-gap { position: static; }
+  .sc-legend { display: none !important; }
+  /* a day of a 31-day month is some 27px on A4 landscape: the hours small, and never past the day's edge */
+  .sc-grid .sc-cell { padding: 1px; }
+  .sc-grid .sc-shift { overflow: hidden; font-size: 8px; line-height: 10px; letter-spacing: -.03em; }
+  .sc-grid .sc-cell:is(.k-vacation, .k-sick) .sc-shift { font-size: 7px; line-height: 9px; }
+  .sc-grid .sc-hours.is-long { font-size: 7px; line-height: 9px; }
+  .sc-grid .sc-foot { font-size: 8px; line-height: 10px; }
+}

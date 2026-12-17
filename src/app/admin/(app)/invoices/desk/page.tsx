@@ -13,6 +13,10 @@
  * The figures and the unpaid ones are the list's own rows (sectionRows,
  * src/lib/billing/list.ts). A phone keeps the section's bar with its row of
  * chips: without it the section's pages are nowhere there.
+ *
+ * Round 22 (board 16): the white bar with the title as the section's other
+ * pages have it, on a wide screen too; the five tiles share the row
+ * (invoices.css), none left over.
  */
 import Link from "next/link";
 import { Suspense } from "react";
@@ -86,12 +90,9 @@ async function Loaded() {
   return (
     <>
       <Title text={A.inv.menu.desk} />
-      {/* a phone: the section's bar with its chips; from 900px the page has no bar, and its title is for screen readers */}
-      <div className="only-narrow">
-        <IvTop title={A.inv.menu.desk} />
-      </div>
+      {/* the section's bar, as on its other pages (round 22); a phone's has «☰» */}
+      <IvTop title={A.inv.menu.desk} />
       <div className="iv-desk">
-        <h1 className="sr only-wide">{A.inv.menu.desk}</h1>
 
         <div className="iv-desk-head">
           <span className="iv-desk-logo" aria-hidden="true">

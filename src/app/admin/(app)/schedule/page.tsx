@@ -10,19 +10,25 @@
  * A day on it is the day booking sees (src/lib/admin/schedule.ts). The
  * page is the section «Сотрудники»: without its group a login gets «Нет
  * доступа»; changing anything is «Редактирование графика работы».
+ *
+ * Round 22 (board 14): the salon's holidays that are on («Настройки →
+ * Праздники», src/lib/holidays.ts) mark their days in the grid: a public
+ * holiday tints its column, any holiday names itself on the day's head.
  */
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { loadSchedule } from "@/lib/admin/schedule";
+import { holidaysBetween } from "@/lib/holidays";
 import { monthDays, weekDays } from "@/lib/admin/schedule-plan";
 import { requireAdmin } from "@/lib/auth/current";
 import { can, canGroup } from "@/lib/auth/rights";
 import { dbConfigured, query } from "@/lib/db";
 import { isLocalDate, todayIn } from "@/lib/tz";
+import { pick3 } from "../../../b/copy.shared";
 import { Wait } from "../../lang";
 import { getA } from "../../lang-server";
 import { NoRights } from "../no-rights";
-import { ScheduleView } from "./schedule-view";
+import { ScheduleView, type ScheduleHoliday } from "./schedule-view";
 
 export default function SchedulePage({ searchParams }: PageProps<"/admin/schedule">) {
   return (
@@ -48,12 +54,20 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/schedu
   const date = isLocalDate(sp.d) && sp.d >= "2000-01-01" && sp.d <= "2100-12-31" ? sp.d : today;
   const view = sp.v === "week" ? "week" : "month";
   const dates = view === "week" ? weekDays(date) : monthDays(date.slice(0, 7));
-  const data = await loadSchedule(query, business, dates, user);
+  const [data, list] = await Promise.all([loadSchedule(query, business, dates, user), holidaysBetween(query, business.id, dates[0], dates[dates.length - 1])]);
+  // a day's holidays as one entry: its names, and whether one of them is a public holiday
+  const holidays: Record<string, ScheduleHoliday> = {};
+  for (const h of list) {
+    const was = holidays[h.day];
+    const name = pick3(h.name, A.lang);
+    holidays[h.day] = { name: was ? `${was.name} · ${name}` : name, public: (was?.public ?? false) || h.kind === "public" };
+  }
   return (
     <ScheduleView
       // another month or week starts with a fresh grid: nothing marked, no panel
       key={`${view}:${dates[0]}`}
       data={data}
+      holidays={holidays}
       view={view}
       date={date}
       today={today}

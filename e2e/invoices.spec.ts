@@ -33,6 +33,8 @@ const UUID_PAGE = /\/admin\/invoices\/[0-9a-f-]{36}$/;
 async function draftHead(page: Page) {
   await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(new RegExp(`^${I.one("")}(TEST-)?DEMO-`));
   await expect(page.locator(".inv-meta:visible")).toContainText(I.notReserved);
+  // round 22 (board 16): it says at the top that it is a draft: the pill beside the title, or a phone's first line under the bar
+  await expect(page.locator(".iv-state:visible .inv-st, .iv-state-row:visible .inv-st").first()).toHaveText(cap(I.status.draft));
 }
 
 const shot = async (page: Page, name: string) => {
@@ -411,17 +413,26 @@ test.describe("invoices", () => {
       expect(row).toEqual({ rows: 1, width: 1440 - 220 - 64 });
       await expectNoSideScroll(page);
 
-      // «Рабочий стол», as the tool's own dashboard (docs/isolta-pages.md, part D): no bar, the title for screen readers only
+      // «Рабочий стол», as the tool's own dashboard (docs/isolta-pages.md, part D); round 22 (board 16): with the white
+      // bar and its title as the section's other pages, and the five tiles sharing one row
       await sideNav(page).getByRole("link", { name: I.menu.desk }).click();
       await page.waitForURL(/\/admin\/invoices\/desk$/);
       await hydrated(page);
       await expect(sideNav(page).getByRole("link", { name: I.menu.desk })).toHaveAttribute("aria-current", "page");
       const desk = page.locator(".iv-desk:visible");
       await expect(desk).toBeVisible();
-      await expect(page.locator(".iv-top:visible")).toHaveCount(0);
+      const deskBar = page.locator(".iv-top:visible");
+      expect(await deskBar.evaluate((el) => [el.getBoundingClientRect().height, getComputedStyle(el).backgroundColor])).toEqual([88, "rgb(255, 255, 255)"]);
+      await expect(deskBar.getByRole("heading", { level: 1 })).toHaveText(I.menu.desk);
       await expect(page.getByRole("heading", { level: 1, name: I.menu.desk })).toHaveCount(1);
       await expect(page.locator(".iv-stat:visible > b")).toHaveText([I.desk.thisMonth, I.desk.lastMonth, I.desk.overdue]);
       await expect(page.locator(".iv-tile:visible")).toHaveText([I.newInvoice, I.desk.showInvoices, I.desk.report, I.desk.newReceiver, I.desk.showReceivers]);
+      const tiles = await page.locator(".iv-tiles:visible").evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const t = [...el.children].map((c) => c.getBoundingClientRect());
+        return { rows: new Set(t.map((x) => Math.round(x.top))).size, left: Math.round(box.right - t[t.length - 1].right) };
+      });
+      expect(tiles).toEqual({ rows: 1, left: 0 });
       await expect(page.locator(".iv-tile:visible").nth(2)).toHaveAttribute("href", "/admin/invoices/reports");
       const plan = page.locator(".iv-plan:visible");
       await expect(plan.getByRole("heading", { level: 2 })).toHaveText(/^Счета барберам за \S+ \d{4}$/);
@@ -464,7 +475,7 @@ test.describe("invoices", () => {
           statShadow: cs(q(".iv-stat")).boxShadow,
           tiles: tiles.map((t) => [Math.round(t.b.width), Math.round(t.b.height)]),
           tileRows: [...new Set(tiles.map((t) => Math.round(t.b.top - t0)))],
-          tileGap: [Math.round(tiles[1].b.left - tiles[0].b.right), Math.round(tiles[3].b.top - tiles[0].b.bottom)],
+          tileGap: [Math.round(tiles[1].b.left - tiles[0].b.right), Math.round(tiles[4].b.left - tiles[3].b.right)],
           chip: [tiles[0].ico.width, tiles[0].ico.height, Math.round(tiles[0].ico.top - tiles[0].b.top)],
           label: [Math.round(tiles[0].txt.height), Math.round(tiles[0].txt.top - tiles[0].b.top)],
           plan: { w: box(plan).width, h: Math.round(box(plan).height), main: Math.round(main.height), gap: Math.round(box(plan).left - main.right), band: box(plan.querySelector(".iv-plan-head")!).height, btn: [btn.height, cs(plan.querySelector(".iv-btn")!).backgroundColor, Math.round(box(plan).bottom - btn.bottom)] },
@@ -488,13 +499,14 @@ test.describe("invoices", () => {
         statGap: 16,
         caption: ["center", "12px", "1px"],
         statShadow: "rgba(18, 63, 99, 0.08) 0px 4px 16px -1px, rgba(18, 63, 99, 0.24) 0px 0px 1px 0px",
-        // three a row under 1536px: two rows, 24px apart
-        tiles: Array(5).fill([255, 126]),
-        tileRows: [80 + 104 + 24, 80 + 104 + 24 + 126 + 24],
-        tileGap: [16, 24],
+        // round 22 (board 16): the five share one row, 16px apart: (796 − 4 × 16) / 5 = 146 (was three a row, 3 + 2)
+        tiles: Array(5).fill([146, 126]),
+        tileRows: [80 + 104 + 24],
+        tileGap: [16, 16],
         chip: [32, 32, 26],
         label: [40, 61],
-        plan: { w: 336, h: 104 + 24 + 126 + 24 + 126, main: 404, gap: 24, band: 88, btn: [40, "rgb(49, 46, 107)", 24] },
+        // (with one row of tiles the month's card is the taller, 264px, and the column beside it stretches to it)
+        plan: { w: 336, h: 264, main: 264, gap: 24, band: 88, btn: [40, "rgb(49, 46, 107)", 24] },
         // 5/12 and 7/12 of the column, as the tool's grid makes them: (1156 + 24) × 5/12 − 24
         row3: { w: [468, 664], gap: 24, same: true, tall: true, top: 24 },
         th: [m.th[0], 100, 100],
@@ -539,6 +551,16 @@ test.describe("invoices", () => {
       await newInvoiceFor(page, "Jevgeni");
       await expect(page.locator(".inv-row-head:visible")).toBeVisible();
       await expect(page.locator(".inv-meta:visible")).toBeVisible();
+      // round 22 (board 16): the state and whose it is beside the title; the receiver's card right under the
+      // sender; «Цена за единицу» on one line; the discount says it is in euros
+      await expect(page.locator(".iv-top:visible .iv-state .inv-st")).toHaveText(cap(I.status.draft));
+      await expect(page.locator(".iv-top:visible .iv-line")).toHaveText(/^Jevgeni Hair( · \S+ \d{4})?$/);
+      expect(await page.locator(".inv-who:visible").evaluate((el) => Math.round(el.querySelector(".inv-rcv")!.getBoundingClientRect().top - el.querySelector(".inv-from")!.getBoundingClientRect().bottom))).toBe(16);
+      const linesHead = page.locator(".inv-row-head:visible > span");
+      await expect(linesHead.nth(2)).toHaveText(I.unitLong);
+      expect(await linesHead.nth(2).evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(20);
+      await expect(linesHead.nth(5)).toHaveText(I.discount);
+      expect(I.discount).toContain("€");
       await page.goto("/admin/invoices");
       await hydrated(page);
       await expect(page.locator(".inv-table:visible")).toBeVisible();
@@ -546,6 +568,32 @@ test.describe("invoices", () => {
       await page.goto("/admin/invoices/month");
       await hydrated(page);
       await expect(page.locator(".adm-inv-table:visible")).toBeVisible();
+      // round 22 (board 16): each barber's invoice in his row («Нет счёта» / its state) and the way to it; what was
+      // invoiced, paid and is open under the state, the month's three in the foot; how far the month is beside it
+      const mt = page.locator(".adm-inv-table:visible");
+      const C = I.cols;
+      await expect(mt.locator("thead th")).toHaveText([C.barber, C.client, C.commission, C.self, C.rent, C.owed, I.mv.col, I.mv.open]);
+      for (const tr of await mt.locator("tbody tr").all()) {
+        await expect(tr.locator(".mv-inv .inv-st").first()).toBeVisible();
+      }
+      const jev = mt.locator("tbody tr", { hasText: "Jevgeni Hair" });
+      await expect(jev.locator(".inv-st.st-draft")).toBeVisible();
+      await expect(jev.getByRole("link", { name: I.mv.openFor("Jevgeni Hair") })).toHaveAttribute("href", /^\/admin\/invoices\/[0-9a-f-]{36}$/);
+      await expect(mt.locator("tfoot td").first()).toHaveText(I.mv.total);
+      await expect(mt.locator("tfoot .mv-inv")).toContainText(`${C.invoiced} `);
+      await expect(mt.locator("tfoot .mv-inv")).toContainText(`${C.paid} `);
+      await expect(mt.locator("tfoot .mv-inv")).toContainText(`${C.open} `);
+      await expect(page.locator(".mv-sum:visible")).toHaveText(/^\d+ из \d+ сч/);
+      await expectNoSideScroll(page);
+      // «Сделать»: his draft for that month alone, and it opens (Milena's, as «invoice companies» below would make it)
+      const make = mt.getByRole("button", { name: I.mv.makeFor("Milena Orehhova") });
+      if (await make.count()) {
+        await make.click();
+        await page.waitForURL(/\/admin\/invoices\/[0-9a-f-]{36}$/);
+        await hydrated(page);
+        await expect(page.locator(".iv-top:visible .iv-line")).toHaveText(/^Milena Orehhova · \S+ \d{4}$/);
+        await expect(page.locator(".iv-top:visible .iv-state .inv-st")).toHaveText(cap(I.status.draft));
+      }
     });
 
     test("a receiver → a draft with a line from the services, one from the shop and one typed → preview → issued → events → paid → credited", async ({ page }) => {
@@ -554,8 +602,18 @@ test.describe("invoices", () => {
       await page.goto("/admin/invoices/receivers");
       await hydrated(page);
       const R = I.rcv;
-      await expect(page.locator(".iv-table:visible thead th").filter({ hasText: /./ })).toHaveText([R.cols.name, R.cols.address, R.cols.postcode, R.cols.town, R.cols.invoices]);
+      // round 22 (board 16): the receiver, the barber, his rent, the address in one column, the invoices
+      await expect(page.locator(".iv-table:visible thead th").filter({ hasText: /./ })).toHaveText([R.list.receiver, R.list.barber, R.list.rent, R.list.address, R.cols.invoices]);
       await expect(page.locator(".iv-table:visible tbody tr").first()).toBeVisible();
+      const slavaRow = page.locator(".iv-table:visible tbody tr", { hasText: "Näidis FIE (Slava)" });
+      await expect(slavaRow.locator("td").nth(2)).toHaveText("Slava Krasytel");
+      await expect(slavaRow.locator("td").nth(3)).toHaveText(/^\d[\d\s]*,\d{2}\s€$/);
+      // a barber with no receiver yet: «+ Создать» opens the dialog with him picked
+      await page.getByRole("button", { name: R.makeFor("Renat Gayanov") }).click();
+      const pre = page.getByRole("dialog", { name: I.newReceiver });
+      await expect(pre.getByLabel(I.staff)).toHaveValue(demoId("staff", "renat"));
+      await page.keyboard.press("Escape");
+      await expect(pre).toHaveCount(0);
       await wideShot(page, "receivers");
       await page.getByRole("button", { name: I.newReceiver }).click();
       const form = page.getByRole("dialog", { name: I.newReceiver });

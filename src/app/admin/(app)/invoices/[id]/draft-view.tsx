@@ -29,7 +29,7 @@ import { addLineAction, changeDraftIssuerAction, changeReceiverAction, copyActio
 import { INV_ROOT, StatusTag, ToolIcon } from "../common";
 import { MetaTable, ReceiverCard, ReceiverPicker, SenderBlock, Totals, unitOf, type PickReceiver } from "../sheet-parts";
 import { Blocked, Confirm, Dialog, Field, IvTop, MenuButton } from "../ui";
-import { DocBar, LinesHead, LinesHeadRow } from "./doc-parts";
+import { DocBar, LinesHead, LinesHeadRow, topSub } from "./doc-parts";
 import type { ViewInvoice, ViewLine } from "./types";
 
 /** invoices.note's limit, INVOICE_NOTE_MAX in src/lib/billing/invoices.ts (045), as Isolta's. */
@@ -135,6 +135,8 @@ export function DraftView({ inv, lines, receivers, companies }: { inv: ViewInvoi
     <>
       <IvTop
         title={inv.upcoming ? A.inv.one(inv.upcoming) : A.inv.newInvoice}
+        line={topSub(A, inv)}
+        status={inv.status}
         back={{ href: INV_ROOT, label: A.inv.menu.list }}
         dock={preview}
         more={(close) => (
