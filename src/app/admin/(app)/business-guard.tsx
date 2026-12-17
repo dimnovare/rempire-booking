@@ -22,7 +22,8 @@
 import "./business-switch.css";
 import { useEffect, useState } from "react";
 import { BIZ_COOKIE, BIZ_HEADER } from "@/lib/auth/cookie";
-import type { Copy } from "../copy";
+import type { Locale } from "@/lib/i18n";
+import { COPY } from "../copy";
 
 const CHANNEL = "rb-business";
 /** the business this tab was drawn for; the wrapped fetch reads it */
@@ -61,7 +62,9 @@ export function announceSwitch(id: string, name: string) {
   }
 }
 
-export function BusinessGuard({ id, words }: { id: string; words: Copy["places"] }) {
+export function BusinessGuard({ id, lang }: { id: string; lang: Locale }) {
+  // its words by the language: a server layout cannot hand functions to a client component
+  const words = COPY[lang].places;
   const [moved, setMoved] = useState<{ name: string } | null>(null);
   const [refused, setRefused] = useState(false);
 

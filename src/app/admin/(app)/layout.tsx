@@ -88,7 +88,7 @@ async function Framed({ children }: { children: React.ReactNode }) {
       </Suspense>
       <div className="adm-main">{children}</div>
       <SaveToast />
-      {user && A && <BusinessGuard id={user.businessId} words={A.places} />}
+      {user && A && <BusinessGuard id={user.businessId} lang={A.lang} />}
     </FrameProvider>
   );
 }

@@ -81,7 +81,7 @@ async function More() {
       {/* a barber in two businesses or more: the switch (docs/multi-business.md, M2) */}
       {(who.canAdd || who.places.length > 1) && (
         <section className="adm-card">
-          <SwitchRow info={who} words={AW.places} />
+          <SwitchRow info={who} lang={AW.lang} />
         </section>
       )}
 

@@ -3,7 +3,7 @@
  * link is a client link: the client address when the two addresses are split
  * (src/lib/hosts.ts), else the address it was fetched from.
  */
-import { businessOfVisitToken } from "@/lib/business";
+import { businessOfVisitToken, linkBase } from "@/lib/business";
 import { dbConfigured, query } from "@/lib/db";
 import { originFor, requestUrlOf } from "@/lib/hosts";
 import { isLocale } from "@/lib/i18n";
@@ -20,7 +20,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/ics/[token]"
   const url = requestUrlOf(request);
   const lang = url.searchParams.get("lang");
   const locale = isLocale(lang) ? lang : isLocale(v.locale) ? v.locale : "ru";
-  const ics = visitIcsFor(v, { businessName: business.name, origin: originFor("booking", url), token, locale });
+  const ics = visitIcsFor(v, { businessName: business.name, origin: `${originFor("booking", url)}${linkBase(business)}`, token, locale });
   return new Response(ics, {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",

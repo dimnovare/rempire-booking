@@ -139,7 +139,7 @@ import { sendPushToClient } from "./client-push";
 import { query, type Querier } from "./db";
 import { emailTransport, sendEmail, type LetterBody } from "./email";
 import { holidayNotices } from "./holidays";
-import { birthdayLetter, confirmationLetter, messageLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter } from "./letters";
+import { birthdayLetter, clientHome, confirmationLetter, messageLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter } from "./letters";
 import { placeTagged, pushConfigured, sendPushToUser, type PushSendResult } from "./push";
 import { DEFAULT_ON, clientPushText, pushText, type PushText } from "./push-kinds";
 import { siteUrl } from "./site";
@@ -752,7 +752,7 @@ async function composeClientMessage(q: Querier, row: OutboxRow, now: number, env
   if (!business) return { skip: "business gone" };
   if (!row.client_id || !(await clientTakes(q, row.client_id, row.channel, kind))) return { skip: "the client takes none" };
   const origin = siteUrl(env).origin;
-  const book = `${origin}/${row.locale}`;
+  const book = `${clientHome(origin, business)}/${row.locale}`;
   if (kind === "birthday") {
     const p = row.payload as { date?: string; tz?: string; business?: string };
     if (!p.date || localParts(now, p.tz || business.timezone).date !== p.date) return { skip: "not the day any more" };
@@ -802,7 +802,7 @@ async function composeClientMessage(q: Querier, row: OutboxRow, now: number, env
     );
     if (went) return { skip: `sent by ${went.channel}` };
     // the SMS is in English: the salon's page in English
-    return ourSms(q, ns, row, { ...seen, staff: v.staffName, client: nameOnly(v.clientName) }, reviewFormUrl(origin, "en"));
+    return ourSms(q, ns, row, { ...seen, staff: v.staffName, client: nameOnly(v.clientName) }, reviewFormUrl(clientHome(origin, business), "en"));
   }
   if (v.status !== "no_show") return { skip: `visit ${v.status}` };
   if (row.channel === "email") {
@@ -837,12 +837,14 @@ async function composeWritten(q: Querier, row: OutboxRow, env: Env, ctx: Ctx): P
   const p = row.payload as { subject?: unknown };
   const given = typeof p.subject === "string" ? p.subject.trim() : "";
   const loc = await salonPlace(q, row.business_id);
+  // another business's own page for «Записаться» (src/lib/letters.ts, clientHome)
+  const biz = await getBusinessById(q, row.business_id);
   const letter = messageLetter({
     locale: row.locale,
     origin: siteUrl(env).origin,
     text: words,
     subject: given && given !== name.trim() ? given : null,
-    business: { name },
+    business: { name, slug: biz?.slug, kind: biz?.kind },
     address: loc?.address,
     website: loc?.website,
   });

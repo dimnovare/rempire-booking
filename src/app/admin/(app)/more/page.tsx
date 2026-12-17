@@ -121,7 +121,7 @@ async function Loaded() {
         {(who.canAdd || who.places.length > 1) && (
           <ul className="mo-list">
             <li>
-              <SwitchRow info={who} words={A.places} />
+              <SwitchRow info={who} lang={A.lang} />
             </li>
           </ul>
         )}

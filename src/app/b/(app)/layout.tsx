@@ -118,7 +118,7 @@ async function Bottom() {
   const f = await barberFrame();
   const A = ADMIN_COPY[await barberLang()];
   // a save from a tab of the business this device has since left never lands in the new one (business-guard.tsx)
-  const guard = f ? <BusinessGuard id={f.user.businessId} words={A.places} /> : null;
+  const guard = f ? <BusinessGuard id={f.user.businessId} lang={A.lang} /> : null;
   if (!f || f.kind === "barber" || f.kind === "support")
     return (
       <>

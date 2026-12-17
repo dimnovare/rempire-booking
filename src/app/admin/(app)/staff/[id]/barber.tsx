@@ -125,6 +125,7 @@ export function BarberPage({
   services = false,
   todayLine = null,
   links = [],
+  places = null,
 }: {
   d: StaffDetail;
   tz: string;
@@ -138,6 +139,8 @@ export function BarberPage({
   todayLine?: string | null;
   /** «Ещё о нём» */
   links?: MoreLink[];
+  /** «Работает также в» (also-works.tsx), for an owner: under «О сотруднике» */
+  places?: React.ReactNode;
 }) {
   const A = useA();
   const [open, setOpen] = useState<Part | null>(null);
@@ -281,7 +284,10 @@ export function BarberPage({
       </header>
 
       <div className="adm-parts sp-cols">
-        <div className="sp-col sp-about">{part("about")}</div>
+        <div className="sp-col sp-about">
+          {part("about")}
+          {places}
+        </div>
         <div className="sp-col sp-when" role="group" aria-label={A.staff.colWhen}>
           {part("hours")}
           {part("except")}

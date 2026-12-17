@@ -26,7 +26,9 @@
  *   - «how to find us» has the salon's e-mail under the phone when one is
  *     set (locations.email, 050).
  */
-import type { Business } from "./availability";
+import type { Business, BusinessKind } from "./availability";
+import { brandOf, initialOf, rebrand } from "./brand";
+import { linkBase } from "./business";
 import type { Attachment, LetterBody } from "./email";
 import { COPY, INTL, eur, pick, ruPlural, type Locale } from "./i18n";
 import { visitIcsFor } from "./ics";
@@ -304,6 +306,16 @@ const REMINDER: Record<Locale, VisitCopy & { soon: (salon: string, how: string) 
 
 export type VisitLetterKind = "confirmation" | "moved" | "cancelled" | "reminder";
 
+/**
+ * Another business than REMPIRE (docs/multi-business.md, M3): its client
+ * pages are /<slug>/…, and its letters carry its initial on the disc, not
+ * REMPIRE's mark. A business without a slug here is REMPIRE, as before.
+ */
+type LetterBiz = { name: string; slug?: string; kind?: BusinessKind };
+const brandFor = (b: LetterBiz) => (b.slug ? brandOf({ slug: b.slug, name: b.name, kind: b.kind ?? "barber" }) : null);
+export const clientHome = (origin: string, b: LetterBiz): string => `${origin}${b.slug ? linkBase({ slug: b.slug }) : ""}`;
+const markOf = (b: LetterBiz): string | null => (b.slug && linkBase({ slug: b.slug }) ? initialOf(b.name) : null);
+
 type VisitLetterOptions = {
   business: Pick<Business, "name" | "timezone" | "settings">;
   origin: string;
@@ -366,8 +378,10 @@ function visitParts(v: VisitView, L: Locale, origin: string, tz: string, salon: 
  */
 export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterOptions): Letter & { attachments: Attachment[] } {
   const L = o.locale;
-  const k = CONFIRM[L];
-  const look = LOOK[L];
+  // another business: its name and its staff word in the words written for REMPIRE (src/lib/brand.ts)
+  const R = <T,>(x: T): T => rebrand(x, brandFor(o.business));
+  const k = R(CONFIRM[L]);
+  const look = R(LOOK[L]);
   const tz = o.business.timezone;
   const salon = o.business.name || "REMPIRE";
   const { c, start, s, e, dayLong, phone, place, barber, mapRow, phoneRow, mail, mailRow, foot } = visitParts(v, L, o.origin, tz, salon);
@@ -375,9 +389,10 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
   const short = `${pad2(dd)}.${pad2(mm)}`;
   const when = `${dayLong}, ${s.time}–${e.time}`;
 
-  const manage = `${o.origin}/${L}/visit/${o.token}`;
+  const home = clientHome(o.origin, o.business);
+  const manage = `${home}/${L}/visit/${o.token}`;
   const ics = `${o.origin}/api/ics/${o.token}?lang=${L}`;
-  const again = `${o.origin}/${L}`;
+  const again = `${home}/${L}`;
   const services = v.services.map((x) => pick(x.name, L));
   const total = eur(v.totalCents);
   const extraFee = v.extraCents > 0 ? c.plusSpecial(eur(v.totalCents - v.extraCents), eur(v.extraCents)) : "";
@@ -390,9 +405,9 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
     const at = `${longDay(f, L, tz)}, ${localParts(f, tz).time}`;
     fromWhen = o.from.staffName && o.from.staffName !== v.staffName ? `${at} · ${o.from.staffName}` : at;
   }
-  const wasLine = fromWhen ? MOVED[L].was(fromWhen) : "";
+  const wasLine = fromWhen ? R(MOVED[L]).was(fromWhen) : "";
 
-  const copy = kind === "moved" ? MOVED[L] : kind === "cancelled" ? CANCELLED[L] : kind === "reminder" ? REMINDER[L] : CONFIRM[L];
+  const copy = kind === "moved" ? R(MOVED[L]) : kind === "cancelled" ? R(CANCELLED[L]) : kind === "reminder" ? R(REMINDER[L]) : R(CONFIRM[L]);
   const subject = copy.subject(short, s.time);
   // The reminder says how soon, from the visit's own lead. A letter that goes
   // much later than planned (the provider was down, retries) keeps the plain
@@ -402,15 +417,15 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
   const onTime = leadMin === null || o.now === undefined || start - o.now >= (leadMin * 60_000) / 2;
   const dayBefore = leadMin !== 1440 || o.now === undefined || addDays(localParts(o.now, tz).date, 1) === s.date;
   const soon = onTime && dayBefore ? howSoon(leadMin, L) : "";
-  const title = soon ? REMINDER[L].soon(salon, soon) : copy.title(inSentence(dayLong, L), s.time, salon);
+  const title = soon ? R(REMINDER[L]).soon(salon, soon) : copy.title(inSentence(dayLong, L), s.time, salon);
   const lead = copy.lead(salon, !!phone);
   // The greeting by name: only these two kinds, and only with a name the caller chose to hand over.
   const who = kind === "confirmation" || kind === "reminder" ? (o.greetName ?? "").replace(/\s+/g, " ").trim().slice(0, 60) : "";
   const hello = who ? HELLO[L](who) : "";
   const extra = (o.extra ?? "").trim();
   // «Позже — по телефону» follows the cut-off line; with no cut-off it would hang alone, so the plain «Вопросы — по телефону» stands in.
-  const rules = kind === "cancelled" ? [phone ? CANCELLED[L].call(phone) : ""].filter(Boolean) : [cut > 0 ? k.cutoff(span) : "", phone ? (cut > 0 ? k.call : CANCELLED[L].call)(phone) : ""].filter(Boolean);
-  const rulesHtml = (kind === "cancelled" ? [] : [cut > 0 ? esc(k.cutoff(span)) : "", phone ? withTel(cut > 0 ? k.call : CANCELLED[L].call, phone) : ""]).filter(Boolean).join(" ");
+  const rules = kind === "cancelled" ? [phone ? R(CANCELLED[L]).call(phone) : ""].filter(Boolean) : [cut > 0 ? k.cutoff(span) : "", phone ? (cut > 0 ? k.call : R(CANCELLED[L]).call)(phone) : ""].filter(Boolean);
+  const rulesHtml = (kind === "cancelled" ? [] : [cut > 0 ? esc(k.cutoff(span)) : "", phone ? withTel(cut > 0 ? k.call : R(CANCELLED[L]).call, phone) : ""]).filter(Boolean).join(" ");
 
   const text = [
     ...(hello ? [hello] : []),
@@ -461,7 +476,7 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
       phoneRow ? K.block(phoneRow) : "",
     ];
   } else {
-    const was = fromWhen ? esc(MOVED[L].was("\u0000")).replace("\u0000", `<span style="text-decoration:line-through;">${esc(fromWhen)}</span>`) : undefined;
+    const was = fromWhen ? esc(R(MOVED[L]).was("\u0000")).replace("\u0000", `<span style="text-decoration:line-through;">${esc(fromWhen)}</span>`) : undefined;
     body = [
       K.intro({ origin: o.origin, pill: [kind === "moved" ? "moved" : "ok", copy.pill], hello, title, lead: esc(lead), after: was }),
       K.block(
@@ -486,14 +501,15 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
     preheader: kind === "moved" && wasLine ? `${when} · ${wasLine}` : `${when} · ${v.staffName}`,
     origin: o.origin,
     salon,
+    mark: markOf(o.business),
     address: v.location.address,
     body: body.filter(Boolean),
-    footer: [esc(kind === "cancelled" ? CANCELLED[L].why : look.auto), foot],
+    footer: [esc(kind === "cancelled" ? R(CANCELLED[L]).why : look.auto), foot],
   });
 
   if (kind === "reminder") return { subject, text, html, attachments: [] };
   // a cancelled visit's file says METHOD:CANCEL, so a calendar app can drop it
-  const calendar = visitIcsFor(v, { businessName: o.business.name, origin: o.origin, token: o.token, locale: L, now: o.now });
+  const calendar = visitIcsFor(v, { businessName: o.business.name, origin: home, token: o.token, locale: L, now: o.now });
   const method = v.status === "cancelled" ? "CANCEL" : "PUBLISH";
   return { subject, text, html, attachments: [{ filename: "rempire.ics", content: calendar, contentType: `text/calendar; charset=utf-8; method=${method}` }] };
 }
@@ -532,7 +548,7 @@ const REVIEW: Record<Locale, ReviewCopy> = {
   },
 };
 
-type InviteOptions = { business: Pick<Business, "name" | "timezone">; origin: string; locale: Locale; extra?: string | null };
+type InviteOptions = { business: Pick<Business, "name" | "timezone"> & { slug?: string; kind?: BusinessKind }; origin: string; locale: Locale; extra?: string | null };
 
 /** Where a review is written: the salon's page, at its card «Оцените и напишите отзыв» (src/app/[biz]/[locale]/booking-flow.tsx). */
 export const reviewFormUrl = (origin: string, locale: Locale) => `${origin}/${locale}/about#ab-reviews`;
@@ -545,11 +561,11 @@ export const reviewFormUrl = (origin: string, locale: Locale) => `${origin}/${lo
  */
 export function reviewLetter(v: VisitView, o: InviteOptions): Letter {
   const L = o.locale;
-  const k = REVIEW[L] ?? REVIEW.ru;
+  const k = rebrand(REVIEW[L] ?? REVIEW.ru, brandFor(o.business));
   const salon = o.business.name || "REMPIRE";
   const { dayLong, foot } = visitParts(v, L, o.origin, o.business.timezone, salon);
   const services = v.services.map((x) => pick(x.name, L)).join(" + ");
-  const url = reviewFormUrl(o.origin, L);
+  const url = reviewFormUrl(clientHome(o.origin, o.business), L);
   const extra = (o.extra ?? "").trim();
   const text = [k.title(salon), "", k.lead, "", `${v.staffName} · ${dayLong} · ${services}`, "", `${k.write}: ${url}`, ...(extra ? ["", extra] : [])].join("\n");
   const body = [
@@ -564,6 +580,7 @@ export function reviewLetter(v: VisitView, o: InviteOptions): Letter {
     preheader: `${dayLong} · ${v.staffName}`,
     origin: o.origin,
     salon,
+    mark: markOf(o.business),
     address: v.location.address,
     body: body.filter(Boolean),
     footer: [esc(k.why), foot],
@@ -620,12 +637,12 @@ const NO_SHOW: Record<Locale, NoShowCopy> = {
 export function noShowLetter(v: VisitView, o: InviteOptions): Letter {
   const L = o.locale;
   const c = COPY[L];
-  const k = NO_SHOW[L] ?? NO_SHOW.ru;
+  const k = rebrand(NO_SHOW[L] ?? NO_SHOW.ru, brandFor(o.business));
   const salon = o.business.name || "REMPIRE";
   const { s, dayLong, phone, place, barber, phoneRow, foot } = visitParts(v, L, o.origin, o.business.timezone, salon);
   // inside a sentence: «вторник, 17 ноября, 12:00»; English keeps its capital weekday
   const when = `${L === "en" ? dayLong : dayLong.charAt(0).toLowerCase() + dayLong.slice(1)}, ${s.time}`;
-  const book = `${o.origin}/${L}`;
+  const book = `${clientHome(o.origin, o.business)}/${L}`;
   const extra = (o.extra ?? "").trim();
   const text = [
     k.heading,
@@ -653,6 +670,7 @@ export function noShowLetter(v: VisitView, o: InviteOptions): Letter {
     preheader: `${dayLong}, ${s.time} · ${v.staffName}`,
     origin: o.origin,
     salon,
+    mark: markOf(o.business),
     address: v.location.address,
     body: body.filter(Boolean),
     footer: [esc(k.why), foot],
@@ -703,11 +721,11 @@ const BIRTHDAY: Record<Locale, BirthdayCopy> = {
 const centred = (html: string, top = 0, weight = 400) => `<p style="margin:${top}px 0 0;${K.text(16, 24, K.C.ink, weight)}text-align:center;">${html}</p>`;
 
 /** The birthday greeting: no name (the stored one may not be his), the booking page as the one thing to do. */
-export function birthdayLetter(o: { locale: Locale; origin: string; business: Pick<Business, "name">; address?: string; website?: string; extra?: string | null }): Letter {
+export function birthdayLetter(o: { locale: Locale; origin: string; business: Pick<Business, "name"> & { slug?: string; kind?: BusinessKind }; address?: string; website?: string; extra?: string | null }): Letter {
   const L = o.locale;
-  const k = BIRTHDAY[L] ?? BIRTHDAY.ru;
+  const k = rebrand(BIRTHDAY[L] ?? BIRTHDAY.ru, brandFor(o.business));
   const salon = o.business.name || "REMPIRE";
-  const book = `${o.origin}/${L}`;
+  const book = `${clientHome(o.origin, o.business)}/${L}`;
   const extra = (o.extra ?? "").trim();
   const text = [k.heading, "", k.lead, "", k.sign, "", `${k.book}: ${book}`, ...(extra ? ["", extra] : [])].join("\n");
   const body = [
@@ -722,6 +740,7 @@ export function birthdayLetter(o: { locale: Locale; origin: string; business: Pi
     preheader: `${k.kicker}. ${k.lead}`,
     origin: o.origin,
     salon,
+    mark: markOf(o.business),
     address: o.address ?? "",
     body: body.filter(Boolean),
     footer: [esc(k.why), K.footLine(o.business.name, o.address, o.website)],
@@ -753,19 +772,19 @@ export function messageLetter(o: {
   origin: string;
   text: string;
   subject?: string | null;
-  business: Pick<Business, "name">;
+  business: Pick<Business, "name"> & { slug?: string; kind?: BusinessKind };
   address?: string;
   website?: string;
 }): Letter {
   const L = o.locale;
-  const k = MESSAGE[L] ?? MESSAGE.ru;
+  const k = rebrand(MESSAGE[L] ?? MESSAGE.ru, brandFor(o.business));
   const salon = o.business.name || "REMPIRE";
   const subject = (o.subject ?? "").trim() || k.title;
   const words = o.text.replace(/\r\n?/g, "\n").trim();
   const body = [
     K.intro({ origin: o.origin, title: k.title }),
     K.block(K.richText(words), 16),
-    K.block(K.button({ origin: o.origin, href: `${o.origin}/${L}`, label: k.book, dark: true })),
+    K.block(K.button({ origin: o.origin, href: `${clientHome(o.origin, o.business)}/${L}`, label: k.book, dark: true })),
   ];
   const html = K.layout({
     lang: L,
@@ -773,6 +792,7 @@ export function messageLetter(o: {
     preheader: words.replace(/\s+/g, " ").slice(0, 140),
     origin: o.origin,
     salon,
+    mark: markOf(o.business),
     address: o.address ?? "",
     body,
     footer: [esc(k.why), K.footLine(o.business.name, o.address, o.website)],

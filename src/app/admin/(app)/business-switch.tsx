@@ -25,7 +25,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TowerMark } from "@/components/brand";
 import { sectionStart } from "@/lib/section-start";
-import type { Copy } from "../copy";
+import type { Locale } from "@/lib/i18n";
+import { COPY, type Copy } from "../copy";
 import { announceSwitch } from "./business-guard";
 import { switchBusinessAction } from "./switch-actions";
 import type { Place, Who } from "./who";
@@ -196,7 +197,9 @@ export function BrandMark({ info }: { info: Pick<SwitchInfo, "business"> }) {
 }
 
 /** A phone's row: in the admin's «Ещё» and the barber app's. */
-export function SwitchRow({ info, words }: { info: SwitchInfo; words: SwitchWords }) {
+export function SwitchRow({ info, lang }: { info: SwitchInfo; lang: Locale }) {
+  // its words by the language, not as a prop: a server page cannot hand functions to a client component
+  const words = COPY[lang].places;
   const [open, setOpen] = useState(false);
   const unread = info.places.some((p) => p.id !== info.business.id && p.unread > 0);
   return (
