@@ -210,8 +210,7 @@ test.describe("clients", () => {
     const saved = saveStatus(page);
     /** A change waits a moment, is sent, and the top says «Сохранено» (lime on the phone's dark bar, green beside the name). */
     const kept = async () => {
-      await expect(saved).toHaveCount(0);
-      await expect(saved).toHaveText(A.saved);
+      await savedNow(page, saved);
       await expect(saved).toHaveCSS("color", (page.viewportSize()?.width ?? 0) < 900 ? "rgb(233, 252, 83)" : "rgb(23, 132, 90)");
     };
     await expect(card.getByRole("button", { name: A.save, exact: true })).toHaveCount(0);
@@ -410,9 +409,10 @@ test.describe("clients", () => {
       await expect(bar(page).getByRole("link", { name: A.nav.clientBase })).toHaveAttribute("aria-current", "page");
       const cols = BASE.cols;
       // a tick column, the name, the columns a login may hide, and the cog's own cell; no demo client has an
-      // e-mail, so that column steps aside (round 22); the discount is there only if a test before gave one
+      // e-mail, so that column steps aside (round 22); the discount and the e-mail are there only if a test
+      // before gave one (booking-code.spec.ts and booking-round19.spec.ts book clients with an e-mail)
       const listHeads = page.locator(".cl-table thead th[data-col]");
-      await expect.poll(async () => (await listHeads.allInnerTexts()).filter((t) => t !== cols.discount)).toEqual([cols.name, cols.phone, cols.sold, cols.visits, cols.last, cols.first]);
+      await expect.poll(async () => (await listHeads.allInnerTexts()).filter((t) => t !== cols.discount && t !== cols.email)).toEqual([cols.name, cols.phone, cols.sold, cols.visits, cols.last, cols.first]);
       const drawnCols = await listHeads.count();
       await expect(page.locator(".cl-table tbody tr")).toHaveCount(25);
       await expect(page.locator(".cl-item:visible")).toHaveCount(0);
@@ -917,10 +917,13 @@ test.describe("clients", () => {
       const table = page.locator(".cl-table");
       const trs = table.locator("tbody tr");
       const heads = table.locator("thead th[data-col]");
-      // the heads, less the discount: a column nobody in view has anything in steps aside (round 22), and whether
-      // somebody on the first page has a discount depends on the tests before (the card's gives its client 10 %)
-      const headsAre = (want: string[]) => expect.poll(async () => (await heads.allInnerTexts()).filter((t) => t !== cols.discount)).toEqual(want);
+      // the heads, less the discount and the e-mail: a column nobody in view has anything in steps aside (round 22),
+      // and whether somebody on the first page has a discount or an e-mail depends on the tests before (the card's
+      // gives its client 10 %; booking-code.spec.ts and booking-round19.spec.ts book clients with an e-mail). Where
+      // the e-mail column matters it is checked on its own: the search for the one client who has one, the cog.
+      const headsAre = (want: string[]) => expect.poll(async () => (await heads.allInnerTexts()).filter((t) => t !== cols.discount && t !== cols.email)).toEqual(want);
       const discountShown = async () => (await heads.allInnerTexts()).includes(cols.discount);
+      const emailShown = async () => (await heads.allInnerTexts()).includes(cols.email);
       const head = (col: string) => table.locator(`thead th[data-col="${col}"]`);
       const names = () => trs.locator("td.c-name a").allInnerTexts();
       const shown = page.locator(".cb-shown");
@@ -1150,8 +1153,10 @@ test.describe("clients", () => {
       await expect(colMenu.getByRole("menuitemcheckbox")).toContainText([cols.phone, cols.email, cols.sold, cols.visits, cols.discount, cols.last, cols.first]);
       for (const item of await colMenu.getByRole("menuitemcheckbox").all()) await expect(item).toHaveAttribute("aria-checked", "true");
       const withDiscount = await discountShown();
-      await expect(colMenu.getByRole("menuitemcheckbox").filter({ hasText: BASE.blank })).toHaveCount(withDiscount ? 1 : 2);
-      await expect(colMenu.getByRole("menuitemcheckbox", { name: cols.email })).toContainText(BASE.blank);
+      const withEmail = await emailShown();
+      await expect(colMenu.getByRole("menuitemcheckbox").filter({ hasText: BASE.blank })).toHaveCount((withDiscount ? 0 : 1) + (withEmail ? 0 : 1));
+      if (withEmail) await expect(colMenu.getByRole("menuitemcheckbox", { name: cols.email })).not.toContainText(BASE.blank);
+      else await expect(colMenu.getByRole("menuitemcheckbox", { name: cols.email })).toContainText(BASE.blank);
       if (withDiscount) await expect(colMenu.getByRole("menuitemcheckbox", { name: cols.discount })).not.toContainText(BASE.blank);
       else await expect(colMenu.getByRole("menuitemcheckbox", { name: cols.discount })).toContainText(BASE.blank);
       await pc("columns");

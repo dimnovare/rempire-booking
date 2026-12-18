@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { test as base, expect, type APIRequestContext, type APIResponse, type Browser, type Page, type TestInfo } from "@playwright/test";
+import { test as base, expect, type APIRequestContext, type APIResponse, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { ru as A } from "../src/app/admin/copy.ru";
 import { ru as B } from "../src/app/b/copy.ru";
 import { LOGIN } from "../src/components/login/words";
@@ -78,10 +78,17 @@ export async function rightsGroup(page: Page, group: keyof typeof GROUPS) {
  */
 export const saveStatus = (page: Page) => page.locator(".adm-savest:visible [role=status]");
 
-/** Just after a change: the status goes quiet while the change waits, then says «Сохранено». */
-export async function savedNow(page: Page): Promise<void> {
-  await expect(saveStatus(page)).toHaveCount(0);
-  await expect(saveStatus(page)).toHaveText(A.saved);
+/**
+ * Just after a change: «Сохранено» for this change. The status goes quiet while the change waits, then speaks;
+ * a quick save can be over before the test looks, and the «Сохранено» showing is then already the new one. It
+ * stays 8 s (autosave.tsx, UNDO_FOR), so the quiet moment is looked for briefly, never waited out: waiting it
+ * out left nothing to read (full run, 18.12.2026, invoices on Android).
+ */
+export async function savedNow(page: Page, status: Locator = saveStatus(page)): Promise<void> {
+  await expect(status)
+    .toHaveCount(0, { timeout: 1500 })
+    .catch(() => undefined);
+  await expect(status).toHaveText(A.saved);
 }
 
 /**

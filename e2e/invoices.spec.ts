@@ -6,7 +6,7 @@ import { referenceNumber } from "../src/lib/billing/reference";
 import { euroText } from "../src/lib/money";
 import { readXlsx } from "../src/lib/xlsx";
 import { authFile, OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, saveStatus, tallinnDate, test, toast } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, savedNow, saveStatus, tallinnDate, test, toast } from "./helpers";
 
 /**
  * «Счета» in the invoicing tool's own frame (docs/reference-looks.md; the
@@ -715,8 +715,7 @@ test.describe("invoices", () => {
       await qty.blur();
       await expect(total(page)).toHaveText(euroText(10990));
       const lineSaved = saveStatus(page);
-      await expect(lineSaved).toHaveCount(0);
-      await expect(lineSaved).toHaveText(A.saved);
+      await savedNow(page, lineSaved);
       await expect(lineSaved).toHaveCSS("color", "rgb(23, 132, 90)");
       await expect(qty).toHaveAttribute("data-saved", "");
       await expect(page.locator(".adm-savest:visible").getByRole("button", { name: A.auto.back, exact: true })).toBeVisible();

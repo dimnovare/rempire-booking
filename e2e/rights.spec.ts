@@ -2,7 +2,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { GROUPS, PRESETS, rightDef } from "../src/lib/auth/rights-catalogue";
 import { OUT } from "./env";
-import { A, asOwner, B, expect, expectNoSideScroll, hydrated, loginByCode, nextWorkday, openRights, phoneOf, rightsGroup, saveRights, saveStatus, sheet, smallTargets, test } from "./helpers";
+import { A, asOwner, B, expect, expectNoSideScroll, hydrated, loginByCode, nextWorkday, openRights, phoneOf, rightsGroup, saveRights, savedNow, saveStatus, sheet, smallTargets, test } from "./helpers";
 
 /**
  * A login's access rights («Доступ» → the login; the owner, 19.11.2026:
@@ -348,8 +348,7 @@ test.describe("a login's rights", () => {
       }
       await putBack(page).click();
       await expect(sw(journal, "journal.stats")).toBeChecked();
-      await expect(line(page)).toHaveCount(0);
-      await expect(line(page)).toHaveText(A.saved);
+      await savedNow(page, line(page));
       if (info.project.name === "android") {
         // the nested rights of «Окно записи», as a phone shows them
         await page.locator('[data-right="visit.edit"]:visible').scrollIntoViewIfNeeded();
@@ -414,8 +413,7 @@ test.describe("a login's rights", () => {
       // «Вернуть» beside it, wide too: the set as it was, saved again
       await putBack(page).click();
       await expect(edit).toBeChecked({ checked: wasOn });
-      await expect(said).toHaveCount(0);
-      await expect(said).toHaveText(A.saved);
+      await savedNow(page, said);
       await expect(page.locator(".rt:visible .rt-changed")).toHaveCount(0);
       await expectNoSideScroll(page);
     });
