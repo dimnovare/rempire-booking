@@ -4,10 +4,9 @@ import { ProblemReport } from "@/components/problem-report";
 import { barOf, offFor } from "@/lib/admin/app-nav";
 import { listFavourites } from "@/lib/admin/favourites";
 import { monthLoad } from "@/lib/admin/month-load";
-import { currentStaffUser } from "@/lib/auth/current";
+import { currentStaffUser, sessionBusiness } from "@/lib/auth/current";
 import { canUseAdmin } from "@/lib/auth/sessions";
 import { countWaitingRequests } from "@/lib/barber/requests";
-import { currentBusiness } from "@/lib/business";
 import { dbConfigured, dbKind, query } from "@/lib/db";
 import { testRun } from "@/lib/test-run";
 import { todayIn } from "@/lib/tz";
@@ -19,6 +18,18 @@ import { findList } from "./more/find-list";
 import { Nav, NavLinks } from "./nav";
 import { Sidebar } from "./sidebar";
 import { whoAmI } from "./who";
+import { BusinessGuard } from "./business-guard";
+import { defaultSlug } from "@/lib/default-slug";
+import { brandOf } from "@/lib/brand";
+import { PlaceProvider } from "../lang";
+import { TopBrand } from "./top-brand";
+
+/** Another business's mark in the phone's top bar: its logo, else its initial. */
+function PlaceMark({ name, logo }: { name: string; logo: string | null }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  if (logo) return <img src={logo} alt="" className="one-logo" />;
+  return <b className="mark-initial one-initial">{(name.trim().match(/[\p{L}\p{N}]/u)?.[0] ?? "•").toUpperCase()}</b>;
+}
 
 /**
  * The logged-in admin: the salon's half of the one staff app (docs/apps.md,
@@ -56,16 +67,18 @@ async function Framed({ children }: { children: React.ReactNode }) {
   const admin = !!user && canUseAdmin(user);
   // (a list that cannot be read is an empty one: the stars are an extra, the page is not; the dot likewise)
   const [favs, waiting] = admin ? await Promise.all([listFavourites(query, user.id).catch(() => []), countWaitingRequests(query, user.businessId).catch(() => 0)]) : [[], 0];
+  // the business this device has open (docs/multi-business.md): REMPIRE keeps its tower and name
+  const open = user?.businesses?.find((m) => m.businessId === user.businessId);
+  const own = !open || open.slug === defaultSlug();
+  const A = user ? await getA() : null;
   return (
-    // what the login has no right to is left out of the menus (each page refuses by itself as well)
+    // its name and staff word, for the sections that speak of it (../staff-words.ts)
+    <PlaceProvider brand={open ? brandOf({ slug: open.slug, name: open.name, kind: open.kind }, open.logo) : null}>
+    {/* what the login has no right to is left out of the menus (each page refuses by itself as well) */}
     <FrameProvider favs={favs} off={user ? offFor(user) : []} bar={admin ? barOf(user) : undefined} waiting={waiting}>
       <header className="adm-top one-top">
-        <a href="/admin" className="one-brand" aria-label="REMPIRE">
-          <span className="one-mark">
-            <TowerMark />
-          </span>
-          <span className="one-name">REMPIRE</span>
-        </a>
+        {/* a page about a business not open yet puts its own name here (top-brand.tsx, the steps of «Добавить бизнес») */}
+        <TopBrand name={own ? "REMPIRE" : open.name} mark={own ? <TowerMark /> : <PlaceMark name={open.name} logo={open.logo} />} />
         {/* what the last change did, at the bar's right end (autosave.tsx) */}
         <SaveStatus where="top" />
         <Suspense fallback={null}>
@@ -79,7 +92,9 @@ async function Framed({ children }: { children: React.ReactNode }) {
         <Wide />
       </Suspense>
       <div className="adm-main">{children}</div>
+      {user && A && <BusinessGuard id={user.businessId} lang={A.lang} />}
     </FrameProvider>
+    </PlaceProvider>
   );
 }
 
@@ -88,7 +103,7 @@ async function Wide() {
   if (!dbConfigured()) return null;
   const user = await currentStaffUser();
   if (!user || !canUseAdmin(user)) return null;
-  const business = await currentBusiness();
+  const business = await sessionBusiness();
   if (!business || business.id !== user.businessId) return null;
   const today = todayIn(business.timezone);
   const A = await getA();

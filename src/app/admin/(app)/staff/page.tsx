@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth/current";
 import { canGroup } from "@/lib/auth/rights";
 import { dbConfigured } from "@/lib/db";
-import { getA } from "../../lang-server";
+import { getStaffA } from "../../lang-server";
 import { NoRights } from "../no-rights";
 
 /**
@@ -23,7 +23,7 @@ async function Index() {
   if (!dbConfigured())
     return (
       <main className="adm-page">
-        <p className="adm-wait">{(await getA()).noDb}</p>
+        <p className="adm-wait">{(await getStaffA()).noDb}</p>
       </main>
     );
   const { user } = await requireAdmin();

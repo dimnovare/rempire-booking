@@ -22,11 +22,22 @@ export type Business = {
   timezone: string;
   default_locale: string;
   settings: BusinessSettings;
+  /** barber, tattoo, beauty, other (061): the staff word and the ready service list follow it */
+  kind: BusinessKind;
+  /** draft until «Открыть запись»: not bookable, its link says «Запись скоро откроется» */
+  status: "draft" | "open";
+  /** its one main colour on the booking page; null = REMPIRE's yellow */
+  brand_colour: string | null;
 };
+
+export type BusinessKind = "barber" | "tattoo" | "beauty" | "other";
+export const BUSINESS_KINDS: readonly BusinessKind[] = ["barber", "tattoo", "beauty", "other"];
+
+const BUSINESS_COLUMNS = "id, slug, name, timezone, default_locale, settings, kind, status, brand_colour";
 
 export async function getBusiness(q: Querier, slug: string): Promise<Business | null> {
   const [row] = await q<Omit<Business, "settings"> & { settings: unknown }>(
-    "select id, slug, name, timezone, default_locale, settings from businesses where slug = $1",
+    `select ${BUSINESS_COLUMNS} from businesses where slug = $1`,
     [slug],
   );
   return row ? { ...row, settings: readSettings(row.settings) } : null;
@@ -34,7 +45,7 @@ export async function getBusiness(q: Querier, slug: string): Promise<Business | 
 
 export async function getBusinessById(q: Querier, id: string): Promise<Business | null> {
   const [row] = await q<Omit<Business, "settings"> & { settings: unknown }>(
-    "select id, slug, name, timezone, default_locale, settings from businesses where id = $1",
+    `select ${BUSINESS_COLUMNS} from businesses where id = $1`,
     [id],
   );
   return row ? { ...row, settings: readSettings(row.settings) } : null;
@@ -162,11 +173,15 @@ export async function loadAvailability(q: Querier, a: AvailabilityQuery): Promis
         where staff_id = any($1::uuid[]) and day between $2::date and $3::date`,
       [staffIds, dates[0], dates[dates.length - 1]],
     ),
+    // his visits, and those of his rows in his other businesses (staff.person_id, 061: «Работает также в»),
+    // so one person is never booked in two places at once
     q<{ staff_id: string; starts_at: Date; blocked_until: Date }>(
-      `select staff_id, starts_at, blocked_until from appointments
-        where staff_id = any($1::uuid[]) and status <> 'cancelled'
-          and starts_at < $3 and blocked_until > $2
-          and ($4::uuid is null or id <> $4::uuid)`,
+      `with mine as (select id, coalesce(person_id, id) as person from staff where id = any($1::uuid[])),
+            his as (select s.id as row_id, m.id as staff_id from staff s join mine m on coalesce(s.person_id, s.id) = m.person)
+       select h.staff_id, a.starts_at, a.blocked_until from appointments a join his h on h.row_id = a.staff_id
+        where a.status <> 'cancelled'
+          and a.starts_at < $3 and a.blocked_until > $2
+          and ($4::uuid is null or a.id <> $4::uuid)`,
       [staffIds, new Date(fromMs), new Date(toMs), a.ignoreAppointmentId ?? null],
     ),
     q<{ staff_id: string; starts_at: Date; ends_at: Date }>(

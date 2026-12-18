@@ -29,9 +29,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, SESSION_COOKIE_MAX_AGE, START_PATH, VIEW_AS_COOKIE } from "@/lib/auth/cookie";
 import { SIDE_COOKIE, sideOf } from "@/lib/auth/side";
-import { hostRedirect, hostRole, requestUrlOf, STAFF_ROBOTS } from "@/lib/hosts";
-import { isLocale, pickLocale } from "@/lib/i18n";
+import { clientRoute, hostKind, hostRedirect, hostRole, PLATFORM_HOME_HTML, requestUrlOf, STAFF_ROBOTS } from "@/lib/hosts";
+import { pickLocale } from "@/lib/i18n";
 import { indexingAllowed, NOINDEX_HEADER } from "@/lib/indexing";
+
+const SWITCH_PATH = "/admin/switch";
 
 /** /admin and the barber app /b: without a session cookie, their own login page. */
 function staffArea(request: NextRequest, root: "/admin" | "/b"): NextResponse {
@@ -40,6 +42,18 @@ function staffArea(request: NextRequest, root: "/admin" | "/b"): NextResponse {
   // the barber app's install guide works before the login too
   const open = pathname === login || pathname.startsWith(`${login}/`) || pathname === "/b/install";
   let res: NextResponse;
+  // a push from another business (?biz=<slug>, src/lib/push.ts): its switch first, then the address (src/app/admin/switch)
+  const biz = request.nextUrl.searchParams.get("biz");
+  if (!open && biz && pathname !== SWITCH_PATH && request.cookies.has(SESSION_COOKIE)) {
+    const rest = request.nextUrl.clone();
+    rest.searchParams.delete("biz");
+    const url = request.nextUrl.clone();
+    url.pathname = SWITCH_PATH;
+    url.search = `?biz=${encodeURIComponent(biz)}&to=${encodeURIComponent(rest.pathname + rest.search)}`;
+    const res = NextResponse.redirect(url, 307);
+    res.headers.set("X-Robots-Tag", NOINDEX_HEADER);
+    return res;
+  }
   if (!open && !request.cookies.has(SESSION_COOKIE)) {
     const url = request.nextUrl.clone();
     url.pathname = login;
@@ -75,14 +89,23 @@ export function proxy(request: NextRequest) {
   }
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return staffArea(request, "/admin");
   if (pathname === "/b" || pathname.startsWith("/b/")) return staffArea(request, "/b");
-  // the SMS reminder's short link picks the visit's own language (src/app/v)
+  // the SMS reminder's short link picks the visit's own language and business (src/app/v)
   if (pathname.startsWith("/v/")) return NextResponse.next();
-  if (isLocale(pathname.split("/")[1])) return NextResponse.next();
+  // the client pages: whose they are, by the host and the path (src/lib/hosts.ts, clientRoute)
+  const route = clientRoute(pathname, asked.host, pickLocale(request.headers.get("accept-language")));
+  // the neutral domain is never indexed by itself; a business's pages follow src/lib/indexing.ts
+  const platform = hostKind(asked.host) === "platform";
+  const robots = (res: NextResponse) => {
+    if (platform || !indexingAllowed()) res.headers.set("X-Robots-Tag", NOINDEX_HEADER);
+    return res;
+  };
+  if (route.kind === "next") return platform ? robots(NextResponse.next()) : NextResponse.next();
+  if (route.kind === "home") return robots(new NextResponse(PLATFORM_HOME_HTML, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+  if (route.kind === "not-found") return robots(new NextResponse(PLATFORM_HOME_HTML, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } }));
   const url = request.nextUrl.clone();
-  url.pathname = `/${pickLocale(request.headers.get("accept-language"))}${pathname === "/" ? "" : pathname}`;
-  const res = NextResponse.redirect(url, 307);
-  if (!indexingAllowed()) res.headers.set("X-Robots-Tag", NOINDEX_HEADER);
-  return res;
+  url.pathname = route.pathname;
+  if (route.kind === "rewrite") return platform ? robots(NextResponse.rewrite(url)) : NextResponse.rewrite(url);
+  return robots(NextResponse.redirect(url, 307));
 }
 
 export const config = {

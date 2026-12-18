@@ -5,7 +5,7 @@
  * cancel on another device. The token is the client's own link, as for the
  * visit page and the calendar file; no name or phone goes out.
  */
-import { currentBusiness } from "@/lib/business";
+import { businessOfVisitToken } from "@/lib/business";
 import { dbConfigured, query } from "@/lib/db";
 import { findVisit } from "@/lib/visits";
 
@@ -13,7 +13,7 @@ const HEADERS = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollo
 
 export async function GET(_request: Request, ctx: RouteContext<"/api/visit/[token]">) {
   const { token } = await ctx.params;
-  const business = dbConfigured() ? await currentBusiness() : null;
+  const business = dbConfigured() ? await businessOfVisitToken(token) : null;
   const v = business ? await findVisit(query, business.id, token) : null;
   if (!v) return Response.json({ error: "not_found" }, { status: 404, headers: HEADERS });
   return Response.json(

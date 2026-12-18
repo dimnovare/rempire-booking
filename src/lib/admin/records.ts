@@ -108,7 +108,7 @@ export function recordsMay(who: Holder): RecordsMay {
  * the e-mail before the @ when a login has no name (never the whole address).
  */
 export async function recordMakers(q: Querier, businessId: string): Promise<{ id: string; name: string }[]> {
-  const rows = await q<{ id: string; name: string; email: string }>("select id, name, coalesce(deleted_was->>'email', email) as email from users where business_id = $1 order by lower(name), 3", [businessId]);
+  const rows = await q<{ id: string; name: string; email: string }>("select id, name, coalesce(deleted_was->>'email', email) as email from member_logins where business_id = $1 order by lower(name), 3", [businessId]);
   return rows.map((u) => ({ id: u.id, name: u.name || u.email.split("@")[0] }));
 }
 
@@ -306,7 +306,7 @@ async function recordRows(q: Querier, found: { where: string; params: unknown[] 
          select au.actor from audit au
           where au.entity = 'appointment' and au.entity_id = a.id and au.action = 'create'
           order by au.at, au.id limit 1) mk on true
-       left join users mu on mu.business_id = a.business_id and mu.id::text = mk.actor
+       left join member_logins mu on mu.business_id = a.business_id and mu.id::text = mk.actor
       where ${found.where}
       order by a.starts_at desc, a.id
       limit $${n + 1} offset $${n + 2}`,

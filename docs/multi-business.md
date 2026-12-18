@@ -6,6 +6,9 @@ Claude's memory). Until Dim answers, the first option on each card is the
 plan. Kickoff decisions 10 and 38 already keep every row under its business,
 so REMPIRE's data does not move.*
 
+*17–18.12.2026: built on branch `feat/multi-business`. Dim decided the
+address on 18.12 (below); it replaces the `address` card's pick.*
+
 **Goal:** Renat logs in once, switches between his businesses, and adds a
 new one (another barbershop, a tattoo studio, anything bookable) by himself
 in a few minutes. It gets its own name, logo, staff, services, hours,
@@ -38,6 +41,30 @@ or barbers see has changed.
   barber pages, letters, SMS, privacy) is built from the business's own data,
   so a new business never needs code.
 
+## Dim's decision on the address (18.12.2026)
+
+> «Currently we just build the possibility for Renat - if he wants to
+> expand or add tattoo salon there then he has the possiblity and the
+> functionality. For future we will build on a neutral domain where others
+> can start using the booking app - we will find it a name and sell it.»
+
+- **For now, Renat's other businesses live under REMPIRE's own booking
+  address:** `<SITE_URL>/<slug>`, e.g. `book.rempire.ee/naidis-ink-studio`.
+  `/<slug>` alone goes to the client's language. REMPIRE's own paths
+  (`/ru/…`, `/v/<token>`, icons, manifest, the API) stay exactly as they
+  are, and no slug may take a first path part REMPIRE uses
+  (`RESERVED_SLUGS` in `src/lib/business.ts`; a test walks `src/app` and
+  `public/` to keep it whole).
+- Nothing is bought or set up for a second business: no `PLATFORM_HOST`,
+  no DNS.
+- **The neutral domain is the later product's:** the booking app sold to
+  other salons under a name of its own. Once `PLATFORM_HOST` is set, every
+  business but REMPIRE gets its link there; links already handed out on
+  REMPIRE's address keep working.
+- The pages, letters, SMS and phone app of another business still show
+  its own name, never REMPIRE's. Only the address in its link carries
+  REMPIRE's domain, by this decision.
+
 ## How it works, for Renat
 
 - **The switch.** In the wide admin, the business name at the top of the
@@ -52,12 +79,13 @@ or barbers see has changed.
   keeps one login. His app gets the same switch. His hours are set in each
   business's «График работы». The system never books him in two places at
   once (M6).
-- **The client's link** works as Altegio's. Altegio's links sit on
-  Altegio's own domain, never the salon's. In the same way, every business
-  gets a link on one neutral booking domain the moment it is added:
-  `<booking domain>/<name>`.
-  - That domain is bought once and carries no business's name (round 16,
-    `address`).
+- **The client's link** works as Altegio's. Every business gets a link the
+  moment it is added: `<booking address>/<name>`.
+  - For now that address is REMPIRE's own, `book.rempire.ee/<name>` (Dim,
+    18.12.2026, above).
+  - Later, for the booking app as its own product, a neutral domain that
+    carries no business's name (round 16, `address`), as Altegio's links
+    sit on Altegio's own domain.
   - Later, a business can get its own domain, `book.<its domain>` (M8).
   - REMPIRE's link is `book.rempire.ee`, its own domain from the start
     (`docs/launch.md` B3).
@@ -81,11 +109,13 @@ or barbers see has changed.
   Every other login belongs only to the businesses an owner adds it to.
   Nobody gets more than that.
 - Adding a business takes no code, no deploy, no DNS change and no new
-  account. Its link works on the neutral domain at once. Its own domain or
-  SMS name stays optional and comes later.
+  account. Its link works on REMPIRE's booking address at once (later on
+  the neutral domain). Its own domain or SMS name stays optional and comes
+  later.
 - A business that is not REMPIRE never shows REMPIRE. That covers its link,
   pages, letters and their sender, SMS, phone app, staff app, login letter,
-  privacy page and the page shown on an error.
+  privacy page and the page shown on an error. The one exception, until
+  the neutral domain: its link's address is REMPIRE's (Dim, 18.12.2026).
 - The setup screens are phone-first, with one main (yellow) action per
   screen, a visible label on every field, and RU/ET/EN through
   `useA()`/`getA()`.
@@ -284,9 +314,12 @@ REMPIRE works exactly as before. One business is still all there is.
   - `PLATFORM_HOST` gives no business: the path's first part does;
   - any other host stays `all`, as today.
 - `proxy.ts` reads the host first:
-  - **A business's own host** (REMPIRE's `SITE_URL` host, later a
-    `business_hosts` row): every path belongs to that business, so
-    `/ru/…` is rewritten to `/<its slug>/ru/…`.
+  - **REMPIRE's own host** (`SITE_URL`'s): `/ru/…` is rewritten to
+    `/rempire/ru/…`, as before; `/<slug>/<lang>/…` is Renat's other
+    business, and `/<slug>` alone goes to the client's language (Dim,
+    18.12.2026). The same as today's staging host.
+  - **Another business's own host** (later, a `business_hosts` row, M8):
+    every path belongs to that business.
   - **The neutral host** (`PLATFORM_HOST`): `/<slug>/…` passes through and
     `/<slug>` alone goes to the client's language. A bare `/` shows a plain
     page with no business on it.
@@ -313,8 +346,10 @@ REMPIRE works exactly as before. One business is still all there is.
 **Tests**
 - `/ru rewrites to the default business`.
 - `/parnu/ru on the neutral host serves parnu`.
-- `/ru on book.rempire.ee serves rempire, and /parnu there is not found`:
-  one business's own host never shows another business.
+- `/ru on book.rempire.ee serves rempire, and /parnu/ru there serves
+  parnu; /parnu goes to a language` (Dim, 18.12.2026: Renat's other
+  businesses live under REMPIRE's address until the neutral domain).
+- `no slug takes a first path part REMPIRE uses`.
 - `a business that is not REMPIRE has no "rempire" in its pages, letters,
   manifest, icons or links`.
 - `a draft business's link shows the soon page` (Review focus 5).
@@ -465,7 +500,7 @@ Not in the wizard, to keep the wizard short. It lives in «Настройки �
 | Card | Changes |
 |---|---|
 | `when` | Start after the Altegio switch (pick) or before it |
-| `address` | M4: a neutral booking domain for every business, with its own domain later (pick); its own domain from the start; or everything under book.rempire.ee |
+| `address` | **Decided 18.12.2026 by Dim: everything under book.rempire.ee for now**; the neutral domain later, for the booking app as its own product. (Options were: a neutral booking domain for every business, with its own domain later; its own domain from the start; or everything under book.rempire.ee) |
 | `domain-owner` | Who buys the neutral domain and on whose account: Renat (pick, as decision 38) or Dim |
 | `staff-app` | M4: REMPIRE's staff keep «REMPIRE Team», the others get a neutral staff app (pick), or one neutral app for all |
 | `look` | Whether M3/M4 carry a brand colour |
@@ -477,6 +512,9 @@ Not in the wizard, to keep the wizard short. It lives in «Настройки �
 ## Outside the code
 
 **Once, before the first business that is not REMPIRE**
+- Nothing for the address: it is REMPIRE's (Dim, 18.12.2026).
+
+**Later, when the booking app is sold to others**
 - The neutral booking domain:
   - bought once, on the owner's account;
   - its DNS pointed to Vercel;
@@ -487,7 +525,8 @@ Not in the wizard, to keep the wizard short. It lives in «Настройки �
   into Vercel; they are never written anywhere else.
 
 **Per new business**
-- Nothing: its link works on the neutral domain at once.
+- Nothing: its link works on REMPIRE's booking address at once (later on
+  the neutral domain).
 - Only if wanted:
   - its own domain: someone with access to its DNS adds the records M8
     shows;

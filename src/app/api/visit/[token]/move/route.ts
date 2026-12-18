@@ -14,7 +14,7 @@
  */
 import { requestAddress } from "@/lib/address-hash";
 import { releaseBooking, reserveBooking } from "@/lib/booking-limit";
-import { currentBusiness } from "@/lib/business";
+import { businessOfVisitToken } from "@/lib/business";
 import { moveByClient } from "@/lib/client-move";
 import { dbConfigured } from "@/lib/db";
 
@@ -24,7 +24,7 @@ const answer = (body: Record<string, unknown>, status = 200) => Response.json(bo
 export async function POST(request: Request, ctx: RouteContext<"/api/visit/[token]/move">) {
   const { token } = await ctx.params;
   const body = (await request.json().catch(() => null)) as { startsAt?: unknown; extraCents?: unknown } | null;
-  const business = dbConfigured() ? await currentBusiness() : null;
+  const business = dbConfigured() ? await businessOfVisitToken(token) : null;
   if (!business) return answer({ error: "not_found" }, 404);
   // the place in the limit is taken first, so requests sent at once are counted one by one
   const held = await reserveBooking(business, "move", requestAddress(request));

@@ -9,7 +9,7 @@
  * The bell asks by itself, while nobody is clicking: a login that has
  * ended or lost the admin gets nothing back, never a redirect.
  */
-import { currentStaffUser } from "@/lib/auth/current";
+import { currentStaffUser, sessionBusiness } from "@/lib/auth/current";
 import { canUseAdmin } from "@/lib/auth/sessions";
 import {
   BELL_FILTERS,
@@ -25,7 +25,6 @@ import {
   type BellItem,
   type BellSummary,
 } from "@/lib/bell";
-import { currentBusiness } from "@/lib/business";
 import { dbConfigured, query } from "@/lib/db";
 import { adminLang } from "../lang-server";
 
@@ -33,7 +32,7 @@ async function me() {
   if (!dbConfigured()) return null;
   const user = await currentStaffUser();
   if (!user || !canUseAdmin(user)) return null;
-  const business = await currentBusiness();
+  const business = await sessionBusiness();
   if (!business || business.id !== user.businessId) return null;
   return { user, business };
 }

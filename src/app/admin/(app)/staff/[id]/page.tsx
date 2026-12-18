@@ -12,8 +12,11 @@ import { todayIn } from "@/lib/tz";
 import type { Copy } from "../../../copy";
 import { PrevIcon } from "../../../icons";
 import { Wait } from "../../../lang";
-import { getA } from "../../../lang-server";
+import { getStaffA } from "../../../lang-server";
+import { STAFF_WORDS } from "@/lib/brand";
 import { NoRights } from "../../no-rights";
+import { placesOfPerson } from "@/lib/admin/new-business";
+import { AlsoWorks } from "./also-works";
 import { BarberPage, type MoreLink } from "./barber";
 import { ProfileForm } from "./forms";
 
@@ -42,7 +45,8 @@ function BackToStaff({ A }: { A: Copy }) {
 }
 
 async function Detail({ params }: { params: PageProps<"/admin/staff/[id]">["params"] }) {
-  const A = await getA();
+  // the business's words: «Тату-мастера» in a tattoo studio, «Барберы» at REMPIRE
+  const A = await getStaffA();
   if (!dbConfigured())
     return (
       <main className="adm-page">
@@ -59,12 +63,14 @@ async function Detail({ params }: { params: PageProps<"/admin/staff/[id]">["para
       </main>
     );
   if (id === "new") {
+    // a new person's role is the business's staff word: «Барбер», «Тату-мастер», «Мастер»
+    const w = STAFF_WORDS[business.kind ?? "barber"];
     return (
       <main className="adm-page adm-wide">
         <BackToStaff A={A} />
         <h1 className="adm-h1">{A.staff.add}</h1>
         <div className="adm-card-narrow">
-          <ProfileForm id={null} initial={{ name: "", role: { ru: "Барбер", et: "Barber", en: "Barber" }, photoUrl: "", bookable: true, active: true, scheduleUntil: "" }} />
+          <ProfileForm id={null} initial={{ name: "", role: { ru: w.ru.one, et: w.et.one, en: w.en.one }, photoUrl: "", bookable: true, active: true, scheduleUntil: "" }} />
         </div>
       </main>
     );
@@ -95,7 +101,16 @@ async function Detail({ params }: { params: PageProps<"/admin/staff/[id]">["para
   const work = day.work[d.id]?.[today] ?? [];
   const visits = day.visits.filter((v) => v.staffId === d.id).length;
   const todayLine = d.active ? `${work.length ? A.staff.today(`${t.format(work[0][0])}–${t.format(work[work.length - 1][1])}`) : A.staff.todayOff}${visits > 0 ? ` · ${A.cal.visits(visits)}` : ""}` : null;
+  // «Работает также в» (docs/multi-business.md, M6): an owner only; his other businesses where he is owner too
+  let places: React.ReactNode = null;
+  if (user.role === "owner") {
+    const also = await placesOfPerson(query, d.id);
+    const offer = user.businesses
+      .filter((m) => m.role === "owner" && m.businessId !== business.id && !also.some((p) => p.active && p.businessId === m.businessId))
+      .map((m) => ({ id: m.businessId, name: m.name }));
+    if (also.length || offer.length) places = <AlsoWorks lang={A.lang} staffId={d.id} places={also} offer={offer} />;
+  }
   return (
-    <BarberPage key={d.id} d={d} tz={tz} today={today} back={<BackToStaff A={A} />} app={app} services={canGroup(user, "services")} todayLine={todayLine} links={links} />
+    <BarberPage key={d.id} d={d} tz={tz} today={today} back={<BackToStaff A={A} />} app={app} services={canGroup(user, "services")} todayLine={todayLine} links={links} places={places} />
   );
 }

@@ -4,7 +4,7 @@
  *
  * Every review on show, the barbers' (staff: his name) and the salon's own
  * (staff: null), as the widget we follow lists them (Dim, round 12), newest first, for its page on
- * the booking site («REMPIRE ▾», src/app/[locale]/booking-flow.tsx): the
+ * the booking site («REMPIRE ▾», src/app/[biz]/[locale]/booking-flow.tsx): the
  * first six when it opens, the next six after the last one given for «Ещё
  * отзывы». The name as the review was signed; no client and no phone go out
  * (src/lib/reviews.ts, salonReviews).
@@ -18,13 +18,13 @@
  *   422 { error: "invalid", field }       rating | staff | name | text | link
  *   429 { error: "too_many" }             the limit per address or per day
  *
- * «Оцените и напишите отзыв» on the salon's page (src/app/[locale]/salon-review.tsx;
+ * «Оцените и напишите отзыв» on the salon's page (src/app/[biz]/[locale]/salon-review.tsx;
  * src/lib/reviews.ts, submitReview). The sender's address is read from the
  * request only to count against the limit, and kept only as a hash.
  */
 import { connection } from "next/server";
 import { requestAddress } from "@/lib/address-hash";
-import { currentBusiness } from "@/lib/business";
+import { requestBusiness } from "@/lib/business";
 import { dbConfigured, query } from "@/lib/db";
 import { salonReviews, submitReview } from "@/lib/reviews";
 
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
   if (staff != null && !uuid.test(staff)) {
     return Response.json({ error: "staff" }, { status: 400, headers: HEADERS });
   }
-  const business = dbConfigured() ? await currentBusiness() : null;
+  const business = dbConfigured() ? await requestBusiness(new URL(request.url).searchParams.get("biz")) : null;
   if (!business) return Response.json({ error: "unavailable" }, { status: 503, headers: HEADERS });
   const page = await salonReviews(query, business.id, { limit, before, staffId: staff });
   return Response.json(page, { headers: HEADERS });
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "invalid", field: "body" }, { status: 400, headers: HEADERS });
   }
-  const business = await currentBusiness();
+  const business = await requestBusiness(new URL(request.url).searchParams.get("biz"));
   if (!business) return Response.json({ error: "unavailable" }, { status: 503, headers: HEADERS });
   // copied field by field: nothing else from the body reaches the review
   const r = await submitReview(

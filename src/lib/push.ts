@@ -123,11 +123,11 @@ export async function listDevices(q: Querier, userId: string): Promise<PushDevic
 
 /* ---------- which kinds a login wants ---------- */
 
-/** Switch one kind on or off for this login (users.notify). */
+/** Switch one kind on or off for this login in this business (memberships.notify). */
 export async function setNotify(q: Querier, businessId: string, userId: string, kind: string, on: boolean): Promise<boolean> {
   if (!isPushKind(kind)) return false;
   const rows = await q<{ id: string }>(
-    "update users set notify = notify || jsonb_build_object($3::text, $4::boolean), updated_at = now() where id = $1 and business_id = $2 returning id",
+    "update memberships set notify = notify || jsonb_build_object($3::text, $4::boolean) where user_id = $1 and business_id = $2 and removed_at is null returning user_id as id",
     [userId, businessId, kind, !!on],
   );
   return rows.length > 0;
@@ -167,7 +167,7 @@ type PushMessage = {
 };
 
 /**
- * Who gets a message, as SQL over `users u`: the push's rules and the
+ * Who gets a message, as SQL over `member_logins u` (one row per login and business): the push's rules and the
  * bell's are these same lines, and only the push asks for a live phone.
  * $1 the business, $3 the kind, $6 the column (null: Renat and the front
  * desk), $7 the login who made the change, $8 the kind's default, $9
@@ -199,7 +199,7 @@ async function queuePushTo(q: Querier, m: PushMessage): Promise<string[]> {
   const rows = await q<{ id: string; user_id: string }>(
     `insert into notifications (business_id, appointment_id, channel, kind, recipient, user_id, locale, payload, send_at)
      select $1, $2, 'push', $3, u.id::text, u.id, u.locale, $4::jsonb, $5
-       from users u
+       from member_logins u
       where ${audience(true)}
      returning id, user_id`,
     audienceParams(m),
@@ -216,7 +216,7 @@ async function ringBell(q: Querier, m: PushMessage): Promise<string[]> {
   const rows = await q<{ user_id: string }>(
     `insert into bell (business_id, appointment_id, kind, user_id, payload, created_at)
      select $1, $2, $3, u.id, $4::jsonb, $5
-       from users u
+       from member_logins u
       where ${audience(false)}
      returning user_id`,
     audienceParams(m),
@@ -238,7 +238,7 @@ async function cancelledByLogin(q: Querier, businessId: string, actor: string | 
   if (!actor || !LOGIN_ID.test(actor)) return undefined;
   const [u] = await q<{ name: string | null; email: string | null; role: string; staff: string | null }>(
     `select u.name, u.email, u.role, s.display_name as staff
-       from users u left join staff s on s.id = u.staff_id
+       from member_logins u left join staff s on s.id = u.staff_id
       where u.id = $1 and u.business_id = $2`,
     [actor, businessId],
   );
@@ -402,4 +402,26 @@ export async function sendPushToUser(q: Querier, userId: string, msg: PushText, 
   const res = { devices: subs.length, sent: ok.length, failed: subs.length - ok.length - gone.length, gone: gone.length };
   if (!res.sent && res.failed) throw new Error(`push failed on ${res.failed} phone(s)`);
   return res;
+}
+
+/**
+ * A login's push from one business when the login works in two or more
+ * (docs/multi-business.md, M2): the title starts with the business's name,
+ * and the link carries `?biz=<slug>`, so a tap opens it in that business
+ * (the proxy hands such a link to /admin/switch first). A login with one
+ * business gets the push as it was. A link that is not the staff app's
+ * own (a client's /v/ link) is left alone.
+ */
+export async function placeTagged(q: Querier, userId: string, businessId: string, text: PushText): Promise<PushText> {
+  if (!LOGIN_ID.test(userId)) return text;
+  const rows = await q<{ business_id: string; slug: string; name: string }>(
+    `select m.business_id, b.slug, b.name from memberships m join businesses b on b.id = m.business_id
+      where m.user_id = $1 and m.active and m.removed_at is null`,
+    [userId],
+  );
+  const here = rows.find((r) => r.business_id === businessId);
+  if (rows.length < 2 || !here) return text;
+  const staffLink = /^\/(admin|b)(\/|\?|$)/.test(text.url);
+  const url = staffLink ? `${text.url}${text.url.includes("?") ? "&" : "?"}biz=${encodeURIComponent(here.slug)}` : text.url;
+  return { ...text, title: `${here.name} · ${text.title}`, url };
 }

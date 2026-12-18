@@ -10,8 +10,11 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { onlineMay, onlineOf } from "@/lib/admin/online-settings";
+import { askedUrl } from "@/lib/asked-url";
 import { requireAdmin } from "@/lib/auth/current";
 import { dbConfigured } from "@/lib/db";
+import { defaultSlug } from "@/lib/default-slug";
+import { bookingLinkFor } from "@/lib/hosts";
 import { siteUrl } from "@/lib/site";
 import { testRun } from "@/lib/test-run";
 import { Wait } from "../../../lang";
@@ -38,5 +41,15 @@ async function Loaded() {
   if (!onlineMay(user)) return <NoRights />;
   // the booking page in the admin's language: what a client sees once a change is saved;
   // the link clients get (and the plaque's QR code): the start, where each client's own language opens
-  return <OnlineView initial={onlineOf(business.settings)} view={`/${await adminLang()}`} link={new URL("/", siteUrl()).href} test={testRun()} />;
+  // another business than REMPIRE (docs/multi-business.md, M4): its own link, /<slug> on the booking domain
+  const own = business.slug === defaultSlug();
+  const lang = await adminLang();
+  return (
+    <OnlineView
+      initial={onlineOf(business.settings)}
+      view={own ? `/${lang}` : `/${business.slug}/${lang}`}
+      link={own ? new URL("/", siteUrl()).href : bookingLinkFor(business.slug, await askedUrl())}
+      test={testRun()}
+    />
+  );
 }

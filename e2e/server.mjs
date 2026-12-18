@@ -31,13 +31,22 @@ const vapid = process.env.E2E_VAPID === "yes" ? (await import("web-push")).defau
 // e2e/auth.setup.ts logs in) the staff one. Otherwise one address, as on
 // staging today: a STAFF_URL in a local .env file never splits a run.
 const splitRun = process.env.E2E_SPLIT === "yes";
-const split = splitRun ? { SITE_URL: `http://127.0.0.1:${port}`, STAFF_URL: `http://localhost:${port}` } : { STAFF_URL: "" };
+// E2E_SITE_URL=<REMPIRE's booking address> (e2e/new-business.spec.ts with E2E_SCREENS=yes): split as on
+// the live site, so the admin builds every client link on that address, as it will there; localhost (where
+// e2e/auth.setup.ts logs in) is the staff address, 127.0.0.1 serves the client pages as any other host does.
+// Nothing is ever asked of that address: the spec opens the same paths on 127.0.0.1.
+const siteUrl = process.env.E2E_SITE_URL || "";
+const split = splitRun
+  ? { SITE_URL: `http://127.0.0.1:${port}`, STAFF_URL: `http://localhost:${port}` }
+  : siteUrl
+    ? { SITE_URL: siteUrl, STAFF_URL: `http://localhost:${port}` }
+    : { STAFF_URL: "" };
 // Self-hosted, Next takes http://<--hostname, else localhost>:<port> as every
 // request's own address and turns a redirect to that origin into a relative
 // one, so a redirect from 127.0.0.1 to localhost would stay on 127.0.0.1
 // (on Vercel the two hosts are real and this never happens). "::" binds
 // what the default binds, every address, and is neither test host.
-const hostArgs = splitRun ? ["--hostname", "::"] : [];
+const hostArgs = splitRun || siteUrl ? ["--hostname", "::"] : [];
 
 const env = {
   ...process.env,

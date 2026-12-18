@@ -52,7 +52,7 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/accoun
   // every login has its set before the list names its role (a login from before the rights gets it now)
   if (owner) await backfillRights(query, business.id);
   const [users, staff, presets] = owner
-    ? await Promise.all([listUsers(query, business.id), listStaff(query, business.id), query<{ id: string; rights_preset: string | null }>("select id, rights_preset from users where business_id = $1", [business.id])])
+    ? await Promise.all([listUsers(query, business.id), listStaff(query, business.id), query<{ id: string; rights_preset: string | null }>("select id, rights_preset from member_logins where business_id = $1", [business.id])])
     : [[], [], []];
   const roleName = (code: string | null | undefined, role: string) => (isRoleCode(code) ? PRESETS[code][A.lang] : T.roles[role]);
   const myRole = roleName(user.rights.preset, user.role);

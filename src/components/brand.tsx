@@ -23,12 +23,22 @@ export function Logo() {
  * The client pages' mark, as in the booking widget Renat knows: the thin
  * REMPIRE on a dark disc. `src` is the salon's own logo from «Настройки →
  * Бренд» (src/lib/catalog.ts, location.logo): it fills the disc instead.
+ * `initial`: a business that is not REMPIRE and has no logo yet shows the
+ * first letter of its name on the disc, never REMPIRE's mark.
  */
-export function LogoMark({ size = 48, src = "", alt = "REMPIRE" }: { size?: number; src?: string; alt?: string }) {
+export function LogoMark({ size = 48, src = "", alt = "REMPIRE", initial = "" }: { size?: number; src?: string; alt?: string; initial?: string }) {
   return (
     <span className={src ? "mark-logo is-own" : "mark-logo"} style={{ width: size, height: size }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src ? <img key={src} src={src} alt={alt} width={size} height={size} /> : <img key="mark" src="/brand/rempire-logo-white.svg" alt="REMPIRE" width={118} height={30} />}
+      {src ? (
+        <img key={src} src={src} alt={alt} width={size} height={size} />
+      ) : initial ? (
+        <b className="mark-initial" aria-label={alt} style={{ fontSize: Math.round(size * 0.45) }}>
+          {initial}
+        </b>
+      ) : (
+        <img key="mark" src="/brand/rempire-logo-white.svg" alt="REMPIRE" width={118} height={30} />
+      )}
     </span>
   );
 }

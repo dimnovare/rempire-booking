@@ -102,9 +102,13 @@ export const divider = () => `<table ${WIDE}><tr><td height="1" bgcolor="${C.lin
  * (public/brand/rempire-logo-mail.png, 4×), so it reads in a mail app
  * (Dim, round 20, board 10 «B», 14.12.2026).
  */
-function header(origin: string, name: string, address: string): string {
+function header(origin: string, name: string, address: string, mark: string | null = null): string {
   const logo = `${origin}/brand/rempire-logo-mail.png`;
-  return `<table ${T}><tr><td width="64" height="64" align="center" valign="middle" bgcolor="${C.primary}" style="width:64px;height:64px;border-radius:32px;background-color:${C.primary};"><img src="${esc(logo)}" width="52" height="13" alt="${esc(name)}" style="display:block;margin:0 auto;width:52px;height:auto;border:0;outline:none;${text(10, 13, C.surface, 700)}"></td><td valign="middle" style="padding-left:12px;"><div style="${text(16, 24, C.ink, 700)}">${esc(name)}</div>${address ? `<div style="${text(14, 20, C.ink2)}">${esc(address)}</div>` : ""}</td></tr></table>`;
+  // another business (docs/multi-business.md, M3): its initial on the disc, never REMPIRE's mark
+  const inDisc = mark
+    ? `<div style="${text(26, 32, C.surface, 700)}text-align:center;">${esc(mark)}</div>`
+    : `<img src="${esc(logo)}" width="52" height="13" alt="${esc(name)}" style="display:block;margin:0 auto;width:52px;height:auto;border:0;outline:none;${text(10, 13, C.surface, 700)}">`;
+  return `<table ${T}><tr><td width="64" height="64" align="center" valign="middle" bgcolor="${C.primary}" style="width:64px;height:64px;border-radius:32px;background-color:${C.primary};">${inDisc}</td><td valign="middle" style="padding-left:12px;"><div style="${text(16, 24, C.ink, 700)}">${esc(name)}</div>${address ? `<div style="${text(14, 20, C.ink2)}">${esc(address)}</div>` : ""}</td></tr></table>`;
 }
 
 /** What happened, in one coloured pill. */
@@ -407,7 +411,7 @@ export function festive(o: { mark?: string; kicker: string; title: string }): st
 
 /* ---------- the page ---------- */
 
-export function layout(o: { lang: string; title: string; preheader: string; origin: string; salon: string; address: string; body: string[]; footer: string[] }): string {
+export function layout(o: { lang: string; title: string; preheader: string; origin: string; salon: string; address: string; body: string[]; footer: string[]; /** another business's initial for the disc; none: REMPIRE's mark */ mark?: string | null }): string {
   // the preheader is followed by invisible padding so the inbox preview shows nothing else
   const pad = "&#847;&zwnj;&nbsp;".repeat(60);
   return `<!doctype html>
@@ -444,7 +448,7 @@ a { color: ${C.ink}; }
 <table ${WIDE} style="max-width:600px;margin:0 auto;">
 <tr><td class="card" bgcolor="${C.surface}" style="background-color:${C.surface};border-radius:24px;padding:32px;text-align:left;">
 <table ${WIDE}>
-<tr><td>${header(o.origin, o.salon, o.address)}</td></tr>
+<tr><td>${header(o.origin, o.salon, o.address, o.mark ?? null)}</td></tr>
 ${o.body.join("")}
 </table>
 </td></tr>

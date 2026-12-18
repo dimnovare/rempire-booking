@@ -37,7 +37,7 @@ import { loadAvailability } from "@/lib/availability";
 import { book, type BookingInput } from "@/lib/booking";
 import { checkPhone, type CodeAnswer } from "@/lib/booking-code";
 import { releaseBooking, reserveBooking } from "@/lib/booking-limit";
-import { currentBusiness } from "@/lib/business";
+import { isBookable, linkBase, requestBusiness } from "@/lib/business";
 import { dbConfigured, query } from "@/lib/db";
 import { isLocale } from "@/lib/i18n";
 import { sendForVisit } from "@/lib/outbox";
@@ -58,8 +58,10 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "invalid", field: "body" }, { status: 400, headers: NO_STORE });
   }
-  const business = await currentBusiness();
+  const business = await requestBusiness(new URL(request.url).searchParams.get("biz"));
   if (!business) return Response.json({ error: "unavailable" }, { status: 503, headers: NO_STORE });
+  // a business still being set up («Добавить бизнес») takes no bookings until «Открыть запись»
+  if (!isBookable(business)) return Response.json({ error: "unavailable" }, { status: 503, headers: NO_STORE });
 
   // Copied field by field: nothing else from the body reaches the booking.
   const locale = isLocale(body.locale) ? body.locale : "ru";
@@ -113,7 +115,7 @@ export async function POST(request: Request) {
       });
     }
     return Response.json(
-      { visit: r.visit, replay: r.replay, manageUrl: r.manageToken ? `/${locale}/visit/${r.manageToken}` : null },
+      { visit: r.visit, replay: r.replay, manageUrl: r.manageToken ? `${linkBase(business)}/${locale}/visit/${r.manageToken}` : null },
       { status: r.replay ? 200 : 201, headers: NO_STORE },
     );
   }

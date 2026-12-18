@@ -1964,6 +1964,24 @@ export const et: typeof ru = {
     journal: "Kalender",
   },
 
+  /** The business switch (business-switch.tsx; docs/multi-business.md, M2). */
+  places: {
+    title: "Ettevõtted",
+    open: (name: string) => `Ettevõte: ${name}. Vaheta`,
+    current: "Praegu avatud",
+    draft: "Mustand",
+    unread: (n: number) => `lugemata teateid: ${n}`,
+    add: "Lisa ettevõte",
+    close: "Sulge",
+    switching: "Avame…",
+    failed: "Ettevõtet ei õnnestunud vahetada. Proovi uuesti.",
+    moved: (name: string) => `Teises vahekaardis on avatud ettevõte «${name}». Värskenda lehte, et selles töötada.`,
+    movedAny: "Teises vahekaardis on avatud teine ettevõte. Värskenda lehte.",
+    reload: "Värskenda lehte",
+    refused: "Ettevõte vahetati teises vahekaardis — muudatust ei salvestatud. Tee see siin uuesti.",
+    row: "Vaheta ettevõtet",
+  },
+
   bell: {
     open: (unread: number) => (unread ? `Teavitused, uusi: ${unread}` : "Teavitused"),
     visits: "Broneeringud",

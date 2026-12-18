@@ -134,7 +134,7 @@ export async function salonReviews(
 
 /* ---------- a client's own review, from the salon's page ---------- */
 
-/** What one review may hold; the sheet's fields say the same (src/app/[locale]/salon-review.tsx). */
+/** What one review may hold; the sheet's fields say the same (src/app/[biz]/[locale]/salon-review.tsx). */
 export const REVIEW_MAX = { name: 60, body: 1000 } as const;
 /**
  * How many reviews may come: from one address three an hour and five a
@@ -242,7 +242,7 @@ export async function submitReview(q: Querier, business: Pick<Business, "id" | "
  */
 async function tellNewReview(q: Querier, businessId: string, payload: { reviewId: string; rating: number; staff: string | null }, now: number): Promise<number> {
   try {
-    const logins = await q<{ id: string }>("select id from users where business_id = $1 and active and role in ('owner', 'admin')", [businessId]);
+    const logins = await q<{ id: string }>("select id from member_logins where business_id = $1 and active and role in ('owner', 'admin')", [businessId]);
     const may: string[] = [];
     for (const u of logins) {
       const h = await loadHolder(q, businessId, u.id);

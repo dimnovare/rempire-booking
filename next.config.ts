@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { defaultSlug } from "./src/lib/default-slug";
 import { indexingAllowed, NOINDEX_HEADER } from "./src/lib/indexing";
 
 const nextConfig: NextConfig = {
@@ -53,6 +54,12 @@ const nextConfig: NextConfig = {
       // «Уведомления» left «Настройки» (Dim, round 13): a section of its own, as in the admin we follow
       { source: "/admin/settings/notifications/:path*", destination: "/admin/notifications/:path*", permanent: false },
     ];
+  },
+  // REMPIRE's client pages keep their addresses (/ru, /ru/about…) while they live in the
+  // business's folder, src/app/[biz]/[locale] (docs/multi-business.md, M4): the proxy rewrites
+  // the pages; the manifest has an extension, never passes the proxy, and is rewritten here.
+  async rewrites() {
+    return [{ source: "/:locale(ru|et|en)/manifest.webmanifest", destination: `/${defaultSlug()}/:locale/manifest.webmanifest` }];
   },
   // X-Robots-Tag on every path, files in /public included (headers are
   // checked before the filesystem). See src/lib/indexing.ts.

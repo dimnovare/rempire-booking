@@ -106,7 +106,7 @@ export async function visitExtras(q: Querier, business: Business, who: Holder, i
          select au.actor from audit au
           where au.entity = 'appointment' and au.entity_id = a.id and au.action = 'create'
           order by au.at, au.id limit 1) mk on true
-       left join users mu on mu.business_id = a.business_id and mu.id::text = mk.actor
+       left join member_logins mu on mu.business_id = a.business_id and mu.id::text = mk.actor
        left join staff ms on ms.id = mu.staff_id
       where a.id = $1 and a.business_id = $2`,
     [id, business.id],
@@ -120,7 +120,7 @@ export async function visitExtras(q: Querier, business: Business, who: Holder, i
   const [log, messages] = await Promise.all([
     q<{ at: Date; action: string; actor: string; after: { status?: string; confirmed?: boolean } | null; name: string | null; email: string | null; role: string | null }>(
       `select au.at, au.action, au.actor, au.after, coalesce(nullif(u.name, ''), s.display_name) as name, coalesce(u.deleted_was->>'email', u.email) as email, u.role
-         from audit au left join users u on u.business_id = $2 and u.id::text = au.actor
+         from audit au left join member_logins u on u.business_id = $2 and u.id::text = au.actor
          left join staff s on s.id = u.staff_id
         where au.entity = 'appointment' and au.entity_id = $1
         order by au.at desc, au.id desc limit ${LOG_MAX}`,

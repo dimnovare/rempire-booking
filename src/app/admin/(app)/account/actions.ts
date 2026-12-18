@@ -151,7 +151,7 @@ async function mayRemove(user: StaffUser, businessId: string, id: string): Promi
   if (!can(user, "settings.users.remove")) return false;
   if (!isUuid(id) || id === user.id) return false;
   if (user.role === "owner") return true;
-  const [t] = await query<{ role: string }>("select role from users where id = $1 and business_id = $2", [id, businessId]);
+  const [t] = await query<{ role: string }>("select role from member_logins where id = $1 and business_id = $2", [id, businessId]);
   return !!t && t.role !== "owner";
 }
 

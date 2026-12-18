@@ -16,8 +16,11 @@ import { isLocale } from "@/lib/i18n";
 import { listDevices, pushConfigured, pushPublicKey } from "@/lib/push";
 import { kindsFor, wants } from "@/lib/push-kinds";
 import { testRun } from "@/lib/test-run";
+import { COPY as ADMIN_COPY } from "../../../admin/copy";
+import { SwitchRow } from "../../../admin/(app)/business-switch";
+import { whoAmI } from "../../../admin/(app)/who";
 import { barberFrame } from "../../frame-server";
-import { getB } from "../../lang-server";
+import { barberLang, getB } from "../../lang-server";
 import { LangSwitch, LogoutButton, ReportButton } from "./controls";
 import { PushPanel } from "./push-panel";
 
@@ -34,7 +37,9 @@ async function More() {
   if (!dbConfigured()) return <p className="adm-wait">{B.noDb}</p>;
   const { user } = await requireStaffUser();
   const M = B.more;
-  const [devices, [me], frame] = await Promise.all([listDevices(query, user.id), query<{ notify: Record<string, unknown> }>("select notify from users where id = $1", [user.id]), barberFrame()]);
+  const AW = ADMIN_COPY[await barberLang()];
+  const who = await whoAmI(AW, user);
+  const [devices, [me], frame] = await Promise.all([listDevices(query, user.id), query<{ notify: Record<string, unknown> }>("select notify from memberships where user_id = $1 and business_id = $2", [user.id, user.businessId]), barberFrame()]);
   const kinds = kindsFor(user.role, !!user.staffId).map((kind) => ({ kind, on: wants(me?.notify, kind) }));
   const push = <PushPanel configured={pushConfigured()} publicKey={pushPublicKey()} endpoints={devices.map((d) => d.endpoint)} kinds={kinds} owner={user.role !== "staff"} />;
   const install = (
@@ -72,6 +77,13 @@ async function More() {
           </div>
         )}
       </section>
+
+      {/* a barber in two businesses or more: the switch (docs/multi-business.md, M2) */}
+      {(who.canAdd || who.places.length > 1) && (
+        <section className="adm-card">
+          <SwitchRow info={who} lang={AW.lang} />
+        </section>
+      )}
 
       {/* Phase C: his sales, 17 %, rent and invoices */}
       <section className="adm-card">

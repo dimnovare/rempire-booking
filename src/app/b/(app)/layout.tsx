@@ -14,6 +14,15 @@ import { InstallBanner } from "./install-banner";
 import { BNav } from "./nav";
 import { OwnBar } from "./own-bar";
 import { WideOwn } from "./wide-own";
+import { BusinessGuard } from "../../admin/(app)/business-guard";
+import { defaultSlug } from "@/lib/default-slug";
+
+/** Another business's mark in the top bar: its logo, else its initial. */
+function PlaceMark({ name, logo }: { name: string; logo: string | null }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  if (logo) return <img src={logo} alt="" className="one-logo" />;
+  return <b className="one-initial">{(name.trim().match(/[\p{L}\p{N}]/u)?.[0] ?? "•").toUpperCase()}</b>;
+}
 
 /**
  * The logged-in barber app: the barber's half of the one staff app
@@ -52,23 +61,24 @@ async function Top() {
   const [f, B] = await Promise.all([barberFrame(), getB()]);
   const demo = dbKind() === "pglite" ? <span className="adm-tag lime">{B.demo}</span> : null;
   // the one app's top bar: the mark and the name only, as in the salon's half
+  // the business this device has open (docs/multi-business.md): REMPIRE keeps its tower, logo and name
+  const open = f?.user.businesses?.find((m) => m.businessId === f.user.businessId);
+  const own = !open || open.slug === defaultSlug();
   if (f && (f.kind === "own" || f.kind === "salon")) {
     const brand = (
       <>
-        <span className="one-mark">
-          <TowerMark />
-        </span>
-        <span className="one-name">REMPIRE</span>
+        <span className="one-mark">{own ? <TowerMark /> : <PlaceMark name={open.name} logo={open.logo} />}</span>
+        <span className="one-name">{own ? "REMPIRE" : open.name}</span>
       </>
     );
     return (
       <header className="adm-top bx-top one-top">
         {f.kind === "own" ? (
-          <Link href="/b" className="one-brand" aria-label="REMPIRE" prefetch={false}>
+          <Link href="/b" className="one-brand" aria-label={own ? "REMPIRE" : open.name} prefetch={false}>
             {brand}
           </Link>
         ) : (
-          <a href="/admin" className="one-brand" aria-label="REMPIRE">
+          <a href="/admin" className="one-brand" aria-label={own ? "REMPIRE" : open.name}>
             {brand}
           </a>
         )}
@@ -79,8 +89,8 @@ async function Top() {
   return (
     <>
       <header className="adm-top bx-top">
-        <Link href="/b" className="adm-brand" aria-label="REMPIRE" prefetch={false}>
-          <Logo />
+        <Link href="/b" className="adm-brand" aria-label={own ? "REMPIRE" : open.name} prefetch={false}>
+          {own ? <Logo /> : <span className="bx-place">{open.name}</span>}
         </Link>
         <div className="adm-me bx-who">
           {demo}
@@ -106,8 +116,16 @@ async function Top() {
 
 async function Bottom() {
   const f = await barberFrame();
-  if (!f || f.kind === "barber" || f.kind === "support") return <BNav />;
   const A = ADMIN_COPY[await barberLang()];
+  // a save from a tab of the business this device has since left never lands in the new one (business-guard.tsx)
+  const guard = f ? <BusinessGuard id={f.user.businessId} lang={A.lang} /> : null;
+  if (!f || f.kind === "barber" || f.kind === "support")
+    return (
+      <>
+        <BNav />
+        {guard}
+      </>
+    );
   const waiting = await countWaitingRequests(query, f.user.businessId).catch(() => 0);
   return (
     <>
@@ -115,6 +133,7 @@ async function Bottom() {
       {f.kind === "own" && f.staff && (
         <WideOwn time={canGroup(f.user, "staff") ? `/admin/staff/${f.staff.id}` : "/admin"} money={can(f.user, "finance.invoices") ? `/admin/invoices/barber/${f.staff.id}` : null} />
       )}
+      {guard}
     </>
   );
 }

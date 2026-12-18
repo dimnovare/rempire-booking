@@ -14,7 +14,7 @@
  *   409 off            no keys on this server, or the salon reminds by SMS only
  *   422 subscription   not a browser's push subscription
  */
-import { currentBusiness } from "@/lib/business";
+import { businessOfVisitToken } from "@/lib/business";
 import { clientPushOffered, removeClientSubscription, saveClientSubscription } from "@/lib/client-push";
 import { dbConfigured, query } from "@/lib/db";
 import { cleanSubscription } from "@/lib/push";
@@ -25,7 +25,7 @@ const answer = (body: Record<string, unknown>, status = 200) => Response.json(bo
 
 /** The business and the one visit a link opens, or null. */
 async function which(token: string) {
-  const business = dbConfigured() ? await currentBusiness() : null;
+  const business = dbConfigured() ? await businessOfVisitToken(token) : null;
   const v = business ? await findVisit(query, business.id, token) : null;
   return business && v ? { business, visitId: v.id, ahead: (v.status === "booked" || v.status === "pending") && Date.parse(v.startsAt) > Date.now() } : null;
 }

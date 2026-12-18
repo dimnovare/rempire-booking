@@ -1,6 +1,6 @@
 /**
  * «Настройки → Локация» (Dim, 20.11.2026): what the owner may type into the
- * salon's page on the booking site («REMPIRE ▾», src/app/[locale]/booking-flow.tsx;
+ * salon's page on the booking site («REMPIRE ▾», src/app/[biz]/[locale]/booking-flow.tsx;
  * db/migrations/028_location_profile.sql and 031). The three pages of the
  * tool we follow (docs/altegio-pages.md, «Настройки»): «Бренд» (the name,
  * the words, the logo), «Контакты» (the address, the map's pin, the hours,
