@@ -19,10 +19,15 @@
 .nb-link input { flex: 1; border: 0 !important; box-shadow: none !important; padding-left: 2px !important; background: transparent !important; }
 .nb-hint { color: var(--mute); font-size: 13px; line-height: 18px; margin: 0; }
 .nb-sub { display: flex; flex-direction: column; gap: 12px; padding-left: 30px; }
-.nb-logo { display: flex; gap: 12px; align-items: flex-start; }
-.nb-logo .adm-field { flex: 1; }
-.nb-face { flex: none; width: 56px; height: 56px; margin-top: 22px; border-radius: 12px; display: grid; place-items: center; background: var(--chrome, #22222e); color: #fff; font: 700 24px/1 var(--display); overflow: hidden; }
-.nb-face img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+/* step 2's logo (wizard.tsx, LogoPick): the square, then its title, the buttons and a line under them, as «Бренд» */
+.nb-logo { display: flex; gap: 14px; align-items: flex-start; }
+.nb-face { flex: none; width: 56px; height: 56px; border-radius: 12px; display: grid; place-items: center; background: var(--chrome, #22222e); color: #fff; font: 700 24px/1 var(--display); overflow: hidden; }
+/* the picture on the square's dark, as the booking page shows it: a see-through logo stays see-through */
+.nb-face img { width: 100%; height: 100%; object-fit: contain; }
+.nb-logo-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.nb-logo-h { font-size: 13px; color: var(--mute); }
+.nb-logo-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.nb-logo-btns .adm-btn { cursor: pointer; }
 .nb-choice { display: flex; flex-wrap: wrap; gap: 8px; }
 .nb-week { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .nb-day { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }

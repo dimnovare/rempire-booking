@@ -6,6 +6,7 @@ import { STAFF_WORDS } from "../src/lib/brand";
 import { COPY } from "../src/lib/i18n";
 import { DEMO } from "../tools/demo-structure.mjs";
 import { E2E_CLIENT_URL, E2E_SCREENS, E2E_SITE_URL, OUT } from "./env";
+import { png } from "./png";
 import { asOwner, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, tallinnDate, test } from "./helpers";
 
 /**
@@ -26,6 +27,24 @@ import { asOwner, expect, expectNoSideScroll, hydrated, logMark, passBookingCode
  */
 const W = NB_WORDS.ru;
 const AP = ADMIN.ru.places;
+const BR = ADMIN.ru.loc.brand;
+// the studio's logo: a lime ring on the dark, a see-through-free square («Бренд»'s own test picture, in lime)
+const LOGO = png(400, 400, (x, y) => (Math.abs(Math.hypot(x - 200, y - 200) - 130) < 34 ? [233, 252, 83] : [34, 34, 46]));
+// a big, noisy picture: over the server's 600 KB as it is, the browser shrinks it first (as «Бренд»)
+const BIG = (() => {
+  let s = 2463534242; // xorshift: noise that no PNG packs small
+  const r = () => ((s ^= s << 13), (s ^= s >>> 17), (s ^= s << 5), (s >>> 0) & 0xff);
+  return png(600, 600, () => [r(), r(), r()]);
+})();
+
+/** «Сменить бизнес» in «Ещё»: the mark and the «›» inside the card, as every other row there (Dim 18.12). */
+const rowInset = async (page: Page) => {
+  const row = page.locator(".mo-list .bs-more:visible");
+  const [r, f] = [await row.boundingBox(), await row.locator(".bs-face").boundingBox()];
+  expect(f!.x - r!.x).toBeGreaterThanOrEqual(12);
+  expect(await row.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight))).toBeGreaterThanOrEqual(12);
+  expect(Math.abs(f!.y + f!.height / 2 - (r!.y + r!.height / 2))).toBeLessThanOrEqual(1);
+};
 const c = COPY.ru;
 const VALENTIN = (DEMO.staff as { slug: string; name: string }[]).find((s) => s.slug === "valentin")!.name;
 
@@ -83,6 +102,7 @@ test.describe("several businesses under one login", () => {
     // «Ещё» → the switch → «Добавить бизнес»
     await page.goto("/admin/more");
     await hydrated(page);
+    await rowInset(page);
     await page.getByRole("button", { name: new RegExp(AP.row) }).click();
     const list = page.getByRole("dialog", { name: AP.title });
     await expect(list.getByRole("button", { name: /REMPIRE/ })).toHaveAttribute("aria-current", "true");
@@ -110,6 +130,33 @@ test.describe("several businesses under one login", () => {
     await page.getByLabel(W.phone, { exact: true }).fill("+372 5550 0101");
     await page.getByLabel(W.email, { exact: true }).fill("ink@example.test");
     await expect(page.getByRole("radio", { name: W.companySame("REMPIRE") })).toBeChecked();
+    // the logo: a picture, not a link (Dim 18.12), as «Бренд» takes it
+    const logo = page.locator(".nb-logo:visible");
+    const face = logo.locator(".nb-face");
+    const file = logo.locator("input[type=file]");
+    await expect(page.locator('input[name="logo"]')).toHaveCount(0);
+    await expect(face).toHaveText("N");
+    // not a picture: «Бренд»'s words, the letter stays
+    await file.setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("not a picture at all") });
+    await expect(logo.getByRole("alert")).toHaveText(BR.logoBad);
+    await expect(face).toHaveText("N");
+    // too big as it is: shrunk in the browser, then taken
+    expect(BIG.length).toBeGreaterThan(600_000);
+    await file.setInputFiles({ name: "big.png", mimeType: "image/png", buffer: BIG });
+    const pic = face.locator("img");
+    await expect(pic).toHaveAttribute("src", /^\/api\/salon\/image\/[0-9a-f-]{36}$/);
+    await expect(logo.getByRole("alert")).toHaveCount(0);
+    expect(await pic.evaluate(async (i: HTMLImageElement) => (await i.decode(), Math.max(i.naturalWidth, i.naturalHeight)))).toBeLessThanOrEqual(512);
+    // «Убрать»: back to the letter
+    await logo.getByRole("button", { name: W.logoRemove }).click();
+    await expect(face).toHaveText("N");
+    await expect(pic).toHaveCount(0);
+    // the studio's own logo
+    await file.setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: LOGO });
+    await expect(pic).toHaveAttribute("src", /^\/api\/salon\/image\/[0-9a-f-]{36}$/);
+    await pic.evaluate((i: HTMLImageElement) => i.decode());
+    const logoSrc = (await pic.getAttribute("src"))!;
+    await expect(logo.getByRole("button", { name: W.logoRemove })).toBeVisible();
     await page.getByLabel(W.email, { exact: true }).blur();
     await shot(page, "2-where");
     await next(page).click();
@@ -185,6 +232,10 @@ test.describe("several businesses under one login", () => {
     await hydrated(cp);
     await expect(cp.locator("body")).not.toContainText(/rempire/i);
     await expect(cp.getByText("Näidis Ink Studio").first()).toBeVisible();
+    // the logo from step 2 on its page
+    const clientLogo = cp.locator(`img[src="${logoSrc}"]:visible`).first();
+    await expect(clientLogo).toBeVisible();
+    await clientLogo.evaluate((i: HTMLImageElement) => i.decode());
     await shot(cp, "7-client");
     const manifest = await (await cp.request.get(`${new URL(reach(link)).origin}/naidis-ink-studio/ru/manifest.webmanifest`)).json();
     expect(manifest).toMatchObject({ id: "/naidis-ink-studio/", scope: "/naidis-ink-studio/", short_name: "Näidis Ink Studio" });
@@ -235,7 +286,13 @@ test.describe("several businesses under one login", () => {
     await again.getByRole("button", { name: /Näidis Ink Studio/ }).click();
     await page.waitForURL(/\/admin\/more$/);
     await expect(page.locator(".one-name:visible")).toHaveText("Näidis Ink Studio");
+    await rowInset(page);
     await shot(page, "9-in-studio");
+    // and on a wide screen
+    const narrow = page.viewportSize()!;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await rowInset(page);
+    await page.setViewportSize(narrow);
 
     // his card in the studio: «Работает также в» REMPIRE, one person in both
     await page.goto("/admin/staff");

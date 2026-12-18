@@ -8,6 +8,8 @@
  * from the session; they name it, and the owner check decides.
  */
 import { updateTag } from "next/cache";
+import { removeLogo, saveLogo } from "@/lib/admin/location";
+import { PHOTO_MAX_BYTES } from "@/lib/admin/staff";
 import { requireAdmin } from "@/lib/auth/current";
 import {
   addNewPerson,
@@ -47,6 +49,31 @@ const fresh = async (id: string) => {
   const [b] = await query<{ slug: string }>("select slug from businesses where id = $1", [id]);
   if (b) updateTag(bizTag(b.slug));
 };
+
+/**
+ * Step 2's logo, for the business being set up (not the open one): the picture «Бренд» takes
+ * (settings/actions.ts, uploadLogoAction), shrunk by the browser, stored and shown the same way.
+ */
+export async function uploadDraftLogoAction(id: string, form: FormData): Promise<Res<{ url: string }>> {
+  const me = await owner();
+  if (!me || !(await ownsBusiness(query, me.user.id, String(id)))) return { ok: false, field: "forbidden" };
+  const file = form?.get?.("image");
+  if (!(file instanceof Blob) || file.size < 1 || file.size > PHOTO_MAX_BYTES) return { ok: false, field: "logo" };
+  const r = await saveLogo({ id: String(id) }, new Uint8Array(await file.arrayBuffer()), me.user);
+  if (!r.ok) return r;
+  await fresh(String(id));
+  return { ok: true, url: r.url };
+}
+
+/** «Убрать»: back to the name's first letter. */
+export async function removeDraftLogoAction(id: string): Promise<Res> {
+  const me = await owner();
+  if (!me || !(await ownsBusiness(query, me.user.id, String(id)))) return { ok: false, field: "forbidden" };
+  const r = await removeLogo({ id: String(id) }, me.user);
+  if (!r.ok) return r;
+  await fresh(String(id));
+  return { ok: true };
+}
 
 /** The link a name suggests, as he types. */
 export async function suggestSlugAction(name: string, exceptId?: string | null): Promise<string> {

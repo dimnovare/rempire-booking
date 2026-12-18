@@ -339,7 +339,9 @@ REMPIRE works exactly as before. One business is still all there is.
   - REMPIRE keeps `id` and `scope` set to `/`, so its installed apps stay
     as they are.
 - Icons are 192 and 512 maskable, drawn by `ImageResponse` from the logo,
-  or from the name's first letter when there is no logo.
+  or from the name's first letter when there is no logo. An uploaded logo
+  is read from the database as a data: URL: the renderer refuses to fetch
+  this server's own address (its SSRF guard).
 - «Онлайн-запись» shows the link, a copy button and the website button
   snippet. The QR plaque (kickoff decision 37) uses the same link.
 
@@ -374,8 +376,10 @@ yellow «Дальше», and is saved on «Дальше».
      and can be edited.
 2. **Где вы.**
    - Address (the geocoder exists), phone, e-mail.
-   - The logo, optional. The first letter of the name is shown until there
-     is one.
+   - The logo, optional: a picture uploaded as in «Бренд» (shrunk in the
+     browser, the same types and words), no link field (Dim 18.12). The
+     first letter of the name is shown until there is one; «Убрать» goes
+     back to it.
    - The company on invoices and the privacy page: «Как у REMPIRE» by
      default, or another company's details.
 3. **Часы работы.** «Как в REMPIRE» in one tap, or Mon–Sat 10–20 to edit,
