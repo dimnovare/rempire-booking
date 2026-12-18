@@ -115,6 +115,7 @@ export const et: typeof ru = {
     idle: "Muudatused salvestuvad ise",
     saving: "Salvestamine…",
     undo: "Taasta endine",
+    back: "Taasta",
     failed: "Ei salvestunud. Kontrollige internetiühendust.",
     retry: "Proovi uuesti",
     done: "Valmis",

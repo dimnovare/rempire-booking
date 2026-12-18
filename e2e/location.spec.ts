@@ -2,7 +2,7 @@ import path from "node:path";
 import { deflateSync } from "node:zlib";
 import type { Locator, Page } from "@playwright/test";
 import { OUT } from "./env";
-import { A, asOwner, expect, expectNoSideScroll, hydrated, test } from "./helpers";
+import { A, asOwner, expect, expectNoSideScroll, hydrated, savedNow, test } from "./helpers";
 
 /**
  * «Настройки → Локация» (settings/; Dim, 20.11.2026): the owner changes the
@@ -38,12 +38,8 @@ const salon = async (page: Page) => {
   return s;
 };
 
-/** Auto-save: the change waits a moment, is sent, and the bar says so. */
-const saved = async (page: Page) => {
-  const st = page.locator(".loc-bar [role=status]:visible");
-  await expect(st).toHaveText(A.auto.saving);
-  await expect(st).toHaveText(A.saved);
-};
+/** Auto-save: the change waits a moment, is sent, and the status on top says so (18.12.2026). */
+const saved = (page: Page) => savedNow(page);
 
 /* A real picture the browser can read and shrink: a PNG made here, no file in the repo. */
 const CRC = Array.from({ length: 256 }, (_, n) => {
@@ -217,7 +213,7 @@ const checks = (wide: boolean) => {
       const note = page.locator("#loc-pin-note:visible");
       await pin.fill("https://maps.app.goo.gl/AbCdEf123");
       await expect(note).toHaveText(C.pinShort);
-      await expect(page.locator(".loc-bar [role=status]:visible")).toHaveText(C.pinShort);
+      await expect(page.locator(".loc-bar:visible")).toHaveText(C.pinShort);
 
       // a place's link from Google Maps: its own pin, shown before it is saved, on our map at once
       await pin.fill("https://www.google.com/maps/place/Mardi+1,+Tallinn/@59.43,24.76,17z/data=!3m1!4b1!4m6!3m5!8m2!3d59.4301!4d24.7602");

@@ -34,7 +34,7 @@ export function NotificationsView({ rows, transports, messages }: Props) {
     <div className="ntf">
       <div className="adm-page-head">
         <div className="cb-titles">
-          <Titled page="notifications">
+          <Titled page="notifications" save>
             <h1 className="adm-h1">{A.nav.notifications}</h1>
           </Titled>
           <p className="cb-crumb only-wide">{N.crumb}</p>

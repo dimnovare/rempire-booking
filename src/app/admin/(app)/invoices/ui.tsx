@@ -26,6 +26,7 @@ import { isDay, periodOf, type Gran, GRANS } from "@/lib/billing/list";
 import { CaretIcon, DotsIcon, NextIcon, PlusIcon, PrevIcon, XIcon } from "../../icons";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
+import { SaveStatus } from "../autosave";
 import { PageStar } from "../star";
 import { INV_ROOT, StatusTag } from "./common";
 import { InvBrand, InvPagesNav } from "./side";
@@ -94,6 +95,8 @@ export function IvTop({
         )}
         {line && <span className="iv-line only-wide">{line}</span>}
         {star && <PageStar page="invoices" />}
+        {/* a page that saves by itself (a draft, the settings): what the last change did, in the dark bar on a phone */}
+        <SaveStatus where="both" />
         {add && (
           <button type="button" className="iv-bar-btn is-add only-narrow" aria-label={add.label} disabled={add.disabled} onClick={add.onClick}>
             <PlusIcon size={22} />

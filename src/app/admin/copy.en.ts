@@ -115,6 +115,7 @@ export const en: typeof ru = {
     idle: "Changes save by themselves",
     saving: "Saving…",
     undo: "Put it back",
+    back: "Undo",
     failed: "Not saved. Check the internet connection.",
     retry: "Try again",
     done: "Done",

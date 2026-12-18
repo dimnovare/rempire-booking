@@ -43,7 +43,7 @@ import { GROUP_KEYS, GROUPS, groupKey, HISTORY_DAYS, isRoleCode, OWNER_ROLE_RIGH
 import type { RightsChange } from "@/lib/auth/rights-store";
 import { CaretIcon, PrevIcon, SearchIcon } from "../../../icons";
 import { useA } from "../../../lang";
-import { SaveState, useAutoSave } from "../../autosave";
+import { SaveState, SaveStatus, useAutoSave } from "../../autosave";
 import { Ask } from "../../clients/[id]/parts";
 import { useWide } from "../../tab-state";
 import { copyRightsAction, saveRightsAction } from "../actions";
@@ -190,15 +190,16 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
   };
 
   /**
-   * The line that says what became of the last change («Сохраняется…», the small green «Сохранено», or the
-   * refusal), by where it was made: under that group's head, or by the tools on top for a role or a copy.
+   * The line that says what to fix when a change was refused, by where it was made: under that group's head,
+   * or by the tools on top for a role or a copy («Сохраняется…» and «Сохранено» are said beside the title).
    * From 900px a group whose rights are not on screen (its switch in the list) has it on top; on a phone a
    * closed group has it under its name.
    */
   const state = (at: GroupKey | "top") => {
     const here = where && where !== "top" && wide && !isOpen(where) ? "top" : where;
     return (
-      here === at && (
+      here === at &&
+      auto.phase === "bad" && (
         <div className="rt-state">
           <SaveState auto={auto} />
         </div>
@@ -450,7 +451,10 @@ export function RightsView({ target, initial, logins, staff, history, owner, min
       </Link>
       <div className="rt-top">
         <header className="rt-head">
-          <h1 className="adm-h1">{R.title}</h1>
+          <div className="adm-titlerow">
+            <h1 className="adm-h1">{R.title}</h1>
+            <SaveStatus where="head" />
+          </div>
           <p className="rt-who">
             <b>{target.name || target.email}</b>
             {target.name && <span>{target.email}</span>}

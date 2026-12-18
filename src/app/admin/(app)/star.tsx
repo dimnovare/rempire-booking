@@ -7,14 +7,17 @@
  */
 import type { FavPage } from "@/lib/admin/favourites";
 import { useA } from "../lang";
+import { SaveStatus } from "./autosave";
 import { useFrame } from "./frame";
 
 /** A page's title with its star: wrap the heading. */
-export function Titled({ page, children }: { page: FavPage; children: React.ReactNode }) {
+export function Titled({ page, save, children }: { page: FavPage; save?: boolean; children: React.ReactNode }) {
   return (
     <div className="adm-titled">
       {children}
       <PageStar page={page} />
+      {/* a page that saves by itself: from 900px what the last change did, beside the title */}
+      {save && <SaveStatus where="head" />}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { COPY } from "../src/lib/i18n";
 import { localParts, zonedToUtc } from "../src/lib/tz";
 import { addDays, DEMO, demoHours } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, tallinnDate, test, toast, TZ } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, savedNow, tallinnDate, test, toast, TZ } from "./helpers";
 
 /**
  * The booking form after Dim's round 19 (12.12.2026, docs/client-flow.md):
@@ -564,11 +564,7 @@ test.describe("the booking form, round 19: with the owner's hand", () => {
 
   test("with «Любой специалист» off nobody is picked and «Продолжить» waits for a barber", async ({ page }) => {
     const O = A.online;
-    const saved = async () => {
-      const st = page.locator(".loc-bar [role=status]:visible");
-      await expect(st).toHaveText(A.auto.saving);
-      await expect(st).toHaveText(A.saved);
-    };
+    const saved = () => savedNow(page);
     const flip = async (on: boolean) => {
       await page.goto("/admin/settings/online");
       await expect(page.locator("h1.adm-h1:visible", { hasText: A.nav.online })).toBeVisible();

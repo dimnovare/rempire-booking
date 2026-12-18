@@ -24,7 +24,7 @@ import type { LineItem, LinePick } from "@/lib/billing/picker";
 import { amountText, bpText, euroText, parseCents } from "@/lib/money";
 import { PlusIcon, TickIcon, XIcon } from "../../../icons";
 import { useA } from "../../../lang";
-import { SaveState, useAutoSave, type AutoSave } from "../../autosave";
+import { SaveState, useAutoSave, useSaveNews, type AutoSave } from "../../autosave";
 import { useFrame } from "../../frame";
 import { addLineAction, changeDraftIssuerAction, changeReceiverAction, copyAction, discardAction, dropLineAction, findLineItemsAction, issueAction, setNoteAction, updateLineAction } from "../actions";
 import { INV_ROOT, StatusTag, ToolIcon } from "../common";
@@ -48,13 +48,14 @@ export function DraftView({ inv, lines, receivers, companies }: { inv: ViewInvoi
   // an empty draft opens with its first line ready to type
   const [adding, setAdding] = useState(lines.length === 0);
   const [dirty, setDirty] = useState(false);
-  // a new line was just put on the sheet: «Сохранено» under the lines for a few seconds
+  // a new line was just put on the sheet: «Сохранено» on top for a few seconds
   const [added, setAdded] = useState(0);
   useEffect(() => {
     if (!added) return;
     const t = window.setTimeout(() => setAdded(0), ADDED_FOR);
     return () => window.clearTimeout(t);
   }, [added]);
+  useSaveNews(!adding && added > 0 ? "saved" : null);
   const fail = (code: string) => A.inv.fail[code] ?? A.error;
   const later = <i>{A.inv.atIssue}</i>;
 
@@ -219,11 +220,6 @@ export function DraftView({ inv, lines, receivers, companies }: { inv: ViewInvoi
                   setAdded(Date.now());
                 }}
               />
-            )}
-            {!adding && added > 0 && (
-              <div className="inv-added">
-                <SaveState auto={ADDED} />
-              </div>
             )}
           </div>
 
@@ -485,13 +481,7 @@ function DraftLine({ line }: { line: ViewLine }) {
         <p className="iv-err inv-c-err" role="alert">
           {auto.phase === "bad" ? auto.text : A.auto.failed}
         </p>
-      ) : (
-        auto.phase === "saved" && (
-          <div className="inv-c-err inv-line-st">
-            <SaveState auto={auto} />
-          </div>
-        )
-      )}
+      ) : null}
     </li>
   );
 }
@@ -559,6 +549,7 @@ function NewLine({ invoiceId, count, onDirty, onClose, onSaved }: { invoiceId: s
     onSaved();
   };
   const state: AutoSave = { ...ADDED, phase: busy ? "pending" : err ? "bad" : "idle", text: err ?? "" };
+  useSaveNews(busy ? "saving" : err ? "bad" : null, err ?? "");
 
   return (
     <form
@@ -628,7 +619,8 @@ function NewLine({ invoiceId, count, onDirty, onClose, onSaved }: { invoiceId: s
 function NoteDialog({ invoiceId, note, onClose }: { invoiceId: string; note: string; onClose: () => void }) {
   const A = useA();
   const [v, setV] = useState(note);
-  const auto = useAutoSave<string>(v, setV, (x) => setNoteAction(invoiceId, x), { label: A.inv.note });
+  // the window covers the bar on top: its foot says what happened
+  const auto = useAutoSave<string>(v, setV, (x) => setNoteAction(invoiceId, x), { label: A.inv.note, own: true });
   return (
     <Dialog
       title={A.inv.noteTitle}
@@ -638,7 +630,7 @@ function NoteDialog({ invoiceId, note, onClose }: { invoiceId: string; note: str
       }}
       foot={
         <>
-          <SaveState auto={auto} />
+          <SaveState auto={auto} full />
           <span className="iv-mute" style={{ marginLeft: "auto", alignSelf: "center" }}>
             {A.inv.noteCount(v.length, NOTE_MAX)}
           </span>

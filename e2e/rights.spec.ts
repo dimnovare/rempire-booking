@@ -2,7 +2,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { GROUPS, PRESETS, rightDef } from "../src/lib/auth/rights-catalogue";
 import { OUT } from "./env";
-import { A, asOwner, B, expect, expectNoSideScroll, hydrated, loginByCode, nextWorkday, openRights, phoneOf, rightsGroup, saveRights, sheet, smallTargets, test } from "./helpers";
+import { A, asOwner, B, expect, expectNoSideScroll, hydrated, loginByCode, nextWorkday, openRights, phoneOf, rightsGroup, saveRights, saveStatus, sheet, smallTargets, test } from "./helpers";
 
 /**
  * A login's access rights («Доступ» → the login; the owner, 19.11.2026:
@@ -25,10 +25,12 @@ const PHONES = rightDef("journal.phones")!.ru;
 const shot = (page: Page, name: string, fullPage = false) => page.screenshot({ fullPage, path: path.join(OUT, "screens", `${name}.png`) });
 const counter = (page: Page, group: keyof typeof GROUPS) => page.locator(`.rt-gitem[data-group="${group}"]:visible [data-count]`);
 const sw = (block: ReturnType<Page["locator"]>, right: string) => block.locator(`[data-right="${right}"]`).getByRole("switch");
-/** The line that says what became of the last change: under its group's head, or under the tools for a role or a copy. */
-const line = (page: Page) => page.locator(".rt:visible .rt-state [role=status]");
-/** That line for a role or a copy: under the tools on top. */
-const topLine = (page: Page) => page.locator(".rt:visible > .rt-state [role=status]");
+/** What became of the last change: the status on top (18.12.2026: the phone's dark bar, beside the title from 900px). */
+const line = (page: Page) => saveStatus(page);
+/** «Сохранено» is lime on the phone's dark bar, green beside the title. */
+const okColour = (page: Page) => ((page.viewportSize()?.width ?? 0) < 900 ? "rgb(233, 252, 83)" : "rgb(23, 132, 90)");
+/** «Вернуть», beside «Сохранено». */
+const putBack = (page: Page) => page.locator(".adm-savest:visible").getByRole("button", { name: A.auto.back, exact: true });
 /** «Ещё N прав появятся позже» of a group, unfolded. */
 async function unfold(block: ReturnType<Page["locator"]>, n: number) {
   const fold = block.getByRole("button", { name: R.moreLater(n) });
@@ -83,17 +85,16 @@ test.describe("a login's rights", () => {
       const journal = await rightsGroup(page, "journal");
       const phones = journal.getByRole("switch", { name: PHONES, exact: true });
       await expect(phones).toBeChecked();
-      // nothing said before a change; with one: the row marked, and under the group's head «Сохраняется…»,
-      // then the small green «Сохранено» (17.12.2026: it saves by itself, no bar and no «Сохранить»)
+      // nothing said before a change; with one: the row marked, then «Сохранено» on top (17.12.2026: it saves by
+      // itself, no bar and no «Сохранить»; 18.12.2026: said on top)
       await expect(line(page)).toHaveCount(0);
       await phones.uncheck();
       await expect(counter(page, "journal")).toHaveText(R.count(was - 1, 8));
       await expect(journal.locator('[data-right="journal.phones"] .rt-changed')).toHaveText(R.changedTag);
-      const said = page.locator('.rt-group[data-group="journal"]:visible .rt-state [role=status]');
-      await expect(said).toHaveText(A.auto.saving);
+      const said = line(page);
       await saveRights(page);
       await expect(said).toHaveText(A.saved);
-      await expect(said).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(said).toHaveCSS("color", okColour(page));
       await expect(page.locator(".rt-save")).toHaveCount(0);
       await expect(journal.locator(".rt-changed")).toHaveCount(0);
 
@@ -162,10 +163,8 @@ test.describe("a login's rights", () => {
     await expect(counter(page, "clients")).toHaveText(R.count(24, 26));
     await expect(counter(page, "settings")).toHaveText(R.count(8, 10));
     await expect(counter(page, "single")).toHaveText(R.count(3, 4));
-    // said under the tools, where the role was chosen
-    await expect(topLine(page)).toHaveCount(1);
+    // said on top, as every change
     await saveRights(page);
-    await expect(topLine(page)).toHaveText(A.saved);
     await expect(page.locator(".rt-hist:visible li").first()).toContainText(R.roleChanged(PRESETS.AD.ru, PRESETS.MG.ru));
 
     // kept: the list of logins names the role, and the page opens with it
@@ -210,7 +209,7 @@ test.describe("a login's rights", () => {
     const ask = page.locator(".cc-ask:visible");
     await expect(ask.getByRole("heading")).toHaveText(R.copyAsk(`${from} · ${A.account.roles.admin}`));
     await ask.getByRole("button", { name: R.copyYes, exact: true }).click();
-    await expect(topLine(page)).toHaveCount(1);
+    await expect(line(page)).toHaveText(A.saved);
     await expect(sw(await rightsGroup(page, "journal"), "journal.move")).not.toBeChecked();
     await expect(counter(page, "journal")).toHaveText(journalCount);
     await expect(counter(page, "staff")).toHaveText(R.count(0, 8));
@@ -335,13 +334,11 @@ test.describe("a login's rights", () => {
       const visit = page.locator('.rt-group[data-group="visit"]:visible');
       await expect(visit.getByRole("button", { name: R.giveAll, exact: true })).toBeVisible();
       await expect(visit.getByRole("button", { name: R.takeAll, exact: true })).toBeVisible();
-      // a change saves by itself: under the group's head the small green «Сохранено» and «Вернуть как было»,
-      // which puts it back (and saves that)
+      // a change saves by itself: «Сохранено» and «Вернуть» on top, which puts it back (and saves that)
       await expect(line(page)).toHaveCount(0);
       await sw(journal, "journal.stats").uncheck();
-      await expect(line(page)).toHaveText(A.auto.saving);
       await expect(line(page)).toHaveText(A.saved);
-      await expect(line(page)).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(line(page)).toHaveCSS("color", okColour(page));
       await expect(page.locator(".rt-save")).toHaveCount(0);
       await expectNoSideScroll(page);
       expect(await smallTargets(page)).toEqual([]);
@@ -349,9 +346,9 @@ test.describe("a login's rights", () => {
         await page.locator('.rt-group[data-group="journal"]:visible .rt-phead').evaluate((el) => el.scrollIntoView({ block: "center" }));
         await shot(page, "android-rights-saved");
       }
-      await page.locator(".rt:visible .rt-state").getByRole("button", { name: A.auto.undo, exact: true }).click();
+      await putBack(page).click();
       await expect(sw(journal, "journal.stats")).toBeChecked();
-      await expect(line(page)).toHaveText(A.auto.saving);
+      await expect(line(page)).toHaveCount(0);
       await expect(line(page)).toHaveText(A.saved);
       if (info.project.name === "android") {
         // the nested rights of «Окно записи», as a phone shows them
@@ -402,24 +399,22 @@ test.describe("a login's rights", () => {
       const grandchild = (await page.locator('[data-right="visit.edit.arrived.paid"]:visible .rt-sw').boundingBox())!;
       expect(child.x).toBeGreaterThan(parent.x + 10);
       expect(grandchild.x).toBeGreaterThan(child.x + 10);
-      // a change saves by itself: under the group's head the small green «Сохранено» (17.12.2026: no dark bar)
+      // a change saves by itself: the green «Сохранено» beside the title (17.12.2026: no dark bar; 18.12.2026: on top),
+      // or in the window's top right corner when the title has scrolled away
       const edit = sw(visit, "visit.edit");
       const wasOn = await edit.isChecked();
       await edit.click();
-      const said = page.locator('.rt-group[data-group="visit"]:visible .rt-state [role=status]');
-      await expect(said).toHaveText(A.auto.saving);
+      const said = line(page);
       await expect(said).toHaveText(A.saved);
       await expect(said).toHaveCSS("color", "rgb(23, 132, 90)");
-      await expect(said).toHaveCSS("font-size", "13px");
+      await expect(said).toHaveCSS("font-size", "14px");
       await expect(said).toBeInViewport();
       await expect(page.locator(".rt-save")).toHaveCount(0);
       await shot(page, "pc-rights-saved");
-      // a save that went through opens no box at the bottom left (Dim, 17.12.2026: not a toast); «Вернуть как было»
-      // is on the line, wide too: the set as it was, saved again
-      await expect(page.locator(".adm-savetoast")).toHaveCount(0);
-      await page.locator('.rt-group[data-group="visit"]:visible .rt-state').getByRole("button", { name: A.auto.undo, exact: true }).click();
+      // «Вернуть» beside it, wide too: the set as it was, saved again
+      await putBack(page).click();
       await expect(edit).toBeChecked({ checked: wasOn });
-      await expect(said).toHaveText(A.auto.saving);
+      await expect(said).toHaveCount(0);
       await expect(said).toHaveText(A.saved);
       await expect(page.locator(".rt:visible .rt-changed")).toHaveCount(0);
       await expectNoSideScroll(page);

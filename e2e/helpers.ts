@@ -72,12 +72,25 @@ export async function rightsGroup(page: Page, group: keyof typeof GROUPS) {
 }
 
 /**
+ * What auto-save says, in its one place (Dim, 18.12.2026; autosave.tsx,
+ * SaveStatus): the phone's dark bar on top, or beside the title of the card
+ * or page from 900px; the one on screen. Empty while nothing is to be said.
+ */
+export const saveStatus = (page: Page) => page.locator(".adm-savest:visible [role=status]");
+
+/** Just after a change: the status goes quiet while the change waits, then says «Сохранено». */
+export async function savedNow(page: Page): Promise<void> {
+  await expect(saveStatus(page)).toHaveCount(0);
+  await expect(saveStatus(page)).toHaveText(A.saved);
+}
+
+/**
  * The rights page saves a change by itself (17.12.2026: no «Сохранить»):
- * wait until the line by the change says «Сохранено» and no right is marked
+ * wait until the status on top says «Сохранено» and no right is marked
  * «изменено» any more.
  */
 export async function saveRights(page: Page): Promise<void> {
-  await expect(page.locator(".rt:visible .rt-state [role=status]")).toHaveText(A.saved);
+  await expect(saveStatus(page)).toHaveText(A.saved);
   await expect(page.locator(".rt:visible .rt-changed")).toHaveCount(0);
 }
 

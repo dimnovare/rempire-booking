@@ -26,7 +26,7 @@ export function LocHead({ page, view, viewText, viewHint }: { page: LocPage; vie
   return (
     <div className="adm-page-head loc-top">
       <div className="cb-titles">
-        <Titled page={page}>
+        <Titled page={page} save>
           <h1 className="adm-h1">{A.nav[page]}</h1>
         </Titled>
         <p className="cb-crumb only-wide">{A.loc.crumb}</p>
@@ -89,8 +89,13 @@ export function LocField({ id, label, hint, children }: { id: string; label: str
   );
 }
 
-/** The last change's line: a phone's bar at the bottom, in view while the cards scroll; under the title from 900px. */
+/**
+ * What to fix when a value is wrong: a phone's bar at the bottom, in view
+ * while the cards scroll; under the title from 900px. What a change did is
+ * said on top (autosave.tsx, SaveStatus).
+ */
 export function LocSaveBar({ auto }: { auto: AutoSave }) {
+  if (auto.phase !== "bad") return null;
   return (
     <div className="loc-bar">
       <SaveState auto={auto} />

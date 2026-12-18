@@ -6,7 +6,7 @@ import { referenceNumber } from "../src/lib/billing/reference";
 import { euroText } from "../src/lib/money";
 import { readXlsx } from "../src/lib/xlsx";
 import { authFile, OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, tallinnDate, test, toast } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, saveStatus, tallinnDate, test, toast } from "./helpers";
 
 /**
  * «Счета» in the invoicing tool's own frame (docs/reference-looks.md; the
@@ -677,18 +677,22 @@ test.describe("invoices", () => {
       // the new row has no button: left half filled it says what is missing and stays; left empty it says nothing
       await page.getByRole("button", { name: I.addLine }).click();
       const row = page.locator("form.inv-new:visible");
-      await expect(row.getByRole("status")).toHaveText(A.auto.idle);
+      const rowSays = row.locator(".adm-auto-st");
+      await expect(rowSays).toHaveCount(0);
       await leaveRow(page);
-      await expect(row.getByRole("status")).toHaveText(A.auto.idle);
+      await expect(rowSays).toHaveCount(0);
       await row.getByRole("combobox", { name: I.text }).fill("Lisatöö");
       await leaveRow(page);
-      await expect(row.getByRole("status")).toHaveText(I.lineFix.price);
-      await expect(row.getByRole("status")).toHaveCSS("color", "rgb(217, 45, 32)");
+      await expect(rowSays).toHaveText(I.lineFix.price);
+      await expect(rowSays.locator(".bad")).toHaveCSS("color", "rgb(217, 45, 32)");
+      // and the status on top says the same (18.12.2026)
+      await expect(saveStatus(page)).toHaveText(I.lineFix.price);
       await expect(lines(page)).toHaveCount(2);
-      // then the price, and out of the row: saved by itself, «Сохранено» in small green letters
+      // then the price, and out of the row: saved by itself, «Сохранено» on top, green beside the title
       await typeLine(page, "Lisatöö", "25");
       await expect(lines(page)).toHaveCount(3);
-      const added = page.locator(".inv-added:visible [role=status]");
+      const added = saveStatus(page);
+      await expect(added).toHaveText(A.saved);
       await expect(added).toHaveCSS("color", "rgb(23, 132, 90)");
       await wideShot(page, "line-saved");
       const names = lines(page).getByRole("combobox", { name: I.text });
@@ -703,22 +707,26 @@ test.describe("invoices", () => {
       // the totals are the invoice's own: 35,00 + 24,90 + 25,00
       await expect(total(page)).toHaveText(euroText(8490));
       await expect(page.locator(".inv-lines-head:visible h2")).toHaveText(`${I.linesTitle} (3)`);
-      // a line changed in place saves by itself: the small green «Сохранено» under it with «Вернуть как было»,
-      // and no box at the bottom left (Dim, 17.12.2026: not a toast)
-      await lines(page).nth(2).getByRole("textbox", { name: I.qty }).fill("2");
-      await lines(page).nth(2).getByRole("textbox", { name: I.qty }).blur();
+      // a line changed in place saves by itself: «Сохранено» with «Вернуть» on top (18.12.2026), the field ticked,
+      // nothing under the line
+      const qty = lines(page).nth(2).getByRole("textbox", { name: I.qty });
+      await qty.fill("2");
+      await qty.blur();
       await expect(total(page)).toHaveText(euroText(10990));
-      const lineSaved = lines(page).nth(2).locator(".inv-line-st [role=status]");
+      const lineSaved = saveStatus(page);
+      await expect(lineSaved).toHaveCount(0);
       await expect(lineSaved).toHaveText(A.saved);
       await expect(lineSaved).toHaveCSS("color", "rgb(23, 132, 90)");
-      await expect(lines(page).nth(2).getByRole("button", { name: A.auto.undo, exact: true })).toBeVisible();
-      await expect(page.locator(".adm-savetoast")).toHaveCount(0);
+      await expect(qty).toHaveAttribute("data-saved", "");
+      await expect(page.locator(".adm-savest:visible").getByRole("button", { name: A.auto.back, exact: true })).toBeVisible();
+      await expect(lines(page).nth(2).getByRole("status")).toHaveCount(0);
       // the note is the staff's own, never printed (Isolta's «не будет видна на инвойсе»): it shows under the totals, saying so
       await page.getByRole("button", { name: I.note, exact: true }).click();
       const note = page.getByRole("dialog", { name: I.noteTitle });
       // as long as Isolta's: 4000 characters (045)
       await expect(note.getByRole("textbox", { name: I.noteLabel, exact: true })).toHaveAttribute("maxlength", "4000");
       // no «Сохранить» (17.12.2026): it saves by itself, and the window's foot says so in small green letters
+      // (the window covers the bar on top: its own foot is where it is seen)
       await expect(note.getByRole("button", { name: A.save, exact: true })).toHaveCount(0);
       await note.getByRole("textbox", { name: I.noteLabel, exact: true }).fill("Tasuda ülekandega.");
       await expect(note).toContainText(I.noteCount(18, 4000));
@@ -726,7 +734,6 @@ test.describe("invoices", () => {
       await expect(noteSaved).toHaveText(A.saved);
       await expect(noteSaved).toHaveCSS("color", "rgb(23, 132, 90)");
       await expect(note.getByRole("button", { name: A.auto.undo, exact: true })).toBeVisible();
-      await expect(page.locator(".adm-savetoast")).toHaveCount(0);
       await wideShot(page, "note-saved");
       await note.getByRole("button", { name: A.close, exact: true }).click();
       await expect(note).toHaveCount(0);
@@ -736,9 +743,9 @@ test.describe("invoices", () => {
       await expect(page.locator(".inv-sheet:visible")).toHaveCSS("border-radius", "8px");
       await expect(page.locator(".inv-row-head:visible")).toBeVisible();
       await expectNoSideScroll(page);
-      // (the picture is the sheet as it stands: «Сохранено» has gone from under the lines, and no cell is under the pointer)
+      // (the picture is the sheet as it stands: «Сохранено» has gone from the top, and no cell is under the pointer)
       await page.mouse.move(700, 20);
-      await expect(page.locator(".inv-line-st:visible, .inv-added:visible")).toHaveCount(0, { timeout: 12_000 });
+      await expect(saveStatus(page)).toHaveCount(0, { timeout: 12_000 });
       await wideShot(page, "draft");
 
       /* ---- «Посмотреть и отправить счёт»: the PDF of this draft, and back ---- */
