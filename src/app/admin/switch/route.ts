@@ -14,10 +14,12 @@ import { BIZ_COOKIE, SESSION_COOKIE_MAX_AGE } from "@/lib/auth/cookie";
 import { currentStaffUser } from "@/lib/auth/current";
 import { membershipBySlug, switchBusiness } from "@/lib/auth/memberships";
 import { dbConfigured, query } from "@/lib/db";
+import { requestUrlOf } from "@/lib/hosts";
 import { isStaffPath } from "@/lib/section-start";
 
 export async function GET(request: Request) {
-  const url = new URL(request.url);
+  // the host asked for: self-hosted, request.url carries the server's own (localhost, or [::] with --hostname ::)
+  const url = requestUrlOf(request);
   const asked = url.searchParams.get("to") ?? "";
   const to = isStaffPath(asked) ? asked : "/admin";
   const user = dbConfigured() ? await currentStaffUser() : null;

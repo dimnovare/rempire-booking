@@ -20,6 +20,9 @@ import { Sidebar } from "./sidebar";
 import { whoAmI } from "./who";
 import { BusinessGuard } from "./business-guard";
 import { defaultSlug } from "@/lib/default-slug";
+import { brandOf } from "@/lib/brand";
+import { PlaceProvider } from "../lang";
+import { TopBrand } from "./top-brand";
 
 /** Another business's mark in the phone's top bar: its logo, else its initial. */
 function PlaceMark({ name, logo }: { name: string; logo: string | null }) {
@@ -69,13 +72,13 @@ async function Framed({ children }: { children: React.ReactNode }) {
   const own = !open || open.slug === defaultSlug();
   const A = user ? await getA() : null;
   return (
-    // what the login has no right to is left out of the menus (each page refuses by itself as well)
+    // its name and staff word, for the sections that speak of it (../staff-words.ts)
+    <PlaceProvider brand={open ? brandOf({ slug: open.slug, name: open.name, kind: open.kind }, open.logo) : null}>
+    {/* what the login has no right to is left out of the menus (each page refuses by itself as well) */}
     <FrameProvider favs={favs} off={user ? offFor(user) : []} bar={admin ? barOf(user) : undefined} waiting={waiting}>
       <header className="adm-top one-top">
-        <a href="/admin" className="one-brand" aria-label={own ? "REMPIRE" : open.name}>
-          <span className="one-mark">{own ? <TowerMark /> : <PlaceMark name={open.name} logo={open.logo} />}</span>
-          <span className="one-name">{own ? "REMPIRE" : open.name}</span>
-        </a>
+        {/* a page about a business not open yet puts its own name here (top-brand.tsx, the steps of «Добавить бизнес») */}
+        <TopBrand name={own ? "REMPIRE" : open.name} mark={own ? <TowerMark /> : <PlaceMark name={open.name} logo={open.logo} />} />
         <Suspense fallback={null}>
           <Demo />
         </Suspense>
@@ -90,6 +93,7 @@ async function Framed({ children }: { children: React.ReactNode }) {
       <SaveToast />
       {user && A && <BusinessGuard id={user.businessId} lang={A.lang} />}
     </FrameProvider>
+    </PlaceProvider>
   );
 }
 

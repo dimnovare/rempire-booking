@@ -93,3 +93,8 @@
 
 /* the barber's own top bar for another business than REMPIRE: its name where REMPIRE's logo is (b/(app)/layout.tsx) */
 .bx-place { display: block; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 16px/24px var(--body); color: inherit; }
+
+/* the top bar on the steps of «Добавить бизнес» before the business has a name (top-brand.tsx) */
+.one-mark.is-new { background: transparent; border: 1px dashed #dfe4ed; color: #dfe4ed; box-sizing: border-box; font: 500 16px/1 var(--body); }
+/* until the page has said whose it is, the open business's name is not shown (top-brand.tsx, TopBrandAs) */
+.adm-app:has([data-top-wait]) .one-top .one-brand { visibility: hidden; }

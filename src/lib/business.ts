@@ -66,11 +66,15 @@ export const SLUG_RE = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){1,38}[a-z0-9]$/;
 
 /**
  * Paths a business may never be called: this app's own (admin, b, v, api,
- * icons, …), the languages, and a few a client could mistake for the
- * platform's (docs/multi-business.md, review focus 3).
+ * icons, the folders in public/, …), REMPIRE's pages that work without a
+ * language (/about → /ru/about), the languages, and a few a client could
+ * mistake for the platform's (docs/multi-business.md, review focus 3).
+ * Another business's link sits on REMPIRE's own address (<SITE_URL>/<slug>),
+ * so a slug here would take a path REMPIRE uses; tests/business-routing.test.ts
+ * walks src/app and public/ to keep this list whole.
  */
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
-  "admin", "b", "v", "api", "icons", "_next", "static", "public", "assets", "fonts", "brand",
+  "admin", "b", "v", "api", "icons", "_next", "static", "public", "assets", "fonts", "brand", "barbers",
   "ru", "et", "en", "lv", "lt", "fi", "de", "uk",
   "login", "logout", "start", "install", "app", "apps", "staff", "team", "book", "booking", "bookings",
   "www", "mail", "help", "support", "about", "privacy", "terms", "legal", "status", "health", "robots", "sitemap",

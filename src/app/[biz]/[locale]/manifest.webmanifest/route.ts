@@ -20,7 +20,6 @@
  *
  * Linked from every client page (src/app/[biz]/[locale]/layout.tsx).
  */
-import { connection } from "next/server";
 import { brandOf, rebrand } from "@/lib/brand";
 import { defaultSlug } from "@/lib/default-slug";
 import { isLocale, LOCALES, type Locale } from "@/lib/i18n";
@@ -73,8 +72,14 @@ export async function GET(_request: Request, ctx: RouteContext<"/[biz]/[locale]/
   });
 }
 
+/**
+ * Another business's: rendered when first asked and kept, as REMPIRE's is
+ * built once. No connection() here: this route is static (generateStaticParams),
+ * and a production build refuses a request-time call in it (DYNAMIC_SERVER_USAGE,
+ * a 500); publicBusiness is "use cache" under the tag biz:<slug>, which
+ * «Добавить бизнес» and «Настройки» drop, so a new name or logo shows.
+ */
 async function other(slug: string, locale: Locale): Promise<Response> {
-  await connection();
   const b = await publicBusiness(slug);
   if (!b) return new Response("Not found", { status: 404 });
   const name = (b.locationName.trim() || b.name).slice(0, 60);

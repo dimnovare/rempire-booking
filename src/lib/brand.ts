@@ -71,8 +71,9 @@ const esc = (s: string) => s.replace(/[$]/g, "$$$$");
 
 /**
  * The replacements for one business, longest first. Russian «барбер»,
- * «мастер» and «тату-мастер» decline alike (-а, -у, -ом, -е; -ы/-а), so
- * the stem is swapped and the ending stays. Estonian «barber» declines
+ * «мастер» and «тату-мастер» decline alike (-а, -у, -ом, -е, -ов), so
+ * the stem is swapped and the ending stays; only the plural «барберы» is
+ * «мастера», swapped whole. Estonian «barber» declines
  * «barberi»; English needs only the word. A barbershop keeps «барбер».
  */
 function swaps(b: Brand): [RegExp, string][] {
@@ -94,6 +95,9 @@ function swaps(b: Brand): [RegExp, string][] {
   out.push([/барбершоп/g, PLACE[b.kind].ru]);
   out.push([/Barbershop/g, cap(PLACE[b.kind].en)]);
   out.push([/barbershop/g, PLACE[b.kind].en]);
+  // the one ending that differs: the plural «барберы» is «мастера», «тату-мастера»
+  out.push([/Барберы/g, cap(STAFF_WORDS[b.kind].ru.many)]);
+  out.push([/барберы/g, low(STAFF_WORDS[b.kind].ru.many)]);
   out.push([/Барбер/g, cap(ru)]);
   out.push([/барбер/g, low(ru)]);
   out.push([/Barberi/g, etGen]);

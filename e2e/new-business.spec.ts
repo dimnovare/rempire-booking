@@ -1,10 +1,11 @@
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import { devices, type BrowserContext, type Page } from "@playwright/test";
 import { COPY as ADMIN } from "../src/app/admin/copy";
 import { NB_WORDS } from "../src/app/admin/(app)/new-business/words";
+import { STAFF_WORDS } from "../src/lib/brand";
 import { COPY } from "../src/lib/i18n";
 import { DEMO } from "../tools/demo-structure.mjs";
-import { OUT } from "./env";
+import { E2E_CLIENT_URL, E2E_SCREENS, E2E_SITE_URL, OUT } from "./env";
 import { asOwner, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, tallinnDate, test } from "./helpers";
 
 /**
@@ -15,6 +16,13 @@ import { asOwner, expect, expectNoSideScroll, hydrated, logMark, passBookingCode
  * step 3 and coming back goes on at step 3's next. REMPIRE's own pages are
  * the other specs'. Fake names only; the business is the run's own (an
  * empty in-memory database each run), on Android only.
+ *
+ * The screens (e2e/.out/screens/nb-*.png) are the phone's screen as it
+ * shows, on one device. For Dim: E2E_PROD=yes E2E_SCREENS=yes
+ * E2E_SITE_URL=https://book.rempire.ee, a production build (no Next.js
+ * badge) with REMPIRE's booking address in every link field, and without
+ * the in-memory demo's strip «Демо: данные-примеры…» (only the in-memory
+ * database shows it, never staging).
  */
 const W = NB_WORDS.ru;
 const AP = ADMIN.ru.places;
@@ -22,9 +30,25 @@ const c = COPY.ru;
 const VALENTIN = (DEMO.staff as { slug: string; name: string }[]).find((s) => s.slug === "valentin")!.name;
 
 const shot = async (page: Page, name: string) => {
-  const body = await page.screenshot({ fullPage: true, path: path.join(OUT, "screens", `nb-${name}.png`) });
+  // the screen as the phone shows it: the bottom bar at the bottom, a sheet over the page
+  await page.evaluate(() => document.fonts.ready);
+  const body = await page.screenshot({ path: path.join(OUT, "screens", `nb-${name}.png`), animations: "disabled", caret: "hide" });
   await test.info().attach(`nb-${name}`, { body, contentType: "image/png" });
 };
+/** E2E_SCREENS: the in-memory demo's strip is not on the screens (staging has none). */
+const forScreens = async (context: BrowserContext) => {
+  if (!E2E_SCREENS) return;
+  await context.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const s = document.createElement("style");
+      s.textContent = "p.demo { display: none !important; }";
+      document.head.append(s);
+    });
+  });
+};
+/** A client link as the admin shows it, opened here: on REMPIRE's address (E2E_SITE_URL) the same path on 127.0.0.1. */
+const reach = (link: string) => (E2E_SITE_URL && link.startsWith(`${E2E_SITE_URL}/`) ? `${E2E_CLIENT_URL}${link.slice(E2E_SITE_URL.length)}` : link);
+const topName = (page: Page) => page.locator(".one-top .one-name");
 const next = (page: Page) => page.getByRole("button", { name: W.next, exact: true });
 const stepIs = async (page: Page, n: number) => {
   // the step before stays in the page, hidden (Next keeps a left route for Back): only what shows counts
@@ -50,6 +74,7 @@ test.describe("several businesses under one login", () => {
   test("an owner on a phone adds a business with a REMPIRE barber, opens it, and a client books there", async ({ page, browser }, info) => {
     test.skip(info.project.name !== "android", "one business per run: the steps on one phone");
     test.setTimeout(240_000);
+    await forScreens(page.context());
 
     // «Ещё» → the switch → «Добавить бизнес»
     await page.goto("/admin/more");
@@ -63,6 +88,8 @@ test.describe("several businesses under one login", () => {
     // 1. name, kind, languages, link
     await page.waitForURL("**/admin/new-business");
     await stepIs(page, 1);
+    // the top bar: the business being set up, not REMPIRE, which is still the open one
+    await expect(topName(page)).toHaveText(W.title);
     await page.getByLabel(W.name, { exact: true }).fill("Näidis Ink Studio");
     await page.getByRole("button", { name: W.kinds.tattoo }).click();
     await expect(page.getByRole("button", { name: W.kinds.tattoo })).toHaveAttribute("aria-pressed", "true");
@@ -74,10 +101,13 @@ test.describe("several businesses under one login", () => {
     await page.waitForURL(/\/admin\/new-business\/[0-9a-f-]{36}\?step=2$/);
     const id = /new-business\/([0-9a-f-]{36})/.exec(page.url())![1];
     await stepIs(page, 2);
+    await expect(topName(page)).toHaveText("Näidis Ink Studio");
     await page.getByLabel(W.address, { exact: true }).fill("Rüütli 1, Pärnu");
     await page.getByLabel(W.phone, { exact: true }).fill("+372 5550 0101");
     await page.getByLabel(W.email, { exact: true }).fill("ink@example.test");
     await expect(page.getByRole("radio", { name: W.companySame("REMPIRE") })).toBeChecked();
+    await page.getByLabel(W.email, { exact: true }).blur();
+    await shot(page, "2-where");
     await next(page).click();
 
     // 3. hours: Mon–Sat 10–20, and Sunday too
@@ -89,14 +119,17 @@ test.describe("several businesses under one login", () => {
     await next(page).click();
     await page.waitForURL(/step=4$/);
 
-    // left here, and back: it goes on at step 4
+    // left here, and back: it goes on at step 4; away from the steps the top bar is REMPIRE's again
     await page.goto("/admin");
+    await expect(topName(page)).toHaveText("REMPIRE");
     await page.goto(`/admin/new-business/${id}`);
     await stepIs(page, 4);
+    await expect(topName(page)).toHaveText("Näidis Ink Studio");
 
     // 4. services: the ready list for a tattoo studio
     await expect(page.locator(".nb-svc:visible")).toHaveCount(3);
     await expect(page.locator(".nb-svc:visible input").first()).toHaveValue("Консультация");
+    await shot(page, "4-services");
     await next(page).click();
 
     // 5. people: Valentin, who already works at REMPIRE
@@ -117,23 +150,33 @@ test.describe("several businesses under one login", () => {
     await hydrated(page);
     const link = await page.getByLabel(W.checkLink).inputValue();
     expect(link).toMatch(/\/naidis-ink-studio$/);
+    // on REMPIRE's own booking address, while there is no neutral one (Dim, 18.12.2026)
+    if (E2E_SITE_URL) expect(link).toBe(`${E2E_SITE_URL}/naidis-ink-studio`);
     await page.getByRole("button", { name: W.open, exact: true }).click();
     await expect(page.getByText(W.opened)).toBeVisible();
     await expectNoSideScroll(page);
     await shot(page, "6-open");
 
     // a client, from the link: the studio's own page, its own name, no REMPIRE on it
-    const client = await browser.newContext({ locale: "ru-RU", timezoneId: "Europe/Tallinn", viewport: page.viewportSize()! });
+    // the same phone as the owner's
+    const client = await browser.newContext({ ...devices["Pixel 7"], locale: "ru-RU", timezoneId: "Europe/Tallinn" });
+    await forScreens(client);
     const cp = await client.newPage();
-    await cp.goto(link);
+    await cp.goto(reach(link));
     await cp.waitForURL(/\/naidis-ink-studio\/ru$/);
     await hydrated(cp);
     await expect(cp.locator("body")).not.toContainText(/rempire/i);
     await expect(cp.getByText("Näidis Ink Studio").first()).toBeVisible();
     await shot(cp, "7-client");
-    const manifest = await (await cp.request.get(`${new URL(link).origin}/naidis-ink-studio/ru/manifest.webmanifest`)).json();
+    const manifest = await (await cp.request.get(`${new URL(reach(link)).origin}/naidis-ink-studio/ru/manifest.webmanifest`)).json();
     expect(manifest).toMatchObject({ id: "/naidis-ink-studio/", scope: "/naidis-ink-studio/", short_name: "Näidis Ink Studio" });
     expect(manifest.name).toMatch(/^Näidis Ink Studio/);
+    // its icons, drawn from its initial (src/app/[biz]/icon)
+    for (const icon of manifest.icons as { src: string }[]) {
+      const r = await cp.request.get(`${new URL(reach(link)).origin}${icon.src}`);
+      expect(r.status(), icon.src).toBe(200);
+      expect(r.headers()["content-type"], icon.src).toMatch(/^image\/png/);
+    }
 
     await cp.getByRole("button", { name: new RegExp(`^${c.cont}`) }).click();
     await expect(cp.getByRole("heading", { level: 1, name: c.chooseServices })).toBeVisible();
@@ -183,6 +226,10 @@ test.describe("several businesses under one login", () => {
     const also = page.locator(".sp-also:visible");
     await expect(also.getByRole("heading", { name: "Работает также в" })).toBeVisible();
     await expect(also).toContainText("REMPIRE");
+    // the studio's own staff word: «Тату-мастера» back to the list, no «барбер» on his card
+    await expect(page.locator(".adm-back:visible")).toHaveText(STAFF_WORDS.tattoo.ru.many);
+    await expect(page.locator(".adm-main main:visible")).not.toContainText(/барбер/i);
+    await also.scrollIntoViewIfNeeded();
     await shot(page, "10-also-works");
   });
 });

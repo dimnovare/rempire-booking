@@ -1,28 +1,52 @@
+import { readdirSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isReservedSlug, linkBase, SLUG_RE } from "@/lib/business";
 import { bookingLinkFor, bookingOriginFor, clientRoute } from "@/lib/hosts";
 
 /**
  * Where a client's address goes with several businesses (docs/multi-business.md,
- * M4): REMPIRE's own host shows only REMPIRE, the neutral booking domain
- * shows each business at /<slug>, and any other host (staging, localhost)
- * keeps REMPIRE's /ru and adds /<slug>/<lang>.
+ * M4): REMPIRE's own host keeps REMPIRE's /ru and shows Renat's other
+ * businesses at /<slug> (Dim, 18.12.2026), as any other host (staging,
+ * localhost) does; the neutral booking domain, later, shows each business
+ * at /<slug> and nothing of REMPIRE's.
  */
-const SPLIT = { SITE_URL: "https://rempire.ee", STAFF_URL: "https://staff.rempire.ee", PLATFORM_HOST: "book.example.test", BUSINESS_SLUG: "rempire" };
+const NOW = { SITE_URL: "https://rempire.ee", STAFF_URL: "https://staff.rempire.ee", BUSINESS_SLUG: "rempire" };
+const SPLIT = { ...NOW, PLATFORM_HOST: "book.example.test" };
 const ONE = { SITE_URL: "https://rempire-booking.diipsolutions.eu", BUSINESS_SLUG: "rempire" };
 
 describe("REMPIRE's own host", () => {
-  const at = (path: string) => clientRoute(path, "rempire.ee", "et", SPLIT);
+  const at = (path: string, env: Record<string, string> = NOW) => clientRoute(path, "rempire.ee", "et", env);
   it("serves /ru as REMPIRE's, a path with no language gets one, as before", () => {
-    expect(at("/ru")).toEqual({ kind: "rewrite", pathname: "/rempire/ru" });
-    expect(at("/et/about")).toEqual({ kind: "rewrite", pathname: "/rempire/et/about" });
-    expect(at("/")).toEqual({ kind: "redirect", pathname: "/et" });
-    expect(at("/about")).toEqual({ kind: "redirect", pathname: "/et/about" });
+    for (const env of [NOW, SPLIT]) {
+      expect(at("/ru", env)).toEqual({ kind: "rewrite", pathname: "/rempire/ru" });
+      expect(at("/et/about", env)).toEqual({ kind: "rewrite", pathname: "/rempire/et/about" });
+      expect(at("/en/visit/abc", env)).toEqual({ kind: "rewrite", pathname: "/rempire/en/visit/abc" });
+      expect(at("/", env)).toEqual({ kind: "redirect", pathname: "/et" });
+      expect(at("/about", env)).toEqual({ kind: "redirect", pathname: "/et/about" });
+      expect(at("/privacy", env)).toEqual({ kind: "redirect", pathname: "/et/privacy" });
+      expect(at("/rempire", env)).toEqual({ kind: "redirect", pathname: "/et/rempire" });
+      // a typo is REMPIRE's «not found» (src/app/[biz]/[locale]/layout.tsx sends an unknown /<x>/<lang> to /<lang>/<x>)
+      expect(at("/no-such-page/x", env)).toEqual({ kind: "redirect", pathname: "/et/no-such-page/x" });
+    }
   });
-  it("never shows another business", () => {
-    // /naidis-ink/ru there is REMPIRE's path «/et/naidis-ink/ru»: a page REMPIRE does not have
-    expect(at("/naidis-ink/ru")).toEqual({ kind: "redirect", pathname: "/et/naidis-ink/ru" });
-    expect(at("/naidis-ink")).toEqual({ kind: "redirect", pathname: "/et/naidis-ink" });
+  it("shows Renat's other businesses at /<slug>; /<slug> alone gets the browser's language", () => {
+    for (const env of [NOW, SPLIT]) {
+      expect(at("/naidis-ink/ru", env)).toEqual({ kind: "next" });
+      expect(at("/naidis-ink/en/visit/abc", env)).toEqual({ kind: "next" });
+      expect(at("/naidis-ink/icon", env)).toEqual({ kind: "next" });
+      expect(at("/naidis-ink", env)).toEqual({ kind: "redirect", pathname: "/naidis-ink/et" });
+    }
+  });
+  it("links: REMPIRE's at its root, another business's at REMPIRE's address + /<slug> until the neutral domain is set", () => {
+    expect(bookingLinkFor("rempire", null, NOW)).toBe("https://rempire.ee");
+    expect(bookingLinkFor("naidis-ink", null, NOW)).toBe("https://rempire.ee/naidis-ink");
+    // built in the admin, on the staff address: still REMPIRE's booking address
+    expect(bookingLinkFor("naidis-ink", new URL("https://staff.rempire.ee/admin/new-business"), NOW)).toBe("https://rempire.ee/naidis-ink");
+    expect(bookingLinkFor("naidis-ink", new URL("https://rempire.ee/ru"), NOW)).toBe("https://rempire.ee/naidis-ink");
+    // later, with the neutral domain, it wins
+    expect(bookingLinkFor("naidis-ink", new URL("https://staff.rempire.ee/admin"), SPLIT)).toBe("https://book.example.test/naidis-ink");
+    expect(bookingLinkFor("rempire", null, SPLIT)).toBe("https://rempire.ee");
   });
 });
 
@@ -69,8 +93,20 @@ describe("slugs", () => {
     for (const bad of ["ab", "-abc", "abc-", "a--b", "Näidis", "ABC", "a b", "x".repeat(41)]) expect(SLUG_RE.test(bad)).toBe(false);
   });
   it("never this app's own paths or a language", () => {
-    for (const r of ["admin", "api", "ru", "et", "en", "about", "privacy", "visit"]) expect(isReservedSlug(r)).toBe(true);
+    for (const r of ["admin", "api", "ru", "et", "en", "about", "privacy", "visit", "barbers"]) expect(isReservedSlug(r)).toBe(true);
     expect(isReservedSlug("naidis-ink")).toBe(false);
+  });
+  it("never a first path part REMPIRE uses: its routes, its pages that work without a language, public/'s files and folders", () => {
+    // a business sits at <REMPIRE's address>/<slug>: each of these could be a slug's address
+    // src/app: its folders are its routes; public/: every file and folder
+    const names = (dir: string, foldersOnly: boolean) =>
+      readdirSync(path.join(process.cwd(), dir), { withFileTypes: true })
+        .filter((e) => (!foldersOnly || e.isDirectory()) && !/^[[(@_]/.test(e.name))
+        .map((e) => e.name.replace(/\..*$/, "").toLowerCase());
+    const first = [...names("src/app", true), ...names("public", false), ...names("src/app/[biz]/[locale]", true)];
+    expect(first).toEqual(expect.arrayContaining(["admin", "api", "b", "v", "icons", "barbers", "about", "visit", "apple-icon"]));
+    const open = [...new Set(first)].filter((n) => SLUG_RE.test(n) && !isReservedSlug(n));
+    expect(open).toEqual([]);
   });
   it("REMPIRE's links have no slug in them; another business's do", () => {
     expect(linkBase({ slug: "rempire" })).toBe("");

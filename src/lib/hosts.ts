@@ -116,11 +116,11 @@ export const STAFF_ROBOTS = "User-agent: *\nDisallow: /\n";
 /* ---------- several businesses (docs/multi-business.md, M4) ---------- */
 
 /**
- * The neutral booking domain: every business that is not on its own
- * address has its link there, `<PLATFORM_HOST>/<slug>` (round 16,
- * «address»: one neutral domain, as Altegio's links sit on Altegio's).
- * Its name carries no business's. Unset until it is bought: then the links
- * are built on the address the request came to (staging, localhost).
+ * The neutral booking domain, for later: the booking app sold to other
+ * salons under a name of its own, every business at `<PLATFORM_HOST>/<slug>`
+ * (round 16, «address»). Unset for now (Dim, 18.12.2026): Renat's other
+ * businesses live under REMPIRE's own booking address, `<SITE_URL>/<slug>`.
+ * Once set, it wins for every business but the default one.
  */
 export function platformHost(env: Env = process.env): string | null {
   const raw = (env.PLATFORM_HOST ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
@@ -144,8 +144,10 @@ export function ownHostSlug(host: string | null | undefined, env: Env = process.
 
 /**
  * The origin a business's client links are built on: the default business
- * (REMPIRE) on SITE_URL, as today; every other on the neutral domain, or on
- * the request's own address while there is none.
+ * (REMPIRE) on SITE_URL, as today. Every other on the neutral domain once
+ * PLATFORM_HOST is set; until then on REMPIRE's booking address (SITE_URL),
+ * or on the request's own address on a host that serves everything
+ * (staging, localhost, a preview).
  */
 export function bookingOriginFor(slug: string, requestUrl: URL | null, env: Env = process.env): string {
   if (slug === (env.BUSINESS_SLUG || "rempire").toLowerCase()) return requestUrl ? originFor("booking", requestUrl, env) : siteOrigin(env);
@@ -177,16 +179,16 @@ export type ClientRoute =
  * Where a client page's path goes, by the host it came to (src/proxy.ts).
  * `lang` is the browser's language, for a path that names none.
  *
- *   A business's own host (REMPIRE's SITE_URL host): every path is that
- *     business's: /ru/… is served as /<its slug>/ru/…, a path with no
- *     language gets one, as today. Another business's slug there is not
- *     found: one business's own host never shows another.
+ *   REMPIRE's booking host (SITE_URL's, while split) and any other host
+ *     (staging, localhost, previews): /ru/… is the default business, as
+ *     now; /<slug>/<lang>/… another business; /<slug> alone gets a
+ *     language; anything else gets a language in front, as today. Renat's
+ *     other businesses live here until the neutral domain exists (Dim,
+ *     18.12.2026). A slug never takes a first part REMPIRE uses
+ *     (RESERVED_SLUGS in src/lib/business.ts).
  *   The neutral host (PLATFORM_HOST): /<slug>/… is that business, /<slug>
  *     alone gets the browser's language, a bare / is a plain page with no
  *     business on it. REMPIRE's old /ru there is nobody's.
- *   Any other host (staging, localhost, previews): /ru/… is the default
- *     business, as now; /<slug>/<lang>/… another business; /<slug> alone
- *     gets a language; anything else gets a language in front, as today.
  */
 export function clientRoute(pathname: string, host: string | null | undefined, lang: string, env: Env = process.env): ClientRoute {
   const kind = hostKind(host, env);
@@ -201,12 +203,7 @@ export function clientRoute(pathname: string, host: string | null | undefined, l
     return LOCALE_SEG.test(second) || second === "icon" ? { kind: "next" } : { kind: "redirect", pathname: `/${first}/${lang}${pathname.slice(first.length + 1)}` };
   }
   if (LOCALE_SEG.test(first)) return { kind: "rewrite", pathname: `/${def}${pathname}` };
-  if (kind === "booking") {
-    // its own slug in front (a link Next drew for an icon): served as it is
-    if (first === def && second !== undefined && LOCALE_SEG.test(second)) return { kind: "next" };
-    return { kind: "redirect", pathname: `/${lang}${pathname === "/" ? "" : pathname}` };
-  }
-  // a business's pages, and its icons (src/app/[biz]/icon)
+  // a business's pages, and its icons (src/app/[biz]/icon); REMPIRE's own slug in front is a link Next drew for an icon
   if (SLUG_SEG.test(first) && second !== undefined && (LOCALE_SEG.test(second) || second === "icon")) return { kind: "next" };
   if (SLUG_SEG.test(first) && (second === undefined || second === "") && first !== def && !RESERVED_FIRST.has(first)) return { kind: "redirect", pathname: `/${first}/${lang}` };
   return { kind: "redirect", pathname: `/${lang}${pathname === "/" ? "" : pathname}` };

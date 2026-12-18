@@ -18,6 +18,7 @@ import type { BusinessKind } from "@/lib/availability";
 import type { Locale } from "@/lib/i18n";
 import { switchBusinessAction } from "../switch-actions";
 import { announceSwitch } from "../business-guard";
+import { TopBrandAs } from "../top-brand";
 import {
   addPersonAction,
   createBusinessAction,
@@ -100,6 +101,8 @@ export function Wizard(data: WizardData) {
 
   return (
     <div className="nb">
+      {/* the top bar shows the business being set up, not the open one (REMPIRE until «Перейти в …») */}
+      <TopBrandAs name={p.draft?.name || W.title} blank={!p.draft?.name} />
       <header className="nb-head">
         <p className="nb-step">{W.step(p.step, 6)}</p>
         <div className="nb-bar" aria-hidden="true">

@@ -5,22 +5,26 @@ import { requireAdmin } from "@/lib/auth/current";
 import { can, canGroup } from "@/lib/auth/rights";
 import { dbConfigured, query } from "@/lib/db";
 import { todayIn } from "@/lib/tz";
-import { getA } from "../../lang-server";
+import { StaffWords } from "../../lang";
+import { getStaffA } from "../../lang-server";
 import { StaffRail, type RailItem } from "./rail";
 
 /**
  * «Барберы»: the list (the whole page on a phone; from 900px the table of
  * table.tsx on /admin/staff, a rail on the left of a barber's page) and the
- * barber beside it.
+ * barber beside it. In another business, in its words: a tattoo studio's
+ * «Тату-мастера» (../../staff-words.ts).
  */
 export default function StaffLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="adm-split">
-      <Suspense fallback={<aside className="adm-rail" />}>
-        <Rail />
-      </Suspense>
-      {children}
-    </div>
+    <StaffWords>
+      <div className="adm-split">
+        <Suspense fallback={<aside className="adm-rail" />}>
+          <Rail />
+        </Suspense>
+        {children}
+      </div>
+    </StaffWords>
   );
 }
 
@@ -32,7 +36,7 @@ async function Rail() {
   if (!canGroup(user, "staff")) return null;
   const tz = business.timezone;
   const today = todayIn(tz);
-  const [A, staff, day] = await Promise.all([getA(), listStaff(query, business.id), loadCalendar(query, business, today, 1)]);
+  const [A, staff, day] = await Promise.all([getStaffA(), listStaff(query, business.id), loadCalendar(query, business, today, 1)]);
   const t = new Intl.DateTimeFormat(A.intl, { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const items: RailItem[] = staff.map((s) => {
     const work = day.work[s.id]?.[today] ?? [];

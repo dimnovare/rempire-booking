@@ -52,7 +52,7 @@
 .nb-foot .nb-next { flex: 1; }
 .nb-copy { display: flex; gap: 8px; min-width: 0; font-size: inherit; color: inherit; }
 .adm-field > .nb-copy { font-size: inherit; color: inherit; }
-.nb-copy input { flex: 1; }
+.nb-copy input { flex: 1; min-width: 0; text-overflow: ellipsis; }
 .nb-copy-btn { align-self: flex-start; }
 .nb-sum { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; padding: 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); }
 .nb-sum dt { color: var(--mute); font-size: 13px; }

@@ -12,7 +12,8 @@ import { todayIn } from "@/lib/tz";
 import type { Copy } from "../../../copy";
 import { PrevIcon } from "../../../icons";
 import { Wait } from "../../../lang";
-import { getA } from "../../../lang-server";
+import { getStaffA } from "../../../lang-server";
+import { STAFF_WORDS } from "@/lib/brand";
 import { NoRights } from "../../no-rights";
 import { placesOfPerson } from "@/lib/admin/new-business";
 import { AlsoWorks } from "./also-works";
@@ -44,7 +45,8 @@ function BackToStaff({ A }: { A: Copy }) {
 }
 
 async function Detail({ params }: { params: PageProps<"/admin/staff/[id]">["params"] }) {
-  const A = await getA();
+  // the business's words: «Тату-мастера» in a tattoo studio, «Барберы» at REMPIRE
+  const A = await getStaffA();
   if (!dbConfigured())
     return (
       <main className="adm-page">
@@ -61,12 +63,14 @@ async function Detail({ params }: { params: PageProps<"/admin/staff/[id]">["para
       </main>
     );
   if (id === "new") {
+    // a new person's role is the business's staff word: «Барбер», «Тату-мастер», «Мастер»
+    const w = STAFF_WORDS[business.kind ?? "barber"];
     return (
       <main className="adm-page adm-wide">
         <BackToStaff A={A} />
         <h1 className="adm-h1">{A.staff.add}</h1>
         <div className="adm-card-narrow">
-          <ProfileForm id={null} initial={{ name: "", role: { ru: "Барбер", et: "Barber", en: "Barber" }, photoUrl: "", bookable: true, active: true, scheduleUntil: "" }} />
+          <ProfileForm id={null} initial={{ name: "", role: { ru: w.ru.one, et: w.et.one, en: w.en.one }, photoUrl: "", bookable: true, active: true, scheduleUntil: "" }} />
         </div>
       </main>
     );

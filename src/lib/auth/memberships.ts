@@ -15,6 +15,7 @@
  *
  * No Next.js here: src/lib/auth/current.ts and the actions call these.
  */
+import type { BusinessKind } from "../availability";
 import type { Querier } from "../db";
 import type { Rights } from "./rights";
 import { backfillRights, rightsFromRow } from "./rights-store";
@@ -24,6 +25,8 @@ export type Membership = {
   businessId: string;
   slug: string;
   name: string;
+  /** barber, tattoo, beauty, other: its staff word (src/lib/brand.ts) */
+  kind: BusinessKind;
   role: Role;
   staffId: string | null;
   /** null only until the business's rights backfill runs (rights-store.ts) */
@@ -38,6 +41,7 @@ type Row = {
   business_id: string;
   slug: string;
   name: string;
+  kind: BusinessKind;
   role: Role;
   staff_id: string | null;
   rights_preset: string | null;
@@ -51,7 +55,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const read = (q: Querier, userId: string) =>
   q<Row>(
-    `select m.business_id, b.slug, b.name, m.role, m.staff_id, m.rights_preset, m.rights, m.rights_values, b.status,
+    `select m.business_id, b.slug, b.name, b.kind, m.role, m.staff_id, m.rights_preset, m.rights, m.rights_values, b.status,
             (select l.logo from locations l where l.business_id = b.id and l.active order by l.sort, l.name limit 1) as logo
        from memberships m join businesses b on b.id = m.business_id
       where m.user_id = $1 and m.active and m.removed_at is null
@@ -76,6 +80,7 @@ export async function listMemberships(q: Querier, userId: string): Promise<Membe
     businessId: r.business_id,
     slug: r.slug,
     name: r.name,
+    kind: r.kind ?? "barber",
     role: r.role,
     staffId: r.staff_id,
     rights: rightsFromRow(r),
