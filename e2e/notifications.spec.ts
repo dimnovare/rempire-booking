@@ -173,6 +173,32 @@ test.describe("«Уведомления» on a phone", () => {
     await expect(page.locator(".ntf-one").getByText(N.one.nothingButTime)).toBeVisible();
   });
 
+  test("the salon's plan: its hour saves by itself, stays after a reload and is the one in the list; the barbers' keeps 20:00", async ({ page }, info) => {
+    test.skip(info.project.name !== "android", "the salon's hour is shared by every spec: one browser changes it");
+    await open(page, `${LIST}/own_plan`, N.types.own_plan);
+    const when = page.locator(".ntf-one").getByLabel(N.one.when);
+    await expect(when).toHaveValue("20:00");
+    try {
+      await when.selectOption("21:00");
+      await savedNow(page);
+      await page.reload();
+      await hydrated(page);
+      await expect(page.locator(".ntf-one").getByLabel(N.one.when)).toHaveValue("21:00");
+      // the list says the new hour under the salon's plan; the barbers' plan is its own and stays at 20:00
+      await open(page, LIST, A.nav.notifications);
+      await expect(row(page, "own_plan").locator(".ntf-name small")).toHaveText(N.sub.plan("21:00"));
+      await expect(row(page, "day_plan").locator(".ntf-name small")).toHaveText(N.sub.plan("20:00"));
+    } finally {
+      // back to 20:00 for every other test
+      await open(page, `${LIST}/own_plan`, N.types.own_plan);
+      const back = page.locator(".ntf-one").getByLabel(N.one.when);
+      if ((await back.inputValue()) !== "20:00") {
+        await back.selectOption("20:00");
+        await savedNow(page);
+      }
+    }
+  });
+
   test("«SMS, push or both» is here now, and no longer on «Запросы»; it saves by itself", async ({ page }, info) => {
     test.skip(info.project.name !== "android", "the reminder's switch is shared by every spec: one browser changes it");
     await open(page, "/admin/requests", A.req.title);

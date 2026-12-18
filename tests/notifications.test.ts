@@ -41,8 +41,8 @@ import { book, type BookingInput } from "@/lib/booking";
 import { closeDb, query } from "@/lib/db";
 import { sentToConsole } from "@/lib/email";
 import { EXTRA_MARK, extraBlock } from "@/lib/letter-kit";
-import { messageText, OUTBOX, planBirthdays, planEveningPush, planNoShow, planReminders, runOutbox, sendForVisit } from "@/lib/outbox";
-import { saveSubscription } from "@/lib/push";
+import { messageText, OUTBOX, planBirthdays, planEveningBell, planEveningPush, planNoShow, planReminders, runOutbox, sendForVisit } from "@/lib/outbox";
+import { saveSubscription, setNotify } from "@/lib/push";
 import { DEFAULT_SETTINGS, readSettings } from "@/lib/settings";
 import { sentSms, smsSegments } from "@/lib/sms";
 import { zonedToUtc } from "@/lib/tz";
@@ -503,6 +503,59 @@ describe("the outbox follows the page", () => {
       expect(await planEveningPush(query, at("2026-11-30", "21:05"))).toBe(1);
       await saveType(demo.business, await me(), "day_plan", { on: false });
       expect(await planEveningPush(query, at("2026-12-01", "21:05"))).toBe(0);
+    } finally {
+      process.env.VAPID_PUBLIC_KEY = keys.pub;
+      process.env.VAPID_PRIVATE_KEY = keys.priv;
+      if (keys.pub === undefined) delete process.env.VAPID_PUBLIC_KEY;
+      if (keys.priv === undefined) delete process.env.VAPID_PRIVATE_KEY;
+    }
+  });
+
+  it("the salon's plan (own_plan) goes at its own hour on «Уведомления», the barbers' (day_plan) at theirs; the bell too", async () => {
+    const keys = { pub: process.env.VAPID_PUBLIC_KEY, priv: process.env.VAPID_PRIVATE_KEY };
+    try {
+      process.env.VAPID_PUBLIC_KEY = "test-public-key";
+      process.env.VAPID_PRIVATE_KEY = "test-private-key";
+      // Renat wants the salon's plan on his phone; Valentin has his own day
+      await setNotify(query, demo.business.id, owner, "own_plan", true);
+      await saveSubscription(query, owner, { endpoint: "https://push.example.test/owner", p256dh: "p256", auth: "auth", label: "test" });
+      const [u] = await query<{ id: string }>("insert into users (business_id, email, role, staff_id, locale) values ($1, 'val@example.test', 'staff', $2, 'ru') returning id", [demo.business.id, demo.staff.valentin]);
+      await saveSubscription(query, u.id, { endpoint: "https://push.example.test/val", p256dh: "p256", auth: "auth", label: "test" });
+      const queued = async () =>
+        (await query<{ kind: string; user_id: string; date: string }>("select kind, user_id, payload->>'date' as date from notifications where kind in ('day_plan', 'own_plan') order by kind")).map((r) => [r.kind, r.user_id === owner ? "owner" : "valentin", r.date]);
+      const bell = async () => (await query<{ kind: string }>("select kind from bell where user_id = $1 and kind = 'own_plan'", [owner])).length;
+
+      await saveType(demo.business, await me(), "own_plan", { at: "21:30" });
+      // 20:05: the barbers' plan at its 20:00, the salon's not yet
+      expect(await planEveningPush(query, at("2026-11-30", "20:05"))).toBe(1);
+      expect(await planEveningBell(query, at("2026-11-30", "20:05"))).toBeGreaterThanOrEqual(1);
+      expect(await queued()).toEqual([["day_plan", "valentin", "2026-12-01"]]);
+      expect(await bell()).toBe(0);
+      // a minute before its hour: still nothing
+      expect(await planEveningPush(query, at("2026-11-30", "21:29"))).toBe(0);
+      // at 21:30: once, for tomorrow, in the push and in the bell
+      expect(await planEveningPush(query, at("2026-11-30", "21:30"))).toBe(1);
+      await planEveningBell(query, at("2026-11-30", "21:30"));
+      expect(await queued()).toEqual([
+        ["day_plan", "valentin", "2026-12-01"],
+        ["own_plan", "owner", "2026-12-01"],
+      ]);
+      expect(await bell()).toBe(1);
+      // the next runs that evening add nothing
+      expect(await planEveningPush(query, at("2026-11-30", "22:15"))).toBe(0);
+      await planEveningBell(query, at("2026-11-30", "22:15"));
+      expect(await bell()).toBe(1);
+
+      // moved earlier, to 19:00: the next evening it goes at 19:00, before the barbers'
+      await saveType(demo.business, await me(), "own_plan", { at: "19:00" });
+      expect(await planEveningPush(query, at("2026-12-01", "18:55"))).toBe(0);
+      expect(await planEveningPush(query, at("2026-12-01", "19:00"))).toBe(1);
+      expect((await queued()).filter((r) => r[2] === "2026-12-02")).toEqual([["own_plan", "owner", "2026-12-02"]]);
+
+      // switched off on «Уведомления»: nothing the evening after, whatever the hour
+      await saveType(demo.business, await me(), "own_plan", { on: false });
+      expect(await planEveningPush(query, at("2026-12-02", "23:00"))).toBe(1);
+      expect((await queued()).filter((r) => r[2] === "2026-12-03")).toEqual([["day_plan", "valentin", "2026-12-03"]]);
     } finally {
       process.env.VAPID_PUBLIC_KEY = keys.pub;
       process.env.VAPID_PRIVATE_KEY = keys.priv;
