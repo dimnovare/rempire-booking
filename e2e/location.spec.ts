@@ -222,6 +222,11 @@ const checks = (wide: boolean) => {
         await saved(page);
       }
     }
+    // the way back reached the server: the page opened afresh shows the pin back. Two full runs (18.12.2026, iPhone) ended
+    // with the salon's page on the pasted pin; this tells a lost save (fails here) from a page that showed old data (fails below)
+    await open(page, "/admin/settings/contacts", A.nav.contacts);
+    await expect(mapPin).toHaveAttribute("data-lat", "59.430883");
+    await expect(mapPin).toHaveAttribute("data-lng", "24.761967");
     const s = await salon(page);
     await expect(s.getByText("пн–сб 10:00–19:00")).toBeVisible();
     await expect(s.getByRole("link", { name: /\+372 5550 0124/ })).toHaveCount(0);
