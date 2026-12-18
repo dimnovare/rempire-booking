@@ -30,8 +30,12 @@ const c = COPY.ru;
 const VALENTIN = (DEMO.staff as { slug: string; name: string }[]).find((s) => s.slug === "valentin")!.name;
 
 const shot = async (page: Page, name: string) => {
-  // the screen as the phone shows it: the bottom bar at the bottom, a sheet over the page
-  await page.evaluate(() => document.fonts.ready);
+  // the screen as the phone shows it: the bottom bar at the bottom, a sheet over the page; no focus ring
+  // left by the test's own clicks (:focus-visible, which a finger's tap never shows)
+  await page.evaluate(async () => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    await document.fonts.ready;
+  });
   const body = await page.screenshot({ path: path.join(OUT, "screens", `nb-${name}.png`), animations: "disabled", caret: "hide" });
   await test.info().attach(`nb-${name}`, { body, contentType: "image/png" });
 };
@@ -142,6 +146,20 @@ test.describe("several businesses under one login", () => {
     await expect(now.getByText(VALENTIN)).toBeVisible();
     await expect(now.getByText(W.alsoIn("REMPIRE"))).toBeVisible();
     await shot(page, "5-people");
+    // the last field, focused from the top of the page, stops clear of «Назад / Дальше» (its scroll-margin)
+    const lastField = page.locator("form:visible .adm-field input:visible").last();
+    const foot = page.locator(".nb-foot:visible");
+    const clear = async () => {
+      const [f, b] = [await lastField.boundingBox(), await foot.boundingBox()];
+      expect(f!.y + f!.height).toBeLessThanOrEqual(b!.y);
+    };
+    await lastField.focus();
+    await clear();
+    // and scrolled to the end, as on the screen
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await clear();
+    await shot(page, "5b-people-end");
+    await page.evaluate(() => window.scrollTo(0, 0));
     await next(page).click();
 
     // 6. check, then «Открыть запись»

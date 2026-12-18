@@ -46,8 +46,12 @@
 .nb-people li small { color: var(--mute); font-size: 13px; }
 .nb-people li.nb-other { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
 .nb-other > span { display: flex; flex-direction: column; min-width: 0; }
-.nb-foot { display: flex; gap: 10px; position: sticky; bottom: calc(var(--nav-h, 56px) + env(safe-area-inset-bottom, 0px)); padding: 10px 0; background: linear-gradient(transparent, var(--ink) 30%); }
+/* a solid bar: what scrolls under it is hidden whole, never half seen through a fade; the soft line on top says it is above the page */
+.nb-foot { display: flex; gap: 10px; position: sticky; bottom: calc(var(--nav-h, 56px) + env(safe-area-inset-bottom, 0px)); padding: 10px 0; background: var(--ink); box-shadow: 0 -10px 12px -10px rgba(34, 34, 46, .18); }
 @media (min-width: 900px) { .nb-foot { bottom: 0; } }
+/* a field that gets the focus (a tap, «Tab», the keyboard opening) stops above the bar and the tab bar, not under them */
+.nb :is(input, select, textarea) { scroll-margin-bottom: calc(var(--nav-h, 56px) + 84px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 900px) { .nb :is(input, select, textarea) { scroll-margin-bottom: 84px; } }
 .nb-foot .nb-back { flex: 0 0 auto; width: auto; }
 .nb-foot .nb-next { flex: 1; }
 .nb-copy { display: flex; gap: 8px; min-width: 0; font-size: inherit; color: inherit; }
