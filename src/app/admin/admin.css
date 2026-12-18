@@ -2516,7 +2516,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
 /* the card */
 .dw:has(.cat-card) > .dw-foot { display: none; }
 .cat-card { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px; color: var(--fg); font: 400 14px/20px var(--body); }
-.cat-photo { display: grid; place-items: center; height: 200px; border-radius: 12px; background: #eef1f6; color: #9aa3b1; overflow: hidden; }
+/* one definite 200px cell, so the picture's 100% height is the box's: without it the photo kept its own height and showed only its middle (Dim, 18.12.2026) */
+.cat-photo { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; height: 200px; border-radius: 12px; background: #eef1f6; color: #9aa3b1; overflow: hidden; }
 .cat-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .cat-card-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cat-card-name small { color: var(--mute); font-size: 12px; line-height: 16px; }

@@ -2,6 +2,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { OUT } from "./env";
 import { A, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, nextWorkday, openFolds, smallTargets, tallinnDate, test } from "./helpers";
+import { png } from "./png";
 
 /**
  * The admin's frame from 900px (docs/reference-looks.md, «Sidebar and
@@ -536,6 +537,23 @@ test.describe("the frame", () => {
       const card = page.getByRole("dialog", { name: C.card });
       await expect(card).toBeVisible();
       await expect(card.locator(".cat-card-name")).toContainText("Matte Paste 100 ml");
+      // the shop's photo is a portrait (its thumbs are 266×400): all of it in the 200 px box, not a grey strip
+      // from its middle (Dim, 18.12.2026). The demo shop has no photos, so one is put in the box here.
+      const portrait = `data:image/png;base64,${png(266, 400, (x, y) => (y < 60 || y > 340 ? [200, 30, 30] : [228, 230, 234])).toString("base64")}`;
+      await card.locator(".cat-photo").evaluate(async (el, src) => {
+        for (const c of Array.from(el.children)) (c as HTMLElement).style.display = "none";
+        const i = document.createElement("img");
+        i.alt = "";
+        i.src = src;
+        el.append(i);
+        await i.decode();
+      }, portrait);
+      const frame = (await card.locator(".cat-photo").boundingBox())!;
+      const pic = (await card.locator(".cat-photo img").boundingBox())!;
+      expect(frame.height).toBe(200);
+      expect(pic.height).toBeLessThanOrEqual(frame.height + 0.5);
+      expect(pic.y).toBeGreaterThanOrEqual(frame.y - 0.5);
+      expect(await card.locator(".cat-photo img").evaluate((i) => getComputedStyle(i).objectFit)).toBe("contain");
       await expect(card.locator(".cat-dl dt")).toHaveText([C.cols.price, C.cols.stock, C.cols.barcode, C.share]);
       // 17 % of the shop's price with VAT (the demo's setting, as the sale's 8,47 € on 49,80 €)
       await expect(card.locator(".cat-dl dd")).toHaveText(["24,90 €", C.pcs(12), "2000000000015", "4,23 € (17 %)"]);
