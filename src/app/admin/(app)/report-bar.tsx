@@ -167,7 +167,7 @@ export function CountChip({ label, n, on, onClick, className }: { label: string;
 export function FilterButton({ word, n, onClick, className, label }: { word: string; n: number; onClick: () => void; className?: string; label?: string }) {
   return (
     <button type="button" className={`${className ?? "adm-btn adm-btn-line adm-btn-sm"} rb-fbtn`} aria-label={label ?? filterName(word, n)} title={word} aria-haspopup="dialog" onClick={onClick}>
-      <FilterMark n={n} />
+      <FilterMark n={n} size={18} />
     </button>
   );
 }

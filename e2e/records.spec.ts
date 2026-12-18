@@ -186,8 +186,14 @@ test.describe("records", () => {
       await root(page).locator(".rb-foot").getByLabel(R.perPageLabel).selectOption("50");
       await expect(rows(page)).toHaveCount(Math.min(total, 50));
 
-      /* ---- a filter by barber: asked as it is picked ---- */
-      await ask(page, () => filters(page).getByLabel(R.staff, { exact: true }).selectOption({ label: "Milena Orehhova" }));
+      /* ---- a filter by barber: ticks in a menu, as the services (Dim 18.12), asked as each is ticked ---- */
+      const staffBtn = filters(page).getByRole("button", { name: R.allStaff, exact: true });
+      await staffBtn.click();
+      const staffMenu = page.getByRole("menu", { name: R.staff, exact: true });
+      await ask(page, () => staffMenu.getByRole("menuitemcheckbox", { name: "Milena Orehhova", exact: true }).click());
+      await expect(staffMenu.getByRole("menuitemcheckbox", { name: "Milena Orehhova", exact: true })).toHaveAttribute("aria-checked", "true");
+      // one picked: the button says her name
+      await expect(filters(page).getByRole("button", { name: "Milena Orehhova", exact: true })).toBeVisible();
       const hers = Number(await found(page).innerText());
       expect(hers).toBeGreaterThanOrEqual(4);
       expect(hers).toBeLessThan(total);
@@ -197,6 +203,19 @@ test.describe("records", () => {
       // the chips count her visits now
       expect(await countOf(chipIn(page, R.status, R.chipAll))).toBe(hers);
       expect(await countOf(chipIn(page, R.source, R.chipAll))).toBe(hers);
+      // a second barber as well: a visit of either of them
+      const other = staffMenu.getByRole("menuitemcheckbox").filter({ hasNotText: "Milena Orehhova" }).first();
+      const otherName = (await other.innerText()).trim();
+      await ask(page, () => other.click());
+      await expect(filters(page).getByRole("button", { name: R.staffN(2), exact: true })).toBeVisible();
+      const both = Number(await found(page).innerText());
+      expect(both).toBeGreaterThan(hers);
+      for (const name of new Set(await rows(page).locator('td[data-col="staff"] b').allInnerTexts())) expect(["Milena Orehhova", otherName]).toContain(name);
+      // and off again: hers alone
+      await ask(page, () => other.click());
+      await expect(found(page)).toHaveText(String(hers));
+      await page.keyboard.press("Escape");
+      await expect(staffMenu).toHaveCount(0);
       // what is asked is not in the address: a client's name or phone never is
       expect(new URL(page.url()).search).toBe("");
 
@@ -447,7 +466,7 @@ test.describe("records", () => {
     await funnel.click();
     const sheet = page.getByRole("dialog", { name: R.filters });
     await expect(sheet).toBeVisible();
-    await sheet.getByLabel(R.staff, { exact: true }).selectOption({ label: barber.name });
+    await sheet.getByRole("group", { name: R.staff, exact: true }).getByLabel(barber.name, { exact: true }).check();
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
     await sheet.getByRole("button", { name: R.show, exact: true }).click();

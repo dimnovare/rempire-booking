@@ -13,7 +13,7 @@ export function questionOf(q: RecordQuery | null | undefined): RecordQuery {
     createdTo: String(q?.createdTo ?? ""),
     visitFrom: String(q?.visitFrom ?? ""),
     visitTo: String(q?.visitTo ?? ""),
-    staffId: String(q?.staffId ?? ""),
+    staffIds: Array.isArray(q?.staffIds) ? q.staffIds.slice(0, 100).map(String) : [],
     by: String(q?.by ?? ""),
     cancelled: String(q?.cancelled ?? ""),
     status: String(q?.status ?? ""),

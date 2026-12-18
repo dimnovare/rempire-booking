@@ -1058,7 +1058,7 @@ describe("Отчёты: «Записи»", () => {
       await setValue(c.me, "journal.staff", sees ? "all" : [c.jev]);
       expect((await records.listRecordsAction(ALL)).total, "in the list").toBe(sees ? 1 : 0);
       // a question that names him is answered as one that names nobody
-      expect((await records.listRecordsAction({ ...ALL, staffId: c.val })).total, "asked for by name").toBe(sees ? 1 : 0);
+      expect((await records.listRecordsAction({ ...ALL, staffIds: [c.val] })).total, "asked for by name").toBe(sees ? 1 : 0);
       expect((await file()).headers.get("x-rows"), "in the file").toBe(sees ? "1" : "0");
       expect((await records.openVisitAction(c.visit)) !== null, "the pencil").toBe(sees);
       expect(await records.cancelRecordsAction([c.visit]), "cancelling").toEqual({ ok: true, cancelled: sees ? 1 : 0, refused: { already: 0, forbidden: 0, notFound: sees ? 0 : 1 } });

@@ -35,6 +35,8 @@
 .rb-fbtn { position: relative; flex: none; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; gap: 0; }
 .rb-fbadge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--sel); color: var(--raise); font: 600 11px/18px var(--body); font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
 .rb-fpop { position: relative; }
+/* an icon never gives way to the button's padding or its badge: a squeezed funnel read as a dot */
+.rb-fbtn > svg, .rb-fpop > svg, .jr-btn > svg { flex: none; }
 .rb-fpop::before { content: ""; position: absolute; inset: -5px; }
 
 @media (min-width: 900px) {

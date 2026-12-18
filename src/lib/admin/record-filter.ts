@@ -30,6 +30,8 @@ export const RECORD_PAGE_SIZES = [25, 50, 100] as const;
 export const RECORD_PAGE_SIZE = 25;
 /** Services in one question, at most. */
 export const RECORD_SERVICES_MAX = 50;
+/** The most barbers one question names. */
+export const RECORD_STAFF_MAX = 50;
 
 export const RECORD_CANCELLED = ["all", "yes", "no"] as const;
 export type RecordCancelled = (typeof RECORD_CANCELLED)[number];
@@ -105,8 +107,8 @@ export type RecordQuery = {
   createdTo?: string;
   visitFrom?: string;
   visitTo?: string;
-  /** a barber's id; «» is every barber */
-  staffId?: string;
+  /** the barbers picked, any of them (Dim 18.12: several, as the services); none is every barber */
+  staffIds?: string[];
   /** «client», a login's id, or «» */
   by?: string;
   cancelled?: string;
@@ -124,7 +126,7 @@ export type RecordFilter = {
   createdTo: string | null;
   visitFrom: string | null;
   visitTo: string | null;
-  staffId: string | null;
+  staffIds: string[];
   /** «client»: booked online by the client himself; else the login's id */
   by: string | null;
   cancelled: RecordCancelled;
@@ -155,7 +157,7 @@ export function addMonths(date: string, by: number): string {
 
 /** What the page opens with: visits from a month ago to a month ahead, everything else open. `today` is the salon's day. */
 export function defaultRecords(today: string): Required<RecordQuery> {
-  return { createdFrom: "", createdTo: "", visitFrom: addMonths(today, -1), visitTo: addMonths(today, 1), staffId: "", by: "", cancelled: "all", status: "", q: "", serviceIds: [], source: "", page: 1, size: RECORD_PAGE_SIZE };
+  return { createdFrom: "", createdTo: "", visitFrom: addMonths(today, -1), visitTo: addMonths(today, 1), staffIds: [], by: "", cancelled: "all", status: "", q: "", serviceIds: [], source: "", page: 1, size: RECORD_PAGE_SIZE };
 }
 
 /** Two days, the earlier first; either may be missing. */
@@ -170,9 +172,9 @@ export function cleanRecords(raw: unknown): RecordFilter {
   const f = (raw && typeof raw === "object" ? raw : {}) as RecordQuery;
   const [createdFrom, createdTo] = period(f.createdFrom, f.createdTo);
   const [visitFrom, visitTo] = period(f.visitFrom, f.visitTo);
-  const staffId = str(f.staffId);
   const by = str(f.by);
-  const ids = Array.isArray(f.serviceIds) ? [...new Set(f.serviceIds.map(str))].filter((id) => UUID_RE.test(id)).slice(0, RECORD_SERVICES_MAX) : [];
+  const uuids = (v: unknown, max: number) => (Array.isArray(v) ? [...new Set(v.map(str))].filter((id) => UUID_RE.test(id)).slice(0, max) : []);
+  const ids = uuids(f.serviceIds, RECORD_SERVICES_MAX);
   const size = Number(f.size);
   const page = Number(f.page);
   return {
@@ -180,7 +182,7 @@ export function cleanRecords(raw: unknown): RecordFilter {
     createdTo,
     visitFrom,
     visitTo,
-    staffId: UUID_RE.test(staffId) ? staffId : null,
+    staffIds: uuids(f.staffIds, RECORD_STAFF_MAX),
     by: by === "client" || UUID_RE.test(by) ? by : null,
     cancelled: oneOf(RECORD_CANCELLED, f.cancelled) ?? "all",
     status: oneOf(RECORD_STATUSES, f.status),

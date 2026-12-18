@@ -330,6 +330,53 @@ export async function expectNoSideScroll(page: Page): Promise<void> {
   expect(r.w, `page is ${r.w}px wide on a ${r.vw}px screen: ${r.out.join("; ")}`).toBeLessThanOrEqual(r.vw);
 }
 
+/**
+ * Icons drawn out of their shape: one side given way to a button's padding
+ * or a badge (Dim 18.12: the analytics funnel was 6px wide
+ * in its 32px button, and read as a dot).
+ */
+export async function squeezedIcons(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const svg of Array.from(document.querySelectorAll<SVGSVGElement>("svg[width][height]"))) {
+      const r = svg.getBoundingClientRect();
+      if (!r.width && !r.height) continue;
+      if (getComputedStyle(svg).visibility === "hidden" || svg.closest("[aria-hidden=true]:not(svg)")) continue;
+      const w = Number(svg.getAttribute("width"));
+      const h = Number(svg.getAttribute("height"));
+      if (!w || !h) continue;
+      // a CSS size that keeps the shape (22 → 20 square) is meant; one side given way is the squeeze
+      if (Math.abs(r.width / r.height - w / h) > 0.1) {
+        const host = svg.closest<HTMLElement>("button, a, [role=button], label") ?? svg.parentElement;
+        out.push(`${host?.tagName.toLowerCase()}.${host?.className} «${(host?.getAttribute("aria-label") || host?.textContent || "").trim().slice(0, 30)}» icon ${w}×${h} drawn ${r.width.toFixed(1)}×${r.height.toFixed(1)}`);
+      }
+    }
+    return out;
+  });
+}
+
+/**
+ * Boxes that scroll by a pixel or two: a scrollbar for nothing (Dim 18.12:
+ * one under the «Уведомления» tabs, from a tab's -1px margin). A box that
+ * really holds more is not one of them.
+ */
+export async function strayScrollbars(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
+      const cs = getComputedStyle(el);
+      const y = cs.overflowY === "auto" || cs.overflowY === "scroll";
+      const x = cs.overflowX === "auto" || cs.overflowX === "scroll";
+      if (!x && !y) continue;
+      if (!el.clientWidth || !el.clientHeight) continue;
+      const dy = el.scrollHeight - el.clientHeight;
+      const dx = el.scrollWidth - el.clientWidth;
+      if ((y && dy > 0 && dy <= 2) || (x && dx > 0 && dx <= 2)) out.push(`${el.tagName.toLowerCase()}.${el.className} scrolls by ${y && dy > 0 ? `${dy}px down` : `${dx}px across`}`);
+    }
+    return out;
+  });
+}
+
 /** Visible buttons, links and fields smaller than WCAG 2.2's minimum target (24 × 24 CSS px). */
 export async function smallTargets(page: Page, min = 24): Promise<string[]> {
   return page.evaluate((min) => {

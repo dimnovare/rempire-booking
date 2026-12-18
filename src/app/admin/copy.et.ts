@@ -1610,6 +1610,7 @@ export const et: typeof ru = {
     services: "Teenused",
     pickServices: "Vali teenused",
     servicesN: (n: number) => `Teenuseid valitud: ${n}`,
+    staffN: (n: number) => `Töötajaid valitud: ${n}`,
     perPage: "tulemust lehel",
     perPageLabel: "Broneeringuid lehel",
     show: "Näita",

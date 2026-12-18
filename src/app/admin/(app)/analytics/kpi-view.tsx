@@ -357,7 +357,7 @@ function FiltersPicker({ staff, picked, onPick }: { staff: Option[]; picked: str
   const [who, setWho] = useState(picked ?? "");
   return (
     // the funnel alone, the word its name and tooltip; a barber picked is one filter set, a badge on it (Dim's review of board 18)
-    <Pop kind="dialog" name={D.filters} label={filterName(D.filters, picked ? 1 : 0)} title={D.filters} icon place="left" className="dsk-filters rb-fpop" button={<FilterMark n={picked ? 1 : 0} size={14} />}>
+    <Pop kind="dialog" name={D.filters} label={filterName(D.filters, picked ? 1 : 0)} title={D.filters} icon place="left" className="dsk-filters rb-fpop" button={<FilterMark n={picked ? 1 : 0} />}>
       {(close) => (
         <form
           className="dsk-pop"

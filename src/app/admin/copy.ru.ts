@@ -1696,6 +1696,8 @@ export const ru = {
     services: "Услуги",
     pickServices: "Выберите услуги",
     servicesN: (n: number) => `Услуг выбрано: ${n}`,
+    // several barbers at once, as the services (Dim 18.12); one picked shows his name
+    staffN: (n: number) => `Сотрудников выбрано: ${n}`,
     perPage: "результатов на странице",
     perPageLabel: "Записей на странице",
     show: "Показать",

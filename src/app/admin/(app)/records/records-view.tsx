@@ -251,7 +251,6 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
   );
   /** The menus, for a question and what a change does to it. */
   const menus = (q: Asked, put: (patch: Partial<Asked>) => void) => ({
-    staff: pick(R.staff, q.staffId, (staffId) => put({ staffId }), R.allStaff, staff.map((s) => [s.id, s.name] as const)),
     by: pick(R.by, q.by, (by) => put({ by }), R.byAll, [["client", R.byClient] as const, ...makers.map((m) => [m.id, m.name] as const)]),
     cancelled: pick(R.cancelled, q.cancelled, (cancelled) => put({ cancelled }), null, RECORD_CANCELLED.map((c) => [c, R.cancelledOf[c]] as const)),
     status: pick(R.status, q.status, (status) => put({ status }), R.allStatuses, RECORD_STATUSES.map((s) => [s, R.chips[s]] as const)),
@@ -260,6 +259,49 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
   const wideMenus = menus(asked, change);
   const sheetMenus = menus(draft, set);
   const toggled = (ids: string[], id: string) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  /** A menu of ticks, any number picked: the services, and the barbers (Dim 18.12: «like Выберите услуги»). */
+  const multiPop = (name: string, picked: string[], options: Option[], word: string, onToggle: (id: string) => void) => (
+    <Pop
+      kind="menu"
+      name={name}
+      place="left"
+      className="rc-drop"
+      button={
+        <>
+          <span>{word}</span>
+          <CaretIcon size={10} />
+        </>
+      }
+    >
+      {() =>
+        options.map((o) => {
+          const on = picked.includes(o.id);
+          return (
+            <button key={o.id} type="button" role="menuitemcheckbox" aria-checked={on} className="jr-item" onClick={() => onToggle(o.id)}>
+              <span className={`jr-box${on ? " is-on" : ""}`}>
+                <TickIcon size={10} />
+              </span>
+              <span>{o.name}</span>
+            </button>
+          );
+        })
+      }
+    </Pop>
+  );
+  /** The barbers' button: «Все сотрудники», one picked by his name, more by their count. */
+  const staffWord = (ids: string[]) => (ids.length === 0 ? R.allStaff : ids.length === 1 ? (staff.find((s) => s.id === ids[0])?.name ?? R.staffN(1)) : R.staffN(ids.length));
+  /** A fieldset of ticks on a phone's sheet, for the same choice. */
+  const tickSet = (legend: string, picked: string[], options: Option[], onToggle: (id: string) => void) => (
+    <fieldset className="rc-svcs">
+      <legend>{legend}</legend>
+      {options.map((o) => (
+        <label key={o.id} className="adm-check">
+          <input type="checkbox" checked={picked.includes(o.id)} onChange={() => onToggle(o.id)} />
+          <span>{o.name}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
   const periodLabels = kind === "visit" ? { from: R.visitFrom, to: R.visitTo } : { from: R.createdFrom, to: R.createdTo };
 
   /* ---------- the status and the source as chips with their counts (round 22, board 18) ---------- */
@@ -307,7 +349,7 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
           <ExcelMenu may={may.export} question={asked} />
         </div>
         {/* the sheet's filters: the funnel alone, how many are set as its badge (chips the row above shows are not counted) */}
-        <FilterButton word={R.filters} n={setCount(asked, first, [["visitFrom", "visitTo", "createdFrom", "createdTo"], ["staffId"], ["by"], ["serviceIds"], ["q"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
+        <FilterButton word={R.filters} n={setCount(asked, first, [["visitFrom", "visitTo", "createdFrom", "createdTo"], ["staffIds"], ["by"], ["serviceIds"], ["q"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
       </div>
 
       <div
@@ -343,34 +385,9 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
           </label>
         </div>
         <div className="rb-line">
-          {wideMenus.staff}
+          {multiPop(R.staff, asked.staffIds, staff, staffWord(asked.staffIds), (id) => change({ staffIds: toggled(asked.staffIds, id) }))}
           {wideMenus.by}
-          <Pop
-            kind="menu"
-            name={R.services}
-            place="left"
-            className="rc-drop"
-            button={
-              <>
-                <span>{asked.serviceIds.length ? R.servicesN(asked.serviceIds.length) : R.pickServices}</span>
-                <CaretIcon size={10} />
-              </>
-            }
-          >
-            {() =>
-              services.map((s) => {
-                const on = asked.serviceIds.includes(s.id);
-                return (
-                  <button key={s.id} type="button" role="menuitemcheckbox" aria-checked={on} className="jr-item" onClick={() => change({ serviceIds: toggled(asked.serviceIds, s.id) })}>
-                    <span className={`jr-box${on ? " is-on" : ""}`}>
-                      <TickIcon size={10} />
-                    </span>
-                    <span>{s.name}</span>
-                  </button>
-                );
-              })
-            }
-          </Pop>
+          {multiPop(R.services, asked.serviceIds, services, asked.serviceIds.length ? R.servicesN(asked.serviceIds.length) : R.pickServices, (id) => change({ serviceIds: toggled(asked.serviceIds, id) }))}
         </div>
         {/* the status and the source as chips with their counts, one pick a row */}
         <div className="rb-line rb-chips">
@@ -435,10 +452,7 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
                 <span>{R.client}</span>
                 <input type="search" enterKeyHint="search" autoComplete="off" maxLength={60} placeholder={R.clientPh} value={draft.q} onChange={(e) => set({ q: e.target.value })} />
               </label>
-              <label className="adm-field">
-                <span>{R.staff}</span>
-                {sheetMenus.staff}
-              </label>
+              {tickSet(R.staff, draft.staffIds, staff, (id) => set({ staffIds: toggled(draft.staffIds, id) }))}
               <label className="adm-field">
                 <span>{R.by}</span>
                 {sheetMenus.by}
@@ -455,15 +469,7 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
                 <span>{R.source}</span>
                 {sheetMenus.source}
               </label>
-              <fieldset className="rc-svcs">
-                <legend>{R.services}</legend>
-                {services.map((s) => (
-                  <label key={s.id} className="adm-check">
-                    <input type="checkbox" checked={draft.serviceIds.includes(s.id)} onChange={() => set({ serviceIds: toggled(draft.serviceIds, s.id) })} />
-                    <span>{s.name}</span>
-                  </label>
-                ))}
-              </fieldset>
+              {tickSet(R.services, draft.serviceIds, services, (id) => set({ serviceIds: toggled(draft.serviceIds, id) }))}
             </form>
           </Sheet>
         </div>

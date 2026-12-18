@@ -2996,6 +2996,10 @@ button.sc-cell:not(.is-on):hover { background: #f0f3f8; }
 .dsk-label { color: #71757f; font: 400 12px/16px var(--body); }
 .dsk-controls .jr-btn { position: relative; flex: none; height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border: 1px solid #e0e3eb; border-radius: 8px; background: #fff; color: #2b3134; font: 500 12px/16px var(--body); white-space: nowrap; }
 .dsk-controls .jr-btn:hover { border-color: #c6cbd3; }
+/* the filters' funnel (kpi-view): a square icon button, as in the schedule's bar (.sc-bar .jr-ibtn); without it the
+   12px padding above outranked .jr-ibtn's 0 and squeezed the 32px button's icon to 6px wide (Dim, 18.12) */
+.dsk-controls .jr-ibtn { width: 32px; padding: 0; }
+.dsk-controls .jr-ibtn[aria-expanded="true"] { background: #eaeef4; }
 .dsk-controls .jr-btn.is-marked::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #f72c32; box-shadow: 0 0 0 1.5px #fff; }
 .dsk-controls .dsk-range { min-width: 220px; justify-content: space-between; gap: 12px; padding: 3px 9px; font: 400 14px/24px var(--body); }
 .dsk-controls .dsk-range svg { color: #71757f; }

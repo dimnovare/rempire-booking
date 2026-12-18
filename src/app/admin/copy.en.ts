@@ -1611,6 +1611,7 @@ export const en: typeof ru = {
     services: "Services",
     pickServices: "Choose services",
     servicesN: (n: number) => `Services chosen: ${n}`,
+    staffN: (n: number) => `Team members chosen: ${n}`,
     perPage: "results a page",
     perPageLabel: "Bookings a page",
     show: "Show",

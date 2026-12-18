@@ -193,7 +193,7 @@ function recordParts(business: Business, f: RecordFilter, who: Holder | undefine
   if (f.createdTo) where += ` and a.created_at < ${until(f.createdTo)}`;
   if (f.visitFrom) where += ` and a.starts_at >= ${from(f.visitFrom)}`;
   if (f.visitTo) where += ` and a.starts_at < ${until(f.visitTo)}`;
-  if (f.staffId) where += ` and a.staff_id = ${p(f.staffId)}`;
+  if (f.staffIds.length) where += ` and a.staff_id = any(${p(f.staffIds)}::uuid[])`;
   if (f.by === "client") where += " and a.source = 'online'";
   else if (f.by) where += ` and a.source <> 'online' and exists (select 1 from audit au where au.entity = 'appointment' and au.entity_id = a.id and au.action = 'create' and au.actor = ${p(f.by)})`;
   let status = "";

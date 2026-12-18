@@ -8,8 +8,11 @@
 .ntf h2 { margin: 0; }
 
 /* the two tabs, the tool's underline */
-.ntf-tabs { display: flex; gap: 8px; border-bottom: 1px solid #e0e3eb; overflow-x: auto; }
-.ntf-tabs button { flex: none; min-height: 48px; padding: 0 14px; margin-bottom: -1px; border-bottom: 3px solid transparent; color: #71757f; font: 500 15px/1 var(--body); white-space: nowrap; }
+/* the grey line is an inset shadow, so the tabs' underline covers it without hanging 1px out of the row:
+   a -1px margin there made the row 1px taller than itself, and Windows drew a vertical scrollbar for it */
+.ntf-tabs { display: flex; gap: 8px; box-shadow: inset 0 -1px 0 #e0e3eb; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.ntf-tabs::-webkit-scrollbar { display: none; }
+.ntf-tabs button { flex: none; min-height: 48px; padding: 0 14px; border-bottom: 3px solid transparent; color: #71757f; font: 500 15px/1 var(--body); white-space: nowrap; }
 .ntf-tabs button[aria-selected="true"] { border-bottom-color: var(--lime-line); color: var(--fg); }
 .ntf-panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 

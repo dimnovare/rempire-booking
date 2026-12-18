@@ -110,8 +110,8 @@ describe("the question", () => {
   });
 
   it("is read by name: what is not one of the choices is nothing chosen, two days go the right way round", () => {
-    const f = cleanRecords({ createdFrom: "2026-11-20", createdTo: "2026-11-10", visitFrom: "nope", staffId: "x", by: "'; drop table", cancelled: "maybe", status: "cancelled", source: "fax", size: 7, page: -2, serviceIds: ["1", demo.services.clip, demo.services.clip], q: "  Анна  " });
-    expect(f).toEqual({ createdFrom: "2026-11-10", createdTo: "2026-11-20", visitFrom: null, visitTo: null, staffId: null, by: null, cancelled: "all", status: null, q: "Анна", serviceIds: [demo.services.clip], source: null, page: 1, size: 25 });
+    const f = cleanRecords({ createdFrom: "2026-11-20", createdTo: "2026-11-10", visitFrom: "nope", staffIds: ["x", 7, demo.staff.renat, demo.staff.renat], by: "'; drop table", cancelled: "maybe", status: "cancelled", source: "fax", size: 7, page: -2, serviceIds: ["1", demo.services.clip, demo.services.clip], q: "  Анна  " });
+    expect(f).toEqual({ createdFrom: "2026-11-10", createdTo: "2026-11-20", visitFrom: null, visitTo: null, staffIds: [demo.staff.renat], by: null, cancelled: "all", status: null, q: "Анна", serviceIds: [demo.services.clip], source: null, page: 1, size: 25 });
     expect(cleanRecords(null)).toMatchObject({ cancelled: "all", page: 1, size: 25, serviceIds: [] });
     expect(cleanRecords({ size: 100, page: 3, by: "client", status: "waiting", source: "import", cancelled: "yes" })).toMatchObject({ size: 100, page: 3, by: "client", status: "waiting", source: "import", cancelled: "yes" });
   });
@@ -152,8 +152,10 @@ describe("the list", () => {
   });
 
   it("one barber", async () => {
-    expect(sorted(await ids({ staffId: demo.staff.jevgeni }))).toEqual(sorted([v.boris, v.old]));
-    expect(await ids({ staffId: demo.staff.milena })).toEqual([]);
+    expect(sorted(await ids({ staffIds: [demo.staff.jevgeni] }))).toEqual(sorted([v.boris, v.old]));
+    expect(await ids({ staffIds: [demo.staff.milena] })).toEqual([]);
+    // several at once: a visit of any of them (Dim 18.12)
+    expect(sorted(await ids({ staffIds: [demo.staff.jevgeni, demo.staff.milena] }))).toEqual(sorted([v.boris, v.old]));
   });
 
   it("who made it: the client online, or a login", async () => {
@@ -210,10 +212,10 @@ describe("the list", () => {
   });
 
   it("two filters together leave only what both do", async () => {
-    expect(await ids({ staffId: demo.staff.renat, cancelled: "no", source: "admin" })).toEqual([v.anna]);
+    expect(await ids({ staffIds: [demo.staff.renat], cancelled: "no", source: "admin" })).toEqual([v.anna]);
     expect(await ids({ by: owner.id, visitFrom: "2026-11-01", visitTo: "2026-11-30", status: "waiting" })).toEqual([v.anna]);
     expect(await ids({ q: "boris", serviceIds: [demo.services.grey], cancelled: "yes" })).toEqual([v.gone]);
-    expect(await ids({ staffId: demo.staff.jevgeni, source: "online" })).toEqual([]);
+    expect(await ids({ staffIds: [demo.staff.jevgeni], source: "online" })).toEqual([]);
   });
 
   it("pages: 25, 50 or 100 a page; a page past the end is the last one", async () => {
@@ -222,12 +224,12 @@ describe("the list", () => {
     expect(await page({ size: 10 })).toMatchObject({ size: 25 });
     // 30 more visits of one client, a day apart, so there is a second page
     for (let i = 0; i < 30; i++) await visit("slava", anna, addDays("2027-02-01", i), "10:00", ["beard"], owner.id, "2026-11-19");
-    const first = await page({ staffId: demo.staff.slava });
+    const first = await page({ staffIds: [demo.staff.slava] });
     expect(first.total).toBe(30);
     expect(first.rows).toHaveLength(25);
     // the newest visit first
     expect(first.rows[0].start).toBe(at("2027-03-02", "10:00"));
-    const last = await page({ staffId: demo.staff.slava, page: 99 });
+    const last = await page({ staffIds: [demo.staff.slava], page: 99 });
     expect(last.page).toBe(2);
     expect(last.rows).toHaveLength(5);
   });
@@ -269,7 +271,7 @@ describe("the chips' counts (round 22, board 18)", () => {
   });
 
   it("they follow the period, the barber, who made it, the services and the search", async () => {
-    expect(await counts({ staffId: demo.staff.renat })).toEqual({
+    expect(await counts({ staffIds: [demo.staff.renat] })).toEqual({
       any: 3,
       status: { all: 3, live: 2, waiting: 2, confirmed: 0, arrived: 0, no_show: 0, cancelled: 1 },
       source: { all: 3, online: 1, admin: 2, import: 0 },
@@ -349,8 +351,8 @@ describe("what a login may see", () => {
   it("a filter that names a barber the login does not see leaves nothing, and says nothing of him", async () => {
     const one = scoped(owner, { "journal.staff": [demo.staff.jevgeni] });
     // Renat has three visits here; to this login the answer is the same as for a barber who does not exist
-    const hidden = await listRecords(query, demo.business, { ...ALL, staffId: demo.staff.renat }, one, NOW);
-    const nobody = await listRecords(query, demo.business, { ...ALL, staffId: "00000000-0000-4000-8000-000000000000" }, one, NOW);
+    const hidden = await listRecords(query, demo.business, { ...ALL, staffIds: [demo.staff.renat] }, one, NOW);
+    const nobody = await listRecords(query, demo.business, { ...ALL, staffIds: ["00000000-0000-4000-8000-000000000000"] }, one, NOW);
     // the chips' counts say nothing of him either
     expect(hidden).toEqual({ rows: [], total: 0, page: 1, pages: 1, size: 25, counts: NO_RECORD_COUNTS });
     expect(nobody).toEqual(hidden);
@@ -359,7 +361,7 @@ describe("what a login may see", () => {
     expect(await ids({ by: "client" }, one)).toEqual([]);
     expect(await ids({ serviceIds: [demo.services.long, demo.services.grey] }, one)).toEqual([]);
     // the same login with «all» gets them
-    expect(await ids({ staffId: demo.staff.renat }, scoped(owner, { "journal.staff": "all" }))).toHaveLength(3);
+    expect(await ids({ staffIds: [demo.staff.renat] }, scoped(owner, { "journal.staff": "all" }))).toHaveLength(3);
   });
 
   it("only the clients the login is shown, as the client base has it", async () => {
@@ -384,7 +386,7 @@ describe("what a login may see", () => {
     expect(JSON.stringify(sheet.rows)).not.toContain("Renat");
     expect(JSON.stringify(sheet.rows)).not.toContain("Carl");
     // even when the question names him
-    expect(await exportRecords(demo.business, one, { ...ALL, staffId: demo.staff.renat }, WORDS, NOW)).toMatchObject({ ok: true, rows: 0 });
+    expect(await exportRecords(demo.business, one, { ...ALL, staffIds: [demo.staff.renat] }, WORDS, NOW)).toMatchObject({ ok: true, rows: 0 });
     // a client the login is not shown: his visit is not there to cancel, nor one before its history limit
     const some = scoped(owner, { "clients.show": [demo.staff.jevgeni] });
     expect(await cancelRecords(demo.business, some, [v.online, v.anna], NOW)).toEqual({ ok: true, cancelled: 1, refused: { already: 0, forbidden: 0, notFound: 1 } });
@@ -417,7 +419,7 @@ describe("what a login may see", () => {
 
 describe("«Выгрузить в Excel»", () => {
   it("is the filtered list: its head, and a row as the list has it", async () => {
-    const r = await exportRecords(demo.business, owner, { ...ALL, staffId: demo.staff.jevgeni }, WORDS, NOW);
+    const r = await exportRecords(demo.business, owner, { ...ALL, staffIds: [demo.staff.jevgeni] }, WORDS, NOW);
     if (!r.ok) throw new Error(r.code);
     expect(r.rows).toBe(2);
     const sheet = readXlsx(r.bytes);

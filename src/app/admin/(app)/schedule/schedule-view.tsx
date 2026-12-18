@@ -187,7 +187,7 @@ export function ScheduleView({ data, holidays, view, date, today, may }: Schedul
           icon
           place="left"
           className="sc-filter rb-fpop"
-          button={<FilterMark n={hidden.length > 0 ? 1 : 0} size={14} />}
+          button={<FilterMark n={hidden.length > 0 ? 1 : 0} />}
         >
           {() => (
             <>
