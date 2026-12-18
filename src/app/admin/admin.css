@@ -374,7 +374,6 @@ html, body { background: var(--ink); }
 .adm-savest-fix { display: block; max-width: 100%; min-height: 32px; overflow: hidden; text-overflow: ellipsis; color: inherit; font: inherit; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
 .adm-savest-spin { flex: none; width: 13px; height: 13px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: adm-savest-spin .8s linear infinite; }
 @keyframes adm-savest-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .adm-savest-spin { animation: none; border-right-color: currentColor; opacity: .55; } }
 /* the phone's dark bar: lime on the dark, the business name gives way (it ends in «…») */
 .adm-savest.is-top, .adm-savest.is-both { flex: 0 1 auto; font-size: 13px; }
 .adm-top .adm-savest.is-saving .adm-savest-m { color: rgba(255, 255, 255, .72); }
