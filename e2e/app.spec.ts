@@ -4,6 +4,7 @@ import { COPY } from "../src/lib/i18n";
 import { DEMO_REVIEWS } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
 import { A, asBarber, B, demoId, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, postBooking, smallTargets, tallinnDate, test, workdayFrom } from "./helpers";
+import { png } from "./png";
 
 /**
  * The client app (docs/apps.md): the booking site with its own manifest and
@@ -532,6 +533,47 @@ test.describe("a product by photo", () => {
     const [picture] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: B.sell.gallery }).click()]);
     expect(await picture.element().getAttribute("capture")).toBeNull();
     await expectNoSideScroll(page);
+  });
+
+  /*
+   * The whole way (src/app/b/(app)/sell/sell-view.tsx onPhoto, shop.ts identifyPhoto): the picture is
+   * shrunk to a JPEG on the phone, the shop names three that look like it (the fake shop here, by the
+   * picture's bytes), one tapped is the card, sold, and taken back. A file that is no picture says
+   * «По фото не нашлось» and leaves nothing to tap.
+   */
+  test("a photo: three that look like it, one tapped is sold and taken back; a file that is no picture finds nothing", async ({ page }) => {
+    await page.goto("/b/sell");
+    await hydrated(page);
+    const status = page.locator(".bx-sell-find [role=status]");
+    const inputs = page.locator('.bx-sell-find input[type="file"]');
+    const rows = page.locator(".bx-sell-find .bx-rows .bx-row");
+
+    // the camera's picture, larger than the phone sends: it goes as a JPEG
+    const sent = page.waitForRequest((r) => r.method() === "POST" && (r.postData() ?? "").includes("data:image/"));
+    await inputs.nth(0).setInputFiles({ name: "shelf.png", mimeType: "image/png", buffer: png(1600, 1200, (x, y) => [x % 256, y % 256, 120]) });
+    expect((await sent).postData()).toContain("data:image/jpeg;base64,");
+    await expect(status).toHaveText(B.sell.photoPick);
+    await expect(rows).toHaveCount(3);
+    for (const r of await rows.all()) await expect(r.locator(".price")).toHaveText(/€|—/);
+
+    // one that can be sold (the fake shop has one without a purchase price and one out of stock)
+    const pick = rows.filter({ hasNotText: "Shine Pomade" }).filter({ hasNotText: "Aftershave Balm" }).first();
+    const name = (await pick.locator(".plain").innerText()).trim();
+    await pick.click();
+    await page.getByRole("button", { name: new RegExp(`^${B.sell.sellFor("").trim()}`) }).click();
+    await expect(page.locator(".bx-sell-msg")).toContainText(B.sell.sold);
+    const sale = page.locator(".bx-sale", { hasText: `${name} × 1` }).first();
+    await expect(sale.locator("small").first()).toHaveText(new RegExp(`^\\d\\d:\\d\\d · ${B.money.mode.client}`));
+    await sale.getByRole("button", { name: B.sell.undo, exact: true }).click();
+    await expect(sale.locator("small").first()).toContainText(B.sell.undone);
+
+    // from the gallery, a file that is no picture: said, and nothing left to tap from the photo before
+    await inputs.nth(1).setInputFiles({ name: "notes.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a picture at all") });
+    await expect(status).toHaveText(B.sell.photoNone);
+    await expect(status).toHaveClass(/adm-err/);
+    await expect(rows).toHaveCount(0);
+    await expectNoSideScroll(page);
+    expect(await smallTargets(page)).toEqual([]);
   });
 });
 

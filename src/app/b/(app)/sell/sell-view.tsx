@@ -188,7 +188,10 @@ export function SellView({
     setLook("looking");
     const r: Found = await barcodeAction(code).catch(() => ({ ok: false, code: "shop_down" }) as const);
     if (n !== seq.current) return;
-    if (!r.ok) return setLook("shop_down");
+    if (!r.ok) {
+      setFound([]);
+      return setLook("shop_down");
+    }
     if (!r.items.length) {
       setFound([]);
       return setLook("not_found");
@@ -202,6 +205,8 @@ export function SellView({
     if (!f) return;
     setQ("");
     setPick(null);
+    // the last photo's (or search's) products go: under «По фото не нашлось» they could be sold by mistake (e2e/app.spec.ts, 18.12.2026)
+    setFound([]);
     const n = ++seq.current;
     setLook("photo");
     try {
