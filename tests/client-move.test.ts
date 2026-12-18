@@ -132,6 +132,23 @@ describe("the client moves his own visit", () => {
     expect(await moveByClient(demo.business, token, { startsAt: iso(to) }, NOW)).toEqual({ ok: false, code: "too_late" });
     expect(await moveSlots(demo.business, token, 3, NOW)).toBeNull();
   });
+
+  it("«Перенос и отмена» at 24 hours: inside the window neither a move nor a cancel goes (not only the buttons hidden); outside it both do", async () => {
+    const strict = { ...demo.business, settings: { ...demo.business.settings, cancel_cutoff_min: 24 * 60 } };
+    const [from] = await free("2026-11-17");
+    const to = (await free("2026-11-18"))[0];
+    const token = await booked(from);
+    const inside = from - 23 * 3_600_000;
+    const outside = from - 25 * 3_600_000;
+    expect(await moveByClient(strict, token, { startsAt: iso(to) }, inside)).toEqual({ ok: false, code: "too_late" });
+    expect(await moveSlots(strict, token, 3, inside)).toBeNull();
+    expect(await cancelByClient(strict, token, inside)).toBe("too_late");
+    expect((await findVisit(query, demo.business.id, token))!.status).toBe("booked");
+    // a minute after the window opens is still inside; exactly 24 hours before is outside
+    expect(await cancelByClient(strict, token, from - 24 * 3_600_000 + 60_000)).toBe("too_late");
+    expect(await moveSlots(strict, token, 3, outside)).not.toBeNull();
+    expect(await cancelByClient(strict, token, from - 24 * 3_600_000)).toBe("cancelled");
+  });
 });
 
 describe("the routes behind «Перенести»", () => {

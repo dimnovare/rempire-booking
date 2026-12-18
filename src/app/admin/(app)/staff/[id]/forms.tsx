@@ -80,10 +80,15 @@ export type Profile = { name: string; role: { ru: string; et: string; en: string
 export type ProfileState = { p: Profile; setP: Dispatch<SetStateAction<Profile>>; auto: AutoSave };
 
 /** A barber's profile as it is being edited: one barber who exists saves by himself; a new one (`id` null) waits for the button. */
-export function useProfile(id: string | null, initial: Profile): ProfileState {
+/**
+ * `own`: the profile's sheet is open and its own line says what happened. Closed, a change made
+ * outside it (the barber page's «Работает» and «Онлайн-запись» in its header) is said on top as
+ * every other part's: on a phone the sheet's line is out of sight (e2e/rules.spec.ts, 18.12.2026).
+ */
+export function useProfile(id: string | null, initial: Profile, own = true): ProfileState {
   const A = useA();
   const [p, setP] = useState(initial);
-  const auto = useAutoSave<Profile>(p, setP, (v) => saveProfile(id, v), { off: !id, own: true, label: A.staff.profile, check: (v) => (v.name.trim() ? null : A.auto.needName) });
+  const auto = useAutoSave<Profile>(p, setP, (v) => saveProfile(id, v), { off: !id, own, label: A.staff.profile, check: (v) => (v.name.trim() ? null : A.auto.needName) });
   return { p, setP, auto };
 }
 

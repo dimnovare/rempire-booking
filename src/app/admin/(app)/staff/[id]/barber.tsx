@@ -146,7 +146,7 @@ export function BarberPage({
   const [open, setOpen] = useState<Part | null>(null);
   // the side panel of the exceptions: a kind's form, or «pick» for «+ Добавить»
   const [edit, setEdit] = useState<ExKind | "pick" | null>(null);
-  const profile = useProfile(d.id, { name: d.name, role: { ru: d.role.ru ?? "", et: d.role.et ?? "", en: d.role.en ?? "" }, photoUrl: d.photoUrl ?? "", bookable: d.bookable, active: d.active, scheduleUntil: d.scheduleUntil ?? "" });
+  const profile = useProfile(d.id, { name: d.name, role: { ru: d.role.ru ?? "", et: d.role.et ?? "", en: d.role.en ?? "" }, photoUrl: d.photoUrl ?? "", bookable: d.bookable, active: d.active, scheduleUntil: d.scheduleUntil ?? "" }, open === "about");
   const { p, setP } = profile;
 
   const offered = d.offers.filter((o) => o.offered);
