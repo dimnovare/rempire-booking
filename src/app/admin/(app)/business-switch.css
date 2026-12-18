@@ -72,6 +72,9 @@
 .mo-row.bs-more { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .bs-more .bs-face { width: 28px; height: 28px; font-size: 13px; }
 .bs-more .bs-unread { margin-left: auto; }
+/* in the admin's «Ещё» list the row keeps the inset of every other row there («Доступ»…): the mark and the «›»
+   14px in from the card's edges; the rule below for the barber app's card would take it away (Dim 18.12) */
+.mo-list .mo-row.bs-more { padding: 4px 14px; }
 
 /* another tab switched: the page is the old business's; nothing on it is saved any more */
 .bs-moved { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgba(8, 8, 12, .55); }

@@ -93,7 +93,8 @@ async function typeLine(page: Page, text: string, price: string) {
   await add.getByRole("textbox", { name: I.unit }).fill(price);
   await leaveRow(page);
   await expect(add).toHaveCount(0);
-  await expect(page.locator(".inv-added:visible [role=status]")).toHaveText(A.saved);
+  // what the added line did: «Сохранено» on top (autosave.tsx SaveStatus), no longer under the lines
+  await expect(saveStatus(page)).toHaveText(A.saved);
 }
 
 /** Out of the new row: a tap on the lines' title, which takes no focus. */

@@ -178,7 +178,11 @@ export async function copySettings(q: Querier, fromId: string, toId: string): Pr
 
 export type WhereInput = { address: string; phone: string; email: string; logo?: string; company: "same" | "own"; legalName?: string; regCode?: string };
 
-/** Address, phone, e-mail and logo of its one location; the company on invoices: «Как у REMPIRE» or its own. */
+/**
+ * Address, phone, e-mail of its one location; the company on invoices: «Как у REMPIRE» or its own.
+ * The logo is uploaded on its own (actions.ts, uploadDraftLogoAction, as «Бренд» does): left as it is
+ * when the input names none, set (or cleared with "") when it does.
+ */
 export async function saveWhere(q: Querier, id: string, input: WhereInput): Promise<{ ok: true } | Fail> {
   const address = String(input.address ?? "").trim().replace(/\s+/g, " ").slice(0, 200);
   if (address.length < 3) return { ok: false, field: "address" };
@@ -186,7 +190,7 @@ export async function saveWhere(q: Querier, id: string, input: WhereInput): Prom
   if (phone === null) return { ok: false, field: "phone" };
   const email = input.email ? cleanEmail(input.email) : "";
   if (email === null) return { ok: false, field: "email" };
-  const logo = String(input.logo ?? "").trim();
+  const logo = input.logo === undefined ? null : String(input.logo ?? "").trim();
   if (logo && (logo.length > 300 || !/^(\/|https:\/\/)[^\s"'<>]+$/.test(logo))) return { ok: false, field: "logo" };
   const company = input.company === "own" ? "own" : "same";
   const legalName = String(input.legalName ?? "").trim().slice(0, 160);
@@ -196,7 +200,7 @@ export async function saveWhere(q: Querier, id: string, input: WhereInput): Prom
     const [b] = await tx<{ settings: Record<string, unknown> }>("select settings from businesses where id = $1 for update", [id]);
     if (!b) return { ok: false as const, field: "id" };
     await tx(
-      `update locations set address = $2, phone = $3, phones = $4::jsonb, email = $5, logo = $6 where business_id = $1 and slug = 'main'`,
+      `update locations set address = $2, phone = $3, phones = $4::jsonb, email = $5, logo = coalesce($6, logo) where business_id = $1 and slug = 'main'`,
       [id, address, phone, JSON.stringify(phone ? [{ number: phone, label: "" }] : []), email, logo],
     );
     const from = typeof b.settings?.setup_from === "string" ? (b.settings.setup_from as string) : null;

@@ -19,14 +19,19 @@ import type { Locale } from "@/lib/i18n";
 import { switchBusinessAction } from "../switch-actions";
 import { announceSwitch } from "../business-guard";
 import { TopBrandAs } from "../top-brand";
+import { COPY } from "../../copy";
+import { BinIcon, PencilIcon } from "../../icons";
+import { shrinkPhoto } from "../photo-shrink";
 import {
   addPersonAction,
   createBusinessAction,
   linkPersonAction,
   openBusinessAction,
+  removeDraftLogoAction,
   saveStepAction,
   serviceListAction,
   suggestSlugAction,
+  uploadDraftLogoAction,
   weekFromAction,
 } from "./actions";
 import { NB_WORDS, type NbWords } from "./words";
@@ -65,10 +70,15 @@ const KINDS: BusinessKind[] = ["barber", "tattoo", "beauty", "other"];
 const LANGS: Locale[] = ["ru", "et", "en"];
 const DEFAULT_WEEK: Week = { 1: [["10:00", "20:00"]], 2: [["10:00", "20:00"]], 3: [["10:00", "20:00"]], 4: [["10:00", "20:00"]], 5: [["10:00", "20:00"]], 6: [["10:00", "20:00"]], 7: [] };
 
+/* Dim 18.12: icons read at their real size, from the options sheet (barber: scissors and a comb; tattoo: a coil
+   machine, tilted; beauty: a hair dryer); «Другое» keeps its «+». Shown only here: the business's own mark is
+   its logo or its first letter. */
 const KIND_ICON: Record<BusinessKind, string> = {
-  barber: "M7 4l10 16M17 4L7 20M5 8a2 2 0 104 0 2 2 0 00-4 0zM15 8a2 2 0 104 0 2 2 0 00-4 0z",
-  tattoo: "M5 19l4-1 9-9-3-3-9 9-1 4zM14 6l3 3M4 20h2",
-  beauty: "M12 3c3 3 4 6 4 8a4 4 0 01-8 0c0-2 1-5 4-8zM12 15v6M9 21h6",
+  barber:
+    "M5 19.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM11.4 19.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM6.3 15.7L12 3.2M10.1 15.7L4.4 3.2M15.6 3.2h2.6v17.6h-2.6zM18.2 6h2.4M18.2 9h2.4M18.2 12h2.4M18.2 15h2.4M18.2 18h2.4",
+  tattoo:
+    "M14.66 2.61L3.75 8.91M15.66 4.34L12.89 5.94L16.09 11.49L18.86 9.89zM11.68 6.64L8.91 8.24L12.11 13.79L14.88 12.19zM19.86 11.62L12.59 15.82L6.85 14.28M3.75 8.91L7.85 16.01M9.24 15.21L6.46 16.81L9.16 21.49L11.94 19.89zM10.55 20.69L11.65 22.59",
+  beauty: "M9 3.6a5.4 5.4 0 1 0 0 10.8h4.4l7-1.6V5.2l-7-1.6zM7.4 14.4l-1.3 6.4h3.6l1.5-6.4M21.6 7v4",
   other: "M12 4v16M4 12h16",
 };
 
@@ -262,12 +272,12 @@ function StepName({ words: W, origin, draft, busy, err, save, step }: StepProps)
 
 /* ---------- 2. where ---------- */
 
-function StepWhere({ words: W, from, draft, busy, err, save, step }: StepProps) {
+function StepWhere({ words: W, lang, from, draft, busy, err, save, step }: StepProps) {
   const d = draft!;
-  const [f, setF] = useState({ address: d.where.address, phone: d.where.phone, email: d.where.email, logo: d.where.logo, legalName: d.company.legalName, regCode: d.company.regCode });
+  const [f, setF] = useState({ address: d.where.address, phone: d.where.phone, email: d.where.email, legalName: d.company.legalName, regCode: d.company.regCode });
   const [company, setCompany] = useState<"same" | "own">(d.company.same ? "same" : "own");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const text: Record<string, string> = { address: W.addressErr, phone: W.phoneErr, email: W.emailErr, logo: W.logoErr, legalName: W.legalErr };
+  const text: Record<string, string> = { address: W.addressErr, phone: W.phoneErr, email: W.emailErr, legalName: W.legalErr };
   const initial = (d.name.trim().match(/[\p{L}\p{N}]/u)?.[0] ?? "•").toUpperCase();
   return (
     <form
@@ -289,17 +299,7 @@ function StepWhere({ words: W, from, draft, busy, err, save, step }: StepProps) 
         <span>{W.email}</span>
         <input name="email" type="email" value={f.email} onChange={set("email")} autoComplete="email" />
       </label>
-      <div className="nb-logo">
-        <span className="nb-face" aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {f.logo.startsWith("https://") ? <img src={f.logo} alt="" /> : initial}
-        </span>
-        <label className="adm-field">
-          <span>{W.logo}</span>
-          <input name="logo" type="url" value={f.logo} onChange={set("logo")} placeholder="https://" />
-          <small className="nb-hint">{W.logoHint}</small>
-        </label>
-      </div>
+      <LogoPick words={W} lang={lang} id={d.id} initial={d.where.logo} letter={initial} />
       <fieldset className="nb-set">
         <legend>{W.company}</legend>
         <div className="nb-checks">
@@ -328,6 +328,91 @@ function StepWhere({ words: W, from, draft, busy, err, save, step }: StepProps) 
       <Err text={err ? (text[err] ?? W.error) : null} />
       <Foot words={W} step={step} draft={draft} busy={busy} />
     </form>
+  );
+}
+
+/**
+ * Step 2's logo: a picture, as «Бренд» takes it (settings/brand/brand-view.tsx, LogoCard): shrunk in the
+ * browser, a see-through one kept see-through, a JPEG one on the disc's own dark; sent the moment it is
+ * picked, for the business being set up. Shown in the letter's square, on its dark, as the booking page
+ * shows it; «Убрать» goes back to the letter. Dim 18.12: no link field any more.
+ */
+function LogoPick({ words: W, lang, id, initial, letter }: { words: NbWords; lang: Locale; id: string; initial: string; letter: string }) {
+  const B = COPY[lang].loc.brand;
+  const [url, setUrl] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState<string | null>(null);
+  const seq = useRef(0);
+
+  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // so the same file can be picked again
+    if (!file) return;
+    const n = ++seq.current;
+    setBusy(true);
+    setBad(null);
+    try {
+      const blob = await shrinkPhoto(file, "#1f1f1f", { w: 512, h: 512, alpha: true });
+      const form = new FormData();
+      form.set("image", blob, "logo");
+      const r = await uploadDraftLogoAction(id, form);
+      if (n !== seq.current) return;
+      if (r.ok) setUrl(r.url);
+      else setBad(B.logoBad);
+    } catch {
+      if (n === seq.current) setBad(B.logoBad);
+    } finally {
+      if (n === seq.current) setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    const n = ++seq.current;
+    setBusy(true);
+    setBad(null);
+    try {
+      const r = await removeDraftLogoAction(id);
+      if (n !== seq.current) return;
+      if (r.ok) setUrl("");
+      else setBad(W.error);
+    } catch {
+      if (n === seq.current) setBad(W.error);
+    } finally {
+      if (n === seq.current) setBusy(false);
+    }
+  };
+
+  return (
+    <div className="nb-logo">
+      <span className={url ? "nb-face is-own" : "nb-face"}>
+        {/* a new element per picture (key): the old one is never shown in the new one's place while it loads */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {url ? <img key={url} src={url} alt={B.logo} width={56} height={56} /> : <span aria-hidden="true">{letter}</span>}
+      </span>
+      <div className="nb-logo-txt">
+        <span className="nb-logo-h">{W.logo}</span>
+        <div className="nb-logo-btns">
+          <label className={`adm-btn adm-btn-line adm-btn-sm${busy ? " is-busy" : ""}`}>
+            <input type="file" accept="image/*" className="sr" disabled={busy} onChange={pick} />
+            <PencilIcon />
+            {busy ? B.logoBusy : url ? B.logoChange : B.logoAdd}
+          </label>
+          {url && !busy && (
+            <button type="button" className="adm-btn adm-btn-line adm-btn-sm" onClick={remove}>
+              <BinIcon />
+              {W.logoRemove}
+            </button>
+          )}
+        </div>
+        {bad ? (
+          <p className="adm-err" role="alert">
+            {bad}
+          </p>
+        ) : (
+          <small className="nb-hint">{url ? B.logoHint : `${W.logoHint} ${B.logoHint}`}</small>
+        )}
+      </div>
+    </div>
   );
 }
 

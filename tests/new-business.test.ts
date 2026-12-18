@@ -158,6 +158,17 @@ describe("a new business", () => {
     const s = await draftState(query, id);
     expect(s?.company).toEqual({ same: false, legalName: "Test Studio OÜ", regCode: "00000001" });
   });
+
+  it("step 2 again keeps the uploaded logo: it is sent on its own, never with the form", async () => {
+    const id = await studio();
+    const logo = "/api/salon/image/00000000-0000-4000-8000-000000000001";
+    await query("update locations set logo = $2 where business_id = $1 and slug = 'main'", [id, logo]);
+    expect(await saveWhere(query, id, { address: "Rüütli 1, Pärnu", phone: "", email: "", company: "same" })).toEqual({ ok: true });
+    expect((await draftState(query, id))?.where.logo).toBe(logo);
+    // named, it is still set (or cleared) as before
+    expect(await saveWhere(query, id, { address: "Rüütli 1, Pärnu", phone: "", email: "", logo: "", company: "same" })).toEqual({ ok: true });
+    expect((await draftState(query, id))?.where.logo).toBe("");
+  });
 });
 
 describe("one person in two businesses", () => {
