@@ -6,7 +6,7 @@ import { referenceNumber } from "../src/lib/billing/reference";
 import { euroText } from "../src/lib/money";
 import { readXlsx } from "../src/lib/xlsx";
 import { authFile, OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, tallinnDate, test, toast } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, saveStatus, tallinnDate, test, toast } from "./helpers";
 
 /**
  * «Счета» in the invoicing tool's own frame (docs/reference-looks.md; the
@@ -81,15 +81,23 @@ async function newInvoiceFor(page: Page, who: string) {
   await hydrated(page);
 }
 
-/** A line typed into the new row: a name that is in neither list, and a price. */
+/**
+ * A line typed into the new row: a name that is in neither list, and a price. There is no button
+ * (17.12.2026): the row is left, and it saves itself; «Сохранено» under the lines says so.
+ */
 async function typeLine(page: Page, text: string, price: string) {
   const add = page.locator("form.inv-new:visible");
   if (!(await add.count())) await page.getByRole("button", { name: I.addLine }).click();
+  await expect(add.getByRole("button", { name: I.saveLine })).toHaveCount(0);
   await add.getByRole("combobox", { name: I.text }).fill(text);
   await add.getByRole("textbox", { name: I.unit }).fill(price);
-  await add.getByRole("button", { name: I.saveLine }).click();
+  await leaveRow(page);
   await expect(add).toHaveCount(0);
+  await expect(page.locator(".inv-added:visible [role=status]")).toHaveText(A.saved);
 }
+
+/** Out of the new row: a tap on the lines' title, which takes no focus. */
+const leaveRow = (page: Page) => page.locator(".inv-lines-head:visible h2").click();
 
 /** A line picked from the lists: a few letters, then the offered item from that list. */
 async function pickLine(page: Page, letters: string, source: "service" | "product", name: string): Promise<string> {
@@ -99,6 +107,8 @@ async function pickLine(page: Page, letters: string, source: "service" | "produc
   const option = add.locator(`.inv-pick li[data-source="${source}"]`, { hasText: name }).first();
   await expect(option).toBeVisible();
   await expect(option.locator("small")).toHaveText(I.pickFrom[source]);
+  // the name reads from the left, the price stands on the right (17.12.2026: the row's number rule had the name right-aligned)
+  await expect(option.locator(".n")).toHaveCSS("text-align", "left");
   const price = (await option.locator(".p").innerText()).trim();
   await option.getByRole("button").click();
   // picked: the name and the price are both there, so the line is saved at once
@@ -664,8 +674,27 @@ test.describe("invoices", () => {
       await expect(lines(page)).toHaveCount(1);
       expect(await pickLine(page, "matte", "product", "Demo Grooming Matte Paste 100 ml")).toBe("24,90 €");
       await expect(lines(page)).toHaveCount(2);
+      // the new row has no button: left half filled it says what is missing and stays; left empty it says nothing
+      await page.getByRole("button", { name: I.addLine }).click();
+      const row = page.locator("form.inv-new:visible");
+      const rowSays = row.locator(".adm-auto-st");
+      await expect(rowSays).toHaveCount(0);
+      await leaveRow(page);
+      await expect(rowSays).toHaveCount(0);
+      await row.getByRole("combobox", { name: I.text }).fill("Lisatöö");
+      await leaveRow(page);
+      await expect(rowSays).toHaveText(I.lineFix.price);
+      await expect(rowSays.locator(".bad")).toHaveCSS("color", "rgb(217, 45, 32)");
+      // and the status on top says the same (18.12.2026)
+      await expect(saveStatus(page)).toHaveText(I.lineFix.price);
+      await expect(lines(page)).toHaveCount(2);
+      // then the price, and out of the row: saved by itself, «Сохранено» on top, green beside the title
       await typeLine(page, "Lisatöö", "25");
       await expect(lines(page)).toHaveCount(3);
+      const added = saveStatus(page);
+      await expect(added).toHaveText(A.saved);
+      await expect(added).toHaveCSS("color", "rgb(23, 132, 90)");
+      await wideShot(page, "line-saved");
       const names = lines(page).getByRole("combobox", { name: I.text });
       await expect(names.nth(0)).toHaveValue("Детская стрижка");
       await expect(names.nth(1)).toHaveValue("Demo Grooming Matte Paste 100 ml");
@@ -678,18 +707,35 @@ test.describe("invoices", () => {
       // the totals are the invoice's own: 35,00 + 24,90 + 25,00
       await expect(total(page)).toHaveText(euroText(8490));
       await expect(page.locator(".inv-lines-head:visible h2")).toHaveText(`${I.linesTitle} (3)`);
-      // a line changed in place saves by itself
-      await lines(page).nth(2).getByRole("textbox", { name: I.qty }).fill("2");
-      await lines(page).nth(2).getByRole("textbox", { name: I.qty }).blur();
+      // a line changed in place saves by itself: «Сохранено» with «Вернуть» on top (18.12.2026), the field ticked,
+      // nothing under the line
+      const qty = lines(page).nth(2).getByRole("textbox", { name: I.qty });
+      await qty.fill("2");
+      await qty.blur();
       await expect(total(page)).toHaveText(euroText(10990));
+      const lineSaved = saveStatus(page);
+      await expect(lineSaved).toHaveCount(0);
+      await expect(lineSaved).toHaveText(A.saved);
+      await expect(lineSaved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(qty).toHaveAttribute("data-saved", "");
+      await expect(page.locator(".adm-savest:visible").getByRole("button", { name: A.auto.back, exact: true })).toBeVisible();
+      await expect(lines(page).nth(2).getByRole("status")).toHaveCount(0);
       // the note is the staff's own, never printed (Isolta's «не будет видна на инвойсе»): it shows under the totals, saying so
       await page.getByRole("button", { name: I.note, exact: true }).click();
       const note = page.getByRole("dialog", { name: I.noteTitle });
       // as long as Isolta's: 4000 characters (045)
       await expect(note.getByRole("textbox", { name: I.noteLabel, exact: true })).toHaveAttribute("maxlength", "4000");
+      // no «Сохранить» (17.12.2026): it saves by itself, and the window's foot says so in small green letters
+      // (the window covers the bar on top: its own foot is where it is seen)
+      await expect(note.getByRole("button", { name: A.save, exact: true })).toHaveCount(0);
       await note.getByRole("textbox", { name: I.noteLabel, exact: true }).fill("Tasuda ülekandega.");
       await expect(note).toContainText(I.noteCount(18, 4000));
-      await note.getByRole("button", { name: A.save, exact: true }).click();
+      const noteSaved = note.locator(".adm-auto-st [role=status]");
+      await expect(noteSaved).toHaveText(A.saved);
+      await expect(noteSaved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(note.getByRole("button", { name: A.auto.undo, exact: true })).toBeVisible();
+      await wideShot(page, "note-saved");
+      await note.getByRole("button", { name: A.close, exact: true }).click();
       await expect(note).toHaveCount(0);
       await expect(page.locator(".inv-memo:visible")).toContainText(I.noteTitle);
       await expect(page.locator(".inv-memo:visible button")).toHaveText("Tasuda ülekandega.");
@@ -697,9 +743,9 @@ test.describe("invoices", () => {
       await expect(page.locator(".inv-sheet:visible")).toHaveCSS("border-radius", "8px");
       await expect(page.locator(".inv-row-head:visible")).toBeVisible();
       await expectNoSideScroll(page);
-      // (the picture is the sheet as it stands: «Сохранено» has gone, and no cell is under the pointer)
+      // (the picture is the sheet as it stands: «Сохранено» has gone from the top, and no cell is under the pointer)
       await page.mouse.move(700, 20);
-      await expect(page.locator(".adm-savetoast")).toHaveCount(0, { timeout: 12_000 });
+      await expect(saveStatus(page)).toHaveCount(0, { timeout: 12_000 });
       await wideShot(page, "draft");
 
       /* ---- «Посмотреть и отправить счёт»: the PDF of this draft, and back ---- */

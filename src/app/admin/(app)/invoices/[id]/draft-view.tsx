@@ -7,7 +7,8 @@
  * another), the ruled table on the right, the lines and the totals.
  *
  * A line that exists saves by itself (autosave.tsx), as the admin's other
- * edits. A line's name is a search over the shop's products and the
+ * edits; so do a new line and the note (Dim, 17.12.2026: no «Сохранить»,
+ * the small green «Сохранено» instead). A line's name is a search over the shop's products and the
  * salon's services (docs/one-place.md), and takes any typed text; picking
  * fills the name and the price, and the server sets the VAT rate by the
  * invoice's own rule. «Посмотреть и отправить счёт» shows the draft's PDF
@@ -23,7 +24,7 @@ import type { LineItem, LinePick } from "@/lib/billing/picker";
 import { amountText, bpText, euroText, parseCents } from "@/lib/money";
 import { PlusIcon, TickIcon, XIcon } from "../../../icons";
 import { useA } from "../../../lang";
-import { useAutoSave } from "../../autosave";
+import { SaveState, useAutoSave, useSaveNews, type AutoSave } from "../../autosave";
 import { useFrame } from "../../frame";
 import { addLineAction, changeDraftIssuerAction, changeReceiverAction, copyAction, discardAction, dropLineAction, findLineItemsAction, issueAction, setNoteAction, updateLineAction } from "../actions";
 import { INV_ROOT, StatusTag, ToolIcon } from "../common";
@@ -47,6 +48,14 @@ export function DraftView({ inv, lines, receivers, companies }: { inv: ViewInvoi
   // an empty draft opens with its first line ready to type
   const [adding, setAdding] = useState(lines.length === 0);
   const [dirty, setDirty] = useState(false);
+  // a new line was just put on the sheet: «Сохранено» on top for a few seconds
+  const [added, setAdded] = useState(0);
+  useEffect(() => {
+    if (!added) return;
+    const t = window.setTimeout(() => setAdded(0), ADDED_FOR);
+    return () => window.clearTimeout(t);
+  }, [added]);
+  useSaveNews(!adding && added > 0 ? "saved" : null);
   const fail = (code: string) => A.inv.fail[code] ?? A.error;
   const later = <i>{A.inv.atIssue}</i>;
 
@@ -200,11 +209,30 @@ export function DraftView({ inv, lines, receivers, companies }: { inv: ViewInvoi
               ))}
             </ul>
             {lines.some((l) => l.saleId) && <p className="inv-hint">{A.inv.dropHint}</p>}
-            {adding && <NewLine invoiceId={inv.id} count={lines.length} onDirty={setDirty} onClose={() => setAdding(false)} />}
+            {adding && (
+              <NewLine
+                invoiceId={inv.id}
+                count={lines.length}
+                onDirty={setDirty}
+                onClose={() => setAdding(false)}
+                onSaved={() => {
+                  setAdding(false);
+                  setAdded(Date.now());
+                }}
+              />
+            )}
           </div>
 
           <div className="inv-foot">
-            <button type="button" className="iv-btn is-main" disabled={adding} onClick={() => setAdding(true)}>
+            <button
+              type="button"
+              className="iv-btn is-main"
+              disabled={adding}
+              onClick={() => {
+                setAdded(0);
+                setAdding(true);
+              }}
+            >
               <PlusIcon />
               {A.inv.addLine}
             </button>
@@ -447,23 +475,45 @@ function DraftLine({ line }: { line: ViewLine }) {
       >
         <XIcon size={18} />
       </button>
-      {(auto.phase === "bad" || auto.phase === "failed") && (
+      {/* what became of a change, under the row: what is wrong, or the small green «Сохранено» with
+          «Вернуть как было» for a moment (17.12.2026: the box at the bottom left says only what was not saved) */}
+      {auto.phase === "bad" || auto.phase === "failed" ? (
         <p className="iv-err inv-c-err" role="alert">
           {auto.phase === "bad" ? auto.text : A.auto.failed}
         </p>
-      )}
+      ) : null}
     </li>
   );
 }
 
 const EMPTY: LineDraft = { text: "", qty: "1", unit: "", discount: "", pick: null };
 
+/** What a new line still lacks or has wrong, in words; null when it can be saved (exactly when parsedLine gives a line). */
+function lineFix(F: { name: string; price: string; priceBad: string; qty: string; discount: string }, d: LineDraft): string | null {
+  if (!d.text.trim()) return F.name;
+  if (!d.unit.trim()) return F.price;
+  if (parseCents(d.unit) == null) return F.priceBad;
+  const qty = Number(d.qty);
+  if (!Number.isInteger(qty) || qty === 0) return F.qty;
+  if (d.discount.trim() && parseCents(d.discount) == null) return F.discount;
+  return null;
+}
+
+/** «Сохранено», said by the part's line (autosave.tsx) once a new line is on the sheet. */
+const ADDED: AutoSave = { phase: "saved", text: "", canUndo: false, undo: () => {}, retry: () => {}, flush: () => {} };
+/** How long it is said: as long as a part's own «Сохранено» (autosave.tsx). */
+const ADDED_FOR = 8000;
+
 /**
- * A line being added, under the others. It is saved by its own button, by
- * Enter, by picking an item from the lists (the name and the price are then
- * both there), or when it is left with a name and a price in it.
+ * A line being added, under the others. There is no button (Dim,
+ * 17.12.2026): it is saved by Enter, by picking an item from the lists (the
+ * name and the price are then both there), or when it is left with a name
+ * and a price in it, typed or picked. Left half filled, it says what is
+ * missing; left empty, it says nothing. Its line, where the button was, is
+ * the admin's auto-save line: «Изменения сохраняются сами», «Сохраняется…»,
+ * or what to fix.
  */
-function NewLine({ invoiceId, count, onDirty, onClose }: { invoiceId: string; count: number; onDirty: (dirty: boolean) => void; onClose: () => void }) {
+function NewLine({ invoiceId, count, onDirty, onClose, onSaved }: { invoiceId: string; count: number; onDirty: (dirty: boolean) => void; onClose: () => void; onSaved: () => void }) {
   const A = useA();
   const [d, setD] = useState<LineDraft>(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -475,9 +525,17 @@ function NewLine({ invoiceId, count, onDirty, onClose }: { invoiceId: string; co
     onDirty(dirty);
     return () => onDirty(false);
   }, [dirty, onDirty]);
-  const save = async (v: LineDraft, quiet = false) => {
+  // a change takes the last word back: what is still missing is said again when the row is left
+  const change = (next: LineDraft) => {
+    setD(next);
+    setErr(null);
+  };
+  const save = async (v: LineDraft, leaving = false) => {
+    // left with nothing typed in it: nothing to save, nothing to say
+    if (leaving && !v.text.trim() && !v.unit.trim() && !v.discount.trim()) return;
+    const fix = lineFix(A.inv.lineFix, v);
     const p = parsedLine(v);
-    if (!p) return quiet ? undefined : setErr(A.inv.fail.invalid);
+    if (fix || !p) return setErr(fix ?? A.inv.fail.invalid);
     if (sending.current || sent.current) return;
     sending.current = true;
     setBusy(true);
@@ -488,8 +546,10 @@ function NewLine({ invoiceId, count, onDirty, onClose }: { invoiceId: string; co
     if (!r.ok) return setErr(A.inv.fail[r.field ?? ""] ?? A.error);
     // the line is on the sheet now: this row has done its work
     sent.current = true;
-    onClose();
+    onSaved();
   };
+  const state: AutoSave = { ...ADDED, phase: busy ? "pending" : err ? "bad" : "idle", text: err ?? "" };
+  useSaveNews(busy ? "saving" : err ? "bad" : null, err ?? "");
 
   return (
     <form
@@ -499,8 +559,14 @@ function NewLine({ invoiceId, count, onDirty, onClose }: { invoiceId: string; co
         e.preventDefault();
         void save(d);
       }}
+      onKeyDown={(e) => {
+        // Enter in any of its fields saves it (with no button a form of several fields does not send itself)
+        if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return;
+        e.preventDefault();
+        void save(d);
+      }}
       onBlur={(e) => {
-        // left with a whole line in it: it is saved, as a line that exists is
+        // left with a whole line in it: it is saved, as a line that exists is; half filled, it says what is missing
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void save(d, true);
       }}
     >
@@ -511,40 +577,33 @@ function NewLine({ invoiceId, count, onDirty, onClose }: { invoiceId: string; co
           value={d.text}
           label={A.inv.text}
           autoFocus={count > 0}
-          onType={(text) => setD({ ...d, text, pick: null })}
+          onType={(text) => change({ ...d, text, pick: null })}
           onPick={(it) => {
             const next = { ...d, text: it.name, unit: amountText(it.priceCents), pick: pickOf(it) };
-            setD(next);
+            change(next);
             void save(next);
           }}
         />
       </label>
       <label className="n">
         <span>{A.inv.unitLong}</span>
-        <input inputMode="decimal" aria-label={A.inv.unit} value={d.unit} onChange={(e) => setD({ ...d, unit: e.target.value })} />
+        <input inputMode="decimal" aria-label={A.inv.unit} value={d.unit} onChange={(e) => change({ ...d, unit: e.target.value })} />
       </label>
       <label className="n">
         <span>{A.inv.qty}</span>
-        <input inputMode="numeric" aria-label={A.inv.qty} value={d.qty} onChange={(e) => setD({ ...d, qty: e.target.value })} />
+        <input inputMode="numeric" aria-label={A.inv.qty} value={d.qty} onChange={(e) => change({ ...d, qty: e.target.value })} />
       </label>
       <span className="c" />
       <label className="n">
         <span>{A.inv.discount}</span>
-        <input inputMode="decimal" aria-label={A.inv.discount} value={d.discount} onChange={(e) => setD({ ...d, discount: e.target.value })} />
+        <input inputMode="decimal" aria-label={A.inv.discount} value={d.discount} onChange={(e) => change({ ...d, discount: e.target.value })} />
       </label>
       <b className="n inv-c-sum">{parsedLine(d) ? amountText(parsedLine(d)!.qty * parsedLine(d)!.unitCents - parsedLine(d)!.discountCents) : ""}</b>
       <button type="button" className="iv-ibtn inv-c-x" aria-label={A.inv.cancelLine} title={A.inv.cancelLine} disabled={busy} onClick={onClose}>
         <XIcon size={18} />
       </button>
       <div className="inv-c-err inv-new-acts">
-        {err && (
-          <p className="iv-err" role="alert">
-            {err}
-          </p>
-        )}
-        <button type="submit" className="iv-btn is-sm is-main" disabled={busy}>
-          {A.inv.saveLine}
-        </button>
+        <SaveState auto={state} />
       </div>
     </form>
   );
@@ -552,43 +611,36 @@ function NewLine({ invoiceId, count, onDirty, onClose }: { invoiceId: string; co
 
 /* ---------- «Заметка к счёту»: internal, as Isolta's «Заметка (не будет видна на инвойсе)» ---------- */
 
+/**
+ * The note saves by itself as it is typed (autosave.tsx), and once more as
+ * the window closes if the last keystrokes are still waiting; the window's
+ * foot says «Сохранено» where its «Сохранить» was.
+ */
 function NoteDialog({ invoiceId, note, onClose }: { invoiceId: string; note: string; onClose: () => void }) {
   const A = useA();
   const [v, setV] = useState(note);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const save = async () => {
-    setBusy(true);
-    setErr(null);
-    const ok = await setNoteAction(invoiceId, v).catch(() => false);
-    setBusy(false);
-    if (ok) onClose();
-    else setErr(A.error);
-  };
+  // the window covers the bar on top: its foot says what happened
+  const auto = useAutoSave<string>(v, setV, (x) => setNoteAction(invoiceId, x), { label: A.inv.note, own: true });
   return (
     <Dialog
       title={A.inv.noteTitle}
-      onClose={() => !busy && onClose()}
+      onClose={() => {
+        auto.flush();
+        onClose();
+      }}
       foot={
         <>
-          <span className="iv-mute" style={{ marginRight: "auto", alignSelf: "center" }}>
+          <SaveState auto={auto} full />
+          <span className="iv-mute" style={{ marginLeft: "auto", alignSelf: "center" }}>
             {A.inv.noteCount(v.length, NOTE_MAX)}
           </span>
-          <button type="button" className="iv-btn is-main" disabled={busy || v === note} onClick={() => void save()}>
-            {A.save}
-          </button>
         </>
       }
     >
       <Field label={A.inv.noteLabel}>
         {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
-        <textarea rows={8} maxLength={NOTE_MAX} autoFocus value={v} onChange={(e) => setV(e.target.value)} />
+        <textarea rows={8} maxLength={NOTE_MAX} autoFocus value={v} onChange={(e) => setV(e.target.value)} onBlur={auto.flush} />
       </Field>
-      {err && (
-        <p className="iv-err" role="alert">
-          {err}
-        </p>
-      )}
     </Dialog>
   );
 }

@@ -83,7 +83,7 @@ export type ProfileState = { p: Profile; setP: Dispatch<SetStateAction<Profile>>
 export function useProfile(id: string | null, initial: Profile): ProfileState {
   const A = useA();
   const [p, setP] = useState(initial);
-  const auto = useAutoSave<Profile>(p, setP, (v) => saveProfile(id, v), { off: !id, label: A.staff.profile, check: (v) => (v.name.trim() ? null : A.auto.needName) });
+  const auto = useAutoSave<Profile>(p, setP, (v) => saveProfile(id, v), { off: !id, own: true, label: A.staff.profile, check: (v) => (v.name.trim() ? null : A.auto.needName) });
   return { p, setP, auto };
 }
 
@@ -302,6 +302,8 @@ export function HoursForm({ staffId, hours, onDone }: { staffId: string; hours: 
   const setDay = (wd: number, spans: [string, string][]) => setDays({ ...days, [wd]: spans });
   const auto = useAutoSave<Week>(days, setDays, (v) => saveHours(staffId, v), {
     label: A.staff.hours,
+    // in a sheet on a phone, over the bar on top: the sheet's own bar says what happened
+    own: true,
     // a span must end after it starts and after the one before it; a time still being typed is not sent
     check: (v) => {
       for (const spans of Object.values(v)) {

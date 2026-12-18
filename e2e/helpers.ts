@@ -71,14 +71,32 @@ export async function rightsGroup(page: Page, group: keyof typeof GROUPS) {
   return page.locator(`[data-group="${group}"]:visible`);
 }
 
-/** «Сохранить» in the bar a change brings up on the rights page, and the line that says it is saved. */
-export async function saveRights(page: Page): Promise<void> {
-  await page.locator(".rt-save:visible").getByRole("button", { name: A.save, exact: true }).click();
-  await expect(page.locator(".rt-save:visible .rt-note")).toHaveText(A.saved);
+/**
+ * What auto-save says, in its one place (Dim, 18.12.2026; autosave.tsx,
+ * SaveStatus): the phone's dark bar on top, or beside the title of the card
+ * or page from 900px; the one on screen. Empty while nothing is to be said.
+ */
+export const saveStatus = (page: Page) => page.locator(".adm-savest:visible [role=status]");
+
+/** Just after a change: the status goes quiet while the change waits, then says «Сохранено». */
+export async function savedNow(page: Page): Promise<void> {
+  await expect(saveStatus(page)).toHaveCount(0);
+  await expect(saveStatus(page)).toHaveText(A.saved);
 }
 
 /**
- * Switch one right of a login on or off on its rights page, and save. With
+ * The rights page saves a change by itself (17.12.2026: no «Сохранить»):
+ * wait until the status on top says «Сохранено» and no right is marked
+ * «изменено» any more.
+ */
+export async function saveRights(page: Page): Promise<void> {
+  await expect(saveStatus(page)).toHaveText(A.saved);
+  await expect(page.locator(".rt:visible .rt-changed")).toHaveCount(0);
+}
+
+/**
+ * Switch one right of a login on or off on its rights page; it saves by
+ * itself (17.12.2026), and this waits for «Сохранено». With
  * it on, its group's switch goes on first. Nothing is saved when it is as
  * asked already.
  */

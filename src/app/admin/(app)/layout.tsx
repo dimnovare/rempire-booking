@@ -13,7 +13,7 @@ import { testRun } from "@/lib/test-run";
 import { todayIn } from "@/lib/tz";
 import { COPY } from "../copy";
 import { getA } from "../lang-server";
-import { SaveToast } from "./autosave";
+import { SaveStatus } from "./autosave";
 import { FrameProvider } from "./frame";
 import { findList } from "./more/find-list";
 import { Nav, NavLinks } from "./nav";
@@ -66,6 +66,8 @@ async function Framed({ children }: { children: React.ReactNode }) {
           </span>
           <span className="one-name">REMPIRE</span>
         </a>
+        {/* what the last change did, at the bar's right end (autosave.tsx) */}
+        <SaveStatus where="top" />
         <Suspense fallback={null}>
           <Demo />
         </Suspense>
@@ -77,7 +79,6 @@ async function Framed({ children }: { children: React.ReactNode }) {
         <Wide />
       </Suspense>
       <div className="adm-main">{children}</div>
-      <SaveToast />
     </FrameProvider>
   );
 }

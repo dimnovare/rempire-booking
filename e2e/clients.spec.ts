@@ -4,7 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import { TABS, type TabKey } from "../src/app/admin/(app)/clients/card-fields";
 import { readXlsx } from "../src/lib/xlsx";
 import { OUT } from "./env";
-import { A, asOwner, expect, expectNoSideScroll, hydrated, nextWorkday, openFolds, smallTargets, test, toast } from "./helpers";
+import { A, asOwner, expect, expectNoSideScroll, hydrated, nextWorkday, openFolds, savedNow, saveStatus, smallTargets, test, toast } from "./helpers";
 
 /**
  * «Клиенты», the client base in the admin, and the bar that now holds four
@@ -203,19 +203,26 @@ test.describe("clients", () => {
     await expect(visit).toHaveCount(1);
     await shot(page, "card-history");
 
-    // a category, added as a chip, and the note: kept by «Сохранить», not by themselves
+    // a category, added as a chip, and the note: kept by themselves (17.12.2026: no «Сохранить»), the status on top
+    // says so (18.12.2026: the phone's dark bar, or beside the name from 900px), and nothing at rest
     await card.getByRole("tab", { name: K.tabs.card, exact: true }).click();
     const cats = card.locator(".cc-labels");
-    const save = card.getByRole("button", { name: A.save, exact: true });
-    const saved = card.locator(".cc-foot:visible").getByRole("status");
+    const saved = saveStatus(page);
+    /** A change waits a moment, is sent, and the top says «Сохранено» (lime on the phone's dark bar, green beside the name). */
+    const kept = async () => {
+      await expect(saved).toHaveCount(0);
+      await expect(saved).toHaveText(A.saved);
+      await expect(saved).toHaveCSS("color", (page.viewportSize()?.width ?? 0) < 900 ? "rgb(233, 252, 83)" : "rgb(23, 132, 90)");
+    };
+    await expect(card.getByRole("button", { name: A.save, exact: true })).toHaveCount(0);
+    await expect(saved).toHaveCount(0);
     await expect(cats.locator(".cc-chips li")).toHaveCount(0);
     await cats.getByRole("combobox", { name: C.labels, exact: true }).fill(`  ${label} `);
     await cats.getByRole("combobox", { name: C.labels, exact: true }).press("Enter");
     await expect(cats.locator(".cc-chips li")).toHaveText([label]);
     await card.getByRole("textbox", { name: K.note, exact: true }).fill(note);
-    await expect(saved).toHaveText("");
-    await save.click();
-    await expect(saved).toHaveText(A.saved);
+    await kept();
+    await shot(page, "card-saved");
 
     // both are there after a reload
     await page.reload();
@@ -242,14 +249,12 @@ test.describe("clients", () => {
     await hydrated(page);
     await cats.getByRole("button", { name: C.labelRemove(label) }).click();
     await expect(cats.locator(".cc-chips li")).toHaveCount(0);
-    await save.click();
-    await expect(saved).toHaveText(A.saved);
+    await kept();
     // put back with the plus, so the other phone's run finds it among the ready ones
     await cats.getByRole("combobox", { name: C.labels, exact: true }).fill(label);
     await cats.getByRole("button", { name: C.labelNew }).click();
     await expect(cats.locator(".cc-chips li")).toHaveText([label]);
-    await save.click();
-    await expect(saved).toHaveText(A.saved);
+    await kept();
   });
 
   test("«Добавить клиента»: his card opens; the same phone again is refused by name", async ({ page }, info) => {
@@ -450,7 +455,7 @@ test.describe("clients", () => {
       await expect(page.locator(".adm-more .adm-item:visible b")).toHaveText([A.sale.title, A.nav.requests, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.notifications, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
     });
 
-    test("a client's card is a 900px drawer over the list: its seven tabs, «Сохранить», the question before leaving, a comment, a file, a message", async ({ page, browser }, info) => {
+    test("a client's card is a 900px drawer over the list: its seven tabs, the fields saving themselves, the question before leaving, a comment, a file, a message", async ({ page, browser }, info) => {
       test.skip(info.project.name !== "android", "one wide run is enough");
       // the first demo client of today (tools/seed-demo.mjs): once his visit has begun, his history and numbers are not empty
       const name = "Demo client 1";
@@ -510,18 +515,17 @@ test.describe("clients", () => {
       expect(right.x).toBe(box.x + 24 + 558 + 32);
       const foot = card.locator(".cc-foot:visible");
       expect(await foot.boundingBox()).toMatchObject({ height: 64, y: 900 - 64 });
-      const save = card.getByRole("button", { name: A.save, exact: true });
       const remove = card.getByRole("button", { name: A.remove, exact: true });
-      const saved = foot.getByRole("status");
-      await expect(save).toHaveCSS("background-color", "rgb(233, 252, 83)");
-      expect((await save.boundingBox())!.height).toBe(32);
+      // no «Сохранить» (17.12.2026); what happens to a change is said beside the client's name (18.12.2026), nothing at rest
+      const saved = card.locator(".cc-head .adm-savest:visible [role=status]");
+      await expect(card.getByRole("button", { name: A.save, exact: true })).toHaveCount(0);
+      await expect(saved).toHaveCount(0);
       expect((await remove.boundingBox())!.x).toBe(box.x + 24);
-      expect(Math.round((await save.boundingBox())!.x + (await save.boundingBox())!.width)).toBe(1440 - 24);
       const noOnline = card.getByRole("switch", { name: K.noOnline });
       expect(await noOnline.boundingBox()).toMatchObject({ width: 42, height: 24 });
       await expect(noOnline).toHaveCSS("background-color", "rgb(224, 227, 235)");
 
-      // several fields are changed; «Сохранить» keeps them, and they are there after a reload
+      // several fields are changed; they save by themselves, and they are there after a reload
       const cardNo = card.getByRole("textbox", { name: K.cardNo });
       const birthday = card.getByRole("textbox", { name: K.birthday });
       const discount = card.getByRole("textbox", { name: K.discount });
@@ -532,16 +536,27 @@ test.describe("clients", () => {
       await phone2.fill("5555 0777");
       await card.getByRole("combobox", { name: K.gender }).selectOption("male");
       await card.getByRole("combobox", { name: K.importance }).selectOption("gold");
-      // a day that is none is said before anything is sent
+      // a day that is none is said, in red, beside the name and at the foot, and nothing is sent
       await birthday.fill("31.02");
-      await save.click();
-      await expect(foot.getByRole("alert")).toHaveText(A.visit.invalid("birthday"));
+      await expect(saved).toHaveText(A.visit.invalid("birthday"));
+      await expect(saved).toHaveCSS("color", "rgb(217, 45, 32)");
+      await expect(foot).toContainText(A.visit.invalid("birthday"));
       await birthday.fill("14.3");
-      await save.click();
+      // «Сохранено» beside the name: green, with its tick, and «Вернуть» for a few seconds; the field gets a tick too
       await expect(saved).toHaveText(A.saved);
+      await expect(saved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(saved).toHaveCSS("font-size", "14px");
+      await expect(saved.locator("svg")).toBeVisible();
+      await expect(birthday).toHaveAttribute("data-saved", "");
+      const nameRow = (await card.locator(".cc-title h1").boundingBox())!;
+      const said = (await saved.boundingBox())!;
+      expect(said.x).toBeGreaterThan(nameRow.x + nameRow.width);
+      expect(said.y).toBeLessThan(nameRow.y + nameRow.height);
+      // nothing at the foot or in a box (Dim, 17.12.2026: not a toast)
+      await expect(foot.getByRole("status")).toHaveCount(0);
+      await expect(card.locator(".cc-head").getByRole("button", { name: A.auto.back, exact: true })).toBeVisible();
+      await pc("card-saved");
       // as it was kept: the phone in full, the birthday with its zeros and still no year
-      await expect(phone2).toHaveValue("+37255550777");
-      await expect(birthday).toHaveValue("14.03");
       await page.reload();
       await hydrated(page);
       await expect(card).toBeVisible();
@@ -554,17 +569,17 @@ test.describe("clients", () => {
       // the list came back with the page, and he is on its first page: still outlined
       await expect(page.locator(".cl-table tbody tr.is-open")).toContainText(name);
 
-      // leaving with changes that are not saved asks: the cross, a link of the page, Escape
-      const note = card.getByRole("textbox", { name: K.note, exact: true });
-      const before = await note.inputValue();
-      await note.fill("E2E: не сохранять");
+      // leaving with a change that could not be saved asks: the cross, a link of the page, Escape
+      // (a change that can be saved is saved by itself, so only a wrong one is left unsaved)
+      await birthday.fill("31.02");
+      await expect(saved).toHaveText(A.visit.invalid("birthday"));
       const ask = page.getByRole("alertdialog", { name: K.unsavedTitle });
       await card.getByRole("button", { name: A.close }).click();
       await expect(ask).toContainText(K.unsaved);
       await ask.getByRole("button", { name: K.stay }).click();
       await expect(ask).toBeHidden();
       await expect(card).toBeVisible();
-      await expect(note).toHaveValue("E2E: не сохранять");
+      await expect(birthday).toHaveValue("31.02");
       await bar(page).getByRole("link", { name: A.nav.services }).click();
       await expect(ask).toBeVisible();
       await ask.getByRole("button", { name: K.stay }).click();
@@ -573,7 +588,7 @@ test.describe("clients", () => {
       await card.getByRole("tab", { name: K.tabs.files, exact: true }).click();
       await expect(ask).toBeHidden();
       await card.getByRole("tab", { name: K.tabs.card, exact: true }).click();
-      await expect(note).toHaveValue("E2E: не сохранять");
+      await expect(birthday).toHaveValue("31.02");
       await page.keyboard.press("Escape");
       await expect(ask).toBeVisible();
       await ask.getByRole("button", { name: K.leave }).click();
@@ -584,7 +599,7 @@ test.describe("clients", () => {
       await page.locator(".cl-table tbody tr").getByRole("link", { name, exact: true }).click();
       await page.waitForURL(CARD_URL);
       await hydrated(page);
-      await expect(note).toHaveValue(before);
+      await expect(birthday).toHaveValue("14.03");
       await expect(cardNo).toHaveValue("E2E 1701");
       // with nothing changed the cross just closes, and Escape too
       await card.getByRole("button", { name: A.close }).click();
@@ -726,7 +741,7 @@ test.describe("clients", () => {
       await expect(sent.locator(".ch")).toHaveText(K.channels.sms);
       await pc("messages");
 
-      // «Уведомления»: the tick, the three channels, a switch per kind we send; saved by its own «Сохранить»
+      // «Уведомления»: the tick, the three channels, a switch per kind we send; saved by itself (17.12.2026)
       await card.getByRole("tab", { name: K.tabs.notify, exact: true }).click();
       await expect(page).toHaveURL(/\?tab=notify$/);
       const notify = card.getByRole("tabpanel", { name: K.tabs.notify, exact: true });
@@ -743,10 +758,15 @@ test.describe("clients", () => {
       await expect(kinds.first()).toHaveCSS("background-color", "rgb(233, 252, 83)");
       await pc("notify");
       const reminder = notify.getByRole("switch", { name: K.switches.reminder });
+      // no «Сохранить», nothing in the tab: the status beside the name says it (18.12.2026)
+      const notifySaved = saveStatus(page);
+      await expect(notify.getByRole("button", { name: A.save, exact: true })).toHaveCount(0);
+      await expect(notify.getByRole("status")).toHaveCount(0);
       await reminder.uncheck();
       await notify.getByRole("checkbox", { name: K.channels.email }).uncheck();
-      await notify.getByRole("button", { name: A.save, exact: true }).click();
-      await expect(notify.getByRole("status")).toHaveText(A.saved);
+      await savedNow(page);
+      await expect(notifySaved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await pc("notify-saved");
       // a tab's address is its own: after a reload the card is on this tab, with what was saved
       await page.reload();
       await hydrated(page);
@@ -758,8 +778,7 @@ test.describe("clients", () => {
       // back as they were, for whoever comes after
       await reminder.check();
       await notify.getByRole("checkbox", { name: K.channels.email }).check();
-      await notify.getByRole("button", { name: A.save, exact: true }).click();
-      await expect(notify.getByRole("status")).toHaveText(A.saved);
+      await savedNow(page);
 
       // «Файлы»: the note with the kinds and the size; nothing yet
       await card.getByRole("tab", { name: K.tabs.files, exact: true }).click();

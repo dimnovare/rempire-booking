@@ -99,7 +99,7 @@ html, body { background: var(--ink); }
 .one-brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; }
 .one-mark { flex: none; width: 24px; height: 24px; border-radius: 7px; background: #fff; color: var(--chrome); display: grid; place-items: center; }
 .one-mark svg { height: 18px; width: auto; }
-.one-name { font: 500 16px/24px var(--body); color: #dfe4ed; }
+.one-name { font: 500 16px/24px var(--body); color: #dfe4ed; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-me { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .adm-me form { display: contents; }
 .adm-top .adm-tag.lime { border-color: var(--lime); color: var(--lime); }
@@ -134,7 +134,6 @@ html, body { background: var(--ink); }
   :root:has(.adm-top:not(.bx-top)) { --top-h: 0px; --side-w: 220px; }
   .adm-top:not(.bx-top) { display: none; }
   .adm-top:not(.bx-top) ~ .adm-main { margin-left: var(--side-w); }
-  .adm-savetoast { left: calc(var(--side-w) + 16px); }
 }
 
 /* ---------- the sidebar from 900px (sidebar.tsx): two modes, as in the product we follow ----------
@@ -359,6 +358,58 @@ html, body { background: var(--ink); }
 .adm-savebar .adm-bar-row .adm-btn { width: auto; }
 /* auto-save: where «Сохранить» was, a line says what happened to the change;
    on a phone the sheet also has «Готово» */
+/* What the last change did (autosave.tsx, SaveStatus; the board «Saving without a button», 18.12.2026):
+   one status, at the top. A phone: the right end of the dark bar. From 900px: beside the title of the card
+   or page being edited. While typing nothing; «Сохраняется…» only for a slow save; «✓ Сохранено» with
+   «Вернуть» for 8 s; «Не сохранено · Повторить» stays. */
+.adm-savest { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.adm-savest-m { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
+.adm-savest-m svg { flex: none; }
+.adm-savest.is-saving .adm-savest-m { color: var(--mute); }
+.adm-savest.is-saved .adm-savest-m { color: var(--ok); font-weight: 600; }
+.adm-savest.is-bad .adm-savest-m, .adm-savest.is-failed .adm-savest-m { color: var(--warn); font-weight: 600; }
+.adm-savest.is-failed { padding: 0 6px 0 12px; background: #fdecea; border-radius: 999px; }
+.adm-savest-act { flex: none; min-height: 44px; padding: 0 2px; color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.adm-savest.is-failed .adm-savest-act { min-height: 32px; color: var(--warn); font-weight: 600; }
+.adm-savest-fix { display: block; max-width: 100%; min-height: 32px; overflow: hidden; text-overflow: ellipsis; color: inherit; font: inherit; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+.adm-savest-spin { flex: none; width: 13px; height: 13px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: adm-savest-spin .8s linear infinite; }
+@keyframes adm-savest-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .adm-savest-spin { animation: none; border-right-color: currentColor; opacity: .55; } }
+/* the phone's dark bar: lime on the dark, the business name gives way (it ends in «…») */
+.adm-savest.is-top, .adm-savest.is-both { flex: 0 1 auto; font-size: 13px; }
+.adm-top .adm-savest.is-saving .adm-savest-m { color: rgba(255, 255, 255, .72); }
+.adm-top .adm-savest.is-saved .adm-savest-m { color: var(--lime); }
+.adm-top .adm-savest-act { color: #fff; }
+.adm-top .adm-savest.is-bad .adm-savest-m { color: #ffb4ab; }
+.adm-top .adm-savest.is-failed { padding: 0 4px 0 10px; background: var(--warn); }
+.adm-top .adm-savest.is-failed .adm-savest-m, .adm-top .adm-savest.is-failed .adm-savest-act { color: #fff; }
+.adm-top .adm-savest-fix { max-width: 46vw; }
+/* the invoices' dark bar covers the app's on a phone: its own status speaks there */
+:root:has(header.iv-top) .adm-top .adm-savest { display: none; }
+@media (max-width: 899.98px) {
+  .iv-title .adm-savest.is-saving .adm-savest-m { color: rgba(255, 255, 255, .72); }
+  .iv-title .adm-savest.is-saved .adm-savest-m { color: var(--lime); }
+  .iv-title .adm-savest-act { color: #fff; }
+  .iv-title .adm-savest.is-bad .adm-savest-m { color: #ffb4ab; }
+  .iv-title .adm-savest.is-failed { padding: 0 4px 0 10px; background: var(--warn); }
+  .iv-title .adm-savest.is-failed .adm-savest-m, .iv-title .adm-savest.is-failed .adm-savest-act { color: #fff; }
+  .iv-title .adm-savest-fix { max-width: 40vw; }
+}
+/* from 900px, beside a title */
+.adm-titled > .adm-savest, .iv-title > .adm-savest { margin-left: 12px; }
+.cc-title > .adm-savest { margin: 4px auto 0 4px; }
+.adm-titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; }
+/* the title scrolled out of view: the status keeps to the window's top right corner until it is back */
+@media (min-width: 900px) {
+  .adm-savest.is-away { position: fixed; z-index: 40; top: 12px; right: 24px; height: 40px; margin: 0; padding: 0 8px 0 14px; background: var(--raise); border: 1px solid var(--line-2); border-radius: 999px; box-shadow: 0 6px 20px rgba(34, 34, 46, .12); }
+  .adm-savest.is-away.is-failed { background: #fdecea; border-color: var(--warn); }
+  .adm-savest.is-away .adm-savest-act { min-height: 36px; }
+}
+/* the field the last change was saved in: a small green tick for 2 s; one that could not be sent: red until it is */
+.adm-app input[data-saved], .adm-app textarea[data-saved], .adm-app select[data-saved] { border-color: var(--ok) !important; }
+.adm-app input[data-saved], .adm-app textarea[data-saved] { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317845a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px 14px; }
+.adm-app textarea[data-saved] { background-position: right 10px top 10px; }
+.adm-app [data-unsent] { border-color: var(--warn) !important; }
 .adm-auto { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .adm-auto-st { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 44px; font-size: 14px; color: var(--mute); }
 .adm-auto-st > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -366,19 +417,6 @@ html, body { background: var(--ink); }
 .adm-auto-st .bad { color: var(--warn); }
 .adm-auto-act { min-height: 44px; color: var(--fg); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 .adm-auto .adm-btn { width: auto; }
-/* the quiet «Сохранено» of auto-save on wide screens: bottom left, one at a
-   time, always the same spot (on «Барберы» the empty end of the list), so it
-   covers nothing that is worked on. On a phone the sheet's bar says it
-   instead. The calendar's lime .adm-toast is for rarer, bigger news. */
-.adm-savetoast { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; max-width: 256px; min-height: 46px; padding: 0 14px; background: var(--raise); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 6px 20px rgba(34, 34, 46, .12); color: var(--fg); font-size: 14px; animation: adm-savetoast-in .18s ease-out; }
-.adm-savetoast .m { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; white-space: nowrap; }
-.adm-savetoast .m svg { color: var(--ok); flex: none; }
-.adm-savetoast button { min-height: 44px; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
-.adm-savetoast.is-bad, .adm-savetoast.is-failed { border-color: var(--warn); padding-top: 10px; padding-bottom: 4px; }
-.adm-savetoast.is-bad .m, .adm-savetoast.is-failed .m { flex: 1 0 100%; min-height: 0; color: var(--warn); white-space: normal; }
-.adm-savetoast small { flex: 1 0 100%; padding: 2px 0 6px; color: var(--mute); font-size: 13px; }
-/* it only slides up a little: a box that starts invisible stays invisible when the browser is slow to draw */
-@keyframes adm-savetoast-in { from { transform: translateY(8px); } }
 .adm-btns-col { display: flex; flex-direction: column; gap: 8px; }
 
 /* the barber picker: portraits, the current one lime */
@@ -787,9 +825,9 @@ button.cal-head:hover b { color: var(--accent); }
   /* in a card the button sits at the end of its part, small, on the right */
   .adm-pane .adm-savebar { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin: 2px 0 0; padding: 0; background: none; border: 0; }
   .adm-pane .adm-savebar > p, .adm-pane .adm-savebar > .adm-bar-row, .adm-pane .adm-savebar > .adm-auto { flex: 1 1 auto; }
+  /* the part's line says «Сохранено» in green here too, small, with «Вернуть как было» (Dim, 17.12.2026:
+     a small green note by what was changed, not a toast; the box at the bottom left says only what was not saved) */
   .adm-auto-st { min-height: 40px; font-size: 13px; }
-  /* the box at the bottom left is the lit one here; the part's line stays grey */
-  .adm-auto-st .ok { color: var(--mute); }
   .adm-auto-act { min-height: 40px; font-size: 13px; }
   .adm-pane .adm-savebar .adm-btn { width: auto; min-height: 40px; padding: 0 14px; font-size: 13px; }
   /* «Добавить» is the quiet one: lime fills only the card that has changes to save */
@@ -1611,7 +1649,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
 /* a product's number is its 13-digit barcode: it breaks inside its own column, never over the name */
 .inv-row .inv-c-no { overflow-wrap: anywhere; }
 .inv-row small { font-size: 12px; line-height: 16px; color: var(--iv-mute); }
-.inv-row .n { text-align: right; }
+/* the row's own number cells only: the item picker under a line's name has an .n of its own, read from the left (17.12.2026) */
+.inv-row > .n { text-align: right; }
 :where(.adm) .inv-row input { width: 100%; height: 40px; min-height: 40px; padding: 0 8px; border: 1px solid rgba(0, 0, 0, .23); border-radius: 6px; background: none; font-size: 16px; color: var(--iv-text); }
 :where(.adm) .inv-row input:focus { border-color: #312e6b; box-shadow: inset 0 0 0 1px #312e6b; }
 .inv-c-sum { align-self: center; font-weight: 400; color: #252442; }
@@ -1620,6 +1659,10 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .inv-new { border-top: 1px dashed rgba(0, 0, 0, .23); }
 .inv-new-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
 .inv-new-acts > p { flex: 1 1 200px; margin: 0; }
+/* the auto-save line where «Сохранить строку» was (17.12.2026), and «Сохранено» under the lines once a new one is on */
+.inv-new-acts > .adm-auto { flex: 1 1 auto; }
+.inv-added { padding: 0 12px; }
+.iv-dlg-foot > .adm-auto { flex: 1 1 auto; }
 .inv-lines-wrap > .inv-hint { padding: 8px 12px; border-bottom: 1px solid var(--iv-line); color: var(--iv-mute); }
 @container (min-width: 760px) {
   .inv-row, .inv-row.inv-row-head { display: grid; grid-template-columns: 140px minmax(0, 1fr) 130px 64px 64px 76px 100px 48px; gap: 0; align-items: center; min-height: 72px; padding: 0; }
@@ -1632,6 +1675,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
   .inv-row .inv-c-no:empty { display: block; }
   .inv-row .inv-c-err { grid-column: 1 / -1; padding: 0 10px 8px; }
   .inv-row .inv-new-acts { padding-bottom: 12px; }
+  /* «Сохранено» under a line that was changed: a slim line, so the table hardly moves */
+  .inv-line-st .adm-auto-st, .inv-line-st .adm-auto-act { min-height: 28px; }
   .inv-row > .inv-c-x { padding: 0; justify-self: center; }
   :where(.adm) .inv-row input { height: 36px; min-height: 36px; margin: 0 -8px; width: calc(100% + 16px); border-color: transparent; font-size: 14px; }
   :where(.adm) .inv-row input:hover { border-color: rgba(0, 0, 0, .23); }
@@ -3213,9 +3258,11 @@ button.sc-cell:not(.is-on):hover { background: #f0f3f8; }
   .loc-form { gap: 16px; }
   .loc-card { padding: 20px; gap: 16px; }
   .loc-h { font: 500 16px/20px var(--body); }
-  /* from 900px the line sits under the title, where it is always seen first, and the box at the
-     bottom left (SaveToast) says each save; at the window's foot the box would cover it */
+  /* from 900px what to fix sits under the title, where it is always seen first (what a change did is
+     beside the title, autosave.tsx SaveStatus) */
   .loc-top { order: -2; }
   .loc-bar { order: -1; position: static; margin: -10px 0 -6px; padding: 0; background: none; border: 0; }
   .loc-bar .adm-auto-st { min-height: 24px; font-size: 13px; }
+  /* «Вернуть как было» beside «Сохранено» (17.12.2026) keeps the line as tall as it was */
+  .loc-bar .adm-auto-act { min-height: 24px; }
 }

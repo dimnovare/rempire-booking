@@ -36,6 +36,7 @@ import type { ClientVisit } from "@/lib/admin/clients";
 import { eur } from "../../../copy";
 import { PrevIcon, XIcon } from "../../../icons";
 import { useA } from "../../../lang";
+import { SaveStatus } from "../../autosave";
 import { isTab, TABS, type CardFields, type NotifyFields, type TabKey } from "../card-fields";
 import { Ask, CardProvider, useFmt, type Card } from "./parts";
 import { CardTab, type CardLimits } from "./tab-card";
@@ -216,6 +217,8 @@ export function ClientDrawer(p: DrawerProps) {
           </button>
           <div className="cc-title">
             <h1>{name}</h1>
+            {/* from 900px what the last change did, beside the name (on a phone: the bar on top) */}
+            <SaveStatus where="head" />
             <div className="cc-title-end">
               {canSend && (
                 <button type="button" id="cc-tab-send" className="cc-sendbtn" aria-pressed={tab === "send"} aria-controls="cc-panel-send" onClick={() => go(tab === "send" ? "card" : "send")}>
