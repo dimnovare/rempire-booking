@@ -360,7 +360,7 @@ test.describe("several businesses under one login", () => {
     await page.waitForURL(/\/admin$/);
     await page.goto("/admin/new-business");
     await hydrated(page);
-    await expect(page.locator(".nb-drafts")).not.toContainText("Test");
+    await expect(page.locator(".nb-drafts", { hasText: "Test" })).toHaveCount(0);
     // its link is free again: the same name gives the same link
     await page.getByLabel(W.name, { exact: true }).fill("Test");
     await expect(slug).toHaveValue("test-2");
