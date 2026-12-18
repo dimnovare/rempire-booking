@@ -1,0 +1,28 @@
+/* «new» after a client's name (new-tag.tsx; Dim, round 23, 18.12.2026): a small dark chip with lime letters,
+   inline after the name. It never shrinks: a long name is cut first. */
+.jr-new { flex: none; display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: 4px; background: #22222e; color: #e9fc53; font: 700 10px/16px var(--body); letter-spacing: .02em; white-space: nowrap; }
+
+/* on a visit's tile (calendar.tsx): the name and the tag on one line, the name cut with «…» before the tag moves */
+.cal-v .jr-nm { display: flex; align-items: center; min-width: 0; }
+.cal-v .jr-nm b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cal-v .jr-nm .jr-new { margin-right: 4px; }
+
+/* in the visit window from 900px (visit-window.tsx): beside the client's name, which wraps as it always did */
+.vw-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.vw-name b { min-width: 0; }
+
+/* on a phone's visit sheet (visit-sheet.tsx): right after the name (6px, not the title's 12px), the close button
+   still at the end */
+.vs-title:has(> .jr-new) h2 { flex: 0 1 auto; }
+.vs-title > .jr-new { margin: 0 auto 0 -6px; }
+
+/* from 900px the tile's name line is 11px tall (+2px above): the chip is drawn a little taller than its line
+   but takes no more room, so a tagged tile keeps every other tile's height and a 30-minute visit clips nothing */
+@media (min-width: 900px) {
+  .cal-v .jr-nm .jr-new { height: 13px; margin: 1px 4px -1px 0; padding: 0 4px; border-radius: 3px; font-size: 9px; line-height: 13px; }
+}
+/* a phone's week: seven 44px columns leave the name a letter or two beside the chip; the day view and the
+   visit sheet say it */
+@media (max-width: 899px) {
+  .cal.is-week .cal-v .jr-new { display: none; }
+}

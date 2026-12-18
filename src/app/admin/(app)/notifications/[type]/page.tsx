@@ -1,9 +1,10 @@
 /**
  * /admin/notifications/<type>: one message's page (board
- * «Notification-Type»): its switch, each channel with when it goes, the
- * reminder's «SMS, push or both», the SMS text with its variables, and a
- * preview of the SMS, the letter and the push as the client or the barber
- * gets them, from a made-up visit. «Сохранить» saves it all at once.
+ * «Notification-Type», round 23 board 1): its switch, each channel with
+ * when it goes, the reminder's «SMS, push or both», the SMS text with its
+ * variables, and a preview of the SMS, the letter and the push as the
+ * client or the barber gets them, from a made-up visit. A push to the team
+ * alone is one card. Every change saves by itself (type-view.tsx).
  */
 import { connection } from "next/server";
 import { notFound } from "next/navigation";

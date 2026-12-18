@@ -17,7 +17,8 @@
  *   centre  the status chips (they write at once), the visit's services,
  *           «К оплате», and «Услуги» / «Товары»: the service cards add and
  *           take away a service, a product is sold to this client;
- *   right   the client: «Написать:», his card's tiles, «Не посещал N
+ *   right   the client («new» after his name on his first visit here,
+ *           new-tag.tsx): «Написать:», his card's tiles, «Не посещал N
  *           дней», «Примечание о клиенте», his comments and a new one,
  *           «Статистика», «Данные записи»;
  *   foot    «Запись», and «Сохранить изменения» once something changed,
@@ -57,6 +58,7 @@ import { addCommentAction } from "./clients/actions";
 import { useFrame } from "./frame";
 import { findProductsAction, sellAction, type FrameProduct } from "./frame-actions";
 import { euro } from "./journal-bar";
+import { NewTag } from "./new-tag";
 import { newRef } from "./sale-drawer";
 import { Sheet } from "./sheet";
 import { useWide } from "./tab-state";
@@ -550,7 +552,11 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
             {initials(shownName(v.clientName, A.clients.anonName))}
           </span>
           <span className="txt">
-            <b>{shownName(v.clientName, A.clients.anonName)}</b>
+            {/* «new» on his first visit here, as on the journal's tile (new-tag.tsx) */}
+            <span className="vw-name">
+              <b>{shownName(v.clientName, A.clients.anonName)}</b>
+              {v.firstVisit && <NewTag />}
+            </span>
             {phone && <small>{phone}</small>}
             {/* booked online with no SMS code, as none could be sent (051) */}
             {phone && v.phoneUnconfirmed && <span className="vw-tag vw-unconf">{A.vs.phoneUnconfirmed}</span>}
@@ -961,6 +967,7 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
       intl={A.intl}
       tz={tz}
       clientName={shownName(v.clientName, A.clients.anonName)}
+      nameTag={v.firstVisit ? <NewTag /> : null}
       start={v.start}
       end={st.end}
       staffName={staff?.name}

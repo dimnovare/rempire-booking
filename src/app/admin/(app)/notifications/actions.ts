@@ -2,7 +2,8 @@
 
 /**
  * «Уведомления»: the one change, a type's switch from the list
- * or its page's «Сохранить». The arguments are copied by name; the store
+ * or what its page saves by itself (only the fields that changed since the
+ * last save, so each needs its own right). The arguments are copied by name; the store
  * (src/lib/admin/notification-store.ts) checks the login's rights for each
  * channel the change touches and every value itself.
  */

@@ -6,7 +6,8 @@
  * journal (visit-window.tsx, VisitPanel below 900px) and for the barber's
  * day (src/app/b/(app)/visit-sheet.tsx), drawn as the phone app we follow:
  *
- *   head      the client, «10:00–11:30 · Вт, 24 ноября», the barber;
+ *   head      the client (in the admin «new» after him on his first visit),
+ *             «10:00–11:30 · Вт, 24 ноября», the barber;
  *   phone     «Позвонить», then «Карточка клиента» with his visits;
  *   notes     «Заметка о клиенте» (lime edge), the client's comment;
  *   chips     Ожидание · Пришёл · Не пришёл · Подтвердил: a tap writes at
@@ -25,7 +26,7 @@
  * is the side's to decide; the server asks the same rights again.
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { eur, minsText } from "../copy.shared";
 import { XIcon } from "../icons";
 import { cap, CHIPS, fmt, MIN, timeOf, type Chip } from "./visit-kit";
@@ -95,6 +96,8 @@ export type VisitSheetViewProps = {
   intl: string;
   tz: string;
   clientName: string;
+  /** right after the name: the admin's «new» on his first visit (new-tag.tsx); none in the barber's day */
+  nameTag?: ReactNode;
   start: number;
   end: number;
   /** the visit's barber; left out where it is always the login's own (the barber's day) */
@@ -270,6 +273,7 @@ export function VisitSheetView(p: VisitSheetViewProps) {
             <div className="vs-grab" aria-hidden="true" />
             <div className="vs-title">
               <h2>{p.clientName}</h2>
+              {p.nameTag}
               <button type="button" className="vs-x" aria-label={w.close} onClick={p.onClose}>
                 <XIcon />
               </button>

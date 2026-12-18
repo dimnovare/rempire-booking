@@ -49,6 +49,8 @@ export type CalVisit = {
   anyStaff: boolean;
   clientId: string;
   clientName: string;
+  /** «new» after his name, on the tile and in the window: his first visit here (FIRST_VISIT_SQL) */
+  firstVisit: boolean;
   clientPhone: string | null;
   /** his e-mail, cut by the login's rights as the phone is (calendarFor) */
   clientEmail: string | null;
@@ -88,6 +90,19 @@ export type CalendarData = {
 };
 
 const ms = (v: unknown) => (v instanceof Date ? v.getTime() : Date.parse(String(v)));
+
+/**
+ * «new» on a visit (Dim, round 23, 18.12.2026; the tag of the admin we
+ * follow): the client's first visit in this business, as a column of the
+ * visit `a`. No visit of his before it that took place: a cancelled one and
+ * a no-show do not count, as for his previous visit in the visit window
+ * (visit-window.ts, clientNumbers). One subquery in the visits' own read,
+ * on appointments_client_idx (001), not a read per tile.
+ */
+const FIRST_VISIT_SQL = `not exists (
+         select 1 from appointments p
+          where p.business_id = a.business_id and p.client_id = a.client_id and p.starts_at < a.starts_at
+            and p.status not in ('cancelled', 'no_show'))`;
 
 /** Every barber who is active, or who has a visit in the range. */
 export async function loadCalendar(q: Querier, business: Business, from: string, days: number): Promise<CalendarData> {
@@ -138,6 +153,7 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
       any_staff: boolean;
       client_id: string;
       client_name: string;
+      first_visit: boolean;
       phone_e164: string | null;
       email: string | null;
       client_note: string;
@@ -149,7 +165,7 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
       extra_cents: number;
     }>(
       `select a.id, a.staff_id, a.starts_at, a.ends_at, a.blocked_until, a.status, a.confirmed_at is not null as confirmed, a.source, a.any_staff,
-              a.client_id, c.name as client_name, c.phone_e164, c.email, c.staff_note as client_note,
+              a.client_id, c.name as client_name, ${FIRST_VISIT_SQL} as first_visit, c.phone_e164, c.email, c.staff_note as client_note,
               a.client_comment, a.staff_note, a.reminder_min, a.phone_unconfirmed, a.total_cents, a.extra_cents
          from appointments a join clients c on c.id = a.client_id
         where a.business_id = $1 and a.status <> 'cancelled' and a.starts_at < $3 and a.blocked_until > $2
@@ -232,6 +248,7 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
       anyStaff: v.any_staff,
       clientId: v.client_id,
       clientName: v.client_name,
+      firstVisit: v.first_visit === true,
       clientPhone: v.phone_e164,
       clientEmail: v.email,
       clientNote: v.client_note,
@@ -275,6 +292,7 @@ export async function loadVisitData(q: Querier, business: Business, id: string):
     any_staff: boolean;
     client_id: string;
     client_name: string;
+    first_visit: boolean;
     phone_e164: string | null;
     email: string | null;
     client_note: string;
@@ -287,7 +305,7 @@ export async function loadVisitData(q: Querier, business: Business, id: string):
     day: string;
   }>(
     `select a.id, a.staff_id, a.starts_at, a.ends_at, a.blocked_until, a.status, a.confirmed_at is not null as confirmed, a.source, a.any_staff,
-            a.client_id, c.name as client_name, c.phone_e164, c.email, c.staff_note as client_note,
+            a.client_id, c.name as client_name, ${FIRST_VISIT_SQL} as first_visit, c.phone_e164, c.email, c.staff_note as client_note,
             a.client_comment, a.staff_note, a.reminder_min, a.phone_unconfirmed, a.total_cents, a.extra_cents,
             to_char(a.starts_at at time zone $3::text, 'YYYY-MM-DD') as day
        from appointments a join clients c on c.id = a.client_id
@@ -343,6 +361,7 @@ export async function loadVisitData(q: Querier, business: Business, id: string):
         anyStaff: v.any_staff,
         clientId: v.client_id,
         clientName: v.client_name,
+        firstVisit: v.first_visit === true,
         clientPhone: v.phone_e164,
         clientEmail: v.email,
         clientNote: v.client_note,

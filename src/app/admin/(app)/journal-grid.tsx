@@ -91,6 +91,12 @@ export type GridProps<V extends GridVisit, K extends GridBlock, S extends GridSp
   target?: boolean;
   visitClass?: (v: V) => string;
   visitLabel: (v: V) => string;
+  /**
+   * More about a visit than its label says, as its description: «Первый
+   * визит» behind the journal's «new» tag (new-tag.tsx). What is inside a
+   * visit's button is not read out, its label is; none: nothing more.
+   */
+  visitNote?: (v: V) => string | null;
   visitBody: (v: V) => ReactNode;
   blockBody: (b: K) => ReactNode;
   /** a tap on a block; none: a block is only drawn */
@@ -330,6 +336,7 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
                       // the strip by who made it, the body and the name by its state (src/lib/admin/journal.ts)
                       style={{ ...at(top, m), "--h": look.strip, "--b": look.body, "--n": look.name } as CSSProperties}
                       aria-label={p.visitLabel(v)}
+                      aria-description={p.visitNote?.(v) || undefined}
                       onPointerEnter={
                         cardOn
                           ? (e) => {

@@ -1,12 +1,25 @@
 "use client";
 
 /**
- * One message's page (board «Notification-Type»). On the left what can be
- * changed: the switch «Включено», a card per channel with when it goes and
- * its own switch, the reminder's «SMS, push or both», the SMS text with
- * its variables and its length; on the right the preview, built from a
- * made-up visit. Nothing is sent until «Сохранить»; the bar at the bottom
- * says what a change does to messages already planned.
+ * One message's page (boards «Notification-Type» and round 23, board 1).
+ * There is no save bar: every change saves by itself a moment after the
+ * last one (autosave.tsx), and «Сохранено · Вернуть» is said beside the
+ * title from 900px, in the dark bar on top on a phone. A value that cannot
+ * go (an SMS text left empty, a variable that SMS does not know) is said
+ * beside its field and is not sent; nor is anything with it, until it is
+ * fixed.
+ *
+ * Two layouts:
+ *   - a push to the team and nothing else (the salon's six, the barbers'
+ *     five; words.ts pushOnly): one card with the switch, four facts (who,
+ *     when, how, in what language) and, beside them, the push as a phone
+ *     shows it. The evening plans' hour is the one thing more to set;
+ *   - the client's types: the type's switch (and its hour or delay) on top,
+ *     then a card per channel side by side, each with its own switch and
+ *     when it goes: the reminder's lead on the SMS's card, its «SMS, push or
+ *     both» on the push's, the SMS text with its variables and length on
+ *     the SMS's, the letter's own text on the e-mail's. Under them the line
+ *     on messages already planned, then the preview from a made-up visit.
  *
  * The SMS is drawn here as it is typed, by the outbox's own functions
  * (src/lib/admin/notification-text.ts); the letter and the push come from
@@ -18,14 +31,16 @@ import Link from "next/link";
 import { useDeferredValue, useRef, useState } from "react";
 import type { Previews, Sample, TypeDetail } from "@/lib/admin/notification-store";
 import { checkTemplate, isSmsType, smsCount, smsWords, type SmsVar } from "@/lib/admin/notification-text";
-import { typeDef, type NChannel, type Timing, type TypeChange } from "@/lib/admin/notifications";
+import { typeDef, type NChannel, type Timing, type TypeChange, type TypeKey } from "@/lib/admin/notifications";
 import { LOCALES, type Locale } from "@/lib/i18n";
 import { EXTRA_MARK, extraBlock } from "@/lib/letter-kit";
-import { PrevIcon } from "../../../icons";
-import { useA } from "../../../lang";
-import { saveTypeAction } from "../actions";
+import type { Copy } from "../../../copy";
 import { cap } from "../../../copy.shared";
-import { timingText } from "../words";
+import { InfoIcon, PrevIcon } from "../../../icons";
+import { useA } from "../../../lang";
+import { SaveState, SaveStatus, useAutoSave } from "../../autosave";
+import { saveTypeAction } from "../actions";
+import { pushFacts, pushOnly, timingText } from "../words";
 import "../notifications.css";
 
 type Draft = {
@@ -58,7 +73,7 @@ function draftOf(d: TypeDetail): Draft {
   };
 }
 
-/** What differs from what was saved: only that is sent. */
+/** What differs from what was saved: only that is sent, so a change needs only its own channel's right. */
 function changeOf(was: Draft, now: Draft): TypeChange {
   const c: TypeChange = {};
   if (now.on !== was.on) c.on = now.on;
@@ -72,30 +87,61 @@ function changeOf(was: Draft, now: Draft): TypeChange {
   return c;
 }
 
-type State = { k: "idle" } | { k: "saving" } | { k: "saved" } | { k: "bad"; text: string };
+type N = Copy["notif"];
+
+/** What is wrong with the SMS text as typed, in words; null when it may go. */
+function smsBadOf(N: N, key: TypeKey, sms: string | null): string | null {
+  if (!isSmsType(key) || sms === null) return null;
+  const c = checkTemplate(key, sms);
+  if (c.ok) return null;
+  return c.code === "unknown" ? N.bad.unknown(c.token ?? "") : N.bad[c.code];
+}
+
+/** The server's refusal, by the field it names, in words. */
+function refusalOf(N: N, field: string, emailMax: number): string {
+  if (field === "forbidden") return N.forbidden;
+  if (field.startsWith("sms.unknown.")) return N.bad.unknown(field.slice(12));
+  if (field === "sms.empty") return N.bad.empty;
+  if (field === "sms.long") return N.bad.long;
+  if (field === "email.long") return N.extra.long(emailMax);
+  return N.notSaved;
+}
 
 export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; sample: Sample; previews: Previews }) {
   const A = useA();
   const N = A.notif;
   const def = typeDef(d.key);
-  const [base, setBase] = useState<Draft>(() => draftOf(d));
-  const [draft, setDraft] = useState<Draft>(base);
-  const [state, setState] = useState<State>({ k: "idle" });
-  const set = (patch: Partial<Draft>) => {
-    setDraft((x) => ({ ...x, ...patch }));
-    setState({ k: "idle" });
-  };
-  const change = changeOf(base, draft);
-  const dirty = Object.keys(change).length > 0;
-  const smsType = isSmsType(d.key) ? d.key : null;
-  const smsCheck = smsType && draft.sms !== null ? checkTemplate(smsType, draft.sms) : null;
-  const smsBad = smsCheck && !smsCheck.ok ? (smsCheck.code === "unknown" ? N.bad.unknown(smsCheck.token ?? "") : N.bad[smsCheck.code]) : null;
+  const [draft, setDraft] = useState<Draft>(() => draftOf(d));
+  // what the server holds: a save sends what differs from it, each field by its own right (notification-store.ts mayChange)
+  const saved = useRef<Draft>(draft);
+  // where a refusal of the server is said: beside the SMS text, beside the letter's text, or under the title
+  const [refusedAt, setRefusedAt] = useState<"sms" | "email" | null>(null);
+  const set = (patch: Partial<Draft>) => setDraft((x) => ({ ...x, ...patch }));
 
+  const auto = useAutoSave<Draft>(
+    draft,
+    setDraft,
+    async (v) => {
+      const r = await saveTypeAction(d.key, changeOf(saved.current, v));
+      if (r.ok) {
+        saved.current = v;
+        setRefusedAt(null);
+        return { ok: true };
+      }
+      setRefusedAt(r.field.startsWith("sms") ? "sms" : r.field.startsWith("email") ? "email" : null);
+      return { ok: false, text: refusalOf(N, r.field, d.email?.max ?? 0) };
+    },
+    { check: (v) => smsBadOf(N, d.key, v.sms), label: N.types[d.key] },
+  );
+  // what to fix is said beside its field once the typing stops (autosave.tsx: «4» on its way to «45» is not wrong yet)
+  const badAt = auto.phase !== "bad" ? null : smsBadOf(N, d.key, draft.sms) ? "sms" : (refusedAt ?? "page");
+
+  const smsType = isSmsType(d.key) ? d.key : null;
   // the SMS as it would go now, with the made-up visit
   const values = { ...sample.values, link: d.key === "reminder" ? sample.visitLink : d.key === "review_request" ? sample.reviewLink : sample.bookLink };
   const words = smsType ? (smsWords(smsType, values, draft.sms) ?? "") : "";
 
-  /** When a channel goes, from what is on the page now (not yet saved). */
+  /** When a channel goes, from what is on the page now. */
   const timingOf = (ch: NChannel): Timing => {
     const now = d.channels.find((c) => c.ch === ch)!.timing;
     // the letter goes with the SMS: one lead for both
@@ -107,39 +153,53 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
     return now;
   };
 
-  const save = async () => {
-    if (!dirty || smsBad || state.k === "saving") return;
-    setState({ k: "saving" });
-    try {
-      const r = await saveTypeAction(d.key, change);
-      if (r.ok) {
-        setBase(draft);
-        setState({ k: "saved" });
-      } else {
-        const f = r.field;
-        const text =
-          f === "forbidden"
-            ? N.forbidden
-            : f.startsWith("sms.unknown.")
-              ? N.bad.unknown(f.slice(12))
-              : f === "sms.empty"
-                ? N.bad.empty
-                : f === "sms.long"
-                  ? N.bad.long
-                  : f === "email.long"
-                    ? N.extra.long(d.email?.max ?? 0)
-                    : N.notSaved;
-        setState({ k: "bad", text });
-      }
-    } catch {
-      setState({ k: "bad", text: N.notSaved });
-    }
-  };
-
+  // one line under the cards: what a change does to messages already planned
   const later =
-    d.key === "reminder" ? N.later.reminder : change.at !== undefined ? N.later.at : change.delay !== undefined ? (d.key === "review_request" ? N.later.delayReview : N.later.delay) : N.later.default;
+    d.key === "reminder"
+      ? N.later.reminder
+      : d.at
+        ? `${N.later.default} ${N.later.at}`
+        : d.delay
+          ? `${N.later.default} ${d.key === "review_request" ? N.later.delayReview : N.later.delay}`
+          : N.later.default;
   const head = (ch: NChannel) => (ch === "push" ? N.pushTo[d.audience] : N.ch[ch]);
   const sub = (ch: NChannel) => (ch === "sms" ? (draft.sms ? N.chSub.smsOwn : N.chSub.sms) : ch === "email" ? N.chSub.email : d.audience === "client" ? N.chSub.pushClient : N.chSub.pushStaff);
+  const one = pushOnly(def.channels);
+
+  const typeSwitch = (
+    <label className="ntf-on">
+      <input type="checkbox" role="switch" className="cc-sw" aria-label={N.types[d.key]} checked={draft.on} disabled={!d.may} onChange={(e) => set({ on: e.target.checked })} />
+      <span aria-hidden="true">{draft.on ? N.on : cap(N.sub.off)}</span>
+    </label>
+  );
+  /** The type's one hour or one delay: every channel of it goes by it. */
+  const whenSelect = (id: string) =>
+    d.at ? (
+      <select id={id} className="ntf-sel" value={draft.at ?? ""} disabled={!d.may} onChange={(e) => set({ at: e.target.value })}>
+        {d.at.options.map((t) => (
+          <option key={t} value={t}>
+            {N.sub.at(t)}
+          </option>
+        ))}
+      </select>
+    ) : d.delay ? (
+      <select id={id} className="ntf-sel" value={String(draft.delay ?? "")} disabled={!d.may} onChange={(e) => set({ delay: Number(e.target.value) })}>
+        {d.delay.options.map((m) => (
+          <option key={m} value={m}>
+            {N.sub.after(N.dur(m))}
+          </option>
+        ))}
+      </select>
+    ) : null;
+
+  // the cards' form sends what waits when the focus leaves a field, as the other autosaving pages
+  const form = {
+    onBlur: auto.flush,
+    onSubmit: (e: React.FormEvent) => {
+      e.preventDefault();
+      auto.flush();
+    },
+  };
 
   return (
     <div className="ntf ntf-type">
@@ -147,20 +207,16 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
         <PrevIcon />
         {N.back}
       </Link>
-      <div className="adm-page-head ntf-head">
-        <div className="cb-titles">
+      <div className="ntf-head">
+        <div className="adm-titlerow ntf-titlerow">
           <h1 className="adm-h1">{N.types[d.key]}</h1>
-          <p className="cb-crumb only-wide">{`${N.crumb} · ${N.groups[d.audience]}`}</p>
+          {/* from 900px what the last change did, at the title's right end; a phone has it in the dark bar on top */}
+          <SaveStatus where="head" />
         </div>
-        <label className="ntf-on">
-          <input type="checkbox" role="switch" className="cc-sw" checked={draft.on} disabled={!d.may} onChange={(e) => set({ on: e.target.checked })} />
-          <span>{N.on}</span>
-        </label>
+        <p className="ntf-crumb">{`${N.groups[d.audience]} · ${def.channels.map((c) => N.chLow[c]).join(", ")}`}</p>
       </div>
-      <p className="ntf-about">
-        {N.about[d.key]}
-        {d.loginsOff && <span className="ntf-logins"> {`(${N.loginsOff})`}</span>}
-      </p>
+      {/* a push alone says it all in its facts; a client's type keeps its rules in a line (the SMS only when the rest did not go …) */}
+      {!one && <p className="ntf-about">{N.about[d.key]}</p>}
       {!d.may && <p className="adm-note">{N.readOnly}</p>}
       {/* round 21 (board 10): an e-mail that needs the confirmation's address, with the confirmation off */}
       {!d.confirmationSends && d.channels.some((c) => c.needsConfirmation) && (
@@ -171,131 +227,187 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
           </Link>
         </p>
       )}
+      {badAt === "page" && (
+        <div className="ntf-refused">
+          <SaveState auto={auto} />
+        </div>
+      )}
 
-      <div className={`ntf-split${draft.on ? "" : " is-off"}`}>
-        <div className="ntf-left">
-          {/* one hour or one delay for the whole type */}
-          {(d.at || d.delay) && (
-            <section className="adm-card ntf-card">
-              <label className="ntf-field">
-                <span>{N.when}</span>
-                {d.at ? (
-                  <select value={draft.at ?? ""} disabled={!d.may} onChange={(e) => set({ at: e.target.value })}>
-                    {d.at.options.map((t) => (
-                      <option key={t} value={t}>
-                        {N.sub.at(t)}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <select value={String(draft.delay ?? "")} disabled={!d.may} onChange={(e) => set({ delay: Number(e.target.value) })}>
-                    {d.delay!.options.map((m) => (
-                      <option key={m} value={m}>
-                        {N.sub.after(N.dur(m))}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </label>
-            </section>
-          )}
-
-          <div className="ntf-cards">
-            {def.channels
-              .filter((ch) => !(d.key === "reminder" && ch === "push"))
-              .map((ch) => (
-                <section key={ch} className={`adm-card ntf-card${switchable(d, ch) && draft.channels[ch] === false ? " is-off" : ""}`} aria-labelledby={`ntf-ch-${ch}`}>
-                  <div className="ntf-card-h">
-                    <ChannelIcon ch={ch} />
-                    <div>
-                      <h2 id={`ntf-ch-${ch}`}>{`${head(ch)} — ${timingText(N, timingOf(ch), true)}`}</h2>
-                      <p>{sub(ch)}</p>
+      <form className="ntf-form" {...form}>
+        {one ? (
+          <PushCard d={d} N={N} sample={sample} previews={previews} typeSwitch={typeSwitch} when={whenSelect("ntf-at")} timing={timingOf("push")} />
+        ) : (
+          <>
+            <div className="ntf-typebar">
+              {typeSwitch}
+              {(d.at || d.delay) && (
+                <label className="ntf-when">
+                  <span>{N.when}</span>
+                  {whenSelect("ntf-when")}
+                </label>
+              )}
+            </div>
+            {/* side by side from 1100px, as many columns as channels; one under another before */}
+            <div className={`ntf-chans${draft.on ? "" : " is-off"}`} style={{ "--ntf-n": def.channels.length } as React.CSSProperties}>
+              {def.channels.map((ch) => {
+                const own = switchable(d, ch);
+                // switched off, or the reminder's push with «SMS only»: dimmed, and still there to switch back
+                const off = (own && draft.channels[ch] === false) || (d.key === "reminder" && ch === "push" && draft.mode === "sms");
+                return (
+                  <section key={ch} className={`adm-card ntf-ch${off ? " is-off" : ""}`} aria-labelledby={`ntf-ch-${ch}`}>
+                    <div className="ntf-ch-h">
+                      <div>
+                        <h2 id={`ntf-ch-${ch}`}>{head(ch)}</h2>
+                        <p>{sub(ch)}</p>
+                      </div>
+                      {own && (
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          className="cc-sw"
+                          aria-label={`${N.send}: ${N.ch[ch]}`}
+                          checked={draft.channels[ch] !== false}
+                          disabled={!d.rights[ch]}
+                          onChange={(e) => set({ channels: { ...draft.channels, [ch]: e.target.checked } })}
+                        />
+                      )}
                     </div>
-                    {switchable(d, ch) && (
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        className="cc-sw"
-                        aria-label={`${N.send}: ${N.ch[ch]}`}
-                        checked={draft.channels[ch] !== false}
-                        disabled={!d.rights[ch]}
-                        onChange={(e) => set({ channels: { ...draft.channels, [ch]: e.target.checked } })}
-                      />
+                    {/* one lead, on the SMS's card; the letter has no field of its own (Dim, round 19): it goes with the SMS */}
+                    {d.key === "reminder" && ch === "sms" && draft.lead && d.lead ? (
+                      <label className="ntf-ch-row">
+                        <span>{N.one.when}</span>
+                        <select className="ntf-sel" value={String(draft.lead.sms)} disabled={!d.rights.sms} onChange={(e) => set({ lead: { sms: Number(e.target.value) } })}>
+                          {d.lead.options.map((m) => (
+                            <option key={m} value={m}>
+                              {N.lead(N.dur(m))}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <p className="ntf-ch-row">
+                        <span>{N.one.when}</span>
+                        <span className="ntf-ch-when">{timingText(N, timingOf(ch), true)}</span>
+                      </p>
                     )}
-                  </div>
-                  {/* one lead, on the SMS's card; the letter has no field of its own (Dim, round 19): it goes with the SMS */}
-                  {d.key === "reminder" && draft.lead && d.lead && ch === "sms" && (
-                    <label className="ntf-field">
-                      <span>{N.when}</span>
-                      <select value={String(draft.lead.sms)} disabled={!d.rights.sms} onChange={(e) => set({ lead: { sms: Number(e.target.value) } })}>
-                        {d.lead.options.map((m) => (
-                          <option key={m} value={m}>
-                            {N.lead(N.dur(m))}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {d.key === "reminder" && ch === "email" && <p className="adm-meta">{N.emailWithSms}</p>}
-                  {!d.confirmationSends && d.channels.some((c) => c.ch === ch && c.needsConfirmation) && <p className="adm-meta ntf-held">{cap(N.held)}</p>}
-                  {ch === "email" && d.email && draft.email !== null && <EmailExtra text={draft.email} max={d.email.max} may={d.rights.email} set={(email) => set({ email })} />}
-                </section>
-              ))}
-          </div>
+                    {d.key === "reminder" && ch === "email" && <p className="adm-meta">{N.emailWithSms}</p>}
+                    {!d.confirmationSends && d.channels.some((c) => c.ch === ch && c.needsConfirmation) && <p className="adm-meta ntf-held">{cap(N.held)}</p>}
+                    {d.key === "reminder" && ch === "push" && draft.mode && (
+                      <>
+                        <div className="adm-seg ntf-seg" role="group" aria-label={N.mode}>
+                          {["sms", "push", "both"].map((v) => (
+                            <button key={v} type="button" aria-pressed={draft.mode === v} disabled={!d.rights.system} onClick={() => set({ mode: v })}>
+                              {N.modeBy[v]}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="adm-meta">{N.modeHint[draft.mode]}</p>
+                        {!d.rights.system && <p className="adm-meta">{N.modeRight}</p>}
+                      </>
+                    )}
+                    {ch === "email" && d.email && draft.email !== null && (
+                      <EmailExtra text={draft.email} max={d.email.max} may={d.rights.email} bad={badAt === "email" ? auto.text : null} set={(email) => set({ email })} />
+                    )}
+                    {ch === "sms" && smsType && d.sms && <SmsText d={d} draft={draft} set={set} words={words} bad={badAt === "sms" ? auto.text : null} />}
+                  </section>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </form>
 
-          {d.key === "reminder" && draft.mode && (
-            <section className="adm-card ntf-card ntf-mode" aria-labelledby="ntf-mode">
-              <div className="ntf-card-h">
-                <ChannelIcon ch="push" />
-                <div>
-                  <h2 id="ntf-mode">{N.pushTo.client}</h2>
-                  <p>{N.modeHint[draft.mode]}</p>
-                </div>
-              </div>
-              <div className="adm-seg ntf-seg" role="group" aria-label={N.mode}>
-                {["sms", "push", "both"].map((v) => (
-                  <button key={v} type="button" aria-pressed={draft.mode === v} disabled={!d.rights.system} onClick={() => set({ mode: v })}>
-                    {N.modeBy[v]}
-                  </button>
-                ))}
-              </div>
-              {!d.rights.system && <p className="adm-meta">{N.modeRight}</p>}
-            </section>
-          )}
+      <p className="ntf-later">
+        <InfoIcon size={14} />
+        <span>{later}</span>
+      </p>
 
-          {smsType && d.sms && <SmsText d={d} draft={draft} set={set} words={words} bad={smsBad} />}
-        </div>
-
-        <Preview d={d} sample={sample} previews={previews} words={words} extra={draft.email ?? ""} />
-      </div>
-
-      <div className="ntf-bar">
-        <p className="ntf-later">
-          {state.k === "saved" ? (
-            <span className="ntf-ok" role="status">
-              {N.saved}
-            </span>
-          ) : state.k === "bad" ? (
-            <span className="ntf-bad" role="alert">
-              {state.text}
-            </span>
-          ) : (
-            later
-          )}
-        </p>
-        <div className="ntf-btns">
-          <button type="button" className="adm-btn adm-btn-line" disabled={!dirty || state.k === "saving"} onClick={() => (setDraft(base), setState({ k: "idle" }))}>
-            {N.cancel}
-          </button>
-          <button type="button" className="adm-btn adm-btn-lime" disabled={!dirty || !!smsBad || state.k === "saving"} onClick={save}>
-            {state.k === "saving" ? N.saving : N.save}
-          </button>
-        </div>
-      </div>
+      {!one && <Preview d={d} sample={sample} previews={previews} words={words} extra={draft.email ?? ""} />}
     </div>
   );
 }
 
+/**
+ * A push to the team and nothing else (round 23, board 1): the switch, four
+ * facts and the one line that there is nothing more, on the left; the push
+ * as a phone shows it on the right (one under the other on a phone).
+ */
+function PushCard({ d, N, sample, previews, typeSwitch, when, timing }: { d: TypeDetail; N: N; sample: Sample; previews: Previews; typeSwitch: React.ReactNode; when: React.ReactNode; timing: Timing }) {
+  const facts = pushFacts(N, d.key, d.audience, timing);
+  return (
+    <div className="adm-card ntf-one">
+      <div className="ntf-one-main">
+        {/* the line under the switch is the row's, not the label's: a tap beside «Включено» switches nothing */}
+        <div className="ntf-one-on">{typeSwitch}</div>
+        <dl className="ntf-facts">
+          <div>
+            <dt>{N.one.who}</dt>
+            <dd>
+              {facts.who}
+              {d.loginsOff && <small>{cap(N.loginsOff)}</small>}
+            </dd>
+          </div>
+          <div>
+            {/* the evening plans' hour is the one thing to set besides the switch */}
+            <dt className={d.at ? "is-field" : undefined}>{d.at ? <label htmlFor="ntf-at">{N.one.when}</label> : N.one.when}</dt>
+            <dd>{d.at ? when : facts.when}</dd>
+          </div>
+          <div>
+            <dt>{N.one.how}</dt>
+            <dd>{facts.how}</dd>
+          </div>
+          <div>
+            <dt>{N.one.lang}</dt>
+            <dd>{facts.lang}</dd>
+          </div>
+        </dl>
+        <p className="ntf-one-note">{d.at ? N.one.nothingButTime : N.one.nothing}</p>
+      </div>
+      <PushPreview sample={sample} previews={previews} />
+    </div>
+  );
+}
+
+/** The push on a lock screen, in each language: today's preview of a push, without the phone around it. */
+function PushPreview({ sample, previews }: { sample: Sample; previews: Previews }) {
+  const A = useA();
+  const N = A.notif;
+  const [lang, setLang] = useState<Locale>(A.lang);
+  const push = previews.push[lang];
+  return (
+    <aside className="ntf-one-pv" aria-labelledby="ntf-pv-h">
+      <div className="ntf-one-pv-top">
+        <h2 id="ntf-pv-h">{N.one.onPhone}</h2>
+        <div className="ntf-pv-langs" role="group" aria-label={A.loc.langs}>
+          {LOCALES.map((l) => (
+            <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}>
+              {l.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      </div>
+      {push ? (
+        <div className="ntf-push ntf-one-push">
+          <span className="ntf-push-app" aria-hidden="true">
+            R
+          </span>
+          <div>
+            <p className="ntf-push-t">
+              <b>{push.title}</b>
+              <small>{N.one.justNow}</small>
+            </p>
+            <p>{push.body}</p>
+          </div>
+        </div>
+      ) : (
+        <p className="adm-meta">{N.noPreview}</p>
+      )}
+      <p className="ntf-sample">{N.sample(sample.staff, sample.values.time ?? "")}</p>
+    </aside>
+  );
+}
+
+/** The SMS text on the SMS's card: its variables, its length as it would go, and the way back to the standard words. */
 function SmsText({ d, draft, set, words, bad }: { d: TypeDetail; draft: Draft; set: (p: Partial<Draft>) => void; words: string; bad: string | null }) {
   const A = useA();
   const N = A.notif;
@@ -318,11 +430,11 @@ function SmsText({ d, draft, set, words, bad }: { d: TypeDetail; draft: Draft; s
     }, 0);
   };
   return (
-    <section className="adm-card ntf-card ntf-sms" aria-labelledby="ntf-sms-h">
+    <div className="ntf-sms">
       <div className="ntf-sms-top">
-        <h2 id="ntf-sms-h">
+        <h3>
           {N.smsText} <small>{N.smsTextSub}</small>
-        </h2>
+        </h3>
         {draft.sms !== null && may && (
           <button type="button" className="ntf-reset" onClick={() => set({ sms: null })}>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -336,16 +448,31 @@ function SmsText({ d, draft, set, words, bad }: { d: TypeDetail; draft: Draft; s
         ref={box}
         className="ntf-text"
         value={text}
-        rows={3}
+        rows={4}
         maxLength={700}
         spellCheck={false}
         disabled={!may}
         aria-label={N.smsText}
         aria-invalid={bad ? true : undefined}
-        aria-describedby="ntf-sms-count"
+        aria-describedby={bad ? "ntf-sms-bad ntf-sms-count" : "ntf-sms-count"}
         onChange={(e) => put(e.target.value)}
       />
-      {bad && <p className="adm-err">{bad}</p>}
+      {bad && (
+        <p className="adm-err" id="ntf-sms-bad">
+          {bad}
+        </p>
+      )}
+      <div className="ntf-counter" id="ntf-sms-count">
+        <span className="ntf-meter">
+          <span className={`ntf-meter-bar${count.parts > 1 ? " is-many" : ""}`} aria-hidden="true">
+            <i style={{ width: `${Math.min(100, (count.chars / count.limit) * 100)}%` }} />
+          </span>
+          {N.counter(count.chars, count.limit, count.parts)}
+        </span>
+        <span className="adm-meta">{N.sampleNote}</span>
+      </div>
+      {count.unicode && <p className="adm-meta">{N.unicode}</p>}
+      {count.parts > 1 && <p className="adm-meta ntf-warn">{N.manyParts(count.parts)}</p>}
       {draft.sms === null && <p className="adm-meta">{N.standardNote}</p>}
       <div className="ntf-vars">
         <span>{N.insert}</span>
@@ -355,18 +482,7 @@ function SmsText({ d, draft, set, words, bad }: { d: TypeDetail; draft: Draft; s
           </button>
         ))}
       </div>
-      <div className="ntf-counter" id="ntf-sms-count">
-        <span className="adm-meta">{N.sampleNote}</span>
-        <span className="ntf-meter">
-          <span className={`ntf-meter-bar${count.parts > 1 ? " is-many" : ""}`} aria-hidden="true">
-            <i style={{ width: `${Math.min(100, (count.chars / count.limit) * 100)}%` }} />
-          </span>
-          {N.counter(count.chars, count.limit, count.parts)}
-        </span>
-      </div>
-      {count.unicode && <p className="adm-meta">{N.unicode}</p>}
-      {count.parts > 1 && <p className="adm-meta ntf-warn">{N.manyParts(count.parts)}</p>}
-    </section>
+    </div>
   );
 }
 
@@ -374,7 +490,7 @@ function SmsText({ d, draft, set, words, bad }: { d: TypeDetail; draft: Draft; s
  * «Дополнительная информация в Email»: the salon's own text in this type's
  * letter, folded until opened (open when there is one), as Altegio has it.
  */
-function EmailExtra({ text, max, may, set }: { text: string; max: number; may: boolean; set: (v: string) => void }) {
+function EmailExtra({ text, max, may, bad, set }: { text: string; max: number; may: boolean; bad: string | null; set: (v: string) => void }) {
   const N = useA().notif;
   const filled = text.trim() !== "";
   // open at first when there is a text; then it stays as the user leaves it, even while he clears it
@@ -393,9 +509,11 @@ function EmailExtra({ text, max, may, set }: { text: string; max: number; may: b
           maxLength={max}
           disabled={!may}
           aria-label={N.extra.title}
+          aria-invalid={bad ? true : undefined}
           aria-describedby="ntf-extra-hint"
           onChange={(e) => set(e.target.value)}
         />
+        {bad && <p className="adm-err">{bad}</p>}
         <p className="adm-meta ntf-extra-hint" id="ntf-extra-hint">
           <span>{N.extra.hint}</span>
           <span className="ntf-extra-count">{N.extra.count([...text].length, max)}</span>
@@ -506,27 +624,3 @@ function Preview({ d, sample, previews, words, extra }: { d: TypeDetail; sample:
 function linkify(text: string): React.ReactNode[] {
   return text.split(/(https?:\/\/\S+)/).map((part, i) => (/^https?:\/\//.test(part) ? <u key={i}>{part}</u> : part));
 }
-
-function ChannelIcon({ ch }: { ch: NChannel }) {
-  const p = { viewBox: "0 0 24 24", width: 18, height: 18, fill: "none", stroke: "currentColor", strokeWidth: 1.8, "aria-hidden": true } as const;
-  return (
-    <span className="ntf-ico">
-      {ch === "sms" ? (
-        <svg {...p}>
-          <path d="M4 5h16v11H9l-5 4z" />
-        </svg>
-      ) : ch === "email" ? (
-        <svg {...p}>
-          <rect x="3" y="5" width="18" height="14" rx="1" />
-          <path d="M3 6l9 7 9-7" />
-        </svg>
-      ) : (
-        <svg {...p}>
-          <rect x="7" y="2.5" width="10" height="19" rx="2" />
-          <path d="M11 18.5h2" />
-        </svg>
-      )}
-    </span>
-  );
-}
-

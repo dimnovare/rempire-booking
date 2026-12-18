@@ -4,8 +4,9 @@
  * рождения». From what is in force (src/lib/admin/notifications.ts,
  * `timing`); no hooks, the dictionary is handed in.
  */
-import type { NChannel, Timing, TypeKey } from "@/lib/admin/notifications";
+import type { Audience, NChannel, Timing, TypeKey } from "@/lib/admin/notifications";
 import type { Copy } from "../../copy";
+import { cap } from "../../copy.shared";
 
 type N = Copy["notif"];
 
@@ -53,6 +54,23 @@ export function summary(N: N, key: TypeKey, channels: { ch: NChannel; on: boolea
     default:
       return N.sub.now;
   }
+}
+
+/** A push to the team and nothing else (the salon's six, the barbers' five): its page is one card (round 23, board 1). */
+export const pushOnly = (channels: readonly NChannel[]): boolean => channels.length === 1 && channels[0] === "push";
+
+/**
+ * The four facts of a push-only type's card (round 23, board 1): who gets
+ * it, when, how and in what language, from its audience and its timing.
+ * The evening plan's hour is a select on the page; this is its words.
+ */
+export function pushFacts(N: N, key: TypeKey, audience: Audience, t: Timing): { who: string; when: string; how: string; lang: string } {
+  return {
+    who: N.one.to[key] ?? N.one.to[audience],
+    when: t.kind === "now" ? (N.one.now[key] ?? cap(N.sub.now)) : cap(timingText(N, t)),
+    how: N.one.byPush,
+    lang: N.one.inLang,
+  };
 }
 
 type Ch = { ch: NChannel; on: boolean; timing: Timing; needsConfirmation?: boolean };

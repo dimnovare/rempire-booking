@@ -17,7 +17,8 @@
  * (without its change link), a letter's subject, a notification's title and
  * words, the words written by hand. A login code's row shows nothing but its
  * kind: never the code, whatever its payload holds. The payload itself never
- * leaves the server.
+ * leaves the server. A row opened beside the list, its text whole and its
+ * way from the queue, is message-detail.ts (round 23, board 2).
  *
  * Not in the log: the confirmation Altegio sent for a visit brought over
  * from it (provider «altegio», tools/import-altegio.mjs). The app did not
@@ -110,8 +111,15 @@ const CHANNEL_SQL: Record<MessageChannelFilter, string> = {
 
 /** The kinds whose row never shows what it said: a login code's letter carries the code. */
 const SECRET = new Set(["login_code"]);
+/**
+ * A message whose text is never shown, in the log or opened: a login
+ * code's, and any other whose payload holds a code (none does today; one
+ * that ever does stays hidden without anyone remembering this list).
+ */
+export const isSecret = (kind: string, payload: Record<string, unknown> | null | undefined): boolean =>
+  SECRET.has(kind) || (!!payload && typeof payload === "object" && "code" in payload);
 /** The kinds whose words are their own, kept in the payload. */
-const WRITTEN = new Set(["manual", "mass"]);
+export const WRITTEN: ReadonlySet<string> = new Set(["manual", "mass"]);
 const CONTENT_MAX = 200;
 
 const short = (s: string | null | undefined): string | null => {
@@ -142,7 +150,7 @@ export type ContentInput = {
  * which a login code always is.
  */
 export function messageContent(m: ContentInput): string | null {
-  if (SECRET.has(m.kind)) return null;
+  if (isSecret(m.kind, m.payload)) return null;
   const L: Locale = isLocale(m.locale) ? m.locale : "ru";
   const p = m.payload && typeof m.payload === "object" ? m.payload : {};
   if (WRITTEN.has(m.kind)) return short(text(p.text));
@@ -173,9 +181,10 @@ export function messageContent(m: ContentInput): string | null {
  * A WHERE part over `notifications n` left-joined to its visit `a`: empty
  * for a login that sees every barber, else only the messages about the
  * visits of the barbers it sees (one about no visit belongs to no barber,
- * so a limited login does not get it).
+ * so a limited login does not get it). One message opened from the log
+ * (message-detail.ts) is cut by the same words.
  */
-function seenMessagesSql(who: Holder | null | undefined, p: (value: unknown) => string): string {
+export function seenMessagesSql(who: Holder | null | undefined, p: (value: unknown) => string): string {
   const seen = who ? seenStaff(who) : "all";
   if (seen === "all") return "";
   if (!seen.length) return " and false";
@@ -186,7 +195,7 @@ const likeText = (s: string) => s.replace(/[%_\\]/g, (m) => "\\" + m);
 const ms = (v: Date | string | null) => (v == null ? null : new Date(v).getTime());
 
 // the recipient: the client a row names, or the one of its visit; a notification to a login is that login's
-const FROM = `notifications n
+export const MESSAGES_FROM = `notifications n
        left join appointments a on a.id = n.appointment_id
        left join staff s on s.id = a.staff_id
        left join clients c on n.user_id is null and c.id = coalesce(n.client_id, a.client_id)
@@ -231,7 +240,7 @@ export async function listMessageLog(q: Querier, business: Pick<Business, "id" |
             count(*) filter (where ${CHANNEL_SQL.whatsapp})::int as n_whatsapp,
             count(*) filter (where ${CHANNEL_SQL.email})::int as n_email,
             count(*) filter (where ${CHANNEL_SQL.push})::int as n_push
-       from ${FROM} where ${where}`,
+       from ${MESSAGES_FROM} where ${where}`,
     params,
   );
   const counts: MessageCounts = {
@@ -285,7 +294,7 @@ export async function listMessageLog(q: Querier, business: Pick<Business, "id" |
             c.id as client_id, case when c.anonymised_at is null then c.name end as client_name, (c.id is not null${seenClientsSql(who, p)}) as client_seen,
             u.name as user_name, coalesce(u.deleted_was->>'email', u.email) as user_email,
             i.number as invoice_number, i.kind as invoice_kind
-       from ${FROM}
+       from ${MESSAGES_FROM}
        left join invoices i on n.kind = 'invoice' and i.business_id = n.business_id and i.id::text = n.payload->>'invoiceId'
       where ${where}
       order by n.created_at desc, n.id

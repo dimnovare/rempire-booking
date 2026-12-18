@@ -7,7 +7,9 @@
  * console transports.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { lineOf } from "@/app/admin/(app)/notifications/words";
+import { lineOf, pushFacts, pushOnly } from "@/app/admin/(app)/notifications/words";
+import { en as copyEn } from "@/app/admin/copy.en";
+import { et as copyEt } from "@/app/admin/copy.et";
 import { ru as copyRu } from "@/app/admin/copy.ru";
 import { notifyMay, loadSample, previews, pushPhones, saveType, transports, typeDetail, typeRows } from "@/lib/admin/notification-store";
 import { checkTemplate, DEFAULT_SMS, renderSms, smsCount, smsWords, standardSms, tokensIn } from "@/lib/admin/notification-text";
@@ -660,5 +662,33 @@ describe("what the pages show", () => {
     // the confirmation sending (or tapped back on): the line as always
     expect(lineOf(N, "moved", row("moved").channels, true).held).toBe(false);
     expect(lineOf(N, "review_request", row("review_request").channels, false).held).toBe(false);
+  });
+
+  it("a push to the team alone is one card: who, when, how and in what language, in each language (round 23)", () => {
+    const ns = readNotify({});
+    const alone = TYPES.filter((t) => pushOnly(t.channels));
+    expect(alone.map((t) => t.key)).toEqual(["own_online", "own_client", "own_barber", "own_request", "own_review", "own_plan", "visit_new", "visit_moved", "visit_cancelled", "day_plan", "request_answer"]);
+    expect(TYPES.some((t) => t.audience === "client" && pushOnly(t.channels))).toBe(false);
+    for (const copy of [copyRu, copyEt, copyEn]) {
+      const N = copy.notif;
+      for (const t of alone) {
+        const when = timing(ns, t.key, "push");
+        const f = pushFacts(N, t.key, t.audience, when);
+        // every fact in words: none missing for a type, none blank
+        expect(Object.values(f).every((v) => (v ?? "").trim().length > 2), `${copy.lang} ${t.key}: ${JSON.stringify(f)}`).toBe(true);
+        // a push that goes at once says on what; the evening plans say their hour
+        if (when.kind === "now") expect(f.when).toBe(N.one.now[t.key]);
+        else expect(f.when.toLowerCase()).toBe(N.sub.at(atOf(ns, t.key as "own_plan" | "day_plan")).toLowerCase());
+      }
+    }
+    const N = copyRu.notif;
+    expect(pushFacts(N, "own_client", "salon", timing(ns, "own_client", "push"))).toEqual({
+      who: "Администраторы салона",
+      when: "Сразу, как клиент сам перенёс или отменил запись",
+      how: "Push в приложение для сотрудников",
+      lang: "Язык каждого сотрудника",
+    });
+    expect(pushFacts(N, "visit_new", "staff", timing(ns, "visit_new", "push")).who).toBe("Барбер, к которому записались");
+    expect(pushFacts(N, "own_plan", "salon", timing(readNotify({ notifications: { at: { own_plan: "21:00" } } }), "own_plan", "push")).when).toBe("В 21:00");
   });
 });

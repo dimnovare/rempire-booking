@@ -71,6 +71,7 @@ import { JournalMine, type MineLinks } from "./journal-mine";
 import { JournalSide } from "./journal-side";
 import { Sheet } from "./sheet";
 import { MINE_KEY, rememberMine, useTabState, useWide } from "./tab-state";
+import { NewTag } from "./new-tag";
 import { NewVisitDrawer } from "./new-visit";
 import { BarNote, cap, fmt, MayProvider, ServicePicker, StaffPicker, sumOf, timeOf, useMay } from "./visit-parts";
 import { VisitPanel } from "./visit-window";
@@ -542,6 +543,8 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
             head={view === "week" ? weekHead : dayHead}
             visitClass={(v) => `${moving?.id === v.id ? "is-moving" : ""}${visitOpen?.id === v.id ? " is-open" : ""}`}
             visitLabel={(v) => `${timeOf(tz, v.start)}–${timeOf(tz, v.end)}, ${shownName(v.clientName, A.clients.anonName)}, ${A.visit.status[v.status] ?? v.status}`}
+            // the tile's label stays as it was; «Первый визит» is its description, as the tag inside it is not read out
+            visitNote={(v) => (v.firstVisit ? A.cal.newTagLabel : null)}
             visitBody={(v) => (
               <>
                 <span className="t">
@@ -551,7 +554,11 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
                   {v.source === "online" && <i className="dot" title={A.visit.source.online} />}
                   <StatusMark status={v.status} confirmed={v.confirmed} />
                 </span>
-                <b>{shownName(v.clientName, A.clients.anonName)}</b>
+                {/* «new» after the name on his first visit here (new-tag.tsx; Dim, round 23); the name is cut before it */}
+                <span className="jr-nm">
+                  <b>{shownName(v.clientName, A.clients.anonName)}</b>
+                  {v.firstVisit && <NewTag />}
+                </span>
                 {/* the phone is on the card from 900px only, for the logins that already see it in the visit */}
                 {v.clientPhone && <span className="p">{v.clientPhone}</span>}
                 <span className="s">{v.services.map((x) => A.pick(x.name)).join(", ")}</span>

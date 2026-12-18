@@ -20,8 +20,14 @@
  * channel with the service that carried it: «WhatsApp» for a reminder that
  * went by WhatsApp (src/lib/whatsapp.ts), with what Meta last said of it
  * (доставлено 12:03), or «WhatsApp → SMS» when its SMS went after it, and
- * why. A row opens nothing; a line under the table says what that route
- * means.
+ * why. A line under the table says what that route means.
+ *
+ * **A row opens the message** (round 23, board 2; message-sheet.tsx): a
+ * click, or Enter or Space on it, shows it in a 400px panel on the right
+ * over the page, the row marked while it is open; another row shows that
+ * one instead, and the cross or Escape closes it. The address keeps it
+ * (?m=<id>): Back closes it, a reload opens it again. A phone: a tap on a
+ * card, the same as a sheet from below.
  *
  * Under the list: «1–25 из 214», how many a page, and the pager.
  *
@@ -32,7 +38,9 @@
  * action.
  */
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { MessageDetail } from "@/lib/admin/message-detail";
 import { MESSAGE_CHANNEL_FILTERS, MESSAGE_KIND_GROUPS, MESSAGE_PAGE_SIZES, MESSAGE_Q_MAX, MESSAGE_STATUSES, type MessageQuery } from "@/lib/admin/message-filter";
 import type { MessageList, MessageRow, MessagesMay } from "@/lib/admin/message-log";
 import { NextIcon, PrevIcon, SearchIcon } from "../../icons";
@@ -40,7 +48,8 @@ import { useA } from "../../lang";
 import { CountChip, FilterButton, ListFoot, PeriodPick, setCount, type Span } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
-import { listMessagesAction } from "./actions";
+import { listMessagesAction, messageDetailAction } from "./actions";
+import { MessageSheet } from "./message-sheet";
 import "./messages.css";
 
 type Asked = Required<MessageQuery>;
@@ -53,13 +62,31 @@ export type MessagesViewProps = {
   today: string;
   tz: string;
   may: MessagesMay;
+  /** the message the address opened (?m=), and what the server found for it: null, none this login may open */
+  openId?: string | null;
+  opened?: MessageDetail | null;
 };
+
+/** One opened message as it came: null, none the login may open; "error", the question failed. */
+type Loaded = MessageDetail | null | "error";
 
 const same = (a: Asked, b: Asked) => JSON.stringify(a) === JSON.stringify(b);
 /** How long the search waits after the last key before it asks. */
 const TYPE_WAIT = 350;
 
-export function MessagesView({ initial, first, today, tz, may }: MessagesViewProps) {
+/**
+ * This page's address with this message open (?m=<id>), or none. Set with
+ * the browser's own history, without asking the server: Next hands it to
+ * useSearchParams (as the client card's tabs do, clients/[id]/drawer.tsx).
+ */
+function address(id: string | null): string {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set("m", id);
+  else url.searchParams.delete("m");
+  return url.pathname + url.search + url.hash;
+}
+
+export function MessagesView({ initial, first, today, tz, may, openId = null, opened = null }: MessagesViewProps) {
   const A = useA();
   const V = A.messages;
   // what the list was last asked for; the phone's sheet sets its own copy until «Показать»
@@ -73,6 +100,61 @@ export function MessagesView({ initial, first, today, tz, may }: MessagesViewPro
   const [failed, setFailed] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const r = useRef({ seq: 0, started: false, typing: false });
+
+  // the message open beside the list is the address's (?m=<id>): Back closes it, a reload opens it again
+  const openNow = useSearchParams().get("m");
+  // what each opened message came back as; the address's own came with the page
+  const [details, setDetails] = useState<Record<string, Loaded>>(() => (openId ? { [openId]: opened } : {}));
+  // a step of the history this page added to open one: closing goes back over it, so Back never reopens it
+  const pushed = useRef(false);
+
+  useEffect(() => {
+    // closed by Back: no step of ours is left to go back over
+    if (!openNow) pushed.current = false;
+    if (!openNow || openNow in details) return;
+    let live = true;
+    messageDetailAction(openNow).then(
+      (d) => live && setDetails((cur) => ({ ...cur, [openNow]: d })),
+      () => live && setDetails((cur) => ({ ...cur, [openNow]: "error" })),
+    );
+    return () => {
+      live = false;
+    };
+  }, [openNow, details]);
+
+  /** A row: its message, asked anew (its status may have moved on); from the list, a step Back undoes. */
+  const openMessage = (id: string) => {
+    if (id === openNow) return;
+    setDetails((cur) => {
+      const next = { ...cur };
+      delete next[id];
+      return next;
+    });
+    if (openNow) window.history.replaceState(null, "", address(id));
+    else {
+      pushed.current = true;
+      window.history.pushState(null, "", address(id));
+    }
+  };
+  const closeMessage = useCallback(() => {
+    if (pushed.current) {
+      pushed.current = false;
+      window.history.back();
+    } else window.history.replaceState(null, "", address(null));
+  }, []);
+  /** A row's own click and keys; a link in it (the client's card) does its own thing. */
+  const rowOpens = (id: string) => ({
+    tabIndex: 0,
+    onClick: (e: React.MouseEvent) => {
+      if ((e.target as HTMLElement).closest("a, button, input, select, label")) return;
+      openMessage(id);
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      openMessage(id);
+    },
+  });
 
   // the server sent the first page anew: that is the list while the question is still the page's own
   const [sent, setSent] = useState(initial);
@@ -336,6 +418,20 @@ export function MessagesView({ initial, first, today, tz, may }: MessagesViewPro
         </div>
       )}
 
+      {openNow && (
+        <MessageSheet
+          key={openNow}
+          detail={details[openNow]}
+          // its type from the row while it is on its way
+          title={(() => {
+            const row = data.rows.find((m) => m.id === openNow);
+            return row ? kindOf(row) : V.title;
+          })()}
+          tz={tz}
+          onClose={closeMessage}
+        />
+      )}
+
       {data.total === 0 ? (
         <p className="adm-meta rc-none">{V.none}</p>
       ) : (
@@ -354,7 +450,15 @@ export function MessagesView({ initial, first, today, tz, may }: MessagesViewPro
               </thead>
               <tbody>
                 {data.rows.map((m) => (
-                  <tr key={m.id} data-id={m.id} data-kind={m.kind} data-status={m.status}>
+                  <tr
+                    key={m.id}
+                    data-id={m.id}
+                    data-kind={m.kind}
+                    data-status={m.status}
+                    className={m.id === openNow ? "is-open" : undefined}
+                    aria-current={m.id === openNow ? "true" : undefined}
+                    {...rowOpens(m.id)}
+                  >
                     <td data-col="date">{when.format(m.createdAt)}</td>
                     <td data-col="contact">
                       {who(m)}
@@ -385,7 +489,15 @@ export function MessagesView({ initial, first, today, tz, may }: MessagesViewPro
           {/* a phone: a card per message */}
           <ul className="adm-list msg-rows only-narrow">
             {data.rows.map((m) => (
-              <li key={m.id} data-id={m.id} data-kind={m.kind} data-status={m.status} className="msg-item">
+              <li
+                key={m.id}
+                data-id={m.id}
+                data-kind={m.kind}
+                data-status={m.status}
+                className={`msg-item${m.id === openNow ? " is-open" : ""}`}
+                aria-current={m.id === openNow ? "true" : undefined}
+                {...rowOpens(m.id)}
+              >
                 <div className="msg-line">
                   <b>{kindOf(m)}</b>
                   <small>{when.format(m.createdAt)}</small>
