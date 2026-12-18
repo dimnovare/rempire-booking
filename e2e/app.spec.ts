@@ -577,7 +577,7 @@ test.describe("the visit page: the install card only on a phone", () => {
       startsAt: new Date(slot[0]).toISOString(),
       extraCents: slot[2] ?? 0,
       name: "Install Card Client",
-      phone: `+372 5555 06${project === "iphone" ? "2" : "1"}${desk ? "2" : "1"}`,
+      phone: `+372 5555 08${project === "iphone" ? "6" : "5"}${desk ? "2" : "1"}`, // 0851–0862, free: 0611 is records.spec's «E2E Records»
       locale: "ru",
       smsReminder: false,
     });
