@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isReservedSlug, linkBase, SLUG_RE } from "@/lib/business";
+import { slugFromName } from "@/lib/slug";
 import { bookingLinkFor, bookingOriginFor, clientRoute } from "@/lib/hosts";
 
 /**
@@ -91,6 +92,14 @@ describe("slugs", () => {
   it("lower-case Latin, digits and single hyphens, 3–40", () => {
     for (const ok of ["naidis-ink", "abc", "studio-2", "a1b"]) expect(SLUG_RE.test(ok)).toBe(true);
     for (const bad of ["ab", "-abc", "abc-", "a--b", "Näidis", "ABC", "a b", "x".repeat(41)]) expect(SLUG_RE.test(bad)).toBe(false);
+  });
+  it("the link a name gives at once, in the browser, before the server says it is free (Dim, 18.12)", () => {
+    expect(slugFromName("Näidis Ink Studio")).toBe("naidis-ink-studio");
+    expect(slugFromName("Барбершоп Север")).toBe("barbershop-sever");
+    // this app's own word: its «-2», as the server would give
+    expect(slugFromName("Test")).toBe("test-2");
+    expect(slugFromName("A")).toBe("a-studio");
+    for (const n of ["Näidis Ink Studio", "Test", "A", "x".repeat(60)]) expect(SLUG_RE.test(slugFromName(n))).toBe(true);
   });
   it("never this app's own paths or a language", () => {
     for (const r of ["admin", "api", "ru", "et", "en", "about", "privacy", "visit", "barbers"]) expect(isReservedSlug(r)).toBe(true);

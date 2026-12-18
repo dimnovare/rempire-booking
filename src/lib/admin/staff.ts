@@ -17,8 +17,12 @@ import type { Business } from "../availability";
 import type { L10n } from "../catalog";
 import { withTx, type Querier } from "../db";
 import { cleanExtra } from "../slots";
+import { slugify } from "../slug";
 import { addDays, isLocalDate, startOfDay, timeToMinutes } from "../tz";
 import { isUuid } from "./visits";
+
+/** Kept here too: the staff pages and tools import it from this file. */
+export { slugify };
 
 export type StaffRow = {
   id: string;
@@ -164,23 +168,6 @@ const l10n = (v: unknown, max: number): L10n => {
   return out;
 };
 
-const TRANSLIT: Record<string, string> = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "i", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sch", ы: "y", э: "e", ю: "yu", я: "ya", õ: "o", ä: "a", ö: "o", ü: "u", š: "s", ž: "z" };
-
-/** "Jevgeni Hair" → "jevgeni-hair"; Cyrillic is transliterated. */
-export function slugify(s: string): string {
-  return (
-    s
-      .toLowerCase()
-      .split("")
-      .map((c) => TRANSLIT[c] ?? c)
-      .join("")
-      .normalize("NFKD")
-      .replace(/[̀-ͯ]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40) || "x"
-  );
-}
 
 /**
  * `scheduleUntil` is «График до» ("YYYY-MM-DD"; "" or null clears it). Not

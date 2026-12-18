@@ -87,6 +87,27 @@ const ru = {
   goThere: (name: string) => `Перейти в ${name}`,
   bookNow: "Записаться",
   draftNote: "Пока запись не открыта, клиенты видят «Запись скоро откроется».",
+  del: {
+    draft: "Удалить черновик",
+    open: "Удалить бизнес",
+    ask: (name: string) => `Удалить «${name}»?`,
+    draftText: "Удалится всё, что заполнено в этом черновике. Вернуть нельзя.",
+    openText: (v: number, c: number, i: number) =>
+      `Удалятся записи (${v}), клиенты (${c}), счета (${i}), мастера этого бизнеса и его услуги. Кто работает и в другом бизнесе, там и останется. Вернуть нельзя.`,
+    typeName: "Чтобы удалить, напишите название",
+    nameWrong: "Название не совпадает.",
+    cancel: "Отмена",
+    go: "Удалить",
+    going: "Удаляем…",
+    refused: {
+      default: "Основной бизнес удалить нельзя.",
+      home: "Это бизнес вашего входа, его удалить нельзя.",
+      issuer: "Другой бизнес берёт отсюда компанию для счетов. Сначала поменяйте её там.",
+      last: "Это единственный бизнес.",
+      shared_login: "Здесь есть вход, который работает и в другом бизнесе. Сначала уберите его здесь.",
+      not_found: "Этого бизнеса уже нет.",
+    },
+  },
 };
 
 export type NbWords = typeof ru;
@@ -168,6 +189,27 @@ const et: NbWords = {
   goThere: (name) => `Mine: ${name}`,
   bookNow: "Broneeri",
   draftNote: "Kuni broneerimine pole avatud, näevad kliendid «Broneerimine avaneb peagi».",
+  del: {
+    draft: "Kustuta mustand",
+    open: "Kustuta ettevõte",
+    ask: (name) => `Kustutada «${name}»?`,
+    draftText: "Kõik, mis selles mustandis on täidetud, kustutatakse. Tagasi võtta ei saa.",
+    openText: (v, c, i) =>
+      `Kustutatakse broneeringud (${v}), kliendid (${c}), arved (${i}), selle ettevõtte meistrid ja teenused. Kes töötab ka teises ettevõttes, jääb sinna alles. Tagasi võtta ei saa.`,
+    typeName: "Kustutamiseks kirjuta nimi",
+    nameWrong: "Nimi ei klapi.",
+    cancel: "Loobu",
+    go: "Kustuta",
+    going: "Kustutan…",
+    refused: {
+      default: "Põhiettevõtet ei saa kustutada.",
+      home: "See on sinu konto ettevõte, seda ei saa kustutada.",
+      issuer: "Teine ettevõte võtab siit arvete firma. Muuda see enne seal ära.",
+      last: "See on ainus ettevõte.",
+      shared_login: "Siin on konto, mis töötab ka teises ettevõttes. Eemalda see enne siit.",
+      not_found: "Seda ettevõtet enam pole.",
+    },
+  },
 };
 
 const en: NbWords = {
@@ -247,6 +289,27 @@ const en: NbWords = {
   goThere: (name) => `Go to ${name}`,
   bookNow: "Book",
   draftNote: "Until booking opens, clients see «Booking opens soon».",
+  del: {
+    draft: "Delete draft",
+    open: "Delete business",
+    ask: (name) => `Delete «${name}»?`,
+    draftText: "Everything filled in on this draft goes. This cannot be undone.",
+    openText: (v, c, i) =>
+      `Its visits (${v}), clients (${c}), invoices (${i}), its people and its services go. Anyone who also works in another business stays there. This cannot be undone.`,
+    typeName: "To delete, type the name",
+    nameWrong: "The name does not match.",
+    cancel: "Cancel",
+    go: "Delete",
+    going: "Deleting…",
+    refused: {
+      default: "The main business cannot be deleted.",
+      home: "This is your login's own business; it cannot be deleted.",
+      issuer: "Another business takes its invoice company from here. Change that there first.",
+      last: "This is the only business.",
+      shared_login: "A login here also works in another business. Remove it here first.",
+      not_found: "This business is already gone.",
+    },
+  },
 };
 
 export const NB_WORDS: Record<Locale, NbWords> = { ru, et, en };
