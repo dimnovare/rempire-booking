@@ -306,5 +306,63 @@ test.describe("several businesses under one login", () => {
     await expect(page.locator(".adm-main main:visible")).not.toContainText(/барбер/i);
     await also.scrollIntoViewIfNeeded();
     await shot(page, "10-also-works");
+
+    // «Удалить бизнес» at the foot of «Бренд» (Dim, 18.12: to go through it all again): it has a visit and a client,
+    // so its name is typed first; done, the admin is REMPIRE's and the studio is nowhere
+    await page.goto("/admin/settings/brand");
+    await hydrated(page);
+    await page.getByRole("button", { name: W.del.open, exact: true }).click();
+    const ask = page.getByRole("alertdialog", { name: W.del.ask("Näidis Ink Studio") });
+    await expect(ask).toContainText(W.del.openText(1, 1, 0));
+    const go = ask.getByRole("button", { name: W.del.go, exact: true });
+    await expect(go).toBeDisabled();
+    await ask.getByLabel(W.del.typeName).fill("näidis ink studio");
+    await shot(page, "11-delete");
+    await go.click();
+    await page.waitForURL(/\/admin$/);
+    await expect(topName(page)).toHaveText("REMPIRE");
+    await page.goto("/admin/more");
+    await hydrated(page);
+    await page.getByRole("button", { name: new RegExp(AP.row) }).click();
+    await expect(page.getByRole("dialog", { name: AP.title }).getByRole("button", { name: /Näidis Ink Studio/ })).toHaveCount(0);
+    // REMPIRE's own page shows no such button
+    await page.goto("/admin/settings/brand");
+    await hydrated(page);
+    await expect(page.getByRole("button", { name: W.del.open, exact: true })).toHaveCount(0);
+  });
+
+  test("a draft: the link fills as the name is typed, «Дальше» at once never asks the browser's way, «Удалить черновик» starts again", async ({ page }, info) => {
+    test.skip(info.project.name !== "android", "one business per run");
+    await page.goto("/admin/new-business");
+    await hydrated(page);
+    await stepIs(page, 1);
+    const slug = page.locator('input[name="slug"]');
+    // no name: our own words under it, no bubble, still step 1
+    await next(page).click();
+    await expect(page.locator(".nb .adm-err")).toHaveText(W.nameErr);
+    await expect(page.getByLabel(W.name, { exact: true })).toBeFocused();
+    await expect(page).toHaveURL(/\/admin\/new-business$/);
+    // the link at once, from the name: «test» is this app's own word, so «test-2»
+    await page.getByLabel(W.name, { exact: true }).fill("Test");
+    await expect(slug).toHaveValue("test-2");
+    // the link field: one ring round the whole box, none inside it after the «/» (Dim, 18.12)
+    await slug.focus();
+    await expect(slug).toHaveCSS("outline-style", "none");
+    await expect(page.locator(".adm-field > .nb-link")).toHaveCSS("outline-style", "solid");
+    await next(page).click();
+    await page.waitForURL(/\/admin\/new-business\/[0-9a-f-]{36}\?step=2$/);
+    // «Удалить черновик»: asked once, no name to type (nothing booked), then the steps start from nothing
+    await page.getByRole("button", { name: W.del.draft, exact: true }).click();
+    const ask = page.getByRole("alertdialog", { name: W.del.ask("Test") });
+    await expect(ask).toContainText(W.del.draftText);
+    await expect(ask.getByLabel(W.del.typeName)).toHaveCount(0);
+    await ask.getByRole("button", { name: W.del.go, exact: true }).click();
+    await page.waitForURL(/\/admin$/);
+    await page.goto("/admin/new-business");
+    await hydrated(page);
+    await expect(page.locator(".nb-drafts")).not.toContainText("Test");
+    // its link is free again: the same name gives the same link
+    await page.getByLabel(W.name, { exact: true }).fill("Test");
+    await expect(slug).toHaveValue("test-2");
   });
 });

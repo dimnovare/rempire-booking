@@ -17,6 +17,10 @@
 .adm-field > .nb-link { display: flex; align-items: stretch; min-width: 0; font-size: inherit; color: inherit; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raise); overflow: hidden; }
 .nb-link-host { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; padding: 0 0 0 12px; color: var(--mute); font-size: 14px; }
 .nb-link input { flex: 1; border: 0 !important; box-shadow: none !important; padding-left: 2px !important; background: transparent !important; }
+/* one field, one focus ring: the ring every field has (.adm :focus-visible) goes round the whole box, not round
+   the input inside it, where the box's own edge cut it to a black stroke after the «/» (Dim, 18.12) */
+.nb-link input:focus, .nb-link input:focus-visible { outline: none; }
+.adm-field > .nb-link:focus-within { outline: 2px solid var(--sel); outline-offset: 2px; }
 .nb-hint { color: var(--mute); font-size: 13px; line-height: 18px; margin: 0; }
 .nb-sub { display: flex; flex-direction: column; gap: 12px; padding-left: 30px; }
 /* step 2's logo (wizard.tsx, LogoPick): the square, then its title, the buttons and a line under them, as «Бренд» */
@@ -67,3 +71,8 @@
 .nb-sum dt { color: var(--mute); font-size: 13px; }
 .nb-sum dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .nb-drafts ul { list-style: none; margin: 8px 0 0; padding: 0; }
+
+/* «Удалить черновик» / «Удалить бизнес»: quiet, red, apart from the step's own buttons (delete-business.tsx) */
+.nb-del-row { display: flex; justify-content: center; padding: 24px 0 8px; }
+.nb-del { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--warn); font: 500 15px/20px var(--body); cursor: pointer; }
+.nb-del-text { margin: 0 0 12px; font-size: 15px; line-height: 22px; }

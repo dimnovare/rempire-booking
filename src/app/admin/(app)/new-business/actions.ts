@@ -8,6 +8,9 @@
  * from the session; they name it, and the owner check decides.
  */
 import { updateTag } from "next/cache";
+import { cookies } from "next/headers";
+import { deleteBusiness, footprint, needsName } from "@/lib/admin/delete-business";
+import { BIZ_COOKIE, SESSION_COOKIE_MAX_AGE } from "@/lib/auth/cookie";
 import { removeLogo, saveLogo } from "@/lib/admin/location";
 import { PHOTO_MAX_BYTES } from "@/lib/admin/staff";
 import { requireAdmin } from "@/lib/auth/current";
@@ -159,4 +162,24 @@ export async function unlinkPersonAction(businessId: string, staffId: string): P
   const r = await removePersonFrom(query, String(businessId), String(staffId), me.user.id);
   if (r.ok) await fresh(businessId);
   return r;
+}
+
+/**
+ * «Удалить бизнес» / «Удалить черновик» (src/lib/admin/delete-business.ts): an owner of it. One with
+ * visits, clients or invoices asks for its name typed. This device goes back to the login's own business.
+ */
+export async function deleteBusinessAction(id: string, typedName?: string): Promise<Res<{ to: string }>> {
+  const me = await owner();
+  const bid = String(id ?? "");
+  if (!me || !(await ownsBusiness(query, me.user.id, bid))) return { ok: false, field: "forbidden" };
+  const fp = await footprint(query, bid);
+  if (!fp) return { ok: false, field: "refused:not_found" };
+  if (needsName(fp) && String(typedName ?? "").trim().toLowerCase() !== fp.name.trim().toLowerCase()) return { ok: false, field: "confirm" };
+  const [b] = await query<{ slug: string }>("select slug from businesses where id = $1", [bid]);
+  const r = await deleteBusiness(null, bid, me.user.id);
+  if (!r.ok) return { ok: false, field: `refused:${r.why}` };
+  if (b) updateTag(bizTag(b.slug));
+  const [s] = await query<{ business_id: string }>("select business_id from sessions where id = $1", [me.user.sessionId]);
+  if (s) (await cookies()).set(BIZ_COOKIE, s.business_id, { path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: SESSION_COOKIE_MAX_AGE });
+  return { ok: true, to: "/admin" };
 }

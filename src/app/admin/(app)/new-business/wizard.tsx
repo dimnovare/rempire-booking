@@ -35,6 +35,8 @@ import {
   weekFromAction,
 } from "./actions";
 import { NB_WORDS, type NbWords } from "./words";
+import { slugFromName } from "@/lib/slug";
+import { DeleteBusiness } from "./delete-business";
 
 type L3 = Record<Locale, string>;
 type Week = Record<number, [string, string][]>;
@@ -126,6 +128,12 @@ export function Wizard(data: WizardData) {
       {p.step === 4 && p.draft && <StepServices {...p} busy={busy} err={err} save={save} />}
       {p.step === 5 && p.draft && <StepPeople {...p} busy={busy} err={err} save={save} />}
       {p.step === 6 && p.draft && <StepCheck {...p} />}
+      {/* a draft can go, to start again (Dim, 18.12); an opened business is deleted from «Настройки → Бренд» */}
+      {p.draft && p.draft.status === "draft" && (
+        <div className="nb-del-row">
+          <DeleteBusiness id={p.draft.id} name={p.draft.name} lang={p.lang} draft />
+        </div>
+      )}
       {p.step === 1 && !p.draft && p.drafts.length > 0 && (
         <section className="nb-drafts" aria-labelledby="nb-drafts">
           <h2 id="nb-drafts" className="adm-h2">
@@ -186,7 +194,12 @@ function StepName({ words: W, origin, draft, busy, err, save, step }: StepProps)
   const locked = draft?.status === "open";
   const made = useRef<string | undefined>(undefined);
 
-  // the link follows the name until it is typed by hand
+  // the link follows the name until it is typed by hand: at once from the name (src/lib/slug.ts), then
+  // the server's word on whether it is free (a taken one gets its «-2»); Dim, 18.12: on staging the
+  // server's answer came after «Дальше» was already pressed, and the browser asked to fill the field in
+  const follow = (n: string) => {
+    if (!typed.current && !locked) setSlug(n.trim().length >= 2 ? slugFromName(n) : "");
+  };
   useEffect(() => {
     if (typed.current || locked || name.trim().length < 2) return;
     const t = setTimeout(() => {
@@ -197,13 +210,24 @@ function StepName({ words: W, origin, draft, busy, err, save, step }: StepProps)
     return () => clearTimeout(t);
   }, [name, draft?.id, locked]);
 
-  const fieldErr = err?.startsWith("slug:") ? W.slugErr[err.slice(5) as keyof NbWords["slugErr"]] : err === "name" ? W.nameErr : err === "locales" ? W.langErr : err ? W.error : null;
+  const [ownErr, setOwnErr] = useState<string | null>(null);
+  const shownErr = ownErr ?? err;
+  const fieldErr = shownErr?.startsWith("slug:") ? W.slugErr[shownErr.slice(5) as keyof NbWords["slugErr"]] : shownErr === "name" ? W.nameErr : shownErr === "locales" ? W.langErr : shownErr ? W.error : null;
   return (
     <form
       className="adm-form nb-form"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        const input = { name, kind, slug, locales: langs };
+        // our own words for what is missing, not the browser's English bubble
+        const missing = name.trim().length < 2 ? "name" : !langs.length ? "locales" : null;
+        if (missing) {
+          setOwnErr(missing);
+          document.querySelector<HTMLElement>(missing === "name" ? '.nb-form input[name="name"]' : ".nb-checks input")?.focus();
+          return;
+        }
+        setOwnErr(null);
+        const input = { name, kind, slug: slug || slugFromName(name), locales: langs };
         if (draft) save(() => saveStepAction(draft.id, 1, input), 2);
         else
           save(
@@ -219,7 +243,19 @@ function StepName({ words: W, origin, draft, busy, err, save, step }: StepProps)
     >
       <label className="adm-field">
         <span>{W.name}</span>
-        <input name="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={W.namePh} autoComplete="organization" maxLength={60} required />
+        <input
+          name="name"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            follow(e.target.value);
+          }}
+          placeholder={W.namePh}
+          autoComplete="organization"
+          maxLength={60}
+          required
+          aria-invalid={shownErr === "name" || undefined}
+        />
       </label>
       <fieldset className="nb-set">
         <legend>{W.kind}</legend>

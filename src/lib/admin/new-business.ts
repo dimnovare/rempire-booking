@@ -22,7 +22,7 @@
  */
 import { backfillRights } from "../auth/rights-store";
 import { BUSINESS_KINDS, type BusinessKind } from "../availability";
-import { isReservedSlug, SLUG_RE } from "../business";
+import { isReservedSlug, slugBase, SLUG_RE } from "../slug";
 import { withTx, type Querier } from "../db";
 import { LOCALES, type Locale } from "../i18n";
 import { STAFF_WORDS } from "../brand";
@@ -65,11 +65,6 @@ export function slugProblem(slug: string): "format" | "reserved" | null {
   return null;
 }
 
-const slugBase = (name: string) => {
-  let s = slugify(name).slice(0, 36).replace(/-+$/g, "");
-  if (s.length < 3) s = `${s || "studio"}-studio`.replace(/^-/, "");
-  return s;
-};
 
 /** The next free link for a name that is not reserved: «Massage Studio» → massage-studio, massage-studio-2… */
 export async function suggestSlug(q: Querier, name: string, exceptId?: string | null): Promise<string> {
@@ -96,7 +91,8 @@ export async function createDraftBusiness(q: Querier, ownerId: string, fromId: s
   if (name.length < 2) return { ok: false, field: "name" };
   const kind = String(input.kind ?? "") as BusinessKind;
   if (!BUSINESS_KINDS.includes(kind)) return { ok: false, field: "kind" };
-  const slug = String(input.slug ?? "").trim().toLowerCase();
+  // a link left empty (the name typed, «Дальше» pressed before the page filled it in) is made from the name
+  const slug = String(input.slug ?? "").trim().toLowerCase() || (await suggestSlug(q, name, null));
   const bad = slugProblem(slug);
   if (bad) return { ok: false, field: `slug:${bad}` };
   const locales = LOCALES.filter((l) => (input.locales ?? []).includes(l));
