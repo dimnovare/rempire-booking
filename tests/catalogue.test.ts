@@ -8,7 +8,7 @@
  * barbers' own recordSale / undoSale / reverseSale. Fake data only.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { catalogueList, cataloguePage, catalogueSearch, soldKey, soldLastDays, soldThisMonth, CAT_PAGE } from "@/lib/admin/catalogue";
+import { catalogueList, cataloguePage, catalogueSearch, cleanFilter, soldKey, soldLastDays, soldThisMonth, CAT_BRANDS_MOST, CAT_PAGE } from "@/lib/admin/catalogue";
 import { getBusiness, type Business } from "@/lib/availability";
 import { closeDb, query } from "@/lib/db";
 import { newRef, recordSale, reverseSale, undoSale } from "@/lib/sales";
@@ -234,21 +234,21 @@ describe("«Продано за 30 дн.»", () => {
 
   it("stands beside each product of the list, with the whole 30 days' total", async () => {
     await november();
-    const page = await cataloguePage(query, biz, 1, { brand: "", stock: "" }, "ru", FAKE, NOW);
+    const page = await cataloguePage(query, biz, 1, { brands: [], stock: "" }, "ru", FAKE, NOW);
     expect(page).toMatchObject({ total: 8, page: 1, pages: 1, size: CAT_PAGE, soldTotal: 10, brands: ["Demo Beard Co", "Demo Grooming", "Demo Tools"] });
     const byId = Object.fromEntries(page.items.map((p) => [p.productId, p.sold]));
     expect(byId).toMatchObject({ "demo-matte-paste": 9, "demo-beard-oil": 1, "demo-sea-salt": 0, "demo-comb": 0 });
     // the page never carries the purchase price
     expect(page.items.every((p) => !("purchaseCents" in p))).toBe(true);
     // a filter, and a page past the end goes back to the last one
-    const out = await cataloguePage(query, biz, 7, { brand: "", stock: "out" }, "ru", FAKE, NOW);
+    const out = await cataloguePage(query, biz, 7, { brands: [], stock: "out" }, "ru", FAKE, NOW);
     expect(out).toMatchObject({ page: 1, pages: 1, total: 1 });
     expect(out.items.map((p) => p.productId)).toEqual(["demo-aftershave"]);
   });
 
   it("stands beside what a search found too, the filter over it", async () => {
     await november();
-    const found = await catalogueSearch(query, biz, "demo", { brand: "Demo Grooming", stock: "in" }, "ru", FAKE, NOW);
+    const found = await catalogueSearch(query, biz, "demo", { brands: ["Demo Grooming"], stock: "in" }, "ru", FAKE, NOW);
     expect(found.items.map((p) => [p.name, p.sold])).toEqual([
       ["Matte Paste", 9],
       ["Sea Salt Spray", 0],
@@ -256,8 +256,32 @@ describe("«Продано за 30 дн.»", () => {
       ["Texture Powder", 0],
     ]);
     expect(found).toMatchObject({ capped: false, most: 20, soldTotal: 10 });
-    const byCode = await catalogueSearch(query, biz, "2000000000022", { brand: "", stock: "" }, "ru", FAKE, NOW);
+    const byCode = await catalogueSearch(query, biz, "2000000000022", { brands: [], stock: "" }, "ru", FAKE, NOW);
     expect(byCode.items.map((p) => p.productId)).toEqual(["demo-sea-salt"]);
+    // two brands: either one's (Dim 19.12)
+    const two = await catalogueSearch(query, biz, "demo", { brands: ["Demo Tools", "Demo Beard Co"], stock: "in" }, "ru", FAKE, NOW);
+    expect(new Set(two.items.map((p) => p.brand))).toEqual(new Set(["Demo Tools", "Demo Beard Co"]));
+  });
+
+  it("takes any number of brands (Dim 19.12): a product of any of them; none is every brand; the stock still with it", async () => {
+    const ids = async (brands: string[], stock: "" | "in" | "out" = "") => (await cataloguePage(query, biz, 1, { brands, stock }, "ru", FAKE, NOW)).items.map((p) => p.productId);
+    expect(await ids([])).toHaveLength(8);
+    expect(await ids(["Demo Tools"])).toEqual(["demo-comb"]);
+    expect(await ids(["Demo Beard Co", "Demo Tools"])).toEqual(["demo-aftershave", "demo-beard-oil", "demo-shampoo", "demo-comb"]);
+    // a brand the shop has not: nothing of its own, the others' still
+    expect(await ids(["Nobody Ltd", "Demo Tools"])).toEqual(["demo-comb"]);
+    expect(await ids(["Nobody Ltd"])).toEqual([]);
+    // with the stock: AND
+    expect(await ids(["Demo Beard Co", "Demo Tools"], "out")).toEqual(["demo-aftershave"]);
+  });
+
+  it("cleans the brands it is sent: strings only, trimmed, each once, capped; one alone as an older page sent it", () => {
+    expect(cleanFilter({ brands: [" Demo Tools ", "Demo Tools", "", 7, null, "x".repeat(90)], stock: "in" })).toEqual({ brands: ["Demo Tools", "x".repeat(80)], stock: "in" });
+    expect(cleanFilter({ brand: "Demo Tools", stock: "sideways" })).toEqual({ brands: ["Demo Tools"], stock: "" });
+    expect(cleanFilter({ brand: "" })).toEqual({ brands: [], stock: "" });
+    expect(cleanFilter({ brands: "Demo Tools" })).toEqual({ brands: ["Demo Tools"], stock: "" });
+    expect(cleanFilter(null)).toEqual({ brands: [], stock: "" });
+    expect(cleanFilter({ brands: Array.from({ length: 80 }, (_, i) => `B${i}`) }).brands).toHaveLength(CAT_BRANDS_MOST);
   });
 });
 
@@ -320,18 +344,18 @@ describe("the page's first load", () => {
     if (!two.ok) throw new Error(two.code);
     expect(two.data).toMatchObject({ page: 2, pages: 3, total: 120, size: CAT_PAGE, brands: ["Brand A", "Brand B"] });
     expect(two.data.items.map((p) => p.productId)).toEqual(all.slice(50, 100).map((p) => p.productId));
-    const out = await catalogueList(biz, 1, { brand: "Brand B", stock: "out" }, "ru", LIVE);
+    const out = await catalogueList(biz, 1, { brands: ["Brand B"], stock: "out" }, "ru", LIVE);
     if (!out.ok) throw new Error(out.code);
     expect(out.data.items.map((p) => p.productId)).toEqual(["p-060", "p-070", "p-080", "p-090", "p-100", "p-110"]);
     expect(out.data).toMatchObject({ page: 1, pages: 1, total: 6 });
-    const inB = await catalogueList(biz, 9, { brand: "Brand B", stock: "in" }, "ru", LIVE);
+    const inB = await catalogueList(biz, 9, { brands: ["Brand B"], stock: "in" }, "ru", LIVE);
     if (!inB.ok) throw new Error(inB.code);
     // a page past the end is the last one
     expect(inB.data).toMatchObject({ page: 2, pages: 2, total: 54 });
     expect(calls.every((u) => !u.searchParams.has("brand") && !u.searchParams.has("stock") && u.searchParams.get("limit") === "100")).toBe(true);
   });
 
-  it("gives the first page of the fake shop, and cleans a filter it is sent", async () => {
+  it("gives the first page of the fake shop, and cleans a filter it is sent (an older page's single «brand» too)", async () => {
     const r = await catalogueList(biz, 1, { brand: "Demo Tools", stock: "sideways", extra: 1 }, "ru", FAKE);
     if (!r.ok) throw new Error(r.code);
     expect(r.data.items.map((p) => p.productId)).toEqual(["demo-comb"]);

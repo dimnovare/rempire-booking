@@ -2503,6 +2503,9 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .cat-chips { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
 .cat-chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--line-2) !important; border-radius: 22px; background: var(--raise); color: var(--fg); font-size: 14px; font-weight: 500; white-space: nowrap; }
 .cat-chip[aria-pressed="true"] { background: var(--fg); border-color: var(--fg) !important; color: #fff; }
+/* the brands: a menu of ticks (multi-pick.tsx, Dim 19.12), where the select was: its own row on a phone (44px there) */
+.cat-filters .mp .jr-pop-wrap { flex: 1 1 180px; }
+.cat-filters .mp .mp-btn { width: 100%; }
 .cat-sold-total { flex: 1 1 100%; color: var(--dim); font-size: 13px; }
 .cat-status:empty { display: none; }
 .cat-rows { display: flex; flex-direction: column; min-width: 0; }
@@ -2540,7 +2543,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
 @media (min-width: 900px) {
   .cat-filters { gap: 8px; }
   .cat-filters .cl-search { flex: 0 1 360px; }
-  .cat-filters .cat-brand { flex: 0 1 220px; }
+  .cat-filters .mp .jr-pop-wrap { flex: 0 1 220px; }
+  .cat-filters .mp .mp-btn { height: 36px; font-size: 13px; }
   :where(.adm) .cat-filters :is(input, select) { min-height: 36px; font-size: 13px; }
   .cat-chips { flex: 0 1 auto; }
   .cat-chip { min-height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13px; }
