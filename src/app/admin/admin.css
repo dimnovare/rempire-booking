@@ -1230,6 +1230,8 @@ button.cal-head:hover b { color: var(--accent); }
   .rq-tools select { flex: none; width: auto; min-height: 36px; font-size: 13px; }
 }
 @media (min-width: 900px) {
+  /* the barbers: a menu of ticks (multi-pick.tsx, Dim 19.12) as tall as the select was; a thumb's 44px below 900px */
+  .rq-tools .mp .mp-btn { height: 36px; font-size: 13px; }
   .rq-card { display: grid; grid-template-columns: 200px minmax(0, 1fr) 220px; gap: 24px; border-radius: 8px; }
   .rq-who { align-self: start; }
   .rq-who b { font-size: 15px; }
