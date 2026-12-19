@@ -2662,8 +2662,6 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .rc-item .txt small { overflow-wrap: anywhere; }
 .rc-item.is-cancelled { background: #fdeeee; }
 .rc-item.is-cancelled, .rc-item.is-cancelled .txt small { color: #b42318; }
-.rc-svcs { min-width: 0; margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; }
-.rc-svcs legend { margin-bottom: 2px; padding: 0; font-size: 13px; color: var(--mute); }
 /* a cancelled visit in the visit sheet: only shown */
 .adm-gone { margin: 0; }
 @media (min-width: 900px) {

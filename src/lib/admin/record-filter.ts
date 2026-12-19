@@ -8,14 +8,16 @@
  *   created   between two days of the salon, both optional;
  *   visit     between two days; a new page starts with the last month to
  *             one month ahead (`defaultRecords`);
- *   barber    one of them;
- *   by        who made it: the client himself online, or a login;
- *   cancelled both, only cancelled, only not cancelled;
- *   status    waiting (our «ждёт» and «записан», not confirmed), confirmed by
- *             the client, arrived, done, no-show;
+ *   barbers   any of them;
+ *   by        who made it, any of: the client himself online, or a login;
+ *   statuses  any of: waiting (our «ждёт» and «записан», not confirmed),
+ *             confirmed by the client, arrived (done too), no-show, cancelled;
  *   q         the client, by a part of his name or by his phone's digits;
  *   services  a visit with any one of them;
- *   source    online, the salon's own, or the import.
+ *   sources   any of: online, the salon's own, or the import.
+ *
+ * A list with nothing in it is every one (Dim, 19.12.2026: every filter
+ * takes any number of its values); two filters both have to hold.
  *
  * A day is the salon's own («2026-11-19» in its time zone): a period runs
  * from the first moment of its first day to the last of its last.
@@ -23,6 +25,7 @@
  * No database and no Next.js in here: the page in the browser reads the
  * same sizes and choices.
  */
+import { listParam } from "../list-param";
 import { isLocalDate } from "../tz";
 
 /** Visits on one page: one of these, the first unless another is asked for. */
@@ -32,30 +35,33 @@ export const RECORD_PAGE_SIZE = 25;
 export const RECORD_SERVICES_MAX = 50;
 /** The most barbers one question names. */
 export const RECORD_STAFF_MAX = 50;
+/** The most makers («Кто создал») one question names. */
+export const RECORD_MAKERS_MAX = 50;
 
-export const RECORD_CANCELLED = ["all", "yes", "no"] as const;
-export type RecordCancelled = (typeof RECORD_CANCELLED)[number];
 /**
- * «waiting» is two of our statuses, «ждёт» and «записан», while the client has
- * not confirmed; «confirmed» is «записан» with his confirmation (021): the
- * tool we follow has «Ожидание» and «Клиент подтвердил» apart. A cancelled
- * visit has its own choice. «Готово» is not one any more (Dim, decision
- * round 11): «arrived» finds the visits marked «done» before too.
+ * The statuses of a visit that is not cancelled. «waiting» is two of our
+ * statuses, «ждёт» and «записан», while the client has not confirmed;
+ * «confirmed» is «записан» with his confirmation (021): the tool we follow
+ * has «Ожидание» and «Клиент подтвердил» apart. «Готово» is not one any more
+ * (Dim, decision round 11): «arrived» finds the visits marked «done» before
+ * too. Together the four are every visit that is not cancelled (any other
+ * status clears the confirmation, 021): «Без отменённых» is these four.
  */
-export const RECORD_STATUSES = ["waiting", "confirmed", "arrived", "no_show"] as const;
+export const RECORD_LIVE_STATUSES = ["waiting", "confirmed", "arrived", "no_show"] as const;
+/** Every status the filter takes: the four, and a cancelled visit («Отменён», once a menu of its own). */
+export const RECORD_STATUSES = [...RECORD_LIVE_STATUSES, "cancelled"] as const;
 export type RecordStatus = (typeof RECORD_STATUSES)[number];
 export const RECORD_SOURCES = ["online", "admin", "import"] as const;
 export type RecordSource = (typeof RECORD_SOURCES)[number];
 
 /**
- * The status chips of «Записи» (round 22, board 18), in their order: one
- * pick, as the filter takes one status. They stand for the two menus the
- * status and «Отменённые или нет» were: «Все», «Без отменённых» (not
- * cancelled), each status, and «Отменён» (only cancelled). A status with
- * «not cancelled» is that status; a status with «only cancelled» is
- * nothing, so no chip stands for it (a phone's sheet can still ask it).
+ * The status chips of «Записи» (round 22, board 18), in their order: «Все»,
+ * «Без отменённых», each status, «Отменён». Any number of statuses at once
+ * (Dim, 19.12.2026): a status chip ticks itself on and off, «Все» clears
+ * them, «Без отменённых» ticks exactly the four not cancelled
+ * (`statusChipTap`, `statusChipOn`).
  */
-export const RECORD_STATUS_CHIPS = ["all", "live", ...RECORD_STATUSES, "cancelled"] as const;
+export const RECORD_STATUS_CHIPS = ["all", "live", ...RECORD_STATUSES] as const;
 export type RecordStatusChip = (typeof RECORD_STATUS_CHIPS)[number];
 /** The source chips: «Все» and each source. */
 export const RECORD_SOURCE_CHIPS = ["all", ...RECORD_SOURCES] as const;
@@ -74,20 +80,22 @@ export const NO_RECORD_COUNTS: RecordCounts = {
   source: { all: 0, online: 0, admin: 0, import: 0 },
 };
 
-/** What a status chip asks: the status and the cancelled filter together. */
-export function statusChipAsks(chip: RecordStatusChip): { status: string; cancelled: RecordCancelled } {
-  if (chip === "all") return { status: "", cancelled: "all" };
-  if (chip === "live") return { status: "", cancelled: "no" };
-  if (chip === "cancelled") return { status: "", cancelled: "yes" };
-  return { status: chip, cancelled: "all" };
+/** Whether a status chip is pressed: «Все» with no status picked, «Без отменённых» with exactly the four not cancelled, a status while it is picked. */
+export function statusChipOn(statuses: readonly string[], chip: RecordStatusChip): boolean {
+  if (chip === "all") return statuses.length === 0;
+  if (chip === "live") return statuses.length === RECORD_LIVE_STATUSES.length && RECORD_LIVE_STATUSES.every((s) => statuses.includes(s));
+  return statuses.includes(chip);
 }
 
-/** The status chip a question is: null for a pair no chip stands for (a status, only cancelled). */
-export function statusChipOf(q: { status?: string; cancelled?: string }): RecordStatusChip | null {
-  const status = oneOf(RECORD_STATUSES, q.status);
-  const cancelled = oneOf(RECORD_CANCELLED, q.cancelled) ?? "all";
-  if (status) return cancelled === "yes" ? null : status;
-  return cancelled === "yes" ? "cancelled" : cancelled === "no" ? "live" : "all";
+/**
+ * The statuses after a tap on a chip: «Все» clears them; «Без отменённых»
+ * picks the four not cancelled, and clears them when they are already
+ * exactly those; a status goes on, or off again.
+ */
+export function statusChipTap(statuses: readonly string[], chip: RecordStatusChip): string[] {
+  if (chip === "all") return [];
+  if (chip === "live") return statusChipOn(statuses, "live") ? [] : [...RECORD_LIVE_STATUSES];
+  return statuses.includes(chip) ? statuses.filter((s) => s !== chip) : [...statuses, chip];
 }
 
 /**
@@ -109,31 +117,40 @@ export type RecordQuery = {
   visitTo?: string;
   /** the barbers picked, any of them (Dim 18.12: several, as the services); none is every barber */
   staffIds?: string[];
-  /** «client», a login's id, or «» */
-  by?: string;
-  cancelled?: string;
-  status?: string;
+  /** who made it, any of: «client», a login's id; none is anyone */
+  by?: string[];
+  /** any of RECORD_STATUSES; none is every status */
+  statuses?: string[];
   q?: string;
   serviceIds?: string[];
-  source?: string;
+  /** any of RECORD_SOURCES; none is every source */
+  sources?: string[];
   page?: number;
   size?: number;
 };
 
-/** The question, read: every part is one of its choices or null. */
+/**
+ * What a page from before 19.12.2026 sent instead (one status, «Отменённые
+ * или нет» and one source): a tab left open over an update still sends it
+ * with «Выгрузить в Excel». Read only when the new lists are empty.
+ */
+export type OldRecordQuery = { status?: string; cancelled?: string; source?: string };
+
+/** The question, read: every part is one of its choices or null, or a list of them (an empty one: every one). */
 export type RecordFilter = {
   createdFrom: string | null;
   createdTo: string | null;
   visitFrom: string | null;
   visitTo: string | null;
   staffIds: string[];
-  /** «client»: booked online by the client himself; else the login's id */
-  by: string | null;
-  cancelled: RecordCancelled;
-  status: RecordStatus | null;
+  /** «client»: booked online by the client himself; else a login's id. Any of them; none is anyone */
+  by: string[];
+  /** any of them; none is every status */
+  statuses: RecordStatus[];
   q: string;
   serviceIds: string[];
-  source: RecordSource | null;
+  /** any of them; none is every source */
+  sources: RecordSource[];
   page: number;
   size: number;
 };
@@ -146,6 +163,20 @@ const day = (v: unknown) => {
   return isLocalDate(s) ? s : null;
 };
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | null => (list as readonly string[]).includes(str(v)) ? (str(v) as T) : null;
+/** The values of a list that are among `known`, each once: an array, or one value alone (a list of one); the rest is dropped. */
+const someOf = <T extends string>(known: readonly T[], v: unknown): T[] => listParam(v, 200).filter((x): x is T => (known as readonly string[]).includes(x));
+
+/**
+ * The statuses an older page meant with its one status and «Отменённые или
+ * нет» (`OldRecordQuery`). A status with «only cancelled», which found
+ * nothing, reads as the status: an empty list would be every visit.
+ */
+function oldStatuses(f: OldRecordQuery): RecordStatus[] {
+  const status = oneOf(RECORD_LIVE_STATUSES, f.status);
+  if (status) return [status];
+  const cancelled = str(f.cancelled);
+  return cancelled === "yes" ? ["cancelled"] : cancelled === "no" ? [...RECORD_LIVE_STATUSES] : [];
+}
 
 /** The same day of the month `by` months on; the 31st of a shorter month is its last day. */
 export function addMonths(date: string, by: number): string {
@@ -157,7 +188,7 @@ export function addMonths(date: string, by: number): string {
 
 /** What the page opens with: visits from a month ago to a month ahead, everything else open. `today` is the salon's day. */
 export function defaultRecords(today: string): Required<RecordQuery> {
-  return { createdFrom: "", createdTo: "", visitFrom: addMonths(today, -1), visitTo: addMonths(today, 1), staffIds: [], by: "", cancelled: "all", status: "", q: "", serviceIds: [], source: "", page: 1, size: RECORD_PAGE_SIZE };
+  return { createdFrom: "", createdTo: "", visitFrom: addMonths(today, -1), visitTo: addMonths(today, 1), staffIds: [], by: [], statuses: [], q: "", serviceIds: [], sources: [], page: 1, size: RECORD_PAGE_SIZE };
 }
 
 /** Two days, the earlier first; either may be missing. */
@@ -169,10 +200,13 @@ function period(from: unknown, to: unknown): [string | null, string | null] {
 
 /** A question as it was sent, every part copied by name and checked. */
 export function cleanRecords(raw: unknown): RecordFilter {
-  const f = (raw && typeof raw === "object" ? raw : {}) as RecordQuery;
+  const f = (raw && typeof raw === "object" ? raw : {}) as RecordQuery & OldRecordQuery;
   const [createdFrom, createdTo] = period(f.createdFrom, f.createdTo);
   const [visitFrom, visitTo] = period(f.visitFrom, f.visitTo);
-  const by = str(f.by);
+  // a login's id or «client», each once; an older page's one value is a list of one
+  const by = listParam(f.by, 200).filter((id) => id === "client" || UUID_RE.test(id)).slice(0, RECORD_MAKERS_MAX);
+  const statuses = someOf(RECORD_STATUSES, f.statuses);
+  const sources = someOf(RECORD_SOURCES, f.sources);
   const uuids = (v: unknown, max: number) => (Array.isArray(v) ? [...new Set(v.map(str))].filter((id) => UUID_RE.test(id)).slice(0, max) : []);
   const ids = uuids(f.serviceIds, RECORD_SERVICES_MAX);
   const size = Number(f.size);
@@ -183,12 +217,11 @@ export function cleanRecords(raw: unknown): RecordFilter {
     visitFrom,
     visitTo,
     staffIds: uuids(f.staffIds, RECORD_STAFF_MAX),
-    by: by === "client" || UUID_RE.test(by) ? by : null,
-    cancelled: oneOf(RECORD_CANCELLED, f.cancelled) ?? "all",
-    status: oneOf(RECORD_STATUSES, f.status),
+    by,
+    statuses: statuses.length ? statuses : oldStatuses(f),
     q: str(f.q).slice(0, 60),
     serviceIds: ids,
-    source: oneOf(RECORD_SOURCES, f.source),
+    sources: sources.length ? sources : someOf(RECORD_SOURCES, f.source),
     page: Number.isInteger(page) && page > 0 ? page : 1,
     size: (RECORD_PAGE_SIZES as readonly number[]).includes(size) ? size : RECORD_PAGE_SIZE,
   };
