@@ -378,14 +378,14 @@ describe("/api/salon/image/<id>", () => {
 describe("«Изменения данных»", () => {
   it("a change of the salon's page is listed as «Локация», named by the location's name, with its fields", async () => {
     await saveContacts(demo.business, contacts({ schedule: T3("пн–пт 10–18", "E–R 10–18", "Mon–Fri 10–18") }), owner());
-    const filter = cleanChanges({ ...defaultChanges("2026-11-20"), from: "2000-01-01", to: "2100-12-31", entity: "location" });
+    const filter = cleanChanges({ ...defaultChanges("2026-11-20"), from: "2000-01-01", to: "2100-12-31", entities: ["location"] });
     const list = await listChanges(query, demo.business, filter, owner(), "ru");
     expect(list.total).toBe(1);
     const [row] = list.rows;
     expect(row).toMatchObject({ entity: "location", action: "edit", object: { name: "REMPIRE" } });
     expect(row.fields.map((f) => f.key).sort()).toEqual(["schedule_en", "schedule_et", "schedule_ru"]);
     // another kind of change is not under «Локация»
-    expect((await listChanges(query, demo.business, cleanChanges({ ...filter, entity: "client" }), owner(), "ru")).total).toBe(0);
+    expect((await listChanges(query, demo.business, cleanChanges({ ...filter, entities: ["client"] }), owner(), "ru")).total).toBe(0);
   });
 });
 

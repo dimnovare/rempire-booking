@@ -167,10 +167,14 @@ export async function listChanges(
   let where = "true";
   if (f.from) where += ` and au.at >= ${p(new Date(zonedToUtc(f.from, "00:00", business.timezone)).toISOString())}::timestamptz`;
   if (f.to) where += ` and au.at < ${p(new Date(zonedToUtc(addDays(f.to, 1), "00:00", business.timezone)).toISOString())}::timestamptz`;
-  if (f.entity) where += ` and au.entity = ${p(f.entity)}`;
-  if (f.author === "client") where += " and au.actor = 'client'";
-  else if (f.author === "system") where += ` and au.actor <> 'client' and au.actor !~* ${UUID_SQL}`;
-  else if (f.author) where += ` and au.actor = ${p(f.author)}`;
+  if (f.entities.length) where += ` and au.entity = any(${p(f.entities)}::text[])`;
+  // any of the authors picked, each in its own words: the logins by their ids, the client, the app
+  const logins = f.authors.filter((a) => UUID_RE.test(a));
+  const by: string[] = [];
+  if (logins.length) by.push(`au.actor = any(${p(logins)}::text[])`);
+  if (f.authors.includes("client")) by.push("au.actor = 'client'");
+  if (f.authors.includes("system")) by.push(`(au.actor <> 'client' and au.actor !~* ${UUID_SQL})`);
+  if (by.length) where += ` and (${by.join(" or ")})`;
 
   const [head] = await q<{ n: number }>(`select count(*)::int as n from audit au where ${where}`, params);
   const total = Number(head?.n ?? 0);

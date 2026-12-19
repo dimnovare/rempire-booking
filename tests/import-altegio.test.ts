@@ -991,7 +991,7 @@ describe("messages about an imported visit", () => {
     // «Сообщения» is what the app sent: Altegio's letter is neither listed nor counted
     const everything = cleanMessages({ ...defaultMessages("2027-01-05"), from: "2026-01-01", to: "2027-12-31" });
     expect(await listMessageLog(query, demo.business, everything)).toMatchObject({ total: 0, rows: [] });
-    expect(await listMessageLog(query, demo.business, { ...everything, kind: "confirmation" })).toMatchObject({ total: 0, rows: [] });
+    expect(await listMessageLog(query, demo.business, { ...everything, kinds: ["confirmation"] })).toMatchObject({ total: 0, rows: [] });
     await runOutbox(query, at(TUE, "10:01"), LIVE);
     const log = await listMessageLog(query, demo.business, everything);
     expect(log.total).toBeGreaterThan(0);

@@ -406,7 +406,7 @@ describe("«Изменения данных»", () => {
     const desk = await login("admin", "Desk");
     const owner = await login("owner", "Owner");
     const { id } = await anna();
-    const list = async () => (await listChanges(query, demo.business, cleanChanges({ ...defaultChanges("2026-11-23"), from: "2025-01-01", to: "2027-12-31", entity: "client" }), owner)).rows;
+    const list = async () => (await listChanges(query, demo.business, cleanChanges({ ...defaultChanges("2026-11-23"), from: "2025-01-01", to: "2027-12-31", entities: ["client"] }), owner)).rows;
     expect((await list()).some((r) => r.object.name === "Anna Anonüüm")).toBe(true);
 
     await anonymiseClient(demo.business, id, desk.id, desk, NOW);
