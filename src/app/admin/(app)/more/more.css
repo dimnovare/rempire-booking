@@ -23,7 +23,6 @@
 /* the grab: the same 40×4 bar, with room around it for a thumb */
 .adm-sheet.is-swipe > .adm-grab { box-sizing: content-box; padding: 8px 40px; margin: 0 auto; background-clip: content-box; }
 .adm-sheet.is-swipe { transition: transform .18s ease-out; }
-@media (prefers-reduced-motion: reduce) { .adm-sheet.is-swipe { transition: none; } }
 
 /* «Найти раздел» on top (round 22, board 18, find.tsx): a 44px field with the glass on the left and, once something is
    typed, a dark line and ✕ on the right; then «N разделов · по названию и группе» and a white card of rows (the page,
