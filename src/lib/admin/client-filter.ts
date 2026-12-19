@@ -83,10 +83,10 @@ export type Cond =
   | { kind: "barber"; staffIds: string[] }
   | { kind: "services"; ids: string[] }
   | { kind: "serviceSum"; min: number | null; max: number | null }
-  | { kind: "gender"; value: "male" | "female" | "none" }
+  | { kind: "gender"; values: ("male" | "female" | "none")[] }
   | { kind: "category"; labels: string[] }
   | { kind: "sold"; min: number | null; max: number | null }
-  | { kind: "importance"; value: "bronze" | "silver" | "gold" | "none" }
+  | { kind: "importance"; values: ("bronze" | "silver" | "gold" | "none")[] }
   | { kind: "birthday"; month: number | null; days: number | null }
   | { kind: "age"; min: number | null; max: number | null }
   | { kind: "massSent"; value: boolean }
@@ -162,6 +162,18 @@ function picks(list: unknown, one: unknown, ok: (s: string) => boolean): string[
   return out;
 }
 const isId = (s: string) => UUID_RE.test(s);
+
+const GENDERS = ["male", "female", "none"] as const;
+type Gender = (typeof GENDERS)[number];
+const CLASSES = ["gold", "silver", "bronze", "none"] as const;
+type Importance = (typeof CLASSES)[number];
+
+/** A column equal to any of the picked words, «none» being the column not set: `(col = any(...) or col is null)`. */
+function orNone(col: string, values: readonly string[], x: SqlCtx): string {
+  const words = values.filter((v) => v !== "none");
+  const parts = [...(words.length ? [`${col} = any(${x.p(words)}::text[])`] : []), ...(values.includes("none") ? [`${col} is null`] : [])];
+  return parts.length === 1 ? parts[0] : `(${parts.join(" or ")})`;
+}
 
 function yesNo(v: unknown): boolean | null {
   const s = str(v);
@@ -270,13 +282,13 @@ export const UNITS: { [K in CondKind]: Unit<K> } = {
     },
     sql: (c, x) => between(`(select coalesce(sum(l.price_cents), 0) from appointment_services l join appointments a on a.id = l.appointment_id where ${took(x)})`, c, x),
   },
-  /** `value` «male», «female» or «none» (not chosen). */
+  /** `ids`: «male», «female», «none» (not chosen); a client with any one of them. An older caller's `value` (one of them) still reads. */
   gender: {
     clean(i) {
-      const v = str(i.value);
-      return v === "male" || v === "female" || v === "none" ? { kind: "gender", value: v } : null;
+      const values = picks(i.ids, i.value, (s) => GENDERS.includes(s as Gender)) as Gender[];
+      return values.length ? { kind: "gender", values } : null;
     },
-    sql: (c, x) => (c.value === "none" ? "c.gender is null" : `c.gender = ${x.p(c.value)}`),
+    sql: (c, x) => orNone("c.gender", c.values, x),
   },
   /** `ids`: the categories, as they are written on the clients; a client with any one of them. An older caller's `value` (one category) still reads. */
   category: {
@@ -294,13 +306,13 @@ export const UNITS: { [K in CondKind]: Unit<K> } = {
     },
     sql: (c, x) => between(`(select coalesce(sum(a.total_cents), 0) from appointments a where ${took(x)})`, c, x),
   },
-  /** `value` «bronze», «silver», «gold» or «none» (no class). */
+  /** `ids`: «gold», «silver», «bronze», «none» (no class); a client with any one of them. An older caller's `value` (one of them) still reads. */
   importance: {
     clean(i) {
-      const v = str(i.value);
-      return v === "bronze" || v === "silver" || v === "gold" || v === "none" ? { kind: "importance", value: v } : null;
+      const values = picks(i.ids, i.value, (s) => CLASSES.includes(s as Importance)) as Importance[];
+      return values.length ? { kind: "importance", values } : null;
     },
-    sql: (c, x) => (c.value === "none" ? "c.importance is null" : `c.importance = ${x.p(c.value)}`),
+    sql: (c, x) => orNone("c.importance", c.values, x),
   },
   /** `mode` «month» with `value` 1 to 12, or «days» with `value` N: in the next N days, today too. */
   birthday: {

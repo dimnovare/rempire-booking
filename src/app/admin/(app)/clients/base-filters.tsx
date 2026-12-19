@@ -41,8 +41,8 @@ export type Draft = { key: number; kind: CondKind; value: string; mode: string; 
 const START: Partial<Record<CondKind, Partial<CondInput>>> = {
   hasVisits: { value: "yes" },
   visitStatus: { value: "came" },
-  gender: { value: "male" },
-  importance: { value: "gold" },
+  gender: { ids: ["male"] },
+  importance: { ids: ["gold"] },
   birthday: { mode: "month", value: String(new Date().getMonth() + 1) },
   massSent: { value: "yes" },
   noOnline: { value: "yes" },
@@ -240,15 +240,19 @@ function CondFields({ d, set, options }: { d: Draft; set: (patch: Partial<Draft>
       return <TickPop name={name} word={pickedWord(name, B.pick, d.ids, options.staff)} options={options.staff} picked={d.ids} onChange={(ids) => set({ ids })} />;
     case "services":
       return <TickPop name={name} word={d.ids.length ? B.servicesN(d.ids.length) : B.pickServices} options={options.services} picked={d.ids} onChange={(ids) => set({ ids })} />;
-    case "gender":
-      return pick(name, d.value, [["male", K.genders.male] as const, ["female", K.genders.female] as const, ["none", K.genders.none] as const], (value) => set({ value }));
+    case "gender": {
+      const genders: PickOption[] = (["male", "female", "none"] as const).map((g) => ({ id: g, name: K.genders[g] }));
+      return <TickPop name={name} word={pickedWord(name, B.pick, d.ids, genders)} options={genders} picked={d.ids} onChange={(ids) => set({ ids })} />;
+    }
     case "category": {
       // a category that is picked but no client carries any more still shows as picked
       const labels: PickOption[] = [...options.labels, ...d.ids.filter((l) => !options.labels.includes(l))].map((l) => ({ id: l, name: l }));
       return <TickPop name={name} word={pickedWord(name, B.pick, d.ids, labels)} options={labels} picked={d.ids} onChange={(ids) => set({ ids })} />;
     }
-    case "importance":
-      return pick(name, d.value, [["gold", K.classes.gold] as const, ["silver", K.classes.silver] as const, ["bronze", K.classes.bronze] as const, ["none", K.classes.none] as const], (value) => set({ value }));
+    case "importance": {
+      const classes: PickOption[] = (["gold", "silver", "bronze", "none"] as const).map((k) => ({ id: k, name: K.classes[k] }));
+      return <TickPop name={name} word={pickedWord(name, B.pick, d.ids, classes)} options={classes} picked={d.ids} onChange={(ids) => set({ ids })} />;
+    }
     case "birthday": {
       const month = new Intl.DateTimeFormat(A.intl, { month: "long", timeZone: "UTC" });
       return (

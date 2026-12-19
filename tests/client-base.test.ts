@@ -190,8 +190,8 @@ describe("a condition is cleaned before it asks", () => {
     expect(sql).not.toContain("drop table");
     expect(sql).not.toContain("male");
     expect(sql).not.toContain("VIP");
-    expect(sql).toMatch(/^ and \(\(c\.labels && \$1::text\[\]\) or \(c\.gender = \$2\) or \(.+ >= \$3\)\)\)$/);
-    expect(params).toEqual([[evil, "VIP"], "male", 3]);
+    expect(sql).toMatch(/^ and \(\(c\.labels && \$1::text\[\]\) or \(c\.gender = any\(\$2::text\[\]\)\) or \(.+ >= \$3\)\)\)$/);
+    expect(params).toEqual([[evil, "VIP"], ["male"], 3]);
     expect(condsSql([], "and", x)).toBe("");
     expect(condSql({ kind: "noOnline", value: true }, x)).toBe("c.no_online");
     // the barbers as one list, a placeholder too
@@ -297,6 +297,14 @@ describe("«По клиентам»: each condition on its own", () => {
     expect(await only({ kind: "importance", value: "gold" })).toEqual(["Anna Näidis"]);
     expect(await only({ kind: "importance", value: "silver" })).toEqual(["Eve Sample"]);
     expect(await only({ kind: "importance", value: "none" })).toEqual(["Boris Sample", "Carl Sample", "Dan Sample"]);
+    // several (Dim 19.12.2026): a client with any one of them, «none» being not set
+    expect(await only({ kind: "gender", ids: ["male", "none"] })).toEqual(["Boris Sample", "Carl Sample", "Dan Sample"]);
+    expect(await only({ kind: "gender", ids: ["female", "male", "none"] })).toEqual(["Anna Näidis", "Boris Sample", "Carl Sample", "Dan Sample", "Eve Sample"]);
+    expect(await only({ kind: "importance", ids: ["gold", "silver"] })).toEqual(["Anna Näidis", "Eve Sample"]);
+    expect(await only({ kind: "importance", ids: ["gold", "none"] })).toEqual(["Anna Näidis", "Boris Sample", "Carl Sample", "Dan Sample"]);
+    // an unknown word is left out, not the whole condition; only unknown words is no condition
+    expect(cleanCond({ kind: "gender", ids: ["other", "female"] })).toEqual({ kind: "gender", values: ["female"] });
+    expect(cleanCond({ kind: "importance", ids: ["platinum"] })).toBeNull();
   });
 
   it("sold: the «Продано» column", async () => {
