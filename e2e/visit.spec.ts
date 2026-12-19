@@ -140,6 +140,22 @@ test.describe("the visit window on a wide screen", () => {
     await log.getByRole("button", { name: W.hide }).click();
     await expect(log).toHaveCount(0);
 
+    // «Отправить напоминание сейчас» (the test run: e2e has no ALLOW_INDEXING, src/lib/remind-now.ts): the visit
+    // is 74 days away, far past the cron's 48 hours, and its SMS reminder still goes at once; it is then in the list,
+    // and a second press says it has gone already
+    await left.getByRole("button", { name: W.tiles.notify }).click();
+    const notify = left.getByRole("region", { name: W.tiles.notify });
+    await expect(notify).toContainText(W.remindNowHint);
+    await notify.getByRole("button", { name: W.remindNow }).click();
+    await expect(notify.getByRole("status")).toHaveText(W.remindSent("SMS"));
+    await expect(notify.locator(".vw-list li", { hasText: A.clients.card.kinds.reminder })).toContainText(A.clients.card.statuses.sent);
+    const remindShot = await page.screenshot({ path: path.join(OUT, "screens", "pc-visit-remind.png") });
+    await test.info().attach("pc-visit-remind", { body: remindShot, contentType: "image/png" });
+    await notify.getByRole("button", { name: W.remindNow }).click();
+    await expect(notify.getByRole("status")).toHaveText(W.remindNo.sent);
+    await notify.getByRole("button", { name: W.hide }).click();
+    await expect(notify).toHaveCount(0);
+
     /* ---- a second service: the window is changed, «Сохранить изменения» saves it ---- */
     const pick = mid.getByRole("group", { name: A.visit.services, exact: true }).getByRole("button", { pressed: false }).first();
     const name = (await pick.locator(".n").innerText()).trim();

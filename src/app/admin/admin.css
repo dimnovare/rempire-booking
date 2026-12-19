@@ -2383,6 +2383,11 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .vw-slide-head h3, .vw-h { font: 500 14px/20px var(--body); }
 @keyframes vw-in { from { transform: translateX(-12px); opacity: 0; } }
 .vw-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+/* «Отправить напоминание сейчас»: the test run only (src/lib/remind-now.ts) */
+.vw-remind { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin: 4px 0 12px; }
+/* the left column is 228px: the label wraps inside the button instead of running past its edges */
+.vw-remind .adm-btn { width: 100%; min-height: 44px; padding: 8px 12px; white-space: normal; line-height: 1.3; }
+.vw-remind p { margin: 0; }
 .vw-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #fff; overflow-wrap: anywhere; }
 .vw-right .vw-list li { padding: 8px 10px; background: #f7f9fc; }
 .vw-pair { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }

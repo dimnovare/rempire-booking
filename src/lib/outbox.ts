@@ -239,6 +239,17 @@ const REMINDER_MODE = "(case when b.settings->>'client_reminder' in ('sms', 'pus
 // notification, the business's usual time before ($2)
 const PUSH_REMINDER_AT = "a.starts_at - make_interval(mins => coalesce(a.reminder_min, $2::int))";
 
+/**
+ * Where the reminder planners look: the visits whose reminder falls in the
+ * next planAheadHours and that start more than reminderMinLeadMin from now;
+ * or, given `only` (src/lib/remind-now.ts), that one visit while it is still
+ * ahead, whatever its reminder's time. `to` null: no upper bound.
+ */
+function planWindow(now: number, only: string | null): { from: Date; to: Date | null } {
+  if (only) return { from: new Date(now), to: null };
+  return { from: new Date(now + OUTBOX.reminderMinLeadMin * 60_000), to: new Date(now + OUTBOX.planAheadHours * 3_600_000) };
+}
+
 /** The businesses and what «Уведомления» has in force for each. */
 async function businessesWithNotify(q: Querier): Promise<{ id: string; name: string; timezone: string; ns: NotifySettings }[]> {
   const rows = await q<{ id: string; name: string; timezone: string; settings: unknown }>("select id, name, timezone, settings from businesses");
@@ -246,16 +257,18 @@ async function businessesWithNotify(q: Querier): Promise<{ id: string; name: str
 }
 
 /** The same for the clients' notifications: a row per visit that a live phone was turned on for. */
-async function planClientPush(q: Querier, b: { id: string; ns: NotifySettings }, now: number): Promise<{ added: number; cancelled: number }> {
+async function planClientPush(q: Querier, b: { id: string; ns: NotifySettings }, now: number, only: string | null = null): Promise<{ added: number; cancelled: number }> {
   const on = sends(b.ns, "reminder", "push");
+  const w = planWindow(now, only);
   const cancelled = await q<{ id: string }>(
     `update notifications n set status = 'cancelled', locked_until = null
        from appointments a, clients c
       where n.appointment_id = a.id and c.id = a.client_id and a.business_id = $1 and n.kind = 'client_reminder' and n.status = 'queued'
+        and ($4::uuid is null or a.id = $4::uuid)
         and (not $3::boolean or a.status not in ('booked', 'pending') or ${PLANNED_AT} is distinct from ${PUSH_REMINDER_AT}
              or ${refusesSql("c", "push", "reminder")})
       returning n.id`,
-    [b.id, b.ns.base.reminder_min, on],
+    [b.id, b.ns.base.reminder_min, on, only],
   );
   if (!on) return { added: 0, cancelled: cancelled.length };
   const added = await q<{ id: string }>(
@@ -273,30 +286,33 @@ async function planClientPush(q: Querier, b: { id: string; ns: NotifySettings },
         and ${takesSql("c", "push", "reminder")}
         and exists (select 1 from client_push_subscriptions p where p.appointment_id = a.id and p.retired_at is null)
         and a.starts_at > $3
-        and ${PUSH_REMINDER_AT} < $4
+        and ($4::timestamptz is null or ${PUSH_REMINDER_AT} < $4)
+        and ($5::uuid is null or a.id = $5::uuid)
         and not exists (select 1 from notifications n
                          where n.appointment_id = a.id and n.kind = 'client_reminder'
                            and n.status <> 'cancelled' and ${PLANNED_AT} = ${PUSH_REMINDER_AT})
      returning id`,
-    [b.id, b.ns.base.reminder_min, new Date(now + OUTBOX.reminderMinLeadMin * 60_000), new Date(now + OUTBOX.planAheadHours * 3_600_000)],
+    [b.id, b.ns.base.reminder_min, w.from, w.to, only],
   );
   return { added: added.length, cancelled: cancelled.length };
 }
 
 /** Bring the queued reminders in line with the visits and with «Уведомления». */
-export async function planReminders(q: Querier, now = Date.now()): Promise<{ added: number; cancelled: number }> {
+export async function planReminders(q: Querier, now = Date.now(), only: string | null = null): Promise<{ added: number; cancelled: number }> {
   let added = 0;
   let cancelled = 0;
+  const w = planWindow(now, only);
   for (const b of await businessesWithNotify(q)) {
     const on = sends(b.ns, "reminder", "sms");
     const gone = await q<{ id: string }>(
       `update notifications n set status = 'cancelled', locked_until = null
          from appointments a, clients c
         where n.appointment_id = a.id and c.id = a.client_id and a.business_id = $1 and n.kind = 'reminder' and n.status = 'queued'
+          and ($3::uuid is null or a.id = $3::uuid)
           and (not $2::boolean or a.status not in ('booked', 'pending') or a.reminder_min is null or ${PLANNED_AT} is distinct from ${REMINDER_AT}
                or ${refusesSql("c", "sms", "reminder")})
         returning n.id`,
-      [b.id, on],
+      [b.id, on, only],
     );
     cancelled += gone.length;
     if (on) {
@@ -314,16 +330,17 @@ export async function planReminders(q: Querier, now = Date.now()): Promise<{ add
           where a.business_id = $1 and a.status in ('booked', 'pending') and a.reminder_min is not null
             and c.phone_e164 is not null and ${takesSql("c", "sms", "reminder")}
             and a.starts_at > $2
-            and ${REMINDER_AT} < $3
+            and ($3::timestamptz is null or ${REMINDER_AT} < $3)
+            and ($4::uuid is null or a.id = $4::uuid)
             and not exists (select 1 from notifications n
                              where n.appointment_id = a.id and n.kind = 'reminder'
                                and n.status <> 'cancelled' and ${PLANNED_AT} = ${REMINDER_AT})
          returning id`,
-        [b.id, new Date(now + OUTBOX.reminderMinLeadMin * 60_000), new Date(now + OUTBOX.planAheadHours * 3_600_000)],
+        [b.id, w.from, w.to, only],
       );
       added += rows.length;
     }
-    const push = await planClientPush(q, b, now);
+    const push = await planClientPush(q, b, now, only);
     added += push.added;
     cancelled += push.cancelled;
   }
@@ -339,9 +356,10 @@ export async function planReminders(q: Querier, now = Date.now()): Promise<{ add
  * address learns of a visit it was not told about (as src/lib/booking.ts
  * queueChangeLetter).
  */
-export async function planEmailReminders(q: Querier, now = Date.now()): Promise<{ added: number; cancelled: number }> {
+export async function planEmailReminders(q: Querier, now = Date.now(), only: string | null = null): Promise<{ added: number; cancelled: number }> {
   let added = 0;
   let cancelled = 0;
+  const w = planWindow(now, only);
   for (const b of await businessesWithNotify(q)) {
     // the type and its e-mail channel (email_reminder_on); the lead is each visit's own
     const on = sends(b.ns, "reminder", "email");
@@ -350,10 +368,11 @@ export async function planEmailReminders(q: Querier, now = Date.now()): Promise<
          from appointments a, clients c
         where n.appointment_id = a.id and c.id = a.client_id and a.business_id = $1
           and n.kind = 'reminder_email' and n.status = 'queued'
+          and ($3::uuid is null or a.id = $3::uuid)
           and (not $2::boolean or a.status not in ('booked', 'pending') or a.reminder_min is null or ${PLANNED_AT} is distinct from ${REMINDER_AT}
                or ${refusesSql("c", "email", "reminder")})
         returning n.id`,
-      [b.id, on],
+      [b.id, on, only],
     );
     cancelled += gone.length;
     if (!on) continue;
@@ -369,14 +388,16 @@ export async function planEmailReminders(q: Querier, now = Date.now()): Promise<
         where a.business_id = $1 and a.status in ('booked', 'pending') and a.reminder_min is not null
           and ${takesSql("c", "email", "reminder")}
           and a.starts_at > $2
-          and ${REMINDER_AT} < $3
-          -- booked after its time: the confirmation (queued with the booking) has just told
-          and conf.created_at < ${REMINDER_AT}
+          and ($3::timestamptz is null or ${REMINDER_AT} < $3)
+          and ($4::uuid is null or a.id = $4::uuid)
+          -- booked after its time: the confirmation (queued with the booking) has just told; the test button
+          -- (only, src/lib/remind-now.ts) sends it anyway, as it is asked to
+          and ($4::uuid is not null or conf.created_at < ${REMINDER_AT})
           and not exists (select 1 from notifications n
                            where n.appointment_id = a.id and n.kind = 'reminder_email'
                              and n.status <> 'cancelled' and ${PLANNED_AT} = ${REMINDER_AT})
        returning id`,
-      [b.id, new Date(now + OUTBOX.reminderMinLeadMin * 60_000), new Date(now + OUTBOX.planAheadHours * 3_600_000)],
+      [b.id, w.from, w.to, only],
     );
     added += rows.length;
   }

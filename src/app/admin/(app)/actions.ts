@@ -25,6 +25,7 @@ import {
 import { requireAdmin } from "@/lib/auth/current";
 import { can } from "@/lib/auth/rights";
 import { query } from "@/lib/db";
+import { remindNow, type RemindNow } from "@/lib/remind-now";
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v));
 const str = (v: unknown) => (v == null ? null : String(v));
@@ -120,6 +121,19 @@ export async function setVisitStatus(id: string, status: string, confirmed?: boo
 export async function visitWindowAction(id: string): Promise<VisitExtras | null> {
   const { user, business } = await requireAdmin();
   return visitExtras(query, business, user, String(id ?? ""));
+}
+
+/**
+ * «Отправить напоминание сейчас» (the test run only, src/lib/remind-now.ts):
+ * this visit's reminder at once, for a login that may open the visit; then
+ * the window's data again, so its list shows what went.
+ */
+export async function remindNowAction(id: string): Promise<{ result: RemindNow; extras: VisitExtras | null }> {
+  const { user, business } = await requireAdmin();
+  const visit = String(id ?? "");
+  if (!(await visitExtras(query, business, user, visit))) return { result: { ok: false, code: "gone" }, extras: null };
+  const result = await remindNow(query, business.id, visit);
+  return { result, extras: await visitExtras(query, business, user, visit) };
 }
 
 export async function findClients(text: string): Promise<ClientHit[]> {

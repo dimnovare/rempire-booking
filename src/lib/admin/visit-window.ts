@@ -31,6 +31,7 @@
 import { can, canGroup, historyFrom, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { Querier } from "../db";
+import { testRun } from "../test-run";
 import { localParts, startOfDay, todayIn } from "../tz";
 import { listComments, SHOWN_KIND_SQL, type ClientComment } from "./client-card";
 import { clientSeen } from "./client-scope";
@@ -76,10 +77,12 @@ export type VisitExtras = {
   log: WindowLog[];
   messages: WindowMessage[];
   client: WindowClient | null;
+  /** «Отправить напоминание сейчас» is drawn: the test run only (src/lib/remind-now.ts) */
+  remindNow: boolean;
 };
 
 // the outbox kinds that are a message to the client about a visit (as the card's «Сообщения»)
-const ABOUT_VISIT = ["confirmation", "reminder", "client_reminder", "moved", "cancelled"];
+const ABOUT_VISIT = ["confirmation", "reminder", "reminder_email", "client_reminder", "moved", "cancelled"];
 const LOG_MAX = 100;
 const ms = (v: unknown) => (v instanceof Date ? v.getTime() : Date.parse(String(v)));
 const dayNo = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
@@ -148,6 +151,7 @@ export async function visitExtras(q: Querier, business: Business, who: Holder, i
     })),
     messages: messages.map((m) => ({ id: m.id, kind: m.kind, channel: m.channel, status: m.status, at: ms(m.sent_at ?? m.send_at) })),
     client: await clientPart(q, business, who, id, v.client_id, ms(v.starts_at), now),
+    remindNow: testRun(),
   };
 }
 

@@ -53,7 +53,7 @@ import type { Locale } from "@/lib/i18n";
 import { euroText } from "@/lib/money";
 import { Ava, BinIcon, CaretIcon, PencilIcon, PlusIcon } from "../icons";
 import { useA } from "../lang";
-import { cancelVisit, setVisitStatus, updateVisit, visitWindowAction } from "./actions";
+import { cancelVisit, remindNowAction, setVisitStatus, updateVisit, visitWindowAction } from "./actions";
 import { addCommentAction } from "./clients/actions";
 import { useFrame } from "./frame";
 import { findProductsAction, sellAction, type FrameProduct } from "./frame-actions";
@@ -178,6 +178,8 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [warn, setWarn] = useState<string | null>(null);
+  // «Отправить напоминание сейчас» (the test run only, src/lib/remind-now.ts): its answer under the button
+  const [remind, setRemind] = useState<{ busy: boolean; say: string }>({ busy: false, say: "" });
 
   // what the columns show beside the visit, read when the window opens and again after a change here
   const [extras, setExtras] = useState<VisitExtras | "failed" | null>(null);
@@ -199,6 +201,25 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
   const changed = () => {
     setAgain((n) => n + 1);
     onChanged?.();
+  };
+  const sendReminder = async () => {
+    setRemind({ busy: true, say: "" });
+    const r = await remindNowAction(v.id).catch(() => null);
+    if (r?.extras) setExtras(r.extras);
+    const res = r?.result;
+    const names = (cs: string[]) => cs.map((c) => A.clients.card.channels[c] ?? c).join(", ");
+    const say = !res
+      ? A.error
+      : !res.ok
+        ? (W.remindNo[res.code] ?? A.error)
+        : [
+            res.went.length ? W.remindSent(names(res.went)) : "",
+            res.logged.length ? W.remindLogged(names(res.logged)) : "",
+            res.failed.length ? W.remindFailed(names(res.failed)) : "",
+          ]
+            .filter(Boolean)
+            .join(" ") || A.error;
+    setRemind({ busy: false, say });
   };
 
   // Escape closes a menu first, then the whole window, without asking (as the tool we follow: VwFrame)
@@ -427,6 +448,15 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
             {tile === "notify" && (
               <>
                 <p>{v.reminder ? W.reminderOn : W.reminderOff}</p>
+                {x?.remindNow && !gone && (
+                  <div className="vw-remind">
+                    <button type="button" className="adm-btn adm-btn-line" disabled={remind.busy} onClick={sendReminder}>
+                      {W.remindNow}
+                    </button>
+                    <p className="vw-dim">{W.remindNowHint}</p>
+                    {remind.say && <p role="status">{remind.say}</p>}
+                  </div>
+                )}
                 {!x ? (
                   <p className="vw-dim">{extras === "failed" ? A.error : A.loading}</p>
                 ) : x.messages.length ? (
