@@ -2100,6 +2100,9 @@ export const et: typeof ru = {
     badTime: (days: number) => `Kontrollige päeva ja kellaaega: mitte tulevikus ja mitte varem kui ${days} ${pl(days, "päev", "päeva")} tagasi.`,
     needSeller: "Valige, kes müüs.",
     needProduct: "Leidke toode.",
+    addMore: "Veel üks toode",
+    items: (n: number) => `${n} ${pl(n, "toode", "toodet")}`,
+    remove: (name: string) => `Eemalda: ${name}`,
   },
 
   /** «Müügiprotsent» (round 20, board 5): each barber's own % on the products he sells to a client, from a day on. */

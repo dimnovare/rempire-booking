@@ -6,6 +6,12 @@
  * with «Клиенту | Себе» next to the price it changes, his share before he
  * sells, and the one big button.
  *
+ * Several products in one sale (Dim, 19.12.2026, boards «Several products
+ * in one sale» and «Клиенту / Себе», A): each scan or tap adds a line (the
+ * same barcode again is one more of it), «Клиенту | Себе» on top is for the
+ * whole sale, and the one button sells all of it; «Отменить» takes it all
+ * back. Scanning, the search and the photo stay on screen for the next one.
+ *
  * A sale never goes twice and is never lost on a bad connection: its `ref`
  * is made here first and kept on this phone until the server has it, and
  * the server treats the same ref as the same sale. A sale that could not be
@@ -22,9 +28,12 @@ import { Ic } from "./icons";
 import { Scanner, shrinkPhoto } from "./scanner";
 
 type Mode = "client" | "self";
-type Today = { ref: string; name: string; qty: number; mode: string; totalCents: number; commissionCents: number; status: string; sync: string; noPurchase: boolean; at: string; reversal: boolean };
-/** `shareCents`: his share as the card showed it (the server counts the real one); none in a sale kept before 25.11. */
-type Pending = { ref: string; productId: string; variant: string; mode: Mode; qty: number; expectCents: number; name: string; totalCents: number; at: number; shareCents?: number };
+type Today = { ref: string; lines: { name: string; qty: number }[]; mode: string; totalCents: number; commissionCents: number; status: string; sync: string; noPurchase: boolean; at: string; reversal: boolean };
+type PendingLine = { productId: string; variant: string; qty: number; expectCents: number; name: string };
+/** `shareCents`: his share as the screen showed it (the server counts the real one); none in a sale kept before 25.11. */
+type Pending = { ref: string; mode: Mode; lines: PendingLine[]; totalCents: number; at: number; shareCents?: number };
+/** A product in the sale being made, and how many. */
+type Line = { p: SellProduct; qty: number };
 type Look = "idle" | "looking" | "photo" | "shop_down" | "empty" | "photo_none" | "not_found" | "photo_pick";
 type Msg = { kind: "ok" | "bad" | "wait"; text: string };
 
@@ -35,7 +44,13 @@ const TICK = 5_000;
 function readPending(staffId: string): Pending[] {
   try {
     const v = JSON.parse(window.localStorage.getItem(keyOf(staffId)) ?? "[]");
-    return Array.isArray(v) ? v.filter((p) => p && typeof p.ref === "string") : [];
+    if (!Array.isArray(v)) return [];
+    return v
+      .filter((p) => p && typeof p.ref === "string")
+      .map((p) =>
+        // kept before 19.12: one product, no lines
+        Array.isArray(p.lines) ? p : { ref: p.ref, mode: p.mode, lines: [{ productId: p.productId, variant: p.variant, qty: p.qty, expectCents: p.expectCents, name: p.name }], totalCents: p.totalCents, at: p.at, shareCents: p.shareCents },
+      );
   } catch {
     return [];
   }
@@ -57,6 +72,9 @@ function newRef(): string {
 }
 
 const unitOf = (p: SellProduct, mode: Mode) => (mode === "client" ? p.clientCents : p.selfCents);
+const sameProduct = (a: SellProduct, b: SellProduct) => a.productId === b.productId && a.variant === b.variant;
+/** «Matte Paste × 2», or the count of products for a sale of several. */
+const lineText = (l: { name: string; qty: number }) => `${l.name} × ${l.qty}`;
 
 export function SellView({
   staffId,
@@ -83,8 +101,7 @@ export function SellView({
   const [q, setQ] = useState("");
   const [found, setFound] = useState<SellProduct[]>([]);
   const [look, setLook] = useState<Look>("idle");
-  const [pick, setPick] = useState<SellProduct | null>(null);
-  const [qty, setQty] = useState(1);
+  const [lines, setLines] = useState<Line[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg | null>(null);
   const [scan, setScan] = useState(false);
@@ -108,20 +125,22 @@ export function SellView({
 
   /** "ok" when the server has it, "keep" to try again later, or what went wrong (the sale is dropped). */
   const send = useCallback(
-    async (p: Pending): Promise<"ok" | "keep" | { text: string; unitCents?: number }> => {
+    async (p: Pending): Promise<"ok" | "keep" | { text: string; unitCents?: number; line?: number }> => {
       if (flying.current.has(p.ref)) return "keep";
       flying.current.add(p.ref);
       try {
-        const r = await sellAction({ ref: p.ref, productId: p.productId, variant: p.variant, mode: p.mode, qty: p.qty, expectCents: p.expectCents });
+        const r = await sellAction({ ref: p.ref, mode: p.mode, lines: p.lines.map(({ productId, variant, qty, expectCents }) => ({ productId, variant, qty, expectCents })) });
         if (r.ok) {
           drop(p.ref);
           return "ok";
         }
         if (r.code === "shop_down") return "keep";
         drop(p.ref);
-        if (r.code === "price_changed") return { text: S.priceChanged(euroText(r.unitCents)), unitCents: r.unitCents };
-        if (r.code === "no_purchase_price") return { text: S.noPurchaseHint };
-        if (r.code === "not_found") return { text: S.notFound };
+        // in a sale of several, the product it is about first
+        const of = (text: string) => (p.lines.length > 1 && r.line != null && p.lines[r.line] ? `${p.lines[r.line].name}: ${text}` : text);
+        if (r.code === "price_changed") return { text: of(S.priceChanged(euroText(r.unitCents))), unitCents: r.unitCents, line: r.line ?? 0 };
+        if (r.code === "no_purchase_price") return { text: of(S.noPurchaseHint) };
+        if (r.code === "not_found") return { text: of(S.notFound) };
         return { text: B.error };
       } catch {
         // no answer: offline, or the server is restarting; the ref keeps it one sale
@@ -175,11 +194,18 @@ export function SellView({
     return () => window.clearTimeout(t);
   }, [q]);
 
+  /** Into the sale: a new line, or one more of a product already in it (the same barcode twice is 2). */
   const choose = (p: SellProduct) => {
-    setPick(p);
-    setQty(1);
+    setLines((ls) => (ls.some((l) => sameProduct(l.p, p)) ? ls.map((l) => (sameProduct(l.p, p) ? { ...l, qty: Math.min(maxQty, l.qty + 1) } : l)) : [...ls, { p, qty: 1 }]));
     setMsg(null);
+    // the list it came from goes: the sale is what the screen shows now, and the next scan or search is ready
+    seq.current++;
+    setQ("");
+    setFound([]);
+    setLook("idle");
   };
+  const setQtyOf = (p: SellProduct, qty: number) => setLines((ls) => ls.map((l) => (sameProduct(l.p, p) ? { ...l, qty: Math.max(1, Math.min(maxQty, qty)) } : l)));
+  const removeLine = (p: SellProduct) => setLines((ls) => ls.filter((l) => !sameProduct(l.p, p)));
 
   const onCode = async (code: string) => {
     setScan(false);
@@ -196,15 +222,12 @@ export function SellView({
       setFound([]);
       return setLook("not_found");
     }
-    setFound(r.items);
-    setLook("idle");
     choose(r.items[0]);
   };
 
   const onPhoto = async (f: File | undefined) => {
     if (!f) return;
     setQ("");
-    setPick(null);
     // the last photo's (or search's) products go: under «По фото не нашлось» they could be sold by mistake (e2e/app.spec.ts, 18.12.2026)
     setFound([]);
     const n = ++seq.current;
@@ -222,12 +245,23 @@ export function SellView({
 
   /* ---------- the sale ---------- */
 
-  const unit = pick ? unitOf(pick, mode) : null;
-  const share = pick && mode === "client" ? Math.round(qty * pick.shareCents) : 0;
+  const units = lines.map((l) => unitOf(l.p, mode));
+  const ready = lines.length > 0 && units.every((u) => u != null);
+  const total = lines.reduce((n, l, i) => n + (units[i] ?? 0) * l.qty, 0);
+  const share = mode === "client" ? lines.reduce((n, l) => n + Math.round(l.qty * l.p.shareCents), 0) : 0;
+  const count = lines.reduce((n, l) => n + l.qty, 0);
 
   const sell = async () => {
-    if (!pick || unit == null) return;
-    const p: Pending = { ref: newRef(), productId: pick.productId, variant: pick.variant, mode, qty, expectCents: unit, name: pick.title, totalCents: unit * qty, at: Date.now(), shareCents: share };
+    if (!ready) return;
+    const sold = lines;
+    const p: Pending = {
+      ref: newRef(),
+      mode,
+      lines: sold.map((l, i) => ({ productId: l.p.productId, variant: l.p.variant, qty: l.qty, expectCents: units[i]!, name: l.p.title })),
+      totalCents: total,
+      at: Date.now(),
+      shareCents: share,
+    };
     const list = [...readPending(staffId), p];
     writePending(staffId, list);
     setPending(list);
@@ -235,20 +269,26 @@ export function SellView({
     setMsg(null);
     const r = await send(p);
     setBusy(false);
+    // one product as before: «Продано: Matte Paste × 2»; several: «Продано: 3 товара · 71,70 €»
+    const what = sold.length === 1 ? lineText({ name: sold[0].p.title, qty: sold[0].qty }) : `${S.items(count)} · ${euroText(total)}`;
     if (r === "ok") {
-      setMsg({ kind: "ok", text: `${mode === "client" ? S.sold : S.taken}: ${pick.title} × ${qty}` });
-      setPick(null);
+      setMsg({ kind: "ok", text: `${mode === "client" ? S.sold : S.taken}: ${what}` });
+      setLines([]);
       return;
     }
     if (r === "keep") {
       // not an error: it is kept here and goes by itself
-      setMsg({ kind: "wait", text: `${pick.title} × ${qty}: ${S.waiting}` });
-      setPick(null);
+      setMsg({ kind: "wait", text: `${what}: ${S.waiting}` });
+      setLines([]);
       return;
     }
     setMsg({ kind: "bad", text: r.text });
-    // a new price: the card shows it, and the next tap is a new sale at that price
-    if (r.unitCents != null) setPick({ ...pick, ...(mode === "client" ? { clientCents: r.unitCents } : { selfCents: r.unitCents }) });
+    // a new price: the line shows it, and the next tap is a new sale at that price
+    const moved = r.line != null ? sold[r.line] : undefined;
+    if (r.unitCents != null && moved) {
+      const np = { ...moved.p, ...(mode === "client" ? { clientCents: r.unitCents } : { selfCents: r.unitCents }) };
+      setLines((ls) => ls.map((l) => (sameProduct(l.p, np) ? { ...l, p: np } : l)));
+    }
   };
 
   const undo = async (ref: string) => {
@@ -288,67 +328,56 @@ export function SellView({
         </p>
       )}
 
-      {pick ? (
-        <section className="bx-sec">
-          <button type="button" className="bx-lnk" style={{ alignSelf: "flex-start" }} onClick={() => setPick(null)}>
-            <Ic name="left" size={16} />
-            {S.change}
-          </button>
-          <div className="adm-card bx-pick">
-            <div className="bx-pick-head">
-              <Thumb src={pick.photo} />
-              <div className="txt">
-                <b>{pick.title}</b>
-                {pick.stock != null && <span className={`bx-tag${pick.stock > 0 ? " ok" : ""}`}>{S.stock(pick.stock)}</span>}
-              </div>
-            </div>
-            {/* «Клиенту | Себе» next to the price it changes */}
-            <div className="adm-field">
-              <span>{S.to}</span>
-              <div className="bx-seg" role="group" aria-label={S.to}>
-                <button type="button" aria-pressed={mode === "client"} onClick={() => setMode("client")}>
-                  {S.client}
-                </button>
-                <button type="button" aria-pressed={mode === "self"} onClick={() => setMode("self")}>
-                  {S.self}
-                </button>
-              </div>
-            </div>
-            {unit == null ? (
-              <p className="adm-err">{S.noPurchaseHint}</p>
-            ) : (
-              <>
-                {mode === "self" && pick.selfNoPurchase && <p className="adm-err">{S.noPurchaseZero}</p>}
-                <div className="bx-qty">
-                  <span>{S.qty}</span>
-                  <div className="bx-stepper" role="group" aria-label={S.qty}>
-                    <button type="button" aria-label={S.less} disabled={qty <= 1} onClick={() => setQty(qty - 1)}>
-                      <Ic name="minus" size={20} />
-                    </button>
-                    <output aria-live="polite">{qty}</output>
-                    <button type="button" aria-label={S.more} disabled={qty >= maxQty} onClick={() => setQty(qty + 1)}>
-                      <Ic name="plus" size={20} />
-                    </button>
-                  </div>
-                </div>
-                <dl className="bx-pay">
-                  <dt>{mode === "client" ? S.clientPays(qty, euroText(unit)) : S.selfPays(qty, euroText(unit))}</dt>
-                  <dd>{euroText(unit * qty)}</dd>
-                  {mode === "client" && (
-                    <>
-                      <dt>{S.share(pct)}</dt>
-                      <dd className="is-ok">{euroText(share)}</dd>
-                    </>
-                  )}
-                </dl>
-              </>
-            )}
+      {lines.length > 0 && (
+        <section className="bx-sec bx-cart" aria-label={S.inSale(count)}>
+          {/* «Клиенту | Себе» for the whole sale, on top (A) */}
+          <div className="bx-seg" role="group" aria-label={S.to}>
+            <button type="button" aria-pressed={mode === "client"} onClick={() => setMode("client")}>
+              {S.client}
+            </button>
+            <button type="button" aria-pressed={mode === "self"} onClick={() => setMode("self")}>
+              {S.self}
+            </button>
           </div>
-          <p className="bx-tip">{S.selfHint(pct)}</p>
+          <div className="adm-card bx-lines">
+            <h2 className="bx-lines-h">{S.inSale(count)}</h2>
+            <ul>
+              {lines.map((l, i) => {
+                const u = units[i];
+                return (
+                  <li key={`${l.p.productId}:${l.p.variant}`} className="bx-line">
+                    <span className="txt">
+                      <b>{l.p.title}</b>
+                      <small className={u == null ? "is-bad" : undefined}>
+                        {u == null
+                          ? S.noPurchase
+                          : [mode === "self" ? (l.p.selfNoPurchase ? S.noPurchaseZero : S.purchase(euroText(u))) : euroText(u), l.p.stock == null ? "" : S.stock(l.p.stock)].filter(Boolean).join(" · ")}
+                      </small>
+                    </span>
+                    <div className="bx-stepper" role="group" aria-label={`${S.qty}: ${l.p.title}`}>
+                      <button type="button" aria-label={`${S.less}: ${l.p.title}`} disabled={l.qty <= 1} onClick={() => setQtyOf(l.p, l.qty - 1)}>
+                        <Ic name="minus" size={18} />
+                      </button>
+                      <output aria-live="polite">{l.qty}</output>
+                      <button type="button" aria-label={`${S.more}: ${l.p.title}`} disabled={l.qty >= maxQty} onClick={() => setQtyOf(l.p, l.qty + 1)}>
+                        <Ic name="plus" size={18} />
+                      </button>
+                    </div>
+                    <button type="button" className="adm-ibtn bx-x" aria-label={S.remove(l.p.title)} onClick={() => removeLine(l.p)}>
+                      <Ic name="x" size={18} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          {units.some((u) => u == null) && <p className="adm-err">{S.noPurchaseHint}</p>}
+          {mode === "self" && <p className="bx-tip">{S.selfHint(pct)}</p>}
         </section>
-      ) : (
+      )}
+
         <section className="bx-sell-find">
-          <button type="button" className="adm-btn adm-btn-lime bx-big" onClick={() => setScan(true)}>
+          <button type="button" className={`adm-btn ${lines.length ? "adm-btn-line" : "adm-btn-lime"} bx-big`} onClick={() => setScan(true)}>
             <Ic name="scan" size={22} />
             {S.scan}
           </button>
@@ -421,7 +450,6 @@ export function SellView({
             </ul>
           )}
         </section>
-      )}
 
       <section className="bx-sec">
         <div className="bx-sec-head">
@@ -438,9 +466,7 @@ export function SellView({
             {waiting.map((p) => (
               <li key={p.ref} className="bx-sale">
                 <span className="txt">
-                  <span className="plain">
-                    {p.name} × {p.qty}
-                  </span>
+                  <Lines lines={p.lines} S={S} />
                   <small>
                     {hm(p.at, tz)} · {B.money.mode[p.mode]}
                     {p.mode === "client" && p.shareCents ? ` · ${S.yours(pct, euroText(p.shareCents))}` : p.mode === "self" ? ` · ${S.selfAt}` : ""}
@@ -459,9 +485,7 @@ export function SellView({
               return (
                 <li key={t.ref} className={`bx-sale${t.status === "undone" ? " is-off" : ""}`}>
                   <span className="txt">
-                    <span className="plain">
-                      {t.name} × {t.qty}
-                    </span>
+                    <Lines lines={t.lines} S={S} />
                     <small>
                       {hm(Date.parse(t.at), tz)} · {B.money.mode[t.mode] ?? t.mode}
                       {t.commissionCents ? ` · ${S.yours(pct, euroText(t.commissionCents))}` : t.mode === "self" ? ` · ${S.selfAt}` : ""}
@@ -497,16 +521,43 @@ export function SellView({
         )}
       </section>
 
-      {pick && unit != null && (
+      {lines.length > 0 && (
         <div className="bx-sell-bar">
-          <button type="button" className="adm-btn adm-btn-lime bx-big" disabled={busy} onClick={() => void sell()}>
-            {mode === "client" ? S.sellFor(euroText(unit * qty)) : S.takeFor(euroText(unit * qty))}
+          {ready && (
+            <p className="bx-sell-sum">
+              <span>{mode === "client" ? S.share(pct) : S.fromMoney}</span>
+              <b className={mode === "client" ? "is-ok" : undefined}>{euroText(mode === "client" ? share : total)}</b>
+            </p>
+          )}
+          <button type="button" className="adm-btn adm-btn-lime bx-big" disabled={busy || !ready} onClick={() => void sell()}>
+            {lines.length === 1
+              ? mode === "client"
+                ? S.sellFor(euroText(total))
+                : S.takeFor(euroText(total))
+              : mode === "client"
+                ? S.sellMany(count, euroText(total))
+                : S.takeMany(count, euroText(total))}
           </button>
         </div>
       )}
 
       {scan && <Scanner onCode={(c) => void onCode(c)} onClose={() => setScan(false)} />}
     </main>
+  );
+}
+
+/** A sale's products under «Сегодня»: «Matte Paste × 2», or «2 товара» with each under it. */
+function Lines({ lines, S }: { lines: { name: string; qty: number }[]; S: ReturnType<typeof useB>["sell"] }) {
+  if (lines.length === 1) return <span className="plain">{lineText(lines[0])}</span>;
+  return (
+    <>
+      <span className="plain">{S.items(lines.reduce((n, l) => n + l.qty, 0))}</span>
+      <span className="bx-sale-lines">
+        {lines.map((l, i) => (
+          <span key={i}>{lineText(l)}</span>
+        ))}
+      </span>
+    </>
   );
 }
 

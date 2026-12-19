@@ -17,7 +17,7 @@
 import { refresh } from "next/cache";
 import { setFavourite, type FavPage } from "@/lib/admin/favourites";
 import { isMonth, monthLoad, type MonthLoad } from "@/lib/admin/month-load";
-import { adminSell, findProducts, SALE_BACK_DAYS } from "@/lib/admin/sale";
+import { adminSellMany, findProducts, SALE_BACK_DAYS } from "@/lib/admin/sale";
 import { serviceList, type ServiceListRow } from "@/lib/admin/services";
 import { listStaff } from "@/lib/admin/staff";
 import { requireAdmin } from "@/lib/auth/current";
@@ -119,38 +119,48 @@ export async function saleFormAction(): Promise<SaleForm> {
   };
 }
 
+/** `line`: which product of the sale the answer is about (counted from 0). */
 export type SaleDone =
   | { ok: true; ref: string; replay: boolean }
   | { ok: false; code: "invalid"; field: string }
-  | { ok: false; code: "not_found" | "shop_down" }
-  | { ok: false; code: "price_changed"; unitCents: number };
+  | { ok: false; code: "not_found" | "shop_down"; line?: number }
+  | { ok: false; code: "price_changed"; unitCents: number; line?: number };
 
-/** One sale, as the barber's own. The form made `ref`: the same tap sent twice is one sale. */
-export async function sellAction(input: { ref: string; staffId: string; productId: string; variant: string; qty: number; expectCents: number; clientId: string | null; at: number | null }): Promise<SaleDone> {
+type SaleLineIn = { productId: string; variant: string; qty: number; expectCents: number };
+
+/**
+ * One sale, as the barber's own: one product, or several (`lines`, the
+ * drawer's list; Dim, 19.12.2026). The form made `ref`: the same tap sent
+ * twice is one sale.
+ */
+export async function sellAction(input: { ref: string; staffId: string; clientId: string | null; at: number | null; lines?: SaleLineIn[] } & Partial<SaleLineIn>): Promise<SaleDone> {
   const { user, business } = await requireAdmin();
   // the day the sale is dated: «today only» refuses an earlier one
   const at = input?.at == null ? Date.now() : Number(input.at);
   const day = Number.isFinite(at) ? localParts(at, business.timezone).date : "";
   if (!can(user, "visit.sell.create", { date: day, today: todayIn(business.timezone) })) return { ok: false, code: "invalid", field: "forbidden" };
   if (!can(user, "journal.staff", { staffId: String(input?.staffId ?? "") })) return { ok: false, code: "invalid", field: "staff" };
-  const r = await adminSell(business, user.id, {
+  const sent: Partial<SaleLineIn>[] = Array.isArray(input?.lines) ? input.lines : [input ?? {}];
+  const r = await adminSellMany(business, user.id, {
     ref: String(input?.ref ?? ""),
     staffId: String(input?.staffId ?? ""),
-    productId: String(input?.productId ?? ""),
-    variant: String(input?.variant ?? ""),
-    qty: Number(input?.qty),
-    expectCents: Number.isFinite(Number(input?.expectCents)) ? Number(input.expectCents) : null,
+    lines: sent.slice(0, SALES.maxLines + 1).map((l) => ({
+      productId: String(l?.productId ?? ""),
+      variant: String(l?.variant ?? ""),
+      qty: Number(l?.qty),
+      expectCents: Number.isFinite(Number(l?.expectCents)) ? Number(l?.expectCents) : null,
+    })),
     clientId: input?.clientId == null ? null : String(input.clientId),
     at: input?.at == null ? null : Number(input.at),
   });
   if (r.ok) {
     refresh();
-    return { ok: true, ref: r.sale.ref, replay: r.replay === true };
+    return { ok: true, ref: r.sales[0].saleRef, replay: r.replay === true };
   }
-  if (r.code === "price_changed") return { ok: false, code: "price_changed", unitCents: r.unitCents };
+  if (r.code === "price_changed") return { ok: false, code: "price_changed", unitCents: r.unitCents, line: r.line };
   if (r.code === "invalid") return { ok: false, code: "invalid", field: r.field };
   // a sale to a client never needs a purchase price
-  return { ok: false, code: r.code === "not_found" ? "not_found" : "shop_down" };
+  return { ok: false, code: r.code === "not_found" ? "not_found" : "shop_down", line: "line" in r ? r.line : undefined };
 }
 
 /* ---------- «Список услуг» ---------- */

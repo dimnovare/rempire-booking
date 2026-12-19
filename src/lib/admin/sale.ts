@@ -11,7 +11,7 @@
  */
 import type { Business } from "../availability";
 import { query } from "../db";
-import { recordSale, type SellResult } from "../sales";
+import { recordSales, type SellLine, type SellManyResult, type SellResult } from "../sales";
 import { searchProducts, lookupBarcode, type ShopProduct } from "../shop";
 import { isUuid } from "./visits";
 
@@ -39,7 +39,21 @@ export type AdminSellInput = {
 
 export type AdminSellResult = SellResult | { ok: false; code: "invalid"; field: "staff" | "at" };
 
+/** Several products in one sale (Dim, 19.12.2026): the drawer's list. Always to a client. */
+export type AdminSellManyInput = Omit<AdminSellInput, "productId" | "variant" | "qty" | "expectCents"> & { lines: SellLine[] };
+export type AdminSellManyResult = SellManyResult | { ok: false; code: "invalid"; field: "staff" | "at" };
+
 export async function adminSell(business: Business, actorUserId: string, input: AdminSellInput, now = Date.now(), env: Env = process.env): Promise<AdminSellResult> {
+  const { productId, variant, qty, expectCents, ...rest } = input;
+  const r = await adminSellMany(business, actorUserId, { ...rest, lines: [{ productId, variant, qty, expectCents: expectCents ?? null }] }, now, env);
+  if (r.ok) return r.replay ? { ok: true, sale: r.sales[0], replay: true } : { ok: true, sale: r.sales[0] };
+  if (r.code === "invalid") return { ok: false, code: "invalid", field: r.field } as AdminSellResult;
+  if (r.code === "price_changed") return { ok: false, code: "price_changed", unitCents: r.unitCents };
+  return { ok: false, code: r.code };
+}
+
+/** The front desk's sale of one or more products, as the barber's own (recordSales). */
+export async function adminSellMany(business: Business, actorUserId: string, input: AdminSellManyInput, now = Date.now(), env: Env = process.env): Promise<AdminSellManyResult> {
   const staffId = String(input.staffId ?? "");
   if (!isUuid(staffId)) return { ok: false, code: "invalid", field: "staff" };
   const [barber] = await query<{ id: string }>("select id from staff where id = $1 and business_id = $2 and active", [staffId, business.id]);
@@ -48,14 +62,7 @@ export async function adminSell(business: Business, actorUserId: string, input: 
   const at = input.at == null ? now : Number(input.at);
   if (!Number.isFinite(at) || at > now + AHEAD_MS || at < now - SALE_BACK_DAYS * DAY) return { ok: false, code: "invalid", field: "at" };
 
-  return recordSale(
-    business,
-    barber.id,
-    actorUserId,
-    { ref: input.ref, productId: input.productId, variant: input.variant, mode: "client", qty: input.qty, expectCents: input.expectCents ?? null, clientId: input.clientId ?? null },
-    Math.min(at, now),
-    env,
-  );
+  return recordSales(business, barber.id, actorUserId, { ref: input.ref, mode: "client", lines: input.lines, clientId: input.clientId ?? null }, Math.min(at, now), env);
 }
 
 /** A line of digits (spaces and dashes aside) long enough to be a barcode. */

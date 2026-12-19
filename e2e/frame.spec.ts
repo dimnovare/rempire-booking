@@ -396,12 +396,28 @@ test.describe("the frame", () => {
       await expect(found).toContainText(PRODUCT);
       await expect(found).toContainText("24,90 €");
       await expect(found).toContainText(S.stock(12));
-      // and by its barcode
+      // and by its barcode (the desk's scanner types it): one product goes straight into the sale, the search empties for the next
       await drawer.getByPlaceholder(S.search).fill("2000000000015");
-      await expect(found).toHaveCount(1);
-      await expect(found).toContainText(PRODUCT);
-      await found.click();
-      await drawer.getByRole("button", { name: S.more }).click();
+      const lines = drawer.locator(".dw-lines > li");
+      await expect(lines).toHaveCount(1);
+      await expect(lines.first()).toContainText(PRODUCT);
+      await expect(drawer.getByPlaceholder(S.search)).toHaveValue("");
+      await expect(drawer.getByText(S.addMore, { exact: true })).toBeVisible();
+      // the same barcode again is one more of it, not a second line (Dim, 19.12.2026)
+      await drawer.getByPlaceholder(S.search).fill("2000000000015");
+      await expect(lines).toHaveCount(1);
+      await expect(lines.first().locator(".dw-qty b")).toHaveText("2");
+      await expect(drawer.locator(".dw-total b")).toHaveText("49,80 €");
+      // a second product by its name is its own line; the sum and the 17 % are of both; × takes it out again
+      await drawer.getByPlaceholder(S.search).fill("beard oil");
+      await drawer.getByRole("list", { name: S.product }).getByRole("button", { name: /Beard Oil/ }).click();
+      await expect(lines).toHaveCount(2);
+      await expect(drawer.locator(".dw-total b")).toHaveText("71,70 €");
+      await expect(drawer.locator(".dw-total small")).toHaveText(S.share("17 %", "12,19 €"));
+      // the wide drawer's own compact size (32 px, as its other steps)
+      for (const b of await drawer.locator(".dw-lines button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(32);
+      await drawer.getByRole("button", { name: S.remove("Demo Beard Co Beard Oil Cedar 30 ml") }).click();
+      await expect(lines).toHaveCount(1);
       await expect(drawer.locator(".dw-total b")).toHaveText("49,80 €");
       // the barber's 17 % of the regular price with VAT (Renat, 18.11)
       await expect(drawer.locator(".dw-total small")).toHaveText(S.share("17 %", "8,47 €"));

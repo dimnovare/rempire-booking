@@ -429,8 +429,6 @@ export const et: Copy = {
     qty: "Kogus",
     less: "Vähem",
     more: "Rohkem",
-    clientPays: (n: number, unit: string) => `Klient maksab, ${n} × ${unit}`,
-    selfPays: (n: number, unit: string) => `Endale, ${n} × ${unit}`,
     share: (pct: string) => `Sinu ${pct}`,
     selfHint: (pct: string) => `«Endale»: sisseostuhinnaga koos käibemaksuga, sinu ${pct} ei lisandu.`,
     selfAt: "sisseostuhinnaga",
@@ -449,7 +447,13 @@ export const et: Copy = {
     count: (n: number) => `${n} ${pl(n, "müük", "müüki")}`,
     dayShare: (pct: string) => `Sinu ${pct} täna`,
     toMoney: "Minu arveldus",
-    change: "Muu toode",
+    inSale: (n: number) => `Selles müügis · ${n} ${pl(n, "toode", "toodet")}`,
+    items: (n: number) => `${n} ${pl(n, "toode", "toodet")}`,
+    sellMany: (n: number, sum: string) => `Müü ${n} ${pl(n, "toode", "toodet")} ${sum} eest`,
+    takeMany: (n: number, sum: string) => `Võta endale ${n} ${pl(n, "toode", "toodet")} ${sum} eest`,
+    fromMoney: "Arvestatakse maha «Minu arveldusest»",
+    purchase: (sum: string) => `${sum} sisseost`,
+    remove: (name: string) => `Eemalda: ${name}`,
   },
 
   money: {

@@ -476,8 +476,6 @@ export const ru = {
     qty: "Сколько",
     less: "Меньше",
     more: "Больше",
-    clientPays: (n: number, unit: string) => `Клиент платит, ${n} × ${unit}`,
-    selfPays: (n: number, unit: string) => `Себе, ${n} × ${unit}`,
     share: (pct: string) => `Ваши ${pct}`,
     selfHint: (pct: string) => `«Себе»: по закупочной цене с НДС, без ваших ${pct}.`,
     selfAt: "по закупочной цене",
@@ -497,7 +495,14 @@ export const ru = {
     count: (n: number) => `${n} ${plural(n, "продажа", "продажи", "продаж")}`,
     dayShare: (pct: string) => `Ваши ${pct} за день`,
     toMoney: "Мои расчёты",
-    change: "Другой товар",
+    /** several products in one sale (Dim, 19.12.2026, A): one switch for all of it, one button */
+    inSale: (n: number) => `В этой продаже · ${n} ${plural(n, "товар", "товара", "товаров")}`,
+    items: (n: number) => `${n} ${plural(n, "товар", "товара", "товаров")}`,
+    sellMany: (n: number, sum: string) => `Продать ${n} ${plural(n, "товар", "товара", "товаров")} за ${sum}`,
+    takeMany: (n: number, sum: string) => `Взять себе ${n} ${plural(n, "товар", "товара", "товаров")} за ${sum}`,
+    fromMoney: "Вычтут из «Мои расчёты»",
+    purchase: (sum: string) => `${sum} закупочная`,
+    remove: (name: string) => `Убрать: ${name}`,
   },
 
   money: {

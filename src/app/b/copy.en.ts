@@ -429,8 +429,6 @@ export const en: Copy = {
     qty: "How many",
     less: "Fewer",
     more: "More",
-    clientPays: (n: number, unit: string) => `The client pays, ${n} × ${unit}`,
-    selfPays: (n: number, unit: string) => `For me, ${n} × ${unit}`,
     share: (pct: string) => `Your ${pct}`,
     selfHint: (pct: string) => `«For me»: at the purchase price with VAT, without your ${pct}.`,
     selfAt: "at the purchase price",
@@ -449,7 +447,13 @@ export const en: Copy = {
     count: (n: number) => `${n} ${pl(n, "sale", "sales")}`,
     dayShare: (pct: string) => `Your ${pct} today`,
     toMoney: "My statement",
-    change: "Another product",
+    inSale: (n: number) => `In this sale · ${n} ${pl(n, "item", "items")}`,
+    items: (n: number) => `${n} ${pl(n, "item", "items")}`,
+    sellMany: (n: number, sum: string) => `Sell ${n} ${pl(n, "item", "items")} for ${sum}`,
+    takeMany: (n: number, sum: string) => `Take ${n} ${pl(n, "item", "items")} for ${sum}`,
+    fromMoney: "Taken off «My statement»",
+    purchase: (sum: string) => `${sum} purchase price`,
+    remove: (name: string) => `Remove: ${name}`,
   },
 
   money: {

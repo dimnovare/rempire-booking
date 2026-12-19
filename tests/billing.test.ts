@@ -33,7 +33,7 @@ import { closeDb, query } from "@/lib/db";
 import { sentToConsole } from "@/lib/email";
 import { amountText, commissionFor, grossOfNet, lineAmounts, netOf, parseCents, splitGross } from "@/lib/money";
 import { runOutbox } from "@/lib/outbox";
-import { newRef, recordSale, reverseSale, retrySale, SALES, syncShopSales, undoSale } from "@/lib/sales";
+import { lineRef, newRef, recordSale, recordSales, reverseSale, retrySale, SALES, syncShopSales, undoSale } from "@/lib/sales";
 import { FAKE_PRODUCTS, identifyPhoto, lookupBarcode, productById, searchProducts, shopMode, ShopError } from "@/lib/shop";
 import { zonedToUtc } from "@/lib/tz";
 import { freshDemo, type Demo } from "./helpers";
@@ -189,6 +189,94 @@ describe("selling (C3)", () => {
     expect(row).toEqual({ sync_status: "queued", sync_attempts: 0, sync_locked: null });
     expect(await syncShopSales(query, later, FAKE)).toEqual({ sent: 1, retry: 0, failed: 0 });
   });
+  /* several products in one sale (Dim, 19.12.2026, A): a row each, one sale, one mode */
+  const oil = FAKE_PRODUCTS[2]; // 21,90 €
+  const line = (p = paste, qty = 1, expectCents?: number) => ({ productId: p.productId, variant: p.variant, qty, expectCents });
+  const sellMany = (lines: ReturnType<typeof line>[], mode = "client", ref = newRef(), staff = "valentin", now = at("2026-10-10", "12:00")) =>
+    recordSales(biz, demo.staff[staff], null, { ref, mode, lines }, now, FAKE);
+  const rowsOf = (ref: string) =>
+    query<{ ref: string; sync_status: string; status: string; mode: string }>("select ref, sync_status, status, mode from product_sales where sale_ref = $1 order by length(ref), ref", [ref]);
+
+  it("sells several products in one sale: a row each with its own 17 %, one sale ref; the same product twice is one line", async () => {
+    const ref = newRef();
+    const r = await sellMany([line(paste), line(oil, 2), line(paste)], "client", ref);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(r.sales.map((s) => [s.ref, s.saleRef, s.name.includes("Matte") ? "paste" : "oil", s.qty, s.totalCents, s.commissionCents])).toEqual([
+      [ref, ref, "paste", 2, 4980, 683],
+      [lineRef(ref, 1), ref, "oil", 2, 4380, 600],
+    ]);
+    expect(r.sales.every((s) => s.mode === "client" && s.syncStatus === "queued")).toBe(true);
+    // sent twice: the same sale; another barber can't take its ref
+    const again = await sellMany([line(paste), line(oil, 2), line(paste)], "client", ref);
+    expect(again.ok && again.replay && again.sales.map((s) => s.id)).toEqual(r.sales.map((s) => s.id));
+    expect(await sellMany([line(paste)], "client", ref, "slava")).toMatchObject({ ok: false, code: "invalid", field: "ref" });
+    expect(await rowsOf(ref)).toHaveLength(2);
+    // «Себе» is for all of it: the purchase prices, no 17 %
+    const mine = await sellMany([line(paste), line(oil)], "self");
+    expect(mine.ok && mine.sales.map((s) => [s.mode, s.unitCents, s.commissionCents])).toEqual([
+      ["self", 1426, 0],
+      ["self", 1116, 0],
+    ]);
+  });
+
+  it("sells all of it or nothing: a new price, no purchase price or an unknown product on one line names that line", async () => {
+    const a = newRef();
+    expect(await sellMany([line(paste, 1, 2490), line(oil, 1, 2000)], "client", a)).toEqual({ ok: false, code: "price_changed", line: 1, unitCents: 2190 });
+    const b = newRef();
+    expect(await sellMany([line(paste), line(pomade)], "self", b)).toEqual({ ok: false, code: "no_purchase_price", line: 1 });
+    const c = newRef();
+    expect(await sellMany([line(paste), line(oil), { productId: "nope", variant: "", qty: 1, expectCents: undefined }], "client", c)).toEqual({ ok: false, code: "not_found", line: 2 });
+    for (const ref of [a, b, c]) expect(await rowsOf(ref)).toEqual([]);
+    expect(await sellMany([], "client")).toMatchObject({ code: "invalid", field: "lines" });
+    expect(await sellMany(Array.from({ length: SALES.maxLines + 1 }, () => line(paste)), "client")).toMatchObject({ code: "invalid", field: "lines" });
+    expect(await sellMany([line(paste, SALES.maxQty), line(paste)], "client")).toMatchObject({ code: "invalid", field: "qty", line: 1 });
+  });
+
+  it("goes to the shop as one order with all its products, and is undone or sent again as a whole", async () => {
+    const t = Date.now();
+    const gone = await sellMany([line(paste), line(oil)], "client", newRef(), "valentin", t);
+    const two = await sellMany([line(paste), line(oil, 3)], "client", newRef(), "valentin", t);
+    if (!gone.ok || !two.ok) throw new Error("sell failed");
+    // «Отменить» takes back the whole sale
+    expect(await undoSale(demo.staff.valentin, gone.sales[0].saleRef, null, t + 60_000)).toEqual({ ok: true });
+    expect((await rowsOf(gone.sales[0].saleRef)).map((x) => [x.status, x.sync_status])).toEqual([
+      ["undone", "none"],
+      ["undone", "none"],
+    ]);
+    const orders: { ref: string; mode: string; items: { productId: string; qty: number; unitCents: number }[] }[] = [];
+    const later = t + (SALES.undoMin + 1) * 60_000;
+    const res = await syncShopSales(query, later, FAKE, async (s) => {
+      orders.push(s);
+      return { orderNumber: "SHOP-7", repeat: false };
+    });
+    expect(res).toEqual({ sent: 1, retry: 0, failed: 0 });
+    expect(orders).toEqual([
+      {
+        ref: two.sales[0].saleRef,
+        barber: expect.any(Object),
+        mode: "client",
+        items: [
+          { productId: paste.productId, variant: paste.variant, qty: 1, unitCents: 2490 },
+          { productId: oil.productId, variant: oil.variant, qty: 3, unitCents: 2190 },
+        ],
+      },
+    ]);
+    expect((await rowsOf(two.sales[0].saleRef)).map((x) => x.sync_status)).toEqual(["synced", "synced"]);
+    // the shop refuses one of its products: the whole sale is «failed»; «Повторить» on either line sends all of it again
+    const bad = await sellMany([line(paste), line(oil)], "client", newRef(), "valentin", t);
+    if (!bad.ok) throw new Error("sell failed");
+    const no = async () => {
+      throw new ShopError("unknown_product");
+    };
+    expect(await syncShopSales(query, later, FAKE, no)).toEqual({ sent: 0, retry: 0, failed: 1 });
+    expect((await rowsOf(bad.sales[0].saleRef)).map((x) => x.sync_status)).toEqual(["failed", "failed"]);
+    expect(await retrySale(biz, bad.sales[1].id, owner, later + 60_000)).toBe(true);
+    expect((await rowsOf(bad.sales[0].saleRef)).map((x) => x.sync_status)).toEqual(["queued", "queued"]);
+    const again: number[] = [];
+    expect(await syncShopSales(query, later + 60_000, FAKE, async (s) => (again.push(s.items.length), { orderNumber: "SHOP-8", repeat: false }))).toEqual({ sent: 1, retry: 0, failed: 0 });
+    expect(again).toEqual([2]);
+  });
+
   it("reverses a sale with a minus row, once", async () => {
     const a = await sell("valentin", paste, "client", 2);
     if (!a.ok) throw new Error("sell failed");

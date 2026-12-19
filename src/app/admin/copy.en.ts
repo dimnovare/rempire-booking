@@ -2101,6 +2101,9 @@ export const en: typeof ru = {
     badTime: (days: number) => `Check the day and time: not in the future and not more than ${days} ${pl(days, "day", "days")} back.`,
     needSeller: "Pick who sold.",
     needProduct: "Find a product.",
+    addMore: "Another product",
+    items: (n: number) => `${n} ${pl(n, "item", "items")}`,
+    remove: (name: string) => `Remove: ${name}`,
   },
 
   /** «Sales commission» (round 20, board 5): each barber's own % on the products he sells to a client, from a day on. */

@@ -17,7 +17,7 @@ import type { Business } from "@/lib/availability";
 import { rateOn } from "@/lib/billing/commission";
 import { query } from "@/lib/db";
 import { commissionFor } from "@/lib/money";
-import { recordSale, undoSale, unitPriceFor, productTitle } from "@/lib/sales";
+import { recordSales, SALES, undoSale, unitPriceFor, productTitle } from "@/lib/sales";
 import { identifyPhoto, lookupBarcode, searchProducts, ShopError, type ShopProduct } from "@/lib/shop";
 import { localParts, todayIn } from "@/lib/tz";
 import { barberLang } from "../../lang-server";
@@ -98,35 +98,48 @@ export async function photoAction(dataUrl: string): Promise<Found> {
   }
 }
 
+/** `line`: which product of the sale the answer is about (counted from 0). */
 export type SellDone =
   | { ok: true; ref: string; replay: boolean }
-  | { ok: false; code: "invalid" | "not_found" | "shop_down" | "no_purchase_price" }
-  | { ok: false; code: "price_changed"; unitCents: number };
+  | { ok: false; code: "invalid" | "not_found" | "shop_down" | "no_purchase_price"; line?: number }
+  | { ok: false; code: "price_changed"; unitCents: number; line?: number };
 
-/** One sale. The phone made `ref`: the same tap sent twice is one sale. */
-export async function sellAction(input: { ref: string; productId: string; variant: string; mode: "client" | "self"; qty: number; expectCents: number }): Promise<SellDone> {
+/** One product of the sale, with the price the phone showed for it. */
+export type SellLineIn = { productId: string; variant: string; qty: number; expectCents: number };
+
+/**
+ * One sale: its products, all to the client or all for himself (Dim,
+ * 19.12.2026, A). The phone made `ref`: the same tap sent twice is one sale.
+ * A page from before sends one product without `lines`.
+ */
+export async function sellAction(input: { ref: string; mode: "client" | "self"; lines?: SellLineIn[] } & Partial<SellLineIn>): Promise<SellDone> {
   const { user, business, staff } = await requireStaff();
   if (!can(user, "visit.sell.create")) return { ok: false, code: "invalid" };
-  const r = await recordSale(business, staff.id, user.id, {
+  const sent: Partial<SellLineIn>[] = Array.isArray(input?.lines) ? input.lines : [input ?? {}];
+  const r = await recordSales(business, staff.id, user.id, {
     ref: String(input?.ref ?? ""),
-    productId: String(input?.productId ?? ""),
-    variant: String(input?.variant ?? ""),
     mode: input?.mode === "self" ? "self" : "client",
-    qty: Number(input?.qty),
-    expectCents: Number.isFinite(Number(input?.expectCents)) ? Number(input.expectCents) : null,
+    // one more than may go, so too many is said, not cut
+    lines: sent.slice(0, SALES.maxLines + 1).map((l) => ({
+      productId: String(l?.productId ?? ""),
+      variant: String(l?.variant ?? ""),
+      qty: Number(l?.qty),
+      expectCents: Number.isFinite(Number(l?.expectCents)) ? Number(l?.expectCents) : null,
+    })),
   });
   if (r.ok) {
     refresh();
-    return { ok: true, ref: r.sale.ref, replay: r.replay === true };
+    return { ok: true, ref: r.sales[0].saleRef, replay: r.replay === true };
   }
-  if (r.code === "price_changed") return { ok: false, code: "price_changed", unitCents: r.unitCents };
-  return { ok: false, code: r.code };
+  if (r.code === "price_changed") return { ok: false, code: "price_changed", unitCents: r.unitCents, line: r.line };
+  if (r.code === "shop_down") return { ok: false, code: "shop_down" };
+  return { ok: false, code: r.code, line: r.line };
 }
 
 export async function undoAction(ref: string): Promise<{ ok: true } | { ok: false; code: "not_found" | "too_late" }> {
   const { user, business, staff } = await requireStaff();
   // with the period «today», only a sale made today is taken back
-  const [sale] = await query<{ created_at: Date }>("select created_at from product_sales where ref = $1 and staff_id = $2", [String(ref ?? ""), staff.id]);
+  const [sale] = await query<{ created_at: Date }>("select created_at from product_sales where (sale_ref = $1 or (sale_ref is null and ref = $1)) and staff_id = $2 limit 1", [String(ref ?? ""), staff.id]);
   const made = sale ? { date: localParts(new Date(sale.created_at).getTime(), business.timezone).date, today: todayIn(business.timezone) } : {};
   if (!can(user, "visit.sell.edit", made)) return { ok: false, code: "not_found" };
   const r = await undoSale(staff.id, String(ref ?? ""), user.id);

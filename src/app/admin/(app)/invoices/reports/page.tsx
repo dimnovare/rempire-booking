@@ -250,7 +250,7 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoic
           </div>
 
           {failed.length > 0 && (
-            <FailedSales rows={failed.map((s) => ({ id: s.id, staffName: s.staffName, name: s.name, qty: s.qty, total: euroText(s.totalCents), at: dayOf(s.createdAt, tz), error: s.syncError ?? "" }))} />
+            <FailedSales rows={failed.map((s) => ({ id: s.id, sale: s.saleRef, staffName: s.staffName, name: s.name, qty: s.qty, total: euroText(s.totalCents), at: dayOf(s.createdAt, tz), error: s.syncError ?? "" }))} />
           )}
         </section>
       </div>

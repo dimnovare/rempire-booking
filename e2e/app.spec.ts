@@ -596,6 +596,53 @@ test.describe("today's sales", () => {
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
   });
+
+  /*
+   * Several products in one sale (Dim, 19.12.2026, board MultiSale A): each one found is a line with
+   * − n + and ×, the same one again is one more of it, «Клиенту | Себе» is for the whole sale, one
+   * «Продать 3 товара за …» makes one sale: one row under «Сегодня» with its products, one «Отменить».
+   */
+  test("several products: lines with − n + and ×, the same one twice is 2, one sale and one «Отменить»", async ({ page }) => {
+    await page.goto("/b/sell");
+    await hydrated(page);
+    const q = page.getByPlaceholder(B.sell.search, { exact: true });
+    const add = async (text: string, name: string) => {
+      await q.fill(text);
+      await page.locator(".bx-sell-find .bx-row", { hasText: name }).click();
+      await expect(q).toHaveValue("");
+    };
+    await add("matte paste", "Matte Paste");
+    // the scan button gives way: «Продать …» is the one lime button now
+    await expect(page.getByRole("button", { name: B.sell.scan })).toHaveClass(/adm-btn-line/);
+    await add("beard oil", "Beard Oil");
+    await add("matte paste", "Matte Paste");
+    await add("pocket comb", "Pocket Comb");
+    const lines = page.locator(".bx-line");
+    await expect(lines).toHaveCount(3);
+    await expect(lines.filter({ hasText: "Matte Paste" }).locator("output")).toHaveText("2");
+    // × takes a product out
+    await page.getByRole("button", { name: new RegExp(`^${B.sell.remove("")}.*Pocket Comb`) }).click();
+    await expect(lines).toHaveCount(2);
+    await expect(page.getByRole("heading", { name: B.sell.inSale(3) })).toBeVisible();
+    await expect(page.locator(".bx-sell-sum b")).toHaveText(/^\d+,\d\d €$/);
+    // «Себе» is for the whole sale: the purchase prices, and what goes off «Мои расчёты»
+    await page.getByRole("button", { name: B.sell.self, exact: true }).click();
+    await expect(page.locator(".bx-sell-sum span")).toHaveText(B.sell.fromMoney);
+    await expect(page.getByRole("button", { name: new RegExp(`^${B.sell.takeMany(3, "").trim()}`) })).toBeVisible();
+    await page.getByRole("button", { name: B.sell.client, exact: true }).click();
+    await expectNoSideScroll(page);
+    expect(await smallTargets(page)).toEqual([]);
+
+    await page.getByRole("button", { name: B.sell.sellMany(3, "71,70 €") }).click();
+    await expect(page.locator(".bx-sell-msg")).toContainText(B.sell.sold);
+    await expect(lines).toHaveCount(0);
+    const sale = page.locator(".bx-sale", { hasText: B.sell.items(3) }).first();
+    await expect(sale.locator(".bx-sale-lines")).toContainText("Matte Paste 100 ml × 2");
+    await expect(sale.locator(".bx-sale-lines")).toContainText("Beard Oil Cedar 30 ml × 1");
+    await expect(sale.getByRole("button", { name: B.sell.undo, exact: true })).toHaveCount(1);
+    await sale.getByRole("button", { name: B.sell.undo, exact: true }).click();
+    await expect(sale.locator("small").first()).toContainText(B.sell.undone);
+  });
 });
 
 /**

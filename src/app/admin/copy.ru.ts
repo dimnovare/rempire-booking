@@ -2219,6 +2219,10 @@ export const ru = {
     badTime: (days: number) => `Проверьте день и время: не в будущем и не раньше, чем ${days} ${plural(days, "день", "дня", "дней")} назад.`,
     needSeller: "Выберите, кто продал.",
     needProduct: "Найдите товар.",
+    /** several products in one sale (Dim, 19.12.2026) */
+    addMore: "Ещё товар",
+    items: (n: number) => `${n} ${plural(n, "товар", "товара", "товаров")}`,
+    remove: (name: string) => `Убрать: ${name}`,
   },
 
   /** «Процент с продаж» (round 20, board 5): each barber's own % on the products he sells to a client, from a day on. */

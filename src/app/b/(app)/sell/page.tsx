@@ -10,7 +10,7 @@ import { can } from "@/lib/auth/rights";
 import { rateOn } from "@/lib/billing/commission";
 import { dbConfigured, query } from "@/lib/db";
 import { bpText } from "@/lib/money";
-import { listSales, SALES } from "@/lib/sales";
+import { listSales, SALES, type Sale } from "@/lib/sales";
 import { shopMode } from "@/lib/shop";
 import { addDays, startOfDay, todayIn } from "@/lib/tz";
 import { Wait } from "../../lang";
@@ -49,20 +49,26 @@ async function Sell() {
         undoMin={SALES.undoMin}
         maxQty={SALES.maxQty}
         demo={shopMode() === "fake"}
-        today={sales.map((s) => ({
-          ref: s.ref,
-          name: s.name,
-          qty: s.qty,
-          mode: s.mode,
-          totalCents: s.totalCents,
-          commissionCents: s.commissionCents,
-          status: s.status,
-          sync: s.syncStatus,
-          noPurchase: s.noPurchase,
-          at: s.createdAt,
-          reversal: s.reversesId !== null,
-        }))}
+        today={todayOf(sales)}
       />
     </>
   );
+}
+
+/** Today's sales, one each with its products (rows of one sale share its ref; newest first, its products in order). */
+function todayOf(sales: Sale[]) {
+  const by = new Map<string, Sale[]>();
+  for (const s of sales) by.set(s.saleRef, [...(by.get(s.saleRef) ?? []), s]);
+  return [...by.entries()].map(([ref, rows]) => ({
+    ref,
+    lines: rows.map((s) => ({ name: s.name, qty: s.qty })),
+    mode: rows[0].mode,
+    totalCents: rows.reduce((n, s) => n + s.totalCents, 0),
+    commissionCents: rows.reduce((n, s) => n + s.commissionCents, 0),
+    status: rows[0].status,
+    sync: rows[0].syncStatus,
+    noPurchase: rows.some((s) => s.noPurchase),
+    at: rows[0].createdAt,
+    reversal: rows[0].reversesId !== null,
+  }));
 }

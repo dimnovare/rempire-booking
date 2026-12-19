@@ -4,7 +4,9 @@
  * «Продажа товара»: the front desk writes down a product a barber sold
  * (docs/one-place.md). The day and time (now), who sold, the product found
  * in the shop's catalogue by name or barcode, how many, and the client if
- * he is named. «Сохранить» makes the barber's own sale (frame-actions.ts →
+ * he is named. Several products go in one sale (Dim, 19.12.2026): each one
+ * found is a line with − n + and ×; the same barcode scanned again is one
+ * more of it, and the search stays open for the next one. «Сохранить» makes the barber's own sale (frame-actions.ts →
  * src/lib/admin/sale.ts): the shop's price, the same 17 % to the barber.
  *
  * The sale's `ref` is made here before the first send, so the button
@@ -19,6 +21,9 @@ import { useA } from "../lang";
 import { findClients } from "./actions";
 import { Drawer } from "./drawer";
 import { findProductsAction, saleFormAction, sellAction, type FrameProduct, type SaleForm } from "./frame-actions";
+
+/** A barcode the desk's scanner typed (as findProducts reads one, src/lib/admin/sale.ts). */
+const looksLikeCode = (s: string) => /^[0-9][0-9 -]{6,62}[0-9]$/.test(s) && s.replace(/\D/g, "").length >= 8;
 
 /** After the last keystroke, before the shop or the client list is asked. */
 const DELAY = 300;
@@ -71,8 +76,7 @@ function SaleFields({ form, onClose, onSaved }: { form: SaleForm; onClose: () =>
   const [found, setFound] = useState<FrameProduct[]>([]);
   const [look, setLook] = useState<Look>("idle");
   const [demo, setDemo] = useState(form.demo);
-  const [pick, setPick] = useState<FrameProduct | null>(null);
-  const [qty, setQty] = useState(1);
+  const [lines, setLines] = useState<{ p: FrameProduct; qty: number }[]>([]);
   const [who, setWho] = useState("");
   const [hits, setHits] = useState<ClientHit[]>([]);
   const [client, setClient] = useState<ClientHit | null>(null);
@@ -84,6 +88,25 @@ function SaleFields({ form, onClose, onSaved }: { form: SaleForm; onClose: () =>
   const changed = () => {
     ref.current = null;
     setErr("");
+  };
+
+  const same = (a: FrameProduct, b: FrameProduct) => a.productId === b.productId && a.variant === b.variant;
+  /** Into the sale: a new line, or one more of one already in it; the search is ready for the next. */
+  const add = (p: FrameProduct) => {
+    setLines((ls) => (ls.some((l) => same(l.p, p)) ? ls.map((l) => (same(l.p, p) ? { ...l, qty: Math.min(form.maxQty, l.qty + 1) } : l)) : [...ls, { p, qty: 1 }]));
+    seq.current.product++;
+    setQ("");
+    setFound([]);
+    setLook("idle");
+    changed();
+  };
+  const setQtyOf = (p: FrameProduct, qty: number) => {
+    setLines((ls) => ls.map((l) => (same(l.p, p) ? { ...l, qty: Math.max(1, Math.min(form.maxQty, qty)) } : l)));
+    changed();
+  };
+  const removeLine = (p: FrameProduct) => {
+    setLines((ls) => ls.filter((l) => !same(l.p, p)));
+    changed();
   };
 
   useEffect(() => {
@@ -99,6 +122,8 @@ function SaleFields({ form, onClose, onSaved }: { form: SaleForm; onClose: () =>
         return setLook(r.code);
       }
       setDemo(r.demo);
+      // a barcode (the desk's scanner types it) that names one product goes straight in: scanned twice is 2
+      if (looksLikeCode(s) && r.items.length === 1) return add(r.items[0]);
       setFound(r.items);
       setLook(r.items.length ? "idle" : "nothing");
     }, DELAY);
@@ -116,15 +141,16 @@ function SaleFields({ form, onClose, onSaved }: { form: SaleForm; onClose: () =>
     return () => window.clearTimeout(t);
   }, [who]);
 
-  const total = pick ? pick.priceCents * qty : 0;
+  const total = lines.reduce((n, l) => n + l.p.priceCents * l.qty, 0);
+  const count = lines.reduce((n, l) => n + l.qty, 0);
   // the seller's own % (round 20), the salon's before one is chosen; the server counts the one of the sale's day
   const bp = form.barbers.find((b) => b.id === seller)?.bp ?? form.bp;
-  const share = pick ? Math.round((qty * pick.baseCents * bp) / 10_000) : 0;
+  const share = lines.reduce((n, l) => n + Math.round((l.qty * l.p.baseCents * bp) / 10_000), 0);
 
   const save = async () => {
     if (busy) return;
     if (!seller) return setErr(S.needSeller);
-    if (!pick) return setErr(S.needProduct);
+    if (!lines.length) return setErr(S.needProduct);
     let at: number | null = null;
     if (dated) {
       try {
@@ -136,22 +162,35 @@ function SaleFields({ form, onClose, onSaved }: { form: SaleForm; onClose: () =>
     setBusy(true);
     setErr("");
     ref.current ??= newRef();
-    const r = await sellAction({ ref: ref.current, staffId: seller, productId: pick.productId, variant: pick.variant, qty, expectCents: pick.priceCents, clientId: client?.id ?? null, at }).catch(() => null);
+    const sent = lines;
+    const r = await sellAction({
+      ref: ref.current,
+      staffId: seller,
+      lines: sent.map((l) => ({ productId: l.p.productId, variant: l.p.variant, qty: l.qty, expectCents: l.p.priceCents })),
+      clientId: client?.id ?? null,
+      at,
+    }).catch(() => null);
     setBusy(false);
     // no answer: the same ref goes again with the next press
     if (!r) return setErr(A.error);
     if (r.ok) {
-      onSaved(`${pick.title} × ${qty}`);
+      onSaved(sent.length === 1 ? `${sent[0].p.title} × ${sent[0].qty}` : `${S.items(count)} · ${euroText(total)}`);
       return onClose();
     }
     ref.current = null;
+    // in a sale of several, the product it is about first
+    const of = (text: string) => (sent.length > 1 && "line" in r && r.line != null && sent[r.line] ? `${sent[r.line].p.title}: ${text}` : text);
     if (r.code === "price_changed") {
       // the new price is shown first; the next press sells at it
-      setPick({ ...pick, priceCents: r.unitCents, baseCents: pick.priceCents ? (pick.baseCents * r.unitCents) / pick.priceCents : pick.baseCents });
-      return setErr(S.priceChanged(euroText(r.unitCents)));
+      const moved = sent[r.line ?? 0];
+      if (moved) {
+        const np = { ...moved.p, priceCents: r.unitCents, baseCents: moved.p.priceCents ? (moved.p.baseCents * r.unitCents) / moved.p.priceCents : moved.p.baseCents };
+        setLines((ls) => ls.map((l) => (same(l.p, np) ? { ...l, p: np } : l)));
+      }
+      return setErr(of(S.priceChanged(euroText(r.unitCents))));
     }
     if (r.code === "invalid") return setErr(r.field === "at" ? S.badTime(form.backDays) : r.field === "staff" ? S.needSeller : A.error);
-    setErr(r.code === "not_found" ? S.notFound : S.shopDown);
+    setErr(r.code === "not_found" ? of(S.notFound) : S.shopDown);
   };
 
   return (
@@ -277,112 +316,83 @@ function SaleFields({ form, onClose, onSaved }: { form: SaleForm; onClose: () =>
 
       <section className="dw-col dw-col-main" aria-label={S.product}>
         {(demo || form.test) && <p className="dw-note">{demo ? S.demo : S.test}</p>}
-        {pick ? (
-          <>
-            <div className="dw-product">
-              <Thumb src={pick.photo} />
-              <span className="txt">
-                <b>{pick.title}</b>
-                <small>
-                  {euroText(pick.priceCents)}
-                  {pick.stock == null ? "" : ` · ${S.stock(pick.stock)}`}
-                </small>
-              </span>
-              <button
-                type="button"
-                className="dw-btn"
-                onClick={() => {
-                  setPick(null);
-                  changed();
-                }}
-              >
-                {S.change}
-              </button>
-            </div>
-            <div className="dw-qty" role="group" aria-label={S.qty}>
-              <span>{S.qty}</span>
-              <button
-                type="button"
-                className="dw-step"
-                aria-label={S.less}
-                disabled={qty <= 1}
-                onClick={() => {
-                  setQty(qty - 1);
-                  changed();
-                }}
-              >
-                −
-              </button>
-              <b aria-live="polite">{qty}</b>
-              <button
-                type="button"
-                className="dw-step"
-                aria-label={S.more}
-                disabled={qty >= form.maxQty}
-                onClick={() => {
-                  setQty(qty + 1);
-                  changed();
-                }}
-              >
-                +
-              </button>
-            </div>
-            <div className="dw-total">
-              <span>{S.total}</span>
-              <b>{euroText(total)}</b>
-              <small>{S.share(bpText(bp), euroText(share))}</small>
-            </div>
-          </>
-        ) : (
-          <>
-            <label className="dw-field">
-              <span>{S.product}</span>
-              <input
-                type="search"
-                enterKeyHint="search"
-                autoComplete="off"
-                maxLength={80}
-                placeholder={S.search}
-                value={q}
-                onChange={(e) => {
-                  setQ(e.target.value);
-                  if (e.target.value.trim().length < 2) {
-                    seq.current.product++;
-                    setFound([]);
-                    setLook("idle");
-                  }
-                }}
-              />
-            </label>
-            {look !== "idle" && (
-              <p className={look === "looking" || look === "nothing" ? "adm-meta" : "adm-err"} role="status">
-                {look === "looking" ? S.looking : look === "nothing" ? S.nothing : look === "not_configured" ? S.notConfigured : S.shopDown}
-              </p>
-            )}
-            {found.length > 0 && (
-              <ul className="dw-products" aria-label={S.product}>
-                {found.map((p) => (
-                  <li key={`${p.productId}:${p.variant}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPick(p);
-                        setQty(1);
-                        changed();
-                      }}
-                    >
-                      <Thumb src={p.photo} />
-                      <span className="txt">
-                        <b>{p.title}</b>
-                        <small>{p.stock == null ? "" : S.stock(p.stock)}</small>
-                      </span>
-                      <span className="end">{euroText(p.priceCents)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+        {lines.length > 0 && (
+          <ul className="dw-lines" aria-label={S.items(count)}>
+            {lines.map((l) => (
+              <li key={`${l.p.productId}:${l.p.variant}`} className="dw-product">
+                <Thumb src={l.p.photo} />
+                <span className="txt">
+                  <b>{l.p.title}</b>
+                  <small>
+                    {euroText(l.p.priceCents)}
+                    {l.p.stock == null ? "" : ` · ${S.stock(l.p.stock)}`}
+                  </small>
+                </span>
+                <span className="dw-qty" role="group" aria-label={`${S.qty}: ${l.p.title}`}>
+                  <button type="button" className="dw-step" aria-label={`${S.less}: ${l.p.title}`} disabled={l.qty <= 1} onClick={() => setQtyOf(l.p, l.qty - 1)}>
+                    −
+                  </button>
+                  <b aria-live="polite">{l.qty}</b>
+                  <button type="button" className="dw-step" aria-label={`${S.more}: ${l.p.title}`} disabled={l.qty >= form.maxQty} onClick={() => setQtyOf(l.p, l.qty + 1)}>
+                    +
+                  </button>
+                </span>
+                <button type="button" className="dw-x" aria-label={S.remove(l.p.title)} onClick={() => removeLine(l.p)}>
+                  <XIcon size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <label className="dw-field">
+          <span>{lines.length ? S.addMore : S.product}</span>
+          <input
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            maxLength={80}
+            placeholder={S.search}
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              if (e.target.value.trim().length < 2) {
+                seq.current.product++;
+                setFound([]);
+                setLook("idle");
+              }
+            }}
+          />
+        </label>
+        {look !== "idle" && (
+          <p className={look === "looking" || look === "nothing" ? "adm-meta" : "adm-err"} role="status">
+            {look === "looking" ? S.looking : look === "nothing" ? S.nothing : look === "not_configured" ? S.notConfigured : S.shopDown}
+          </p>
+        )}
+        {found.length > 0 && (
+          <ul className="dw-products" aria-label={S.product}>
+            {found.map((p) => (
+              <li key={`${p.productId}:${p.variant}`}>
+                <button
+                  type="button"
+                  onClick={() => add(p)}
+                >
+                  <Thumb src={p.photo} />
+                  <span className="txt">
+                    <b>{p.title}</b>
+                    <small>{p.stock == null ? "" : S.stock(p.stock)}</small>
+                  </span>
+                  <span className="end">{euroText(p.priceCents)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {lines.length > 0 && (
+          <div className="dw-total">
+            <span>{S.total}</span>
+            <b>{euroText(total)}</b>
+            <small>{S.share(bpText(bp), euroText(share))}</small>
+          </div>
         )}
         {err && (
           <p className="adm-err" role="alert">

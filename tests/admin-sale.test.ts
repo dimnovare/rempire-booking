@@ -42,7 +42,7 @@ const input = (over: Partial<Parameters<typeof adminSell>[2]> = {}) => ({ ref: n
 /** What a sale is, without what differs between any two sales. */
 const row = async (ref: string) => {
   const [r] = await query<Record<string, unknown>>("select * from product_sales where ref = $1", [ref]);
-  const { id: _id, ref: _ref, created_by: _by, client_id: _client, ...rest } = r;
+  const { id: _id, ref: _ref, sale_ref: _sale, created_by: _by, client_id: _client, ...rest } = r;
   return rest;
 };
 

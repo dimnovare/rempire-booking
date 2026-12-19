@@ -68,7 +68,8 @@ export function MakeDrafts({ month, hint }: { month: string; hint: string }) {
   );
 }
 
-type Failed = { id: string; staffName: string; name: string; qty: number; total: string; at: string; error: string };
+/** `sale`: the sale the row is one product of; a retry sends the whole sale again (one shop order). */
+type Failed = { id: string; sale: string; staffName: string; name: string; qty: number; total: string; at: string; error: string };
 
 /** Sales the shop said no to: recorded here, the stock there did not go down. */
 export function FailedSales({ rows }: { rows: Failed[] }) {
@@ -77,8 +78,10 @@ export function FailedSales({ rows }: { rows: Failed[] }) {
   const [gone, setGone] = useState<string[]>([]);
   const retry = async (id: string) => {
     setBusy(id);
+    const sale = rows.find((r) => r.id === id)?.sale;
     try {
-      if (await retrySaleAction(id)) setGone((g) => [...g, id]);
+      // the sale's other products went again with it
+      if (await retrySaleAction(id)) setGone((g) => [...g, ...rows.filter((r) => r.id === id || (sale != null && r.sale === sale)).map((r) => r.id)]);
     } catch {
       /* stays in the list */
     }
