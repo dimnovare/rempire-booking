@@ -918,7 +918,10 @@ export const ru = {
     anyRating: "Любая оценка",
     stars: (n: number) => `${n} ${plural(n, "звезда", "звезды", "звёзд")}`,
     shown: "На странице записи",
-    shownOf: { all: "Все: на странице записи и скрытые", pending: "Только новые, ждут проверки", shown: "Только на странице записи", hidden: "Только скрытые" } as Record<string, string>,
+    // ticks, any number of them (Dim 19.12): no «Только» in front of each
+    shownOf: { all: "Все: на странице записи и скрытые", pending: "Новые, ждут проверки", shown: "На странице записи", hidden: "Скрытые" } as Record<string, string>,
+    /** the button with two or more ticked: «Статус: 2» */
+    shownCount: "Статус",
     perPage: "результатов на странице",
     perPageLabel: "Отзывов на странице",
     show: "Показать",

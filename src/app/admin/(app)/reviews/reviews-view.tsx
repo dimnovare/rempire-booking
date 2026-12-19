@@ -7,14 +7,16 @@
  *
  * **From 900px:** the title with its star, the breadcrumb «Отчёты»,
  * «Найдено N» and the average beside it; the bar: the period first
- * («Сегодня · Неделя · Месяц» or the review's dates), about whom (every
- * review, «О компании» or a barber), the rating, on the booking page or
- * hidden; every change asks at once. The table: date, client (his card
+ * («Сегодня · Неделя · Месяц» or the review's dates), then menus of ticks,
+ * any number in each (Dim 19.12.2026; none ticked is every review): about
+ * whom («О компании» and the barbers), the rating, new / on the booking
+ * page / hidden; every tick asks at once. The table: date, client (his card
  * when he is known, the phone under the name), the barber, five stars, the
  * text, and «Скрыть» / «Показать» at the end; under it «1–25 из N», the
  * page size and the pager.
  *
- * **A phone:** a card per review, the filters in a sheet with «Показать».
+ * **A phone:** a card per review, the filters in a sheet with «Показать»:
+ * the same choices as checkboxes.
  *
  * «Скрыть» is ours for the tool's «Удалить»: the review leaves the booking
  * page and the barber's average, and stays here, pale, to be shown again.
@@ -27,11 +29,12 @@
  */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { REVIEW_COMPANY, REVIEW_PAGE_SIZES, REVIEW_SHOWN, type ReviewQuery } from "@/lib/admin/review-filter";
+import { REVIEW_COMPANY, REVIEW_PAGE_SIZES, REVIEW_SHOWN, type ReviewQuery, type ReviewShown } from "@/lib/admin/review-filter";
 import type { ReviewList, ReviewRow, ReviewsMay } from "@/lib/reviews";
 import { Ava, NextIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
+import { MultiPop, TickList, type PickOption } from "../multi-pick";
 import { FilterButton, ListFoot, PeriodPick, setCount } from "../report-bar";
 import { Sheet } from "../sheet";
 import { StarShape, Titled } from "../star";
@@ -158,49 +161,25 @@ export function ReviewsView({ initial, first, today, tz, may, staff }: ReviewsVi
   const nameOf = (v: ReviewRow) => v.authorName || V.noName;
   const aboutOf = (v: ReviewRow) => (v.staffName ? V.about(v.staffName) : V.aboutCompany);
 
-  /* ---------- the filters' fields: one set, for the wide bar (applied at once) and a phone's sheet (a draft) ---------- */
+  /* ---------- the filters: ticks, any number in each (Dim 19.12); the wide bar's menus ask at once, a phone's sheet sets its draft ---------- */
 
-  const picks = (q: Asked, put: (patch: Partial<Asked>) => void) => ({
-    staff: (
-      <select aria-label={V.staff} value={q.staffId} onChange={(e) => put({ staffId: e.target.value })}>
-        <option value="">{V.allReviews}</option>
-        <option value={REVIEW_COMPANY}>{V.company}</option>
-        {staff.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </select>
-    ),
-    rating: (
-      <select aria-label={V.rating} value={q.rating} onChange={(e) => put({ rating: e.target.value })}>
-        <option value="">{V.anyRating}</option>
-        {[5, 4, 3, 2, 1].map((n) => (
-          <option key={n} value={String(n)}>
-            {V.stars(n)}
-          </option>
-        ))}
-      </select>
-    ),
-    shown: (
-      <select aria-label={V.shown} value={q.shown} onChange={(e) => put({ shown: e.target.value })}>
-        {REVIEW_SHOWN.map((k) => (
-          <option key={k} value={k}>
-            {V.shownOf[k]}
-          </option>
-        ))}
-      </select>
-    ),
-  });
-  const wide = picks(asked, change);
-  const narrow = picks(draft, set);
+  const staffOptions: PickOption[] = [{ id: REVIEW_COMPANY, name: V.company }, ...staff];
+  const ratingOptions: PickOption[] = [5, 4, 3, 2, 1].map((n) => ({ id: String(n), name: V.stars(n) }));
+  const shownOptions: PickOption[] = REVIEW_SHOWN.map((k) => ({ id: k, name: V.shownOf[k] }));
+  const picks = (q: Asked, put: (patch: Partial<Asked>) => void) => [
+    { key: "staff", name: V.staff, label: V.staff, all: V.allReviews, picked: q.staffIds, options: staffOptions, onChange: (staffIds: string[]) => put({ staffIds }) },
+    { key: "rating", name: V.rating, label: V.rating, all: V.anyRating, picked: q.ratings.map(String), options: ratingOptions, onChange: (ids: string[]) => put({ ratings: ids.map(Number) }) },
+    // the ids are REVIEW_SHOWN's own; the server keeps only those anyway
+    { key: "shown", name: V.shown, label: V.shownCount, all: V.shownOf.all, picked: q.shown, options: shownOptions, onChange: (ids: string[]) => put({ shown: ids as ReviewShown[] }) },
+  ];
   const dateLabels = { from: V.fromLabel, to: V.toLabel };
 
-  // the new ones alone, from the line over the list
+  // the new ones alone, from the line over the list; the line goes while they are all that is asked
   const showWaiting = () => {
-    setDraft((cur) => ({ ...cur, shown: "pending" }));
-    setAsked({ ...asked, shown: "pending", page: 1 });
+    setDraft((cur) => ({ ...cur, shown: ["pending"] }));
+    setAsked({ ...asked, shown: ["pending"], page: 1 });
   };
+  const waitingAlone = asked.shown.length === 1 && asked.shown[0] === "pending";
   const tagOf = (v: ReviewRow) =>
     v.pending ? <small className="rv-tag rv-new">{V.newTag}</small> : v.hidden ? <small className="rv-tag">{V.hiddenTag}</small> : null;
   const rowClass = (v: ReviewRow) => (v.pending ? "is-new" : v.hidden ? "is-hidden" : "");
@@ -262,15 +241,15 @@ export function ReviewsView({ initial, first, today, tz, may, staff }: ReviewsVi
           )}
         </div>
         {/* the sheet's filters: the funnel alone, how many are set as its badge (chips the row above shows are not counted) */}
-        <FilterButton word={V.filters} n={setCount(asked, first, [["from", "to"], ["staffId"], ["rating"], ["shown"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
+        <FilterButton word={V.filters} n={setCount(asked, first, [["from", "to"], ["staffIds"], ["ratings"], ["shown"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
       </div>
 
       <div className="rb-bar only-wide" role="search" aria-label={V.filters}>
         <div className="rb-line">
           <PeriodPick span={{ from: asked.from, to: asked.to }} today={today} labels={dateLabels} onChange={(p) => change(p)} />
-          {wide.staff}
-          {wide.rating}
-          {wide.shown}
+          {picks(asked, change).map(({ key, ...p }) => (
+            <MultiPop key={key} {...p} />
+          ))}
         </div>
       </div>
 
@@ -297,24 +276,15 @@ export function ReviewsView({ initial, first, today, tz, may, staff }: ReviewsVi
                 <span>{A.listBar.period}</span>
                 <PeriodPick span={{ from: draft.from, to: draft.to }} today={today} labels={dateLabels} onChange={(p) => set(p)} open />
               </div>
-              <label className="adm-field">
-                <span>{V.staff}</span>
-                {narrow.staff}
-              </label>
-              <label className="adm-field">
-                <span>{V.rating}</span>
-                {narrow.rating}
-              </label>
-              <label className="adm-field">
-                <span>{V.shown}</span>
-                {narrow.shown}
-              </label>
+              {picks(draft, set).map(({ key, name, picked, options, onChange }) => (
+                <TickList key={key} legend={name} picked={picked} options={options} onChange={onChange} />
+              ))}
             </form>
           </Sheet>
         </div>
       )}
 
-      {!failed && data.waiting > 0 && asked.shown !== "pending" && (
+      {!failed && data.waiting > 0 && !waitingAlone && (
         <p className="rv-waiting" role="status">
           <span>{V.waiting(data.waiting)}</span>
           <button type="button" className="adm-link" onClick={showWaiting}>
