@@ -724,8 +724,15 @@ test.describe("a wide screen", () => {
       await panel(page).getByRole("link", { name: A.app.myClients }).click();
       await page.waitForURL((u) => u.pathname === "/admin/clients" && u.searchParams.get("barber") === RENAT);
       await hydrated(page);
+      // «Барбер» is a menu of ticks: his alone is ticked, and the button says his name
       const cond = page.getByRole("group", { name: A.clients.base.kinds.barber });
-      await expect(cond.locator("select")).toHaveValue(RENAT);
+      const picked = cond.getByRole("button", { name: /Renat/ });
+      await expect(picked).toBeVisible();
+      await picked.click();
+      const ticked = page.getByRole("menu", { name: A.clients.base.kinds.barber }).locator('[role="menuitemcheckbox"][aria-checked="true"]');
+      await expect(ticked).toHaveCount(1);
+      await expect(ticked).toContainText("Renat");
+      await page.keyboard.press("Escape");
       await expect(page.locator(".cl-table tbody tr").first()).toBeVisible();
       // «Моё время»: his own page under «Барберы»
       await page.goto("/admin");

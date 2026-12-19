@@ -4,9 +4,10 @@
  * visit history, notes and categories»).
  *
  *   - the list: a search by name, the digits of either phone, e-mail or
- *     card number, one category as a filter, the conditions of the client
- *     base (client-filter.ts) joined by «И» or «Или», sorted by a column,
- *     10, 25, 50 or 100 a page, each client with his numbers;
+ *     card number, categories as a filter (a client with any one of them),
+ *     the segments (a client in any one of them), the conditions of the
+ *     client base (client-filter.ts) joined by «И» or «Или», sorted by a
+ *     column, 10, 25, 50 or 100 a page, each client with his numbers;
  *   - one client: his fields and his visits with every barber;
  *   - add a client, change one, delete one who has no history, anonymise
  *     one who has (anonymiseClient: his history stays, who he was goes).
@@ -61,7 +62,7 @@ import { query, withTx, type Querier } from "../db";
 import { isLocale, type Locale } from "../i18n";
 import { normalizePhone } from "../phone";
 import { todayIn } from "../tz";
-import { cleanConds, condsSql, isClientSort, isJoin, PAGE_SIZE, PAGE_SIZES, SEGMENTS, segmentConds, type ClientSort, type Join, type Segment } from "./client-filter";
+import { cleanConds, cleanSegments, condsSql, isClientSort, isJoin, PAGE_SIZE, PAGE_SIZES, SEGMENTS, segmentsSql, type ClientSort, type Join, type Segment } from "./client-filter";
 import { clientSeen, seenClientsSql } from "./client-scope";
 import { isUuid } from "./visits";
 
@@ -126,12 +127,17 @@ export type ClientRow = {
 export type ClientFilter = {
   /** a name, phone digits, an e-mail or a card number, or a part of one */
   q?: string | null;
-  /** only clients of this category */
-  label?: string | null;
+  /**
+   * only clients with any one of these categories: a list. An older caller's
+   * one category (a string) reads as a list of one; nothing is every client
+   */
+  label?: unknown;
   /** the conditions of the client base, as the list sent them (client-filter.ts); what is not whole is left out */
   conds?: unknown;
   /** how the conditions are joined: «and» unless «or» */
   join?: unknown;
+  /** only clients in any one of these segments (client-filter.ts, `SEGMENTS`); nothing, or none known, is every client */
+  segments?: unknown;
   /** the column to sort by: name, unless one of `SORTS` */
   sort?: unknown;
   /** «asc» unless «desc» */
@@ -181,31 +187,48 @@ function searchPart(raw: unknown, params: unknown[], contacts = true): string {
   return ` and (${words} or replace(coalesce(c.phone_e164, ''), '+', '') ${has} or replace(coalesce(c.phone2_e164, ''), '+', '') ${has})`;
 }
 
+/** Categories in one filter, at most; the ones past it are left out. */
+const FILTER_LABELS_MAX = 50;
+
+/**
+ * The categories a filter asks for: each a word as a category is kept
+ * (trimmed, at most LABEL_MAX characters), once, at most FILTER_LABELS_MAX.
+ * A lone word, as older callers send it, is a list of one; what is no word
+ * is left out.
+ */
+export function filterLabels(raw: unknown): string[] {
+  const out: string[] = [];
+  for (const v of Array.isArray(raw) ? raw : [raw]) {
+    const s = typeof v === "string" ? text(v, LABEL_MAX) : "";
+    if (s && !out.includes(s)) out.push(s);
+    if (out.length >= FILTER_LABELS_MAX) break;
+  }
+  return out;
+}
+
 /**
  * Which clients a filter leaves, as a WHERE over `clients c` with its
  * values: this business's, not merged away, not anonymised, then the
- * search, the category and the conditions. The list, the export and the bulk actions all ask
- * with this one, so they always mean the same clients. Paging and sorting
- * are not part of it. With a login (`who`): only the clients it sees.
+ * search, the categories, the conditions and the segments. The list, the
+ * export and the bulk actions all ask with this one, so they always mean
+ * the same clients. Paging and sorting are not part of it. With a login
+ * (`who`): only the clients it sees.
  */
 export function clientWhere(businessId: string, filter: ClientFilter = {}, now = Date.now(), tz = TZ, who?: Holder): { where: string; params: unknown[] } {
   const params: unknown[] = [businessId];
-  let where = "c.business_id = $1 and c.merged_into is null and c.anonymised_at is null";
-  where += seenClientsSql(who, (value) => {
-    params.push(value);
-    return `$${params.length}`;
-  });
-  where += searchPart(filter.q, params, !who || can(who, "clients.list_contacts"));
-  const label = text(filter.label, LABEL_MAX);
-  if (label) {
-    params.push(label);
-    where += ` and $${params.length} = any(c.labels)`;
-  }
   const p = (value: unknown) => {
     params.push(value);
     return `$${params.length}`;
   };
+  let where = "c.business_id = $1 and c.merged_into is null and c.anonymised_at is null";
+  where += seenClientsSql(who, p);
+  where += searchPart(filter.q, params, !who || can(who, "clients.list_contacts"));
+  // any one of the categories
+  const labels = filterLabels(filter.label);
+  if (labels.length) where += ` and c.labels && ${p(labels)}::text[]`;
   where += condsSql(cleanConds(filter.conds), isJoin(filter.join) ? (filter.join as Join) : "and", { p, now, tz });
+  // any one of the segments, whatever the conditions' own join
+  where += segmentsSql(cleanSegments(filter.segments), { p, now, tz });
   return { where, params };
 }
 
@@ -274,14 +297,14 @@ export type SegmentCounts = { all: number } & Record<Segment, number>;
 /**
  * The numbers on the list's chips (the board «Клиенты», round 22): the whole
  * base as this login sees it, and each segment (client-filter.ts,
- * `segmentConds`) for the salon's today. They are of the base, not of what
- * is searched: a search or a condition does not change them.
+ * `segmentConds`) for the salon's today, asked as the list asks with that
+ * one segment lit. They are of the base, not of what is searched: a
+ * search, a condition or another lit segment does not change them.
  */
 export async function segmentCounts(q: Querier, businessId: string, now = Date.now(), tz = TZ, who?: Holder): Promise<SegmentCounts> {
-  const today = todayIn(tz, now);
   const [all, ...each] = await Promise.all([
     countClients(q, clientWhere(businessId, {}, now, tz, who)),
-    ...SEGMENTS.map((s) => countClients(q, clientWhere(businessId, { conds: segmentConds(s, today), join: "and" }, now, tz, who))),
+    ...SEGMENTS.map((s) => countClients(q, clientWhere(businessId, { segments: [s] }, now, tz, who))),
   ]);
   return { all, ...(Object.fromEntries(SEGMENTS.map((s, i) => [s, each[i]])) as Record<Segment, number>) };
 }

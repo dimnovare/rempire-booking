@@ -229,11 +229,18 @@ test.describe("clients", () => {
     expect(await smallTargets(page)).toEqual([]);
     await shot(page, "card");
 
-    // back in the list the category is a filter, and it finds him
+    // back in the list the category is a filter, and it finds him: a menu of ticks, «Все категории» while none is ticked
     await card.getByRole("button", { name: K.toList }).click();
     await page.waitForURL(LIST_URL);
     await hydrated(page);
-    await page.getByRole("combobox", { name: C.label, exact: true }).selectOption(label);
+    const catsMenu = page.getByRole("menu", { name: C.label });
+    await page.getByRole("button", { name: C.allLabels, exact: true }).click();
+    await catsMenu.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+    await expect(catsMenu.getByRole("menuitemcheckbox", { name: label, exact: true })).toHaveAttribute("aria-checked", "true");
+    // the menu stays open for another tick; Escape puts it away, and the button says what is ticked
+    await page.keyboard.press("Escape");
+    await expect(catsMenu).toHaveCount(0);
+    await expect(page.getByRole("button", { name: `${C.label}: ${label}`, exact: true })).toBeVisible();
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText(name);
     await expect(rows(page).locator(".adm-tag")).toHaveText([label]);
@@ -291,7 +298,7 @@ test.describe("clients", () => {
     await expect(card.getByRole("heading", { level: 1, name: who, exact: true })).toBeVisible();
   });
 
-  test("the segments on a phone: chips with their numbers; one narrows the list, picked again it is taken off; nothing scrolls the page sideways", async ({ page }, info) => {
+  test("the segments on a phone: chips with their numbers; one narrows the list, two are either, picked again it is taken off; nothing scrolls the page sideways", async ({ page }, info) => {
     await page.goto("/admin/clients");
     await hydrated(page);
     await expect(rows(page)).toHaveCount(25);
@@ -336,13 +343,20 @@ test.describe("clients", () => {
     const body = await page.screenshot({ path: path.join(OUT, "screens", `${info.project.name}-clients-list.png`) });
     await info.attach("clients-list", { body, contentType: "image/png" });
 
-    // «Потерянные»: nobody in the demo has gone 60 days without a visit (its chip says 0); the other segment is no longer the picked one
+    // «Потерянные»: nobody in the demo has gone 60 days without a visit (its chip says 0). A chip is a toggle (Dim, 19.12.2026):
+    // the two lit are the clients in either, so the new ones are all still there
     const lost = segs.getByRole("button", { name: BASE.segment.lost });
     await expect(lost).toHaveText(new RegExp(`^${BASE.segment.lost}\\s*0$`));
     await lost.click();
-    await expect(page.getByText(C.nothing)).toBeVisible();
     await expect(lost).toHaveAttribute("aria-pressed", "true");
+    await expect(fresh).toHaveAttribute("aria-pressed", "true");
+    await expect(all).toHaveAttribute("aria-pressed", "false");
+    await expect(count(page)).toHaveText(C.count(found, true));
+    // «Новые» tapped again goes off by itself: «Потерянные» alone holds nobody
+    await fresh.click();
     await expect(fresh).toHaveAttribute("aria-pressed", "false");
+    await expect(lost).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText(C.nothing)).toBeVisible();
     await expectNoSideScroll(page);
     // picked again, it is taken off: everybody is back, and «Все» is lit
     await lost.click();
@@ -350,11 +364,15 @@ test.describe("clients", () => {
     await expect(all).toHaveAttribute("aria-pressed", "true");
     await expect(count(page)).toHaveText(C.count(total, false));
     await expect(rows(page)).toHaveCount(25);
-    // «Все» takes a segment off too
+    // «Все» takes every segment off at once
     await fresh.click();
     await expect(count(page)).toHaveText(C.count(found, true));
+    await lost.click();
+    await expect(lost).toHaveAttribute("aria-pressed", "true");
     await all.click();
     await expect(fresh).toHaveAttribute("aria-pressed", "false");
+    await expect(lost).toHaveAttribute("aria-pressed", "false");
+    await expect(all).toHaveAttribute("aria-pressed", "true");
     await expect(count(page)).toHaveText(C.count(total, false));
     // «Сбросить поиск» takes a segment off too
     await lost.click();
@@ -1058,34 +1076,44 @@ test.describe("clients", () => {
       await size.selectOption("25");
       await expect(trs).toHaveCount(25);
 
-      /* ---- a segment narrows the list and fills its conditions in; picked again, it is taken off ---- */
+      /* ---- a segment narrows the list and leaves the conditions as they are; two are either; picked again, it is taken off ---- */
       const conds = page.getByRole("list", { name: BASE.conds }).getByRole("group");
       const fresh = segs.getByRole("button", { name: BASE.segment.new });
+      const again = segs.getByRole("button", { name: BASE.segment.returning });
       await fresh.click();
       await expect(fresh).toHaveAttribute("aria-pressed", "true");
       await expect(allChip).toHaveAttribute("aria-pressed", "false");
-      await expect(conds).toHaveCount(2);
+      // a segment is its own part of the question (Dim, 19.12.2026): it writes no condition rows
+      await expect(conds).toHaveCount(0);
       await expect(shown).not.toHaveText(first(total));
       const fewer = await totalOf();
       expect(fewer).toBeGreaterThan(0);
       expect(fewer).toBeLessThan(total);
       // its chip said so before
       expect(Number((await fresh.innerText()).replace(/\D/g, ""))).toBe(fewer);
-      // «a visit in the last 30 days» and «none before them», joined by «И»
-      await expect(conds.first().getByRole("combobox")).toHaveValue("yes");
-      await expect(conds.nth(1).getByRole("combobox")).toHaveValue("no");
-      await expect(conds.first().getByLabel(BASE.dateTo, { exact: true })).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
-      await expect(page.getByRole("group", { name: BASE.join }).getByRole("button", { name: BASE.and, exact: true })).toHaveAttribute("aria-pressed", "true");
       expect(new URL(page.url()).search).toBe("");
+      // a second one lit: the clients in either. A first visit lately and a visit lately after an earlier one never
+      // meet, so the two together are the two chips' numbers added
+      const returning = Number((await again.innerText()).replace(/\D/g, ""));
+      await again.click();
+      await expect(again).toHaveAttribute("aria-pressed", "true");
+      await expect(fresh).toHaveAttribute("aria-pressed", "true");
+      await expect(shown).toHaveText(first(fewer + returning));
+      // the chips' numbers stay each segment's own
+      expect(Number((await fresh.innerText()).replace(/\D/g, ""))).toBe(fewer);
+      await again.click();
+      await expect(again).toHaveAttribute("aria-pressed", "false");
+      await expect(shown).toHaveText(first(fewer));
       await fresh.click();
       await expect(fresh).toHaveAttribute("aria-pressed", "false");
       await expect(allChip).toHaveAttribute("aria-pressed", "true");
       await expect(conds).toHaveCount(0);
       await expect(shown).toHaveText(first(total));
-      // «Все» takes a segment off as well
+      // «Все» takes the segments off as well
       await fresh.click();
       await expect(shown).toHaveText(first(fewer));
       await allChip.click();
+      await expect(fresh).toHaveAttribute("aria-pressed", "false");
       await expect(conds).toHaveCount(0);
       await expect(shown).toHaveText(first(total));
 
@@ -1241,7 +1269,12 @@ test.describe("clients", () => {
       await expect(table.getByRole("checkbox", { name: BASE.tickAll })).not.toBeChecked();
       await byClients.click();
       await clientsMenu.getByRole("menuitem", { name: BASE.kinds.category }).click();
-      await page.getByRole("group", { name: BASE.kinds.category }).getByRole("combobox").selectOption(label);
+      // «Категория» is a menu of ticks: a client with any one of the ticked categories
+      const category = page.getByRole("group", { name: BASE.kinds.category });
+      await category.getByRole("button", { name: BASE.pick, exact: true }).click();
+      await page.getByRole("menu", { name: BASE.kinds.category }).getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+      await page.keyboard.press("Escape");
+      await expect(category.getByRole("button", { name: label, exact: true })).toBeVisible();
       await expect(trs).toHaveCount(2);
       await expect(shown).toHaveText(BASE.shown(1, 2, 2));
       expect(await names()).toEqual(two);

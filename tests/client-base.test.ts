@@ -3,11 +3,14 @@
  * list of src/lib/admin/clients.ts; the owner, 19.11.2026): every condition
  * on its own, two of them joined by «И» and by «Или», the three segments,
  * sorting by a column, the page sizes, and the search over the second
- * phone and the card number. Fake people only.
+ * phone and the card number. Several values in one filter (Dim,
+ * 19.12.2026): two barbers, two categories, two segments are either one;
+ * none is everything. Fake people only.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { birthdaysAhead, cleanCond, cleanConds, COND_KINDS, condSql, condsSql, CONDS_MAX, segmentConds, SEGMENTS, type CondInput, type SqlCtx } from "@/lib/admin/client-filter";
-import { clientWhere, listClients, saveClient, type ClientFilter, type ClientInput } from "@/lib/admin/clients";
+import { filterOf } from "@/app/admin/(app)/clients/query";
+import { birthdaysAhead, cleanCond, cleanConds, cleanSegments, COND_KINDS, COND_PICKS_MAX, condSql, condsSql, CONDS_MAX, segmentConds, SEGMENTS, segmentsSql, type CondInput, type SqlCtx } from "@/lib/admin/client-filter";
+import { clientWhere, filterLabels, listClients, saveClient, segmentCounts, type ClientFilter, type ClientInput } from "@/lib/admin/clients";
 import { adminCancelVisit, adminCreateVisit, adminSetStatus } from "@/lib/admin/visits";
 import { closeDb, query } from "@/lib/db";
 import { zonedToUtc } from "@/lib/tz";
@@ -99,13 +102,19 @@ describe("a condition is cleaned before it asks", () => {
       { kind: "period", from: "yesterday" },
       { kind: "barber", value: "" },
       { kind: "barber", value: "1 or 1=1" },
+      { kind: "barber", ids: [] },
+      { kind: "barber", ids: ["1 or 1=1", ""] },
+      { kind: "barber", ids: "all" },
       { kind: "services", ids: [] },
       { kind: "services", ids: ["not-a-uuid"] },
       { kind: "services", ids: "all" },
+      // a services' condition never had one value of its own
+      { kind: "services", value: "0b7c1f0e-8a52-4c0b-9d1e-3f2a6b7c8d90" },
       { kind: "serviceSum", min: "12,345" },
       { kind: "serviceSum", min: "ten" },
       { kind: "gender", value: "other" },
       { kind: "category", value: "  " },
+      { kind: "category", ids: ["", "  ", "x".repeat(61)] },
       { kind: "sold" },
       { kind: "importance", value: "platinum" },
       { kind: "birthday", mode: "month", value: "13" },
@@ -137,17 +146,65 @@ describe("a condition is cleaned before it asks", () => {
     expect(cleanConds(Array.from({ length: CONDS_MAX + 5 }, () => ({ kind: "massSent", value: "yes" })))).toHaveLength(CONDS_MAX);
   });
 
+  it("«Барбер», «Услуги» and «Категория» take several picks: each once, what is no pick left out, at most the limit; an older caller's one value still reads", () => {
+    const a = "0b7c1f0e-8a52-4c0b-9d1e-3f2a6b7c8d90";
+    const b = "0b7c1f0e-8a52-4c0b-9d1e-3f2a6b7c8d91";
+    expect(cleanCond({ kind: "barber", ids: [a, b, a] })).toEqual({ kind: "barber", staffIds: [a, b] });
+    expect(cleanCond({ kind: "barber", ids: [a, "1 or 1=1", ` ${b} `] })).toEqual({ kind: "barber", staffIds: [a, b] });
+    // the one barber of the old shape, and of a list page that still sends it
+    expect(cleanCond({ kind: "barber", value: a })).toEqual({ kind: "barber", staffIds: [a] });
+    expect(cleanCond({ kind: "barber", value: a, ids: [b] })).toEqual({ kind: "barber", staffIds: [b, a] });
+    expect(cleanCond({ kind: "services", ids: [a, "not-a-uuid", b] })).toEqual({ kind: "services", ids: [a, b] });
+    expect(cleanCond({ kind: "category", ids: [" VIP ", "VIP", "дети", "", "x".repeat(61)] })).toEqual({ kind: "category", labels: ["VIP", "дети"] });
+    expect(cleanCond({ kind: "category", value: "VIP" })).toEqual({ kind: "category", labels: ["VIP"] });
+    const many = Array.from({ length: COND_PICKS_MAX + 5 }, (_, i) => `0b7c1f0e-8a52-4c0b-9d1e-${String(i).padStart(12, "0")}`);
+    expect((cleanCond({ kind: "barber", ids: many }) as { staffIds: string[] }).staffIds).toEqual(many.slice(0, COND_PICKS_MAX));
+    expect((cleanCond({ kind: "category", ids: many }) as { labels: string[] }).labels).toHaveLength(COND_PICKS_MAX);
+  });
+
+  it("the segments are read as the known ones, each once, in their own order; one name alone is a list of one", () => {
+    expect(cleanSegments(["lost", "new", "new", "nope", 5])).toEqual(["new", "lost"]);
+    expect(cleanSegments("lost")).toEqual(["lost"]);
+    for (const none of [[], null, undefined, "all", 5, ["nope"]]) expect(cleanSegments(none)).toEqual([]);
+  });
+
+  it("the categories of the list's own filter: a list, or one word; what is no word is left out", () => {
+    expect(filterLabels(["VIP", " VIP ", "дети", "", 5, null])).toEqual(["VIP", "дети"]);
+    expect(filterLabels("VIP")).toEqual(["VIP"]);
+    for (const none of ["", "   ", null, undefined, [], {}]) expect(filterLabels(none)).toEqual([]);
+    expect(filterLabels(Array.from({ length: 60 }, (_, i) => `w${i}`))).toHaveLength(50);
+  });
+
+  it("the question as the list sends it carries its categories and segments; one word of an older page still reads", () => {
+    const conds: CondInput[] = [{ kind: "gender", value: "male" }];
+    expect(filterOf({ q: "anna", label: ["VIP", "дети"], page: 2, conds, segments: ["new", "lost"] })).toMatchObject({ q: "anna", label: ["VIP", "дети"], conds, segments: ["new", "lost"] });
+    expect(filterOf({ q: "", label: "VIP", page: 1 })).toMatchObject({ label: "VIP", segments: [] });
+    expect(filterOf(null)).toMatchObject({ q: "", label: "", conds: [], segments: [] });
+  });
+
   it("a value never gets into the SQL text: it is a placeholder, and the value is kept beside it", () => {
     const params: unknown[] = [];
     const x: SqlCtx = { p: (v) => `$${params.push(v)}`, now: NOW, tz: TZ };
     const evil = "x'; drop table clients; --";
-    const sql = condsSql(cleanConds([{ kind: "category", value: evil }, { kind: "gender", value: "male" }, { kind: "visitCount", min: "3" }]), "or", x);
+    const sql = condsSql(cleanConds([{ kind: "category", ids: [evil, "VIP"] }, { kind: "gender", value: "male" }, { kind: "visitCount", min: "3" }]), "or", x);
     expect(sql).not.toContain("drop table");
     expect(sql).not.toContain("male");
-    expect(sql).toMatch(/^ and \(\(\$1 = any\(c\.labels\)\) or \(c\.gender = \$2\) or \(.+ >= \$3\)\)\)$/);
-    expect(params).toEqual([evil, "male", 3]);
+    expect(sql).not.toContain("VIP");
+    expect(sql).toMatch(/^ and \(\(c\.labels && \$1::text\[\]\) or \(c\.gender = \$2\) or \(.+ >= \$3\)\)\)$/);
+    expect(params).toEqual([[evil, "VIP"], "male", 3]);
     expect(condsSql([], "and", x)).toBe("");
     expect(condSql({ kind: "noOnline", value: true }, x)).toBe("c.no_online");
+    // the barbers as one list, a placeholder too
+    params.length = 0;
+    const id = "0b7c1f0e-8a52-4c0b-9d1e-3f2a6b7c8d90";
+    expect(condSql({ kind: "barber", staffIds: [id] }, x)).toContain("a.staff_id = any($1::uuid[])");
+    expect(params).toEqual([[id]]);
+    // the segments: each its own two conditions, joined by «Или»; none is nothing
+    params.length = 0;
+    expect(segmentsSql([], x)).toBe("");
+    const segs = segmentsSql(["new", "lost"], x);
+    expect(segs).toMatch(/^ and \(\(\(.+\) and \(.+\)\) or \(\(.+\) and \(.+\)\)\)$/);
+    expect(segs).not.toMatch(/\d{4}-\d\d-\d\d/);
   });
 });
 
@@ -187,11 +244,20 @@ describe("«По визитам»: each condition on its own", () => {
     expect(await only({ kind: "period", to: "2026-10-31" })).toEqual(["Eve Sample"]);
   });
 
-  it("the barber", async () => {
+  it("the barber: a visit with any of the chosen ones", async () => {
     await five();
+    expect(await only({ kind: "barber", ids: [demo.staff.jevgeni] })).toEqual(["Anna Näidis"]);
+    expect(await only({ kind: "barber", ids: [demo.staff.renat] })).toEqual(["Eve Sample"]);
+    expect(await only({ kind: "barber", ids: [demo.staff.valentin] })).toEqual(["Anna Näidis", "Boris Sample"]);
+    // two of them: who came to either
+    expect(await only({ kind: "barber", ids: [demo.staff.jevgeni, demo.staff.renat] })).toEqual(["Anna Näidis", "Eve Sample"]);
+    expect(await only({ kind: "barber", ids: [demo.staff.renat, demo.staff.valentin] })).toEqual(["Anna Näidis", "Boris Sample", "Eve Sample"]);
+    // an id that is nobody's is left out; the others still hold
+    expect(await only({ kind: "barber", ids: ["not-a-uuid", demo.staff.renat] })).toEqual(["Eve Sample"]);
+    // none picked: the condition is not whole, so it is left out and everybody is there
+    expect(await only({ kind: "barber", ids: [] })).toHaveLength(5);
+    // the one barber of the old shape still reads
     expect(await only({ kind: "barber", value: demo.staff.jevgeni })).toEqual(["Anna Näidis"]);
-    expect(await only({ kind: "barber", value: demo.staff.renat })).toEqual(["Eve Sample"]);
-    expect(await only({ kind: "barber", value: demo.staff.valentin })).toEqual(["Anna Näidis", "Boris Sample"]);
   });
 
   it("the services: a visit with any of the chosen ones", async () => {
@@ -219,10 +285,15 @@ describe("«По клиентам»: each condition on its own", () => {
     expect(await only({ kind: "gender", value: "female" })).toEqual(["Anna Näidis", "Eve Sample"]);
     expect(await only({ kind: "gender", value: "male" })).toEqual(["Boris Sample"]);
     expect(await only({ kind: "gender", value: "none" })).toEqual(["Carl Sample", "Dan Sample"]);
-    expect(await only({ kind: "category", value: "VIP" })).toEqual(["Anna Näidis"]);
-    expect(await only({ kind: "category", value: "дети" })).toEqual(["Boris Sample"]);
-    expect(await only({ kind: "category", value: "x'; drop table clients; --" })).toEqual([]);
+    expect(await only({ kind: "category", ids: ["VIP"] })).toEqual(["Anna Näidis"]);
+    expect(await only({ kind: "category", ids: ["дети"] })).toEqual(["Boris Sample"]);
+    // two of them: a client with either
+    expect(await only({ kind: "category", ids: ["VIP", "дети"] })).toEqual(["Anna Näidis", "Boris Sample"]);
+    expect(await only({ kind: "category", ids: ["x'; drop table clients; --"] })).toEqual([]);
+    expect(await only({ kind: "category", ids: ["x'; drop table clients; --", "дети"] })).toEqual(["Boris Sample"]);
     expect(await query("select 1 from clients")).toHaveLength(5);
+    // the one category of the old shape still reads
+    expect(await only({ kind: "category", value: "VIP" })).toEqual(["Anna Näidis"]);
     expect(await only({ kind: "importance", value: "gold" })).toEqual(["Anna Näidis"]);
     expect(await only({ kind: "importance", value: "silver" })).toEqual(["Eve Sample"]);
     expect(await only({ kind: "importance", value: "none" })).toEqual(["Boris Sample", "Carl Sample", "Dan Sample"]);
@@ -312,6 +383,12 @@ describe("several conditions", () => {
     expect(await names({ conds: either, join: "or" })).toEqual(["Anna Näidis", "Boris Sample", "Eve Sample"]);
     expect(await names({ conds: either, join: "or", q: "sample" })).toEqual(["Boris Sample", "Eve Sample"]);
     expect(await names({ conds: either, join: "or", label: "VIP" })).toEqual(["Anna Näidis"]);
+    // the categories as a list: any one of them; none is everybody; what is no word is left out
+    expect(await names({ label: ["VIP", "дети"] })).toEqual(["Anna Näidis", "Boris Sample"]);
+    expect(await names({ conds: either, join: "or", label: ["VIP", "дети"], q: "sample" })).toEqual(["Boris Sample"]);
+    expect(await names({ label: [] })).toHaveLength(5);
+    expect(await names({ label: [5, "", "VIP"] })).toEqual(["Anna Näidis"]);
+    expect(await names({ label: ["nobody's word"] })).toEqual([]);
     const found = await list({ conds: either, join: "or", q: "sample" });
     expect([found.total, found.pages]).toEqual([2, 1]);
     // a condition that is not whole is left out, the others still hold
@@ -373,6 +450,39 @@ describe("the segments", () => {
     expect(await seg("lost")).toEqual([]);
     await adminCancelVisit(demo.business, ahead.id, ACTOR);
     expect(await seg("lost")).toEqual(["Lena Lost"]);
+  });
+
+  it("two segments are the clients in either; none is everybody; one not known is left out", async () => {
+    await seven();
+    expect(await names({ segments: ["new", "lost"] })).toEqual(["Lena Lost", "Nina New", "Nora New"]);
+    expect(await names({ segments: ["new", "returning"] })).toEqual(["Nina New", "Nora New", "Rita Returning"]);
+    expect(await names({ segments: SEGMENTS })).toEqual(["Lena Lost", "Nina New", "Nora New", "Rita Returning"]);
+    expect(await names({ segments: [] })).toHaveLength(7);
+    expect(await names({ segments: ["nope"] })).toHaveLength(7);
+    expect(await names({ segments: ["lost", "nope"] })).toEqual(["Lena Lost"]);
+    // a name alone reads as a list of one
+    expect(await names({ segments: "lost" })).toEqual(["Lena Lost"]);
+    // the list's count is of the segments too
+    expect((await list({ segments: ["new", "lost"] })).total).toBe(3);
+  });
+
+  it("the segments stand with the conditions by «И», whatever joins the conditions; the search narrows them too", async () => {
+    await seven();
+    // two or more visits: Rita and Lars; of them only Rita is new or returning
+    expect(await names({ segments: ["new", "returning"], conds: [{ kind: "visitCount", min: "2" }] })).toEqual(["Rita Returning"]);
+    // «Или» joins the conditions only: two visits or more, or a visit in the first days of November (Nina), and new or returning
+    const either: CondInput[] = [
+      { kind: "visitCount", min: "2" },
+      { kind: "period", from: "2026-11-01", to: "2026-11-10" },
+    ];
+    expect(await names({ conds: either, join: "or" })).toEqual(["Lars Coming", "Nina New", "Rita Returning"]);
+    expect(await names({ segments: ["new", "returning"], conds: either, join: "or" })).toEqual(["Nina New", "Rita Returning"]);
+    expect(await names({ segments: ["new", "returning"], q: "nora" })).toEqual(["Nora New"]);
+  });
+
+  it("the chips' numbers: each segment on its own, as the list holds it with that one lit; the whole base for «Все»", async () => {
+    await seven();
+    expect(await segmentCounts(query, demo.business.id, NOW, TZ)).toEqual({ all: 7, new: 2, returning: 1, lost: 1 });
   });
 
   it("a segment is conditions of the list and nothing else: each is whole, and they are filled in for today", () => {
