@@ -6,7 +6,7 @@ import { referenceNumber } from "../src/lib/billing/reference";
 import { euroText } from "../src/lib/money";
 import { readXlsx } from "../src/lib/xlsx";
 import { authFile, OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, savedNow, saveStatus, tallinnDate, test, toast } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, savedNow, saveStatus, smallTargets, tallinnDate, test, toast } from "./helpers";
 
 /**
  * «Счета» in the invoicing tool's own frame (docs/reference-looks.md; the
@@ -986,11 +986,20 @@ test.describe("invoices", () => {
     await expect(page.getByRole("heading", { level: 1, name: C.title })).toBeVisible();
     await expect((await openPages(page)).getByRole("link", { name: I.menu.commission })).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
-    // the salon's % for new barbers, on top
-    await expect(page.locator(".cm-salon:visible")).toContainText(`${C.forNew}: 17 %`);
-    await expect(page.locator(".cm-table:visible thead th")).toHaveText([C.barber, C.now, C.since, ""]);
-    const row = page.locator(".cm-table:visible tbody tr", { hasText: NAME });
-    await row.getByRole("button", { name: C.change }).click();
+    // a phone: a list, not the table (Dim 19.12.2026: the table ran off his screen). The salon's % for new barbers on top
+    const list = page.locator(".cm-phone:visible");
+    await expect(page.locator(".cm-table:visible")).toHaveCount(0);
+    const forNew = list.locator(".cm-one");
+    await expect(forNew.locator("b")).toHaveText(C.forNew);
+    await expect(forNew.locator("small")).toHaveText(C.forNewHint);
+    await expect(forNew.locator(".cm-pct")).toHaveText("17 %");
+    await expect(list.getByRole("heading", { level: 2 })).toHaveText(C.barbers);
+    await expectNoSideScroll(page);
+    expect(await smallTargets(page)).toEqual([]);
+    await shot(page, "commission");
+    // the whole row opens the barber's sheet
+    const row = list.locator(".cm-list .cm-row", { hasText: NAME });
+    await row.click();
     const sheet = page.getByRole("dialog", { name: C.sheet(NAME) });
     await expect(sheet).toBeVisible();
     const chips = sheet.getByRole("group", { name: C.newPct });
@@ -1007,9 +1016,10 @@ test.describe("invoices", () => {
     await save.click();
     await expect(sheet).toHaveCount(0);
     await expect(page.getByRole("status").filter({ visible: true })).toContainText(C.saved(0));
-    await expect(row.locator("td")).toHaveText([NAME, "20 %", C.from(dmy(today)), C.change]);
+    await expect(row.locator(".cm-pct")).toHaveText("20 %");
+    await expect(row.locator("small").first()).toHaveText(C.own(dmy(today)));
     // the history, from the sheet again
-    await row.getByRole("button", { name: C.change }).click();
+    await row.click();
     await expect(sheet.locator(".cm-h").first()).toContainText("20 %");
     await expect(sheet.locator(".cm-h").first()).toContainText(C.period(dmy(today), null));
     await sheet.getByRole("button", { name: A.cancel }).click();

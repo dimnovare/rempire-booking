@@ -17,3 +17,18 @@
 .cm-hist .cm-h { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--iv-line); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--iv-text); }
 /* the staff app's lime, as board 5 draws it: inside «Счета» --lime is the section's indigo (admin.css), so the values are written out */
 .iv-btn.cm-save { min-width: 120px; height: 46px; }
+
+/* below 900px (Dim, 19.12.2026): a list instead of the table, a row per barber; the whole row opens the sheet */
+.cm-phone { display: flex; flex-direction: column; gap: 12px; }
+.cm-list { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid var(--iv-line); border-radius: 8px; overflow: hidden; }
+.cm-list > li + li { border-top: 1px solid var(--iv-line); }
+.cm-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; margin: 0; padding: 8px 10px 8px 14px; border: 0; background: none; color: var(--iv-text); font: inherit; text-align: left; cursor: pointer; }
+.cm-row.cm-one { background: #fff; border: 1px solid var(--iv-line); border-radius: 8px; }
+.cm-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cm-row .tx b { font: 600 15px/20px var(--body); overflow-wrap: anywhere; }
+.cm-row .tx small { font: 400 13px/18px var(--body); color: var(--iv-mute); }
+.cm-row .tx small.nx { color: var(--iv-text); font-weight: 500; }
+.cm-row > svg { flex: none; color: var(--iv-mute); }
+.cm-row:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { .cm-row:hover { background: rgba(11, 11, 20, .04); } }
+.cm-lbl { margin: 4px 2px -4px; font: 600 13px/18px var(--body); color: var(--iv-mute); }

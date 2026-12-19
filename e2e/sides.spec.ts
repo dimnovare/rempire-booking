@@ -2,7 +2,7 @@ import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { PRESETS } from "../src/lib/auth/rights-catalogue";
 import { authFile, E2E_URL, OUT } from "./env";
-import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, loginByCode, nextWorkday, openFolds, phoneOf, setSwitch, sheet, smallTargets, test, toast, TZ } from "./helpers";
+import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, loginByCode, morePages, nextWorkday, phoneOf, setSwitch, sheet, smallTargets, tapMore, test, toast, TZ } from "./helpers";
 
 /**
  * One staff app (docs/apps.md, «One app for Renat»): «Мой день» is a tab,
@@ -203,9 +203,8 @@ test.describe("an owner who cuts too, on a phone", () => {
     const group = (name: string) => more.getByRole("region", { name });
     await expect(group(M.mineGroup).locator(".mo-row b")).toHaveText([M.time, M.sell, M.money]);
     await expect(group(M.mineGroup).locator(".mo-row small").first()).toHaveText(M.timeHint);
-    // «Салон» as tiles, «Продажа товара» first (round 22, board 17), the sidebar's folds; «Основные показатели» is the tab «Отчёты»
-    await openFolds(page);
-    await expect(group(M.salonGroup).locator(".mo-row b")).toHaveText([A.sale.title, A.nav.requests, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.invoices, A.nav.notifications, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
+    // «Салон» as tiles, «Продажа товара» first (round 22, board 17), the sidebar's groups in sheets (Dim 19.12.2026); «Основные показатели» is the tab «Отчёты»
+    expect(await morePages(page, { groups: true })).toEqual([A.sale.title, A.nav.requests, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.invoices, A.nav.notifications, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
     await expect(group(M.accountGroup).locator(".mo-row b")).toHaveText([M.access, M.notify, M.language]);
     // the way out: apart from the lists, in red
     await expect(more.getByRole("button", { name: M.logout })).toBeVisible();
@@ -220,22 +219,61 @@ test.describe("an owner who cuts too, on a phone", () => {
     expect(await look(more.locator(".mo-list"))).toMatchObject({ bg: "rgb(255, 255, 255)", radius: "12px" });
     expect(await look(more.locator(".mo-row", { hasText: M.language }))).toMatchObject({ h: 48 });
     expect(await look(more.locator(".mo-list .mo-row b"))).toMatchObject({ color: "rgb(43, 49, 52)", font: "500 15px/20px" });
-    // round 22 (board 17): the sections are tiles, two to a row on a phone; an open fold takes the whole row
+    // round 22 (board 17): the sections are tiles, two to a row on a phone
     const tiles = group(M.salonGroup).locator(".mo-tiles > li");
     const [t1, t2] = await Promise.all([tiles.nth(0).boundingBox(), tiles.nth(1).boundingBox()]);
     expect(Math.abs(t1!.y - t2!.y)).toBeLessThan(2);
     expect(t2!.x).toBeGreaterThan(t1!.x + t1!.width);
-    const [fold, grid] = await Promise.all([group(M.salonGroup).locator(".mo-tile-fold").first().boundingBox(), group(M.salonGroup).locator(".mo-tiles").boundingBox()]);
-    expect(Math.round(fold!.width)).toBe(Math.round(grid!.width));
     await shot(page, "more");
+    // a group opens its pages in a sheet from the bottom (Dim 19.12.2026, board «Ещё: how the groups open», A):
+    // the tiles stay where they were, each page a whole-width row with ›, and the phone's Back closes it
+    const team = group(M.salonGroup).getByRole("button", { name: new RegExp(`^${A.nav.team}`) });
+    await expect(team).toHaveAttribute("aria-haspopup", "dialog");
+    // in the middle of the screen: at the very top it sits under the sticky head, and Playwright scrolls again before its tap
+    await team.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const tops = () => tiles.evaluateAll((ls) => ls.map((l) => Math.round(l.getBoundingClientRect().top)));
+    const before = await tops();
+    await team.click();
+    const teamSheet = page.getByRole("dialog", { name: A.nav.team });
+    await expect(teamSheet.getByRole("link")).toHaveText([A.nav.staffList, A.nav.schedule]);
+    await page.waitForURL(/\/admin\/more\?g=team$/);
+    expect(await tops()).toEqual(before);
+    const [sheetBox, rowBox] = await Promise.all([teamSheet.boundingBox(), teamSheet.getByRole("link").first().boundingBox()]);
+    expect(Math.round(sheetBox!.y + sheetBox!.height)).toBe(page.viewportSize()!.height);
+    expect(rowBox!.height).toBeGreaterThanOrEqual(48);
+    expect(Math.round(rowBox!.width)).toBe(Math.round(sheetBox!.width));
+    expect(await teamSheet.getByRole("link").first().evaluate((a) => getComputedStyle(a, "::after").content)).toBe("\"›\"");
+    expect(await smallTargets(page)).toEqual([]);
+    await shot(page, "more-sheet");
+    await page.goBack();
+    await expect(teamSheet).toHaveCount(0);
+    await page.waitForURL(/\/admin\/more$/);
+    // closed, «Ещё» is where it was: no jump to the top
+    expect(await tops()).toEqual(before);
+    // a tap beside it closes it too, and Back after that leaves «Ещё» as it was: nothing opens again
+    await team.click();
+    await expect(teamSheet).toBeVisible();
+    await page.mouse.click(10, 10);
+    await expect(teamSheet).toHaveCount(0);
+    await page.waitForURL(/\/admin\/more$/);
+    // and a finger pulling its head down closes it as well
+    await team.click();
+    await expect(teamSheet).toBeVisible();
+    const head = teamSheet.locator(".adm-sheet-head");
+    const hb = (await head.boundingBox())!;
+    const finger = (y: number) => ({ pointerType: "touch", pointerId: 7, isPrimary: true, clientX: hb.x + 40, clientY: y, bubbles: true });
+    await head.dispatchEvent("pointerdown", finger(hb.y + 10));
+    await head.dispatchEvent("pointermove", finger(hb.y + 130));
+    await head.dispatchEvent("pointerup", finger(hb.y + 130));
+    await expect(teamSheet).toHaveCount(0);
+    await page.waitForURL(/\/admin\/more$/);
 
     /** Open a row of «Ещё» and expect its page, in the frame, with «Ещё» lit. */
     const opens = async (label: string, url: RegExp, heading?: string) => {
       await page.goto("/admin/more");
       await hydrated(page);
-      await openFolds(page);
-      // a fold's own row («Сотрудники: список, график работы») is a summary, not a page
-      await page.locator(".adm-more .mo-row:visible:not(summary)", { hasText: label }).click();
+      // a page in a group («Список» under «Сотрудники») is a row of the group's sheet
+      await tapMore(page, label);
       await page.waitForURL(url);
       await hydrated(page);
       if (heading) await expect(page.locator("h1:visible", { hasText: heading }).first()).toBeVisible();
@@ -403,8 +441,7 @@ test.describe("an owner who does not cut, on a phone", () => {
     await expect(more.locator(".mo-who b")).toHaveText("Owner (demo)");
     await expect(more.locator(".mo-who span:not(.mo-ava)")).toHaveText(PRESETS.OW.ru);
     await expect(more.getByRole("heading", { level: 2 })).toHaveText([M.salonGroup, M.accountGroup]);
-    await openFolds(page);
-    await expect(more.getByRole("region", { name: M.salonGroup }).locator(".mo-row b")).toHaveText([A.sale.title, A.nav.requests, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.notifications, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
+    expect(await morePages(page, { groups: true })).toEqual([A.sale.title, A.nav.requests, A.nav.team, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.notifications, A.nav.settings, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.reports, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
     await expect(more.getByRole("region", { name: M.accountGroup }).locator(".mo-row b")).toHaveText([M.access, M.notify, M.language]);
     await expect(more.locator('a[href^="/b/time"], a[href^="/b/sell"], a[href^="/b/money"]')).toHaveCount(0);
     await expectNoSideScroll(page);

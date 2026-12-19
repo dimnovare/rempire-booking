@@ -4,7 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import { TABS, type TabKey } from "../src/app/admin/(app)/clients/card-fields";
 import { readXlsx } from "../src/lib/xlsx";
 import { OUT } from "./env";
-import { A, asOwner, expect, expectNoSideScroll, hydrated, nextWorkday, openFolds, savedNow, saveStatus, smallTargets, test, toast } from "./helpers";
+import { A, asOwner, expect, expectNoSideScroll, hydrated, nextWorkday, morePages, savedNow, saveStatus, smallTargets, tapMore, test, toast } from "./helpers";
 
 /**
  * «Клиенты», the client base in the admin, and the bar that now holds four
@@ -60,10 +60,8 @@ test.describe("clients", () => {
     await page.waitForURL(/\/admin\/more$/);
     await hydrated(page);
     await expect(page.getByRole("heading", { level: 1, name: A.more.title })).toBeVisible();
-    const others = page.locator(".adm-more .adm-item:visible");
-    // tiles, «Продажа товара» first (round 22, board 17), and the sidebar's folds; «Основные показатели» is the tab «Отчёты»
-    await openFolds(page);
-    await expect(others.locator("b")).toHaveText([A.sale.title, A.nav.requests, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.notifications, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
+    // tiles, «Продажа товара» first (round 22, board 17), and the sidebar's groups in sheets (Dim 19.12.2026); «Основные показатели» is the tab «Отчёты»
+    expect(await morePages(page)).toEqual([A.sale.title, A.nav.requests, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.notifications, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
     await expect(bar(page).getByRole("link", { name: A.nav.more })).toHaveAttribute("aria-current", "page");
     await expect(bar(page).locator('a[aria-current="page"]:visible')).toHaveCount(1);
     await expect(page).toHaveTitle(`${A.nav.more} · REMPIRE`);
@@ -79,8 +77,7 @@ test.describe("clients", () => {
     ] as const) {
       await page.goto("/admin/more");
       await hydrated(page);
-      await openFolds(page);
-      await page.locator(".adm-more .adm-item:visible", { hasText: row }).click();
+      await tapMore(page, row);
       await page.waitForURL(url);
       await expect(page.getByRole("heading", { level: 1, name: title }).first()).toBeVisible();
       await expect(bar(page).getByRole("link", { name: A.nav.more })).toHaveAttribute("aria-current", "page");
@@ -451,8 +448,7 @@ test.describe("clients", () => {
       // «Ещё» by its address still works here: the same rows
       await page.goto("/admin/more");
       await hydrated(page);
-      await openFolds(page);
-      await expect(page.locator(".adm-more .adm-item:visible b")).toHaveText([A.sale.title, A.nav.requests, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.notifications, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
+      expect(await morePages(page)).toEqual([A.sale.title, A.nav.requests, A.nav.staffList, A.nav.schedule, A.nav.services, A.nav.catalogue, A.nav.notifications, A.nav.brand, A.nav.contacts, A.nav.online, A.nav.holidays, A.nav.records, A.nav.reviews, A.nav.visits, A.nav.messages, A.nav.changes]);
     });
 
     test("a client's card is a 900px drawer over the list: its seven tabs, the fields saving themselves, the question before leaving, a comment, a file, a message", async ({ page, browser }, info) => {

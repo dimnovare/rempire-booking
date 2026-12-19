@@ -14,8 +14,9 @@
  *     товаров», «Счета» for a login linked to a barber, the salon's
  *     «Уведомления» with «письма и SMS клиентам» under it (apart from this
  *     phone's pushes), «Настройки» and «Отчёты». «Сотрудники», «Настройки» and
- *     «Отчёты» fold their pages as the sidebar's groups do: a tap opens the
- *     tile across the row with its pages under it;
+ *     «Отчёты» hold pages, as the sidebar's groups do: a tap opens them in a
+ *     sheet from the bottom and the tiles stay where they are (Dim,
+ *     19.12.2026, board «Ещё: how the groups open», A; group-tile.tsx);
  *   - «Мой вход», still a list: the logins and rights, this phone's pushes,
  *     the language.
  *
@@ -41,15 +42,16 @@ import { todayIn } from "@/lib/tz";
 import { COPY, LANG_NAMES } from "../../copy";
 import { Wait } from "../../lang";
 import { getA } from "../../lang-server";
-import { SectionIcon } from "../sections";
 import { SwitchRow } from "../business-switch";
 import { whoAmI } from "../who";
 import { LangRow, LogoutButton, PushRow, ReportRow } from "./account-rows";
 import { MoreFind } from "./find";
 import { findList, MINE_HREF, MINE_ICON, REPORTS, SALON_HREF, TEAM } from "./find-list";
+import { GroupTile } from "./group-tile";
 import "./more.css";
 import { RequestsRow } from "./requests-row";
 import { SaleRow } from "./sale-row";
+import { TileFace } from "./tile-face";
 
 const MINE = MINE_HREF;
 const HREF = SALON_HREF;
@@ -88,18 +90,10 @@ async function Loaded() {
       </Link>
     </li>
   );
-  /** A page inside a fold: a row under the open tile. */
-  const sub = (k: Exclude<SalonRow, "sale" | "requests">, label: string) => (
-    <li key={k}>
-      <Link className="adm-item mo-row mo-sub" href={HREF[k]} prefetch={false}>
-        <span className="tx">
-          <b>{label}</b>
-        </span>
-      </Link>
-    </li>
-  );
   const reports = REPORTS.filter(has);
   const team = TEAM.filter(has);
+  // under «Отчёты», the first of its own pages, as «Настройки» names its own
+  const reportsHint = reports.slice(0, 3).map((k) => A.nav[k].toLocaleLowerCase(A.intl)).join(", ") + (reports.length > 3 ? "…" : "");
 
   return (
     <>
@@ -157,31 +151,23 @@ async function Loaded() {
                 </li>
               )}
               {team.length > 0 && (
-                <Fold icon="staff" label={A.nav.team} hint={M.teamHint}>
-                  {team.map((k) => sub(k, k === "staff" ? A.nav.staffList : A.nav.schedule))}
-                </Fold>
+                <li>
+                  <GroupTile id="team" icon="staff" label={A.nav.team} hint={M.teamHint} pages={team.map((k) => ({ href: HREF[k], label: k === "staff" ? A.nav.staffList : A.nav.schedule }))} />
+                </li>
               )}
               {has("services") && tile("services", "svc", A.nav.services)}
               {has("catalogue") && tile("catalogue", "box", A.nav.catalogue)}
               {has("invoices") && tile("invoices", "inv", A.nav.invoices)}
               {has("notifications") && tile("notifications", "bell", A.nav.notifications, M.notifySalonHint)}
               {rows.settings.length > 0 && (
-                <Fold icon="cog" label={A.nav.settings} hint={M.settingsHint}>
-                  {rows.settings.map((k: SettingsRow) => (
-                    <li key={k}>
-                      <Link className="adm-item mo-row mo-sub" href={FAV_HREF[k]} prefetch={false}>
-                        <span className="tx">
-                          <b>{A.nav[k]}</b>
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </Fold>
+                <li>
+                  <GroupTile id="settings" icon="cog" label={A.nav.settings} hint={M.settingsHint} pages={rows.settings.map((k: SettingsRow) => ({ href: FAV_HREF[k], label: A.nav[k] }))} />
+                </li>
               )}
               {reports.length > 0 && (
-                <Fold icon="rep" label={A.nav.reports}>
-                  {reports.map((k) => sub(k, A.nav[k]))}
-                </Fold>
+                <li>
+                  <GroupTile id="reports" icon="rep" label={A.nav.reports} hint={reportsHint} pages={reports.map((k) => ({ href: HREF[k], label: A.nav[k] }))} />
+                </li>
               )}
             </ul>
           </section>
@@ -222,38 +208,5 @@ async function Loaded() {
         {rows.account.includes("logout") && <LogoutButton />}
       </MoreFind>
     </>
-  );
-}
-
-/** What a tile shows: the section's icon in a small square, its name, and the few words under it. */
-function TileFace({ icon, label, hint }: { icon: string; label: string; hint?: string }) {
-  return (
-    <>
-      <span className="mo-ic" aria-hidden="true">
-        <SectionIcon name={icon} size={17} />
-      </span>
-      <span className="tx">
-        <b>{label}</b>
-        {hint && <small>{hint}</small>}
-      </span>
-    </>
-  );
-}
-
-/**
- * A tile that opens its pages under it, as the sidebar's groups do
- * («Сотрудники», «Настройки», «Отчёты»): open, it takes the whole row
- * (more.css) and lists its pages.
- */
-function Fold({ icon, label, hint, children }: { icon: string; label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <li className="mo-tile-fold">
-      <details className="mo-fold">
-        <summary className="mo-row mo-tile">
-          <TileFace icon={icon} label={label} hint={hint} />
-        </summary>
-        <ul className="mo-subs">{children}</ul>
-      </details>
-    </li>
   );
 }

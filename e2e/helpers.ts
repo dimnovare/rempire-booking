@@ -394,13 +394,54 @@ export async function smallTargets(page: Page, min = 24): Promise<string[]> {
 }
 
 /**
- * «Ещё» folds «Отчёты», «Сотрудники» and «Настройки» as the sidebar does
- * (design artifact, 25.11.2026): open every fold, so each row is there to
- * see and tap.
+ * «Ещё»: «Сотрудники», «Настройки» and «Отчёты» open their pages in a sheet
+ * (Dim, 19.12.2026, board «Ещё: how the groups open», A). A group's pages,
+ * its sheet opened by its tile and closed again by ✕.
  */
-export async function openFolds(page: Page): Promise<void> {
-  const closed = page.locator(".adm-more:visible details.mo-fold:not([open]) > summary");
-  while (await closed.count()) await closed.first().click();
+async function groupPages(page: Page, tile: Locator): Promise<string[]> {
+  await tile.click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  const rows = (await sheet.locator(".adm-item b").allTextContents()).map((t) => t.trim());
+  await sheet.getByRole("button", { name: A.close }).click();
+  await expect(sheet).toHaveCount(0);
+  return rows;
+}
+
+/**
+ * Every page «Салон» on «Ещё» offers, in the tiles' order: a group's pages
+ * where its tile is, with the group's own name before them when `groups`.
+ */
+export async function morePages(page: Page, { groups = false } = {}): Promise<string[]> {
+  const out: string[] = [];
+  const salon = page.locator(".adm-more:visible").getByRole("region", { name: A.more.salonGroup });
+  for (const li of await salon.locator(".mo-tiles > li").all()) {
+    const tile = li.locator("button.mo-gtile");
+    if (await tile.count()) {
+      if (groups) out.push(((await tile.locator("b").textContent()) ?? "").trim());
+      out.push(...(await groupPages(page, tile)));
+    } else out.push(...(await li.locator(".adm-item b").allTextContents()).map((t) => t.trim()));
+  }
+  return out;
+}
+
+/** Tap a page on «Ещё»: its own tile or row, or the row in the sheet of the group that holds it. */
+export async function tapMore(page: Page, label: string): Promise<void> {
+  const more = page.locator(".adm-more:visible");
+  // a group's words under its name («список, график работы») are not its pages
+  const own = more.locator(".mo-row:not(.mo-gtile)", { hasText: label });
+  if (await own.count()) return own.first().click();
+  for (const tile of await more.locator("button.mo-gtile").all()) {
+    await tile.click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    // by its words: the row's › is part of its accessible name
+    const row = sheet.locator(".adm-item", { has: page.getByText(label, { exact: true }) });
+    if (await row.count()) return row.click();
+    await sheet.getByRole("button", { name: A.close }).click();
+    await expect(sheet).toHaveCount(0);
+  }
+  throw new Error(`«Ещё» offers no «${label}»`);
 }
 
 /**

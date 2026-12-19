@@ -9,11 +9,17 @@
  * the old % stays, the history from–to, and «Сохранить» in the salon's
  * lime. The rules themselves are the server's (setCommission); this only
  * says them before the tap.
+ *
+ * Below 900px (Dim, 19.12.2026, board «Процент с продаж on a phone»: the
+ * table ran off a 360px screen) the table is a list: a row per barber with
+ * where his % comes from, a change ahead, the % on the right and ›; the
+ * whole row opens the same sheet. «Для новых барберов» is a row of the kind.
  */
 import { useState } from "react";
 import type { CommissionRow } from "@/lib/billing/commission";
 import { bpText } from "@/lib/money";
 import { addDays } from "@/lib/tz";
+import { NextIcon } from "../../../icons";
 import { useA } from "../../../lang";
 import { saveMoneyAction, setCommissionAction } from "../actions";
 import { dmy } from "../common";
@@ -54,7 +60,7 @@ export function CommissionView({ rows, today, money }: { rows: CommissionRow[]; 
             {note}
           </p>
         )}
-        <section className="iv-card cm-salon" aria-label={C.forNew}>
+        <section className="iv-card cm-salon only-wide" aria-label={C.forNew}>
           <span>
             {C.forNew}: <b className="cm-pct">{bpText(money.commission_bp)}</b>
           </span>
@@ -63,10 +69,41 @@ export function CommissionView({ rows, today, money }: { rows: CommissionRow[]; 
           </button>
         </section>
 
+        <div className="only-narrow cm-phone">
+          <button type="button" className="cm-row cm-one" aria-haspopup="dialog" onClick={() => setSalon(true)}>
+            <span className="tx">
+              <b>{C.forNew}</b>
+              <small>{C.forNewHint}</small>
+            </span>
+            <span className="cm-pct">{bpText(money.commission_bp)}</span>
+            <NextIcon />
+          </button>
+          {rows.length > 0 && (
+            <>
+              <h2 className="cm-lbl">{C.barbers}</h2>
+              <ul className="cm-list">
+                {rows.map((r) => (
+                  <li key={r.staffId}>
+                    <button type="button" className="cm-row" aria-haspopup="dialog" onClick={() => setOpen(r)}>
+                      <span className="tx">
+                        <b>{r.name}</b>
+                        <small>{r.validFrom ? C.own(dmy(r.validFrom)) : C.salon}</small>
+                        {r.next && <small className="nx">{C.next(bpText(r.next.bp), dmy(r.next.from))}</small>}
+                      </span>
+                      <span className="cm-pct">{bpText(r.bp)}</span>
+                      <NextIcon />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+
         {rows.length === 0 ? (
           <p className="iv-mute">{C.none}</p>
         ) : (
-          <div className="iv-tablewrap">
+          <div className="iv-tablewrap only-wide">
             <table className="iv-table cm-table">
               <thead>
                 <tr>

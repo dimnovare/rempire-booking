@@ -1818,7 +1818,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .mo-ava { flex: none; width: 48px; height: 48px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #7a5b6b; color: #fff; font: 600 18px/1 var(--body); }
 .mo-ava img { width: 100%; height: 100%; object-fit: cover; }
 .mo-group { display: flex; flex-direction: column; gap: 6px; }
-.mo-group h2 { margin: 0; font: 600 12px/16px var(--body); color: #71757f; }
+/* the section names only: a group's sheet (group-tile.tsx) opens inside its section and keeps its own title */
+.mo-group > h2 { margin: 0; font: 600 12px/16px var(--body); color: #71757f; }
 .mo-list { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #e0e3eb; border-radius: 12px; overflow: hidden; }
 .mo-list > li + li { border-top: 1px solid #eef1f6; }
 .mo-row, .adm-more .adm-item.mo-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 14px; color: #2b3134; text-align: left; text-decoration: none; cursor: pointer; }
@@ -1828,15 +1829,6 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .mo-row small { font: 400 13px/18px var(--body); color: #71757f; }
 .mo-row .mo-val { flex: none; max-width: 50%; font: 400 14px/20px var(--body); text-align: right; }
 .mo-row::after { content: "›"; flex: none; color: #9aa3b1; font: 400 14px/20px var(--body); transition: transform .15s ease-out; }
-/* «Отчёты», «Сотрудники», «Настройки»: a row that opens its pages under it, as the sidebar does */
-.mo-fold > summary { list-style: none; }
-.mo-fold > summary::-webkit-details-marker { display: none; }
-.mo-fold[open] > summary b { font-weight: 600; }
-.mo-fold[open] > summary::after { transform: rotate(90deg); }
-.mo-subs { list-style: none; margin: 0; padding: 0 0 6px; }
-.adm-more .adm-item.mo-row.mo-sub { min-height: 44px; padding-left: 28px; }
-.mo-sub b { font-weight: 400; font-size: 14px; }
-.mo-sub::after { content: none; }
 /* «Выйти на этом телефоне»: apart from the lists, in red */
 .mo-out { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 4px; border: 1px solid #e0e3eb; border-radius: 12px; background: #fff; color: var(--warn); font: 500 15px/20px var(--body); cursor: pointer; }
 .mo-out:disabled { opacity: .5; cursor: default; }
