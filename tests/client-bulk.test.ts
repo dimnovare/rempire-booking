@@ -96,9 +96,36 @@ describe("whom an action is for", () => {
     expect(cleanTarget("all")).toBeNull();
     expect(cleanTarget({})).toBeNull();
     // of a filter only what says which clients is kept: never a page, a size or an order
-    expect(cleanTarget({ filter: { q: "anna", label: "VIP", page: 3, size: 10, sort: "sold", conds: [{ kind: "gender", value: "male" }], join: "or" } })).toEqual({
-      filter: { q: "anna", label: "VIP", conds: [{ kind: "gender", value: "male" }], join: "or" },
+    expect(cleanTarget({ filter: { q: "anna", label: "VIP", page: 3, size: 10, sort: "sold", conds: [{ kind: "gender", value: "male" }], join: "or" } })).toStrictEqual({
+      filter: { q: "anna", label: "VIP", conds: [{ kind: "gender", value: "male" }], join: "or", segments: undefined },
     });
+    // several categories and the segments lit are kept as well (Dim, 19.12.2026: any number of values)
+    expect(cleanTarget({ filter: { q: "", label: ["VIP", "дети"], page: 1, segments: ["new", "lost"] } })).toStrictEqual({
+      filter: { q: "", label: ["VIP", "дети"], conds: undefined, join: undefined, segments: ["new", "lost"] },
+    });
+    expect(cleanTarget({ filter: { label: 5 } })).toMatchObject({ filter: { label: "" } });
+  });
+
+  it("the list's filter is the same clients here: several categories, and the segments lit", async () => {
+    const c = await six();
+    await saveClient(demo.business, c.anna, { labels: ["VIP"] }, "test-admin");
+    await saveClient(demo.business, c.boris, { labels: ["дети"] }, "test-admin");
+    // Anna came 01.08 and not since (lost); Boris first came 10.11 (new); Carl came in both (returning)
+    await visit(c.anna, "2026-08-01");
+    await visit(c.boris, "2026-11-10");
+    await visit(c.carl, "2026-08-01", "15:00");
+    await visit(c.carl, "2026-11-10", "14:00");
+    // what an action is counted as, and what the list holds, for the same question
+    const of = async (filter: Record<string, unknown>) => {
+      const target = cleanTarget({ filter }) as Extract<BulkTarget, { filter: unknown }>;
+      return [await bulkCount(query, demo.business, target, NOW), (await listClients(query, demo.business.id, target.filter, NOW, TZ)).total];
+    };
+    expect(await of({ label: ["VIP", "дети"] })).toEqual([2, 2]);
+    expect(await of({ label: "VIP" })).toEqual([1, 1]);
+    expect(await of({ segments: ["new", "lost"] })).toEqual([2, 2]);
+    expect(await of({ segments: ["returning"] })).toEqual([1, 1]);
+    expect(await of({ segments: ["new", "lost"], label: ["дети"] })).toEqual([1, 1]);
+    expect(await of({ segments: [] })).toEqual([6, 6]);
   });
 
   it("is counted as the list counts: this business's clients, none merged away", async () => {

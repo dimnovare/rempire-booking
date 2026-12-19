@@ -23,8 +23,14 @@
  * A day is the salon's own («2026-11-19» in its time zone): a period runs
  * from the first moment of its first day to the last of its last.
  *
- * A segment is three of these conditions filled in for today
- * (`segmentConds`), nothing more.
+ * A segment is two of these conditions filled in for today
+ * (`segmentConds`), nothing more. The segments are a part of the question
+ * of their own (`segmentsSql`), beside the conditions: two picked are the
+ * clients in either one (Dim, 19.12.2026: every filter takes any number of
+ * its values), and they stand with the conditions by «И».
+ *
+ * «Барбер», «Услуги» and «Категория» each take several picks: a client with
+ * any one of them. An older caller's one `value` still reads, as one pick.
  *
  * No database and no Next.js in here: the browser cleans a condition with
  * the same code before it asks.
@@ -39,8 +45,10 @@ export const isCondKind = (k: unknown): k is CondKind => typeof k === "string" &
 
 /** Conditions in one question, at most. */
 export const CONDS_MAX = 12;
-/** Services in one «Услуги» condition, at most. */
-export const COND_SERVICES_MAX = 50;
+/** Picks in one «Барбер», «Услуги» or «Категория» condition, at most; the ones past it are left out. */
+export const COND_PICKS_MAX = 50;
+/** One category's word in a condition: at most this many characters. */
+const COND_LABEL_MAX = 60;
 /** «В ближайшие N дней»: at most a year. */
 export const BIRTHDAY_DAYS_MAX = 366;
 
@@ -53,7 +61,7 @@ export const isJoin = (j: unknown): j is Join => j === "and" || j === "or";
  */
 export type CondInput = {
   kind: string;
-  /** one choice: «yes» / «no», a status, a gender, a class, a barber's id, a category, a month or a number of days */
+  /** one choice: «yes» / «no», a status, a gender, a class, a month or a number of days (from an older caller: one barber's id, or one category) */
   value?: string;
   /** the birthday: «month» or «days» */
   mode?: string;
@@ -63,7 +71,7 @@ export type CondInput = {
   /** numbers as typed: a count, an age, or euros («25», «25,50») */
   min?: string;
   max?: string;
-  /** several ids: the services */
+  /** several picks: the barbers' ids, the services' ids, or the categories (a category's word is its id) */
   ids?: string[];
 };
 
@@ -72,11 +80,11 @@ export type Cond =
   | { kind: "visitStatus"; status: "came" | "noShow" }
   | { kind: "visitCount"; min: number | null; max: number | null }
   | { kind: "period"; from: string | null; to: string | null }
-  | { kind: "barber"; staffId: string }
+  | { kind: "barber"; staffIds: string[] }
   | { kind: "services"; ids: string[] }
   | { kind: "serviceSum"; min: number | null; max: number | null }
   | { kind: "gender"; value: "male" | "female" | "none" }
-  | { kind: "category"; label: string }
+  | { kind: "category"; labels: string[] }
   | { kind: "sold"; min: number | null; max: number | null }
   | { kind: "importance"; value: "bronze" | "silver" | "gold" | "none" }
   | { kind: "birthday"; month: number | null; days: number | null }
@@ -137,6 +145,23 @@ function days(i: CondInput): { from: string | null; to: string | null } | undefi
   if (from === undefined || to === undefined) return undefined;
   return from && to && from > to ? { from: to, to: from } : { from, to };
 }
+
+/**
+ * Several picks as the list sent them (`list`), and an older caller's one
+ * value (`one`) as one more: each trimmed and once, only the ones `ok`
+ * keeps, at most `COND_PICKS_MAX`. What is not a pick is left out, not the
+ * whole condition.
+ */
+function picks(list: unknown, one: unknown, ok: (s: string) => boolean): string[] {
+  const out: string[] = [];
+  for (const v of [...(Array.isArray(list) ? list : []), one]) {
+    const s = str(v);
+    if (s && ok(s) && !out.includes(s)) out.push(s);
+    if (out.length >= COND_PICKS_MAX) break;
+  }
+  return out;
+}
+const isId = (s: string) => UUID_RE.test(s);
 
 function yesNo(v: unknown): boolean | null {
   const s = str(v);
@@ -221,20 +246,19 @@ export const UNITS: { [K in CondKind]: Unit<K> } = {
     },
     sql: (c, x) => visit(inDays(c, x)),
   },
-  /** `value`: the barber's id. */
+  /** `ids`: the barbers; a visit with any one of them. An older caller's `value` (one barber's id) still reads. */
   barber: {
     clean(i) {
-      const id = str(i.value);
-      return UUID_RE.test(id) ? { kind: "barber", staffId: id } : null;
+      const staffIds = picks(i.ids, i.value, isId);
+      return staffIds.length ? { kind: "barber", staffIds } : null;
     },
-    sql: (c, x) => visit(` and a.staff_id = ${x.p(c.staffId)}`),
+    sql: (c, x) => visit(` and a.staff_id = any(${x.p(c.staffIds)}::uuid[])`),
   },
   /** `ids`: the services; a visit with any one of them. */
   services: {
     clean(i) {
-      if (!Array.isArray(i.ids)) return null;
-      const ids = [...new Set(i.ids.map(str))];
-      return ids.length && ids.length <= COND_SERVICES_MAX && ids.every((id) => UUID_RE.test(id)) ? { kind: "services", ids } : null;
+      const ids = picks(i.ids, undefined, isId);
+      return ids.length ? { kind: "services", ids } : null;
     },
     sql: (c, x) => visit(` and exists (select 1 from appointment_services l where l.appointment_id = a.id and l.service_id = any(${x.p(c.ids)}::uuid[]))`),
   },
@@ -254,13 +278,13 @@ export const UNITS: { [K in CondKind]: Unit<K> } = {
     },
     sql: (c, x) => (c.value === "none" ? "c.gender is null" : `c.gender = ${x.p(c.value)}`),
   },
-  /** `value`: the category, as it is written on the clients. */
+  /** `ids`: the categories, as they are written on the clients; a client with any one of them. An older caller's `value` (one category) still reads. */
   category: {
     clean(i) {
-      const label = str(i.value);
-      return label && label.length <= 60 ? { kind: "category", label } : null;
+      const labels = picks(i.ids, i.value, (s) => s.length <= COND_LABEL_MAX);
+      return labels.length ? { kind: "category", labels } : null;
     },
-    sql: (c, x) => `${x.p(c.label)} = any(c.labels)`,
+    sql: (c, x) => `c.labels && ${x.p(c.labels)}::text[]`,
   },
   /** `min`, `max` in euros: the «Продано» column. */
   sold: {
@@ -374,7 +398,7 @@ export const isSegment = (s: unknown): s is Segment => typeof s === "string" && 
 export const SEGMENT_DAYS = { recent: 30, lost: 60 };
 
 /**
- * A segment as the conditions it fills in, joined by «И»; `today` is the
+ * A segment as the conditions it stands for, joined by «И»; `today` is the
  * salon's day.
  *
  *   new        a visit in the last 30 days and none before them;
@@ -398,4 +422,26 @@ export function segmentConds(segment: Segment, today: string): CondInput[] {
     { kind: "hasVisits", value: "yes", from: "", to: "" },
     { kind: "hasVisits", value: "no", from: addDays(today, -SEGMENT_DAYS.lost), to: "" },
   ];
+}
+
+/**
+ * The segments as the list sent them: the known ones, each once, in their
+ * own order. A lone segment's name reads as a list of one.
+ */
+export function cleanSegments(raw: unknown): Segment[] {
+  const asked = Array.isArray(raw) ? raw.slice(0, 20) : [raw];
+  return SEGMENTS.filter((s) => asked.includes(s));
+}
+
+/**
+ * The segments as one part of a WHERE: «» for none, else « and (… or …)»,
+ * each segment its own two conditions joined by «И», for the salon's today.
+ * Two segments are the clients in either one; the user's own conditions
+ * (`condsSql`) stand beside them by «И».
+ */
+export function segmentsSql(segments: readonly Segment[], x: SqlCtx): string {
+  if (!segments.length) return "";
+  const today = todayIn(x.tz, x.now);
+  const one = (s: Segment) => `(${cleanConds(segmentConds(s, today)).map((c) => `(${condSql(c, x)})`).join(" and ")})`;
+  return ` and (${segments.map(one).join(" or ")})`;
 }

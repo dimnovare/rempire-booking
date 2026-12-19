@@ -8,8 +8,8 @@
  *   deleting         only the clients the card's own «Удалить» would delete.
  *
  * **Whom:** the rows that are ticked (`ids`), or, with none ticked, every
- * client the list's search and conditions leave (`filter`, read by the
- * same `clientWhere` the list asks with). Always this business's, never
+ * client the list's search, categories, conditions and segments leave
+ * (`filter`, read by the same `clientWhere` the list asks with). Always this business's, never
  * one merged away, never one anonymised.
  *
  * **A mass message is advertising.** It goes to nobody who ticked
@@ -63,8 +63,9 @@ export function cleanTarget(raw: unknown): BulkTarget | null {
   }
   if (t.filter && typeof t.filter === "object") {
     const f = t.filter as Record<string, unknown>;
-    // only what says which clients: never a page or an order
-    return { filter: { q: typeof f.q === "string" ? f.q : "", label: typeof f.label === "string" ? f.label : "", conds: f.conds, join: f.join } };
+    // only what says which clients: never a page or an order. The categories may be a list or one word;
+    // clientWhere reads them, the conditions and the segments itself
+    return { filter: { q: typeof f.q === "string" ? f.q : "", label: typeof f.label === "string" || Array.isArray(f.label) ? f.label : "", conds: f.conds, join: f.join, segments: f.segments } };
   }
   return null;
 }

@@ -6,10 +6,13 @@
  * round 22, the board «Клиенты»: one row, no «Найти»).
  *
  *   The segments  four chips, each with how many clients it holds: «Все»
- *                 and the three segments. A segment fills the conditions
- *                 in for today (src/lib/admin/client-filter.ts,
- *                 `segmentConds`) and the list is asked at once; picked
- *                 again, or «Все», it is taken off. A phone has only these.
+ *                 and the three segments. A segment is a toggle (Dim,
+ *                 19.12.2026: every filter takes any number of its
+ *                 values): lit, the list holds its clients; two lit, the
+ *                 clients in either (src/lib/admin/client-filter.ts,
+ *                 `segmentsSql`). It leaves the conditions as they are.
+ *                 «Все» takes every segment and condition off. The list is
+ *                 asked at once. A phone has only these.
  *   The filters   from 900px, in the same row: two dropdowns that add a
  *                 condition and a bin that takes them all off. Each
  *                 condition is a row under them with its own fields and a
@@ -20,13 +23,15 @@
  *
  * A condition here is what will be sent, every field as it is typed
  * (`CondInput`); the server reads it with the same unit that the list
- * checks it with before asking.
+ * checks it with before asking. «Барбер», «Услуги» and «Категория» are
+ * menus of ticks: a client with any one of those ticked.
  */
 import { CLIENT_CONDS, cleanCond, CONDS_MAX, SEGMENTS, VISIT_CONDS, type CondInput, type CondKind, type Join, type Segment } from "@/lib/admin/client-filter";
 import type { SegmentCounts } from "@/lib/admin/clients";
 import { cap } from "../../copy.shared";
 import { BinIcon, CaretIcon, TickIcon, XIcon } from "../../icons";
 import { useA } from "../../lang";
+import { pickedWord, toggled, type PickOption } from "../multi-pick";
 import { Pop } from "../pop";
 
 /** A condition being edited: every field is there, empty until it is filled; `key` is its own in the list of rows. */
@@ -55,21 +60,24 @@ export const isWhole = (d: Draft) => cleanCond(inputOf(d)) !== null;
 export type CondOptions = { staff: { id: string; name: string }[]; services: { id: string; name: string }[]; labels: string[] };
 
 /**
- * «Все · Новые · Повторные · Потерянные», each with its number. «Все» is
- * lit while no segment and no condition narrows the list; a segment picked
- * again is taken off, as «Все» does.
+ * «Все · Новые · Повторные · Потерянные», each with its number (of that
+ * segment alone, whatever else is lit). A segment is a toggle: a tap lights
+ * it or takes it off, and the others stay as they are. «Все» is lit while
+ * no segment and no condition narrows the list; a tap on it takes them all
+ * off (`onAll`).
  */
-export function Segments({ value, all, counts, onPick }: { value: Segment | null; all: boolean; counts: SegmentCounts | null; onPick: (s: Segment | null) => void }) {
+export function Segments({ value, all, counts, onPick, onAll }: { value: readonly Segment[]; all: boolean; counts: SegmentCounts | null; onPick: (next: Segment[]) => void; onAll: () => void }) {
   const B = useA().clients.base;
   const n = (k: keyof SegmentCounts) => counts && <span className="cb-chip-n">{counts[k]}</span>;
   return (
     <div className="cb-segs" role="group" aria-label={B.segments}>
-      <button type="button" className="cb-chip" aria-pressed={all} onClick={() => onPick(null)}>
+      <button type="button" className="cb-chip" aria-pressed={all} onClick={onAll}>
         {B.all}
         {n("all")}
       </button>
       {SEGMENTS.map((s) => (
-        <button key={s} type="button" className="cb-chip" aria-pressed={value === s} title={B.segmentHint[s]} onClick={() => onPick(value === s ? null : s)}>
+        // in the segments' own order, whichever was tapped first
+        <button key={s} type="button" className="cb-chip" aria-pressed={value.includes(s)} title={B.segmentHint[s]} onClick={() => onPick(SEGMENTS.filter((x) => (x === s ? !value.includes(s) : value.includes(x))))}>
           {B.segment[s]}
           {n(s)}
         </button>
@@ -174,9 +182,8 @@ function CondFields({ d, set, options }: { d: Draft; set: (patch: Partial<Draft>
   const B = A.clients.base;
   const K = A.clients.card;
   const name = B.kinds[d.kind];
-  const pick = (label: string, value: string, choices: (readonly [string, string])[], onChange: (v: string) => void, empty = false) => (
+  const pick = (label: string, value: string, choices: (readonly [string, string])[], onChange: (v: string) => void) => (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      {empty && <option value="">{B.pick}</option>}
       {choices.map(([v, text]) => (
         <option key={v} value={v}>
           {text}
@@ -229,53 +236,17 @@ function CondFields({ d, set, options }: { d: Draft; set: (patch: Partial<Draft>
     case "period":
       return dates;
     case "barber":
-      return pick(
-        name,
-        d.value,
-        options.staff.map((s) => [s.id, s.name] as const),
-        (value) => set({ value }),
-        true,
-      );
+      // «Выберите», the one barber's name, or «Барбер: 2»
+      return <TickPop name={name} word={pickedWord(name, B.pick, d.ids, options.staff)} options={options.staff} picked={d.ids} onChange={(ids) => set({ ids })} />;
     case "services":
-      return (
-        <Pop
-          kind="menu"
-          name={name}
-          place="left"
-          className="cb-drop"
-          button={
-            <>
-              <span>{d.ids.length ? B.servicesN(d.ids.length) : B.pickServices}</span>
-              <CaretIcon size={10} />
-            </>
-          }
-        >
-          {() =>
-            options.services.map((s) => {
-              const on = d.ids.includes(s.id);
-              return (
-                <button key={s.id} type="button" role="menuitemcheckbox" aria-checked={on} className="jr-item" onClick={() => set({ ids: on ? d.ids.filter((x) => x !== s.id) : [...d.ids, s.id] })}>
-                  <span className={`jr-box${on ? " is-on" : ""}`}>
-                    <TickIcon size={10} />
-                  </span>
-                  <span>{s.name}</span>
-                </button>
-              );
-            })
-          }
-        </Pop>
-      );
+      return <TickPop name={name} word={d.ids.length ? B.servicesN(d.ids.length) : B.pickServices} options={options.services} picked={d.ids} onChange={(ids) => set({ ids })} />;
     case "gender":
       return pick(name, d.value, [["male", K.genders.male] as const, ["female", K.genders.female] as const, ["none", K.genders.none] as const], (value) => set({ value }));
-    case "category":
-      return pick(
-        name,
-        d.value,
-        // a category that is picked but no client carries any more still shows as picked
-        (d.value && !options.labels.includes(d.value) ? [...options.labels, d.value] : options.labels).map((l) => [l, l] as const),
-        (value) => set({ value }),
-        true,
-      );
+    case "category": {
+      // a category that is picked but no client carries any more still shows as picked
+      const labels: PickOption[] = [...options.labels, ...d.ids.filter((l) => !options.labels.includes(l))].map((l) => ({ id: l, name: l }));
+      return <TickPop name={name} word={pickedWord(name, B.pick, d.ids, labels)} options={labels} picked={d.ids} onChange={(ids) => set({ ids })} />;
+    }
     case "importance":
       return pick(name, d.value, [["gold", K.classes.gold] as const, ["silver", K.classes.silver] as const, ["bronze", K.classes.bronze] as const, ["none", K.classes.none] as const], (value) => set({ value }));
     case "birthday": {
@@ -300,4 +271,40 @@ function CondFields({ d, set, options }: { d: Draft; set: (patch: Partial<Draft>
     case "noOnline":
       return yesNo;
   }
+}
+
+/**
+ * A condition's menu of ticks: the barbers, the services, the categories.
+ * A tick answers at once and the menu stays open for the next one; the
+ * button says what is ticked (`word`). The services' look, for all three.
+ */
+function TickPop({ name, word, options, picked, onChange }: { name: string; word: string; options: readonly PickOption[]; picked: readonly string[]; onChange: (next: string[]) => void }) {
+  return (
+    <Pop
+      kind="menu"
+      name={name}
+      place="left"
+      className="cb-drop"
+      button={
+        <>
+          <span>{word}</span>
+          <CaretIcon size={10} />
+        </>
+      }
+    >
+      {() =>
+        options.map((o) => {
+          const on = picked.includes(o.id);
+          return (
+            <button key={o.id} type="button" role="menuitemcheckbox" aria-checked={on} className="jr-item" onClick={() => onChange(toggled(picked, o.id))}>
+              <span className={`jr-box${on ? " is-on" : ""}`}>
+                <TickIcon size={10} />
+              </span>
+              <span>{o.name}</span>
+            </button>
+          );
+        })
+      }
+    </Pop>
+  );
 }

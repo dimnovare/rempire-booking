@@ -23,6 +23,9 @@
 @media (max-width: 899px) {
   /* the chips run to the screen's edges and scroll there */
   .cb .cb-segs { margin: 0 calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 0 max(16px, env(safe-area-inset-right, 0px)) 2px max(16px, env(safe-area-inset-left, 0px)); }
+  /* the categories' menu of ticks beside the search, where the one-category select stood, as wide as it was */
+  .cl-cats { flex: 1 1 180px; min-width: 0; display: flex; }
+  .cl-cats .mp .jr-pop-wrap, .cl-cats .mp .mp-btn { flex: 1 1 auto; min-width: 0; }
 }
 @media (min-width: 900px) {
   .cb .cb-filterrow { gap: 8px 12px; }

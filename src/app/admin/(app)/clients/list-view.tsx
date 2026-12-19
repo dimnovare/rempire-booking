@@ -15,8 +15,14 @@
  * bottom: the page size, the pager, «Показаны результаты с 1 до 25 из N»
  * and «Действия» (base-actions.tsx).
  *
- * **A phone keeps its simple list:** the search, one category as a filter,
- * a row per client, 25 a page; of the above it takes only the chips.
+ * **A phone keeps its simple list:** the search, the categories as a menu
+ * of ticks, a row per client, 25 a page; of the above it takes only the
+ * chips.
+ *
+ * Every filter takes any number of its values (Dim, 19.12.2026): two
+ * segments lit, or two categories ticked, are the clients in either. The
+ * segments are their own part of the question, beside the conditions: a
+ * chip leaves the conditions as they are.
  *
  * The first page comes from the server with the page, and so do the
  * chips' numbers. Everything after it (a search, a condition, an order,
@@ -40,14 +46,15 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ClientColumn } from "@/lib/admin/client-columns";
-import { PAGE_SIZE, PAGE_SIZES, segmentConds, type ClientSort, type CondInput, type CondKind, type Join, type Segment } from "@/lib/admin/client-filter";
+import { PAGE_SIZE, PAGE_SIZES, type ClientSort, type CondInput, type CondKind, type Join, type Segment } from "@/lib/admin/client-filter";
 import type { ListMay } from "@/lib/admin/client-scope";
 import type { ClientList, SegmentCounts } from "@/lib/admin/clients";
-import { todayIn } from "@/lib/tz";
+import { listParam } from "@/lib/list-param";
 import { eur } from "../../copy";
 import { NextIcon, PlusIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
+import { MultiPop } from "../multi-pick";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { listClientsAction, saveClientAction, segmentCountsAction, setColumnsAction } from "./actions";
@@ -60,13 +67,13 @@ import "./clients.css";
 
 /** After the last keystroke or change of a condition, before the list is asked for. */
 const DELAY = 300;
-/** What the list is asked: every part is there. */
-type Asked = Required<ClientQuery>;
-const ALL: Asked = { q: "", label: "", page: 1, size: PAGE_SIZE, sort: "name", dir: "asc", join: "and", conds: [] };
-const isAll = (f: Asked) => !f.q && !f.label && f.page === 1 && f.size === PAGE_SIZE && f.sort === "name" && f.dir === "asc" && !f.conds.length;
+/** What the list is asked: every part is there; the categories always as a list. */
+type Asked = Required<Omit<ClientQuery, "label">> & { label: string[] };
+const ALL: Asked = { q: "", label: [], page: 1, size: PAGE_SIZE, sort: "name", dir: "asc", join: "and", conds: [], segments: [] };
+const isAll = (f: Asked) => !f.q && !f.label.length && f.page === 1 && f.size === PAGE_SIZE && f.sort === "name" && f.dir === "asc" && !f.conds.length && !f.segments.length;
 /** The conditions as they are asked: the whole ones only. */
 const condsOf = (rows: readonly Draft[]): CondInput[] => rows.filter(isWhole).map(inputOf);
-const sameConds = (a: readonly CondInput[], b: readonly CondInput[]) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 /** The chips' numbers anew, after a client was added, changed or deleted; a failure keeps the old ones. */
 const recount = (set: (c: SegmentCounts) => void) =>
   void segmentCountsAction().then(
@@ -114,7 +121,6 @@ export function ClientsView({ initial, counts: initialCounts, tz, may, columns, 
   // the conditions as they are being put together; the whole ones are asked a moment after a change
   const [rows, setRows] = useState<Draft[]>([]);
   const [join, setJoin] = useState<Join>("and");
-  const [segment, setSegment] = useState<Segment | null>(null);
   const [ticks, setTicks] = useState<ReadonlySet<string>>(new Set());
   const [cols, setCols] = useState<readonly ClientColumn[]>(columns);
   // the action picked under «Действия», with the clients it is for
@@ -186,33 +192,36 @@ export function ClientsView({ initial, counts: initialCounts, tz, may, columns, 
     setF(next);
   };
   /**
-   * The search and the conditions as they stand, asked a moment after the last change (or now): the
-   * words typed, and the conditions that are whole. Nothing is asked when that is what was asked last.
+   * The search, the conditions and the segments as they stand, asked a moment after the last change (or
+   * now): the words typed, the conditions that are whole, the segments lit (`segs`; as last asked when
+   * not given). Nothing is asked when that is what was asked last.
    */
-  const settle = (t: string, rs: readonly Draft[], j: Join, now = false) => {
+  const settle = (t: string, rs: readonly Draft[], j: Join, now = false, segs?: Segment[]) => {
     window.clearTimeout(r.current.timer);
     const go = () => {
       const q = t.trim();
       const conds = condsOf(rs);
       const cur = r.current.f;
-      if (cur.q === q && cur.join === j && sameConds(cur.conds, conds)) return;
-      ask((c) => ({ ...c, q, conds, join: j, page: 1 }));
+      const segments = segs ?? cur.segments;
+      if (cur.q === q && cur.join === j && same(cur.conds, conds) && same(cur.segments, segments)) return;
+      ask((c) => ({ ...c, q, conds, join: j, segments, page: 1 }));
     };
     if (now) go();
     else r.current.timer = window.setTimeout(go, DELAY);
   };
   // «Мои клиенты» in the journal's panel «Моё» (journal-mine.tsx): /admin/clients?barber=<id> opens the list
-  // on the clients who came to that barber, as the condition «По визитам: сотрудник» would. A barber's id is
-  // no client's data, so it may be in the address; what is typed in the search still never is.
-  const preset = useSearchParams().get("barber");
+  // on the clients who came to that barber, as the condition «По визитам: Барбер» would. A barber's id is
+  // no client's data, so it may be in the address; what is typed in the search still never is. Several
+  // (`?barber=a,b`) tick each; an id that is none of the salon's barbers is left out.
+  const preset = listParam(useSearchParams().getAll("barber")).join(",");
   useEffect(() => {
-    if (!preset || !staff.some((s) => s.id === preset)) return;
-    const cond: CondInput = { kind: "barber", value: preset };
-    setSegment(null);
+    const ids = listParam(preset).filter((id) => staff.some((s) => s.id === id));
+    if (!ids.length) return;
+    const cond: CondInput = { kind: "barber", ids };
     setRows([draftOf(cond)]);
     setJoin("and");
-    ask((cur) => ({ ...cur, conds: [cond], join: "and", page: 1 }));
-    // once, for the barber the address names
+    ask((cur) => ({ ...cur, conds: [cond], join: "and", segments: [], page: 1 }));
+    // once, for the barbers the address names
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset]);
   const type = (v: string) => {
@@ -226,35 +235,30 @@ export function ClientsView({ initial, counts: initialCounts, tz, may, columns, 
   const reset = () => {
     setText("");
     setRows([]);
-    setSegment(null);
     ask((cur) => ({ ...ALL, size: cur.size, sort: cur.sort, dir: cur.dir }));
   };
-  /** The conditions changed (a field, a cross, a new one): a segment's are its own no more. */
+  /** The conditions changed (a field, a cross, a new one); the segments stay as they are. */
   const editRows = (next: Draft[]) => {
     setRows(next);
-    setSegment(null);
     settle(text, next, join);
   };
   const addRow = (kind: CondKind) => editRows([...rows, newDraft(kind)]);
   const pickJoin = (j: Join) => {
     setJoin(j);
-    setSegment(null);
     settle(text, rows, j, true);
   };
-  /** The bin: every condition off, and the list without them. */
+  /** The bin: every condition off, and the list without them; the segments stay. */
   const clear = () => {
     setRows([]);
-    setSegment(null);
     settle(text, [], join, true);
   };
-  /** A segment fills the conditions in for today and asks at once; picked again (or «Все»), it is taken off. */
-  const pickSegment = (s: Segment | null) => {
-    const conds: CondInput[] = s ? segmentConds(s, todayIn(tz)) : [];
-    const next = conds.map(draftOf);
-    setSegment(s);
-    setRows(next);
+  /** The segments lit, asked at once: the clients in any one of them, with the conditions as they are. */
+  const pickSegments = (next: Segment[]) => settle(text, rows, join, true, next);
+  /** «Все»: every segment and every condition off, as the chip says; what is typed in the search stays. */
+  const pickAll = () => {
+    setRows([]);
     setJoin("and");
-    settle(text, next, "and", true);
+    settle(text, [], "and", true, []);
   };
   const sortBy = (sort: ClientSort) => ask((cur) => ({ ...cur, sort, dir: cur.sort === sort ? (cur.dir === "asc" ? "desc" : "asc") : sort === "name" ? "asc" : "desc", page: 1 }));
   /** The columns are shown changed at once and kept for the login. */
@@ -271,9 +275,9 @@ export function ClientsView({ initial, counts: initialCounts, tz, may, columns, 
   };
 
   const day = new Intl.DateTimeFormat(A.intl, { timeZone: tz, day: "2-digit", month: "2-digit", year: "numeric" });
-  const filtered = !!(f.q || f.label || f.conds.length);
+  const filtered = !!(f.q || f.label.length || f.conds.length || f.segments.length);
   // a category that is picked but no client carries any more still shows as picked
-  const labels = f.label && !data.labels.includes(f.label) ? [...data.labels, f.label] : data.labels;
+  const labels = [...data.labels, ...f.label.filter((l) => !data.labels.includes(l))];
   const from = (data.page - 1) * data.size + 1;
   // the columns that are empty for every client in view step aside (the cog still lists them)
   const blank = blankColumns(data.rows, cols);
@@ -314,18 +318,21 @@ export function ClientsView({ initial, counts: initialCounts, tz, may, columns, 
               <input type="search" enterKeyHint="search" autoComplete="off" maxLength={60} placeholder={C.search} aria-label={C.search} value={text} onChange={(e) => type(e.target.value)} />
             </label>
             {labels.length > 0 && (
-              <select className="only-narrow" aria-label={C.label} value={f.label} onChange={(e) => ask((cur) => ({ ...cur, label: e.target.value, page: 1 }))}>
-                <option value="">{C.allLabels}</option>
-                {labels.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
+              // the categories, any number ticked: a client with any one of them («Все категории» with none)
+              <div className="cl-cats only-narrow">
+                <MultiPop
+                  name={C.label}
+                  label={C.label}
+                  all={C.allLabels}
+                  picked={f.label}
+                  options={labels.map((l) => ({ id: l, name: l }))}
+                  onChange={(label) => ask((cur) => ({ ...cur, label, page: 1 }))}
+                />
+              </div>
             )}
           </form>
           <div className="cb-filterrow">
-            <Segments value={segment} all={segment === null && rows.length === 0} counts={counts} onPick={pickSegment} />
+            <Segments value={f.segments} all={f.segments.length === 0 && rows.length === 0} counts={counts} onPick={pickSegments} onAll={pickAll} />
             <FilterMenus count={rows.length} onAdd={addRow} onClear={clear} />
           </div>
           <CondRows rows={rows} join={join} options={{ staff, services, labels: data.labels }} onRows={editRows} onJoin={pickJoin} />
