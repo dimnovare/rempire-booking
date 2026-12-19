@@ -1704,7 +1704,9 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .adm-inv-drafts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .adm-inv-drafts p { flex: 1 1 220px; }
 .adm-page-head .tags, .iv-page .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.adm-inv-scroll { overflow-x: auto; background: #fff; border: 1px solid var(--iv-line, var(--line-2)); border-radius: 8px; }
+/* position: the table's hidden «Открыть» words (.sr, position: absolute) stay inside it; without it they sit past the
+   frame's right edge and the whole page scrolls sideways on an iPad in landscape (crawl, 19.12) */
+.adm-inv-scroll { position: relative; overflow-x: auto; background: #fff; border: 1px solid var(--iv-line, var(--line-2)); border-radius: 8px; }
 .adm-inv-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .adm-inv-table th { height: 56px; padding: 0 10px; border-bottom: 1px solid var(--iv-line, var(--line-2)); font-weight: 500; color: var(--mute); text-align: right; white-space: nowrap; }
 .adm-inv-table td { height: 52px; padding: 4px 10px; border-bottom: 1px solid var(--iv-line, var(--line)); text-align: right; white-space: nowrap; }

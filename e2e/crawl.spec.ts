@@ -71,9 +71,17 @@ const LOGINS: Login[] = [
   { who: "valentin", seeds: ["/b", "/b/week", "/b/time", "/b/money", "/b/more", "/b/sell", "/b/install", "/admin", "/admin/clients", "/admin/invoices"], within: /^\/b(\/|$)/ },
   { who: null, seeds: ["/ru", "/et", "/en", "/ru/about", "/ru/privacy", "/et/about", "/en/privacy", "/b/login", "/admin/login", "/b/install"], within: /^\/(ru|et|en)(\/|$)|^\/(b|admin)\/login$/ },
 ];
+/**
+ * `engine`: the project that runs it. Phones and the computer on Chromium (android); the
+ * iPad sizes on WebKit (iphone), as an iPad's Safari. «small» is a 360 px Android, the
+ * narrowest phone the salon's people use (Dim, 19.12.2026).
+ */
 const SIZES = [
-  { name: "phone", use: devices["Pixel 7"] },
-  { name: "wide", use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false } },
+  { name: "phone", engine: "android", use: devices["Pixel 7"] },
+  { name: "small", engine: "android", use: { ...devices["Pixel 7"], viewport: { width: 360, height: 740 }, screen: { width: 360, height: 740 } } },
+  { name: "tablet", engine: "iphone", use: devices["iPad Mini"] },
+  { name: "tablet-wide", engine: "iphone", use: devices["iPad Mini landscape"] },
+  { name: "wide", engine: "android", use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false } },
 ];
 
 /** One key per kind of page: ids, tokens and dates become «:x», the query goes. */
@@ -100,6 +108,22 @@ async function settle(page: Page) {
   await page.waitForTimeout(300);
 }
 
+/**
+ * Reads the page, again on the next document if the page moved on while it was read: a page that sends itself on
+ * (the barber app on a wide screen goes to the desk, src/app/b/(app)/wide-own.tsx) or the dev server's own reload
+ * after it compiles a new route. The crawl's timing, not the app's (19.12).
+ */
+async function steady<T>(page: Page, read: () => Promise<T>): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await read();
+    } catch (e) {
+      if (tries >= 2 || !/Execution context was destroyed|reading 'scrollWidth'|Cannot find context/.test(String(e))) throw e;
+      await settle(page);
+    }
+  }
+}
+
 async function crawl(browser: Browser, login: Login, size: (typeof SIZES)[number]) {
   const ctx = await browser.newContext({
     ...size.use,
@@ -117,12 +141,30 @@ async function crawl(browser: Browser, login: Login, size: (typeof SIZES)[number
     const line = `${here} · ${what}`;
     if (!problems.includes(line)) problems.push(line);
   };
-  page.on("pageerror", (e) => note(`script error: ${e.message.slice(0, 200)}`));
+  // WebKit words a request to this same site that a navigation cancelled as «… due to access control checks»: the
+  // same origin can never fail an access check, so it is the crawl leaving mid-request (a server action's redirect from
+  // /b/pick to /b, 19.12), not the app's error. Another origin's refusal is still reported.
+  // The same when the crawl itself leaves a page (goto below) while the app still fetches: WebKit fails the fetch as
+  // «Load failed», and Next.js logs «Failed to fetch RSC payload … Falling back to browser navigation» for a link it was
+  // loading (a client card's new favourite in the side menu, 19.12). Only in the moment after the crawl's own goto.
+  let leftAt = 0;
+  const leave = (to: string) => ((leftAt = Date.now()), page.goto(to));
+  const cancelled = (text: string) =>
+    (text.includes("due to access control checks") && text.includes(new URL(E2E_URL).host)) ||
+    (Date.now() - leftAt < 2_000 && /^Failed to fetch RSC payload for http:\/\/localhost:\d+\/[\s\S]*TypeError: Load failed/.test(text));
+  page.on("pageerror", (e) => {
+    if (cancelled(e.message)) return;
+    note(`script error: ${e.message.slice(0, 200)}`);
+  });
   page.on("console", (m) => {
     // Playwright's trace recorder puts a script into every frame; the letter preview's sandbox (no scripts) refuses it.
     // Not the app's: without the trace the preview logs nothing (26.11).
     if (/^Blocked script execution in 'about:(srcdoc|blank)'/.test(m.text())) return;
-    if (m.type() === "error") note(`console: ${m.text().slice(0, 200)}`);
+    // A letter's pictures come from SITE_URL (src/lib/site.ts). The e2e server sets none, so a local run falls back to
+    // the dev server's http://localhost:3400, where nothing answers during e2e; a deployed site always has its own
+    // address. The letter preview in «Уведомления» then logs a refused picture: the run's, not the app's (19.12).
+    if (m.type() === "error" && /^http:\/\/localhost:3400\//.test(m.location().url)) return;
+    if (m.type() === "error" && !cancelled(m.text())) note(`console: ${m.text().slice(0, 200)}`);
   });
   page.on("response", (r) => {
     if (r.status() >= 500) note(`${r.status()} ${new URL(r.url()).pathname}`);
@@ -137,7 +179,7 @@ async function crawl(browser: Browser, login: Login, size: (typeof SIZES)[number
     if (seen.has(key)) continue;
     seen.add(key);
     here = target;
-    const res = await page.goto(target).catch((e) => (note(`goto failed: ${String(e).slice(0, 120)}`), null));
+    const res = await leave(target).catch((e) => (note(`goto failed: ${String(e).slice(0, 120)}`), null));
     const status = res?.status() ?? 0;
     await settle(page);
     const landed = new URL(page.url()).pathname + new URL(page.url()).search;
@@ -146,15 +188,15 @@ async function crawl(browser: Browser, login: Login, size: (typeof SIZES)[number
     else if (await page.locator("main[data-not-found]:visible").count()) note("answers 404 (its page, status 200)");
     if (await page.locator("main[role=alert]").count()) note("the error page");
 
-    // sideways scroll on a phone
-    if (size.name === "phone") {
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    // sideways scroll, at every size
+    {
+      const wide = await steady(page, () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth));
       if (wide > 1) note(`scrolls sideways by ${wide}px`);
     }
 
     // its links: pages to visit, files to fetch
     // a link with «download» is a file whatever its address (the invoices' CSV is /admin/invoices/csv?m=…)
-    const links = await page.$$eval("a[href]", (as) => as.map((a) => ({ h: a.getAttribute("href") ?? "", file: a.hasAttribute("download") })));
+    const links = await steady(page, () => page.$$eval("a[href]", (as) => as.map((a) => ({ h: a.getAttribute("href") ?? "", file: a.hasAttribute("download") }))));
     for (const { h, file } of links) {
       if (!h || h.startsWith("#")) continue;
       const u = new URL(h, page.url());
@@ -205,13 +247,13 @@ async function crawl(browser: Browser, login: Login, size: (typeof SIZES)[number
       if (await page.locator("main[role=alert]").count()) note("the error page");
       const now = new URL(page.url()).pathname + new URL(page.url()).search;
       if (now !== landed) {
-        await page.goto(target).catch(() => {});
+        await leave(target).catch(() => {});
         await settle(page);
       } else {
         await page.keyboard.press("Escape").catch(() => {});
         await page.waitForTimeout(150);
         if (await page.locator("[role=dialog]:visible, [role=alertdialog]:visible").count()) {
-          await page.goto(target).catch(() => {});
+          await leave(target).catch(() => {});
           await settle(page);
         }
       }
@@ -233,7 +275,7 @@ for (const login of LOGINS) {
     // the barber's app and the client's pages are for phones first; the wide run is for the admin and the booking on a computer
     if (size.name === "wide" && login.who === "valentin") continue;
     test(`crawl: ${login.who ?? "client"} on a ${size.name}`, async ({ browser }, info) => {
-      test.skip(info.project.name !== "android", "one run of the crawl is enough");
+      test.skip(info.project.name !== size.engine, "each size runs once, on its own engine");
       test.setTimeout(60 * 60_000);
       const { visited, problems } = await crawl(browser, login, size);
       console.log(`${login.who ?? "client"} ${size.name}: ${visited.length} pages, ${visited.reduce((s, v) => s + v.clicks, 0)} buttons`);
