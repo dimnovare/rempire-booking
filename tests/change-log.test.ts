@@ -61,19 +61,42 @@ const NO_STAFF = new Map<string, string>();
 describe("the question", () => {
   it("is copied by name and checked", () => {
     const id = randomUUID().toUpperCase();
-    expect(cleanChanges({ from: "2026-11-20", to: "2026-11-01", author: id, entity: "client", page: 2, size: 50 })).toEqual({
+    expect(cleanChanges({ from: "2026-11-20", to: "2026-11-01", authors: [id], entities: ["client"], page: 2, size: 50 })).toEqual({
       from: "2026-11-01",
       to: "2026-11-20",
-      author: id.toLowerCase(),
-      entity: "client",
+      authors: [id.toLowerCase()],
+      entities: ["client"],
       page: 2,
       size: 50,
     });
-    expect(cleanChanges({ author: "client" }).author).toBe("client");
-    expect(cleanChanges({ author: "system" }).author).toBe("system");
-    expect(cleanChanges({ author: "admin' or 1=1", entity: "audit", page: 0, size: 9 })).toMatchObject({ author: null, entity: null, page: 1, size: 25 });
-    expect(defaultChanges("2026-11-20")).toMatchObject({ from: "2026-10-20", to: "2026-11-20", author: "", entity: "" });
-    expect(Object.keys(changeQuestion({ from: "x", ...({ who: "y" } as object) })).sort()).toEqual(["author", "entity", "from", "page", "size", "to"]);
+    expect(cleanChanges({ authors: ["client"] }).authors).toEqual(["client"]);
+    expect(cleanChanges({ authors: ["system"] }).authors).toEqual(["system"]);
+    expect(cleanChanges({ authors: ["admin' or 1=1"], entities: ["audit"], page: 0, size: 9 })).toMatchObject({ authors: [], entities: [], page: 1, size: 25 });
+    expect(cleanChanges(null)).toMatchObject({ authors: [], entities: [] });
+    expect(defaultChanges("2026-11-20")).toMatchObject({ from: "2026-10-20", to: "2026-11-20", authors: [], entities: [] });
+    expect(Object.keys(changeQuestion({ from: "x", ...({ who: "y" } as object) })).sort()).toEqual(["authors", "entities", "from", "page", "size", "to"]);
+  });
+
+  it("takes any number of authors and objects, each once; the unknown ones and what is not text are dropped", () => {
+    const id = randomUUID();
+    const f = cleanChanges({
+      // one login's id in two cases is one login
+      authors: [id.toUpperCase(), "client", "nobody", id, "system", 7, null, "admin' or 1=1"],
+      entities: ["appointment", "audit", "client", "appointment", { entity: "staff" }],
+    });
+    expect(f).toMatchObject({ authors: [id, "client", "system"], entities: ["appointment", "client"] });
+    // nothing picked is everything: no list, an empty one, or unknowns only
+    expect(cleanChanges({ authors: [], entities: ["audit"] })).toMatchObject({ authors: [], entities: [] });
+    // no more than the cap is even looked at
+    expect(cleanChanges({ authors: [...Array.from({ length: 60 }, () => "nobody"), "client"] }).authors).toEqual(["client"]);
+    expect(cleanChanges({ authors: [...Array.from({ length: 60 }, (_, i) => `x${i}`), "client"] }).authors).toEqual([]);
+  });
+
+  it("an older caller's one value alone is a list of one", () => {
+    const id = randomUUID();
+    expect(cleanChanges({ authors: id, entities: "location" })).toMatchObject({ authors: [id], entities: ["location"] });
+    expect(cleanChanges({ authors: "client" }).authors).toEqual(["client"]);
+    expect(changeQuestion({ authors: "system" as unknown as string[], entities: ["client", 5 as unknown as string] })).toMatchObject({ authors: ["system"], entities: ["client"] });
   });
 });
 
@@ -248,12 +271,38 @@ describe("the filters and the pages", () => {
     await add({ actor: "cron", entity: "invoice", at: "2026-11-10T12:00:00Z" });
     await add({ actor: "admin", entity: "appointment", id: visit.id, at: "2026-11-10T13:00:00Z" });
     await add({ actor: other, entity: "client", id: anna, at: "2026-11-10T14:00:00Z" });
-    expect((await list({ author: me })).rows.map((x) => x.author.name)).toEqual(["Владелец Тест"]);
-    expect((await list({ author: "client" })).rows.map((x) => x.author.kind)).toEqual(["client"]);
+    expect((await list({ authors: [me] })).rows.map((x) => x.author.name)).toEqual(["Владелец Тест"]);
+    expect((await list({ authors: ["client"] })).rows.map((x) => x.author.kind)).toEqual(["client"]);
     // the app: neither the client nor a login
-    expect((await list({ author: "system" })).rows.map((x) => x.author.kind)).toEqual(["salon", "system"]);
-    expect((await list({ author: other })).rows.map((x) => x.author.kind)).toEqual(["gone"]);
-    expect((await list({ author: "nobody" })).total).toBe(5);
+    expect((await list({ authors: ["system"] })).rows.map((x) => x.author.kind)).toEqual(["salon", "system"]);
+    expect((await list({ authors: [other] })).rows.map((x) => x.author.kind)).toEqual(["gone"]);
+    expect((await list({ authors: ["nobody"] })).total).toBe(5);
+  });
+
+  it("several authors: a change by any of them (Dim 19.12.2026)", async () => {
+    const other = randomUUID();
+    await add({ entity: "client", id: anna, at: "2026-11-10T10:00:00Z" });
+    await add({ actor: "client", entity: "appointment", id: visit.id, at: "2026-11-10T11:00:00Z" });
+    await add({ actor: "cron", entity: "invoice", at: "2026-11-10T12:00:00Z" });
+    await add({ actor: "admin", entity: "appointment", id: visit.id, at: "2026-11-10T13:00:00Z" });
+    await add({ actor: other, entity: "client", id: anna, at: "2026-11-10T14:00:00Z" });
+    const kinds = async (over: Record<string, unknown>) => (await list(over)).rows.map((x) => x.author.kind);
+    // nothing picked: everyone
+    expect((await list({ authors: [] })).total).toBe(5);
+    // two logins; a login and the client; the client and the app
+    expect(await kinds({ authors: [me, other] })).toEqual(["gone", "login"]);
+    expect(await kinds({ authors: [me, "client"] })).toEqual(["client", "login"]);
+    expect(await kinds({ authors: ["client", "system"] })).toEqual(["salon", "system", "client"]);
+    // every one of them is everyone
+    expect((await list({ authors: [me, other, "client", "system"] })).total).toBe(5);
+    // a login's id in capitals is the same login
+    expect(await kinds({ authors: [me.toUpperCase(), "system"] })).toEqual(["salon", "system", "login"]);
+    // with the object: both
+    expect(await kinds({ authors: ["client", "system"], entities: ["appointment"] })).toEqual(["salon", "client"]);
+    // an unknown value is no value: the others alone
+    expect(await kinds({ authors: ["client", "nobody"] })).toEqual(["client"]);
+    // an older caller's one value alone
+    expect(await kinds({ authors: "client" })).toEqual(["client"]);
   });
 
   it("by object type and by the salon's days", async () => {
@@ -261,11 +310,19 @@ describe("the filters and the pages", () => {
     const late = await add({ entity: "client", id: anna, at: "2026-11-09T22:30:00Z" });
     await add({ entity: "appointment", id: visit.id, at: "2026-11-11T10:00:00Z" });
     await add({ entity: "service", id: demo.services.clip, at: "2026-11-11T11:00:00Z" });
-    expect((await list({ entity: "appointment" })).rows.map((x) => x.entity)).toEqual(["appointment"]);
-    expect((await list({ entity: "invoice" })).total).toBe(0);
+    expect((await list({ entities: ["appointment"] })).rows.map((x) => x.entity)).toEqual(["appointment"]);
+    expect((await list({ entities: ["invoice"] })).total).toBe(0);
     expect((await list({ from: "2026-11-10", to: "2026-11-10" })).rows.map((x) => x.id)).toEqual([late]);
     expect((await list({ from: "2026-11-01", to: "2026-11-09" })).total).toBe(0);
-    expect((await list({ from: "2026-11-11", to: "2026-11-11", entity: "service" })).total).toBe(1);
+    expect((await list({ from: "2026-11-11", to: "2026-11-11", entities: ["service"] })).total).toBe(1);
+    // several objects: a change of any of them; nothing picked, or unknowns only, is everything
+    expect((await list({ entities: ["appointment", "service"] })).rows.map((x) => x.entity)).toEqual(["service", "appointment"]);
+    expect((await list({ entities: ["client", "invoice"] })).rows.map((x) => x.id)).toEqual([late]);
+    expect((await list({ entities: [] })).total).toBe(3);
+    expect((await list({ entities: ["audit"] })).total).toBe(3);
+    expect((await list({ entities: ["appointment", "audit"] })).total).toBe(1);
+    // an older caller's one value alone
+    expect((await list({ entities: "service" })).total).toBe(1);
   });
 
   it("pages of the size asked; a page past the end is the last one", async () => {
@@ -277,6 +334,6 @@ describe("the filters and the pages", () => {
     const two = await list({ size: 25, page: 2 });
     expect(two.rows.map((x) => (x.fields[0].after as { v: string }).v)).toEqual(["4", "3", "2", "1", "0"]);
     expect(await list({ size: 25, page: 99 })).toMatchObject({ page: 2, pages: 2 });
-    expect(await list({ entity: "review" })).toMatchObject({ total: 0, pages: 0, rows: [] });
+    expect(await list({ entities: ["review"] })).toMatchObject({ total: 0, pages: 0, rows: [] });
   });
 });

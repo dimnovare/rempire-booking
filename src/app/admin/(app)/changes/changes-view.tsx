@@ -7,15 +7,16 @@
  *
  * **From 900px:** the title with its star, the breadcrumb «Отчёты» and
  * «Найдено N» beside it; the bar: the period first («Сегодня · Неделя ·
- * Месяц» or the days of the change), the author, what was changed; every
- * change asks at once. The table: the date, the object (a visit by its
- * time, a client by his name, an invoice by its number…), the author, the
- * action, and «Показать» at the end, which unfolds what changed under the
- * row, field by field, before → after; under it «1–25 из N», the page size
- * and the pager.
+ * Месяц» or the days of the change), the author, what was changed, each a
+ * menu of ticks that takes any number of them (multi-pick.tsx; Dim,
+ * 19.12.2026); every change asks at once. The table: the date, the object
+ * (a visit by its time, a client by his name, an invoice by its number…),
+ * the author, the action, and «Показать» at the end, which unfolds what
+ * changed under the row, field by field, before → after; under it «1–25 из
+ * N», the page size and the pager.
  *
  * **A phone:** a card per change, its details under it; the filters in a
- * sheet with «Показать».
+ * sheet with «Показать», the author and the object as ticks.
  *
  * Every question after the page's own first is asked by an action.
  */
@@ -26,6 +27,7 @@ import type { ChangeList, ChangeRow, ChangeValue } from "@/lib/admin/change-log"
 import { NextIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
 import { eur } from "../../copy";
+import { MultiPop, TickList, type PickOption } from "../multi-pick";
 import { FilterButton, ListFoot, PeriodPick, setCount } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
@@ -160,34 +162,11 @@ export function ChangesView({ initial, first, today, tz, authors }: ChangesViewP
     return v.v;
   };
 
-  /* ---------- the filters' fields: one set, for the wide bar (applied at once) and a phone's sheet (a draft) ---------- */
+  /* ---------- the filters' choices: one set, for the wide bar's menus (applied at once) and a phone's sheet's ticks (a draft) ---------- */
 
-  const picks = (q: Asked, put: (patch: Partial<Asked>) => void) => ({
-    author: (
-      <select aria-label={V.author} value={q.author} onChange={(e) => put({ author: e.target.value })}>
-        <option value="">{V.allAuthors}</option>
-        {authors.map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.name}
-          </option>
-        ))}
-        <option value="client">{V.authors.client}</option>
-        <option value="system">{V.systemPick}</option>
-      </select>
-    ),
-    entity: (
-      <select aria-label={V.entity} value={q.entity} onChange={(e) => put({ entity: e.target.value })}>
-        <option value="">{V.allEntities}</option>
-        {CHANGE_ENTITIES.map((k) => (
-          <option key={k} value={k}>
-            {V.entities[k] ?? k}
-          </option>
-        ))}
-      </select>
-    ),
-  });
-  const wide = picks(asked, change);
-  const narrow = picks(draft, set);
+  // the logins, then the client and the app
+  const authorOptions: PickOption[] = [...authors, { id: "client", name: V.authors.client }, { id: "system", name: V.systemPick }];
+  const entityOptions: PickOption[] = CHANGE_ENTITIES.map((k) => ({ id: k, name: V.entities[k] ?? k }));
   const dateLabels = { from: V.fromLabel, to: V.toLabel };
 
   const details = (c: ChangeRow) =>
@@ -250,14 +229,14 @@ export function ChangesView({ initial, first, today, tz, authors }: ChangesViewP
           </p>
         </div>
         {/* the sheet's filters: the funnel alone, how many are set as its badge (chips the row above shows are not counted) */}
-        <FilterButton word={V.filters} n={setCount(asked, first, [["from", "to"], ["author"], ["entity"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
+        <FilterButton word={V.filters} n={setCount(asked, first, [["from", "to"], ["authors"], ["entities"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
       </div>
 
       <div className="rb-bar only-wide" role="search" aria-label={V.filters}>
         <div className="rb-line">
           <PeriodPick span={{ from: asked.from, to: asked.to }} today={today} labels={dateLabels} onChange={(p) => change(p)} />
-          {wide.author}
-          {wide.entity}
+          <MultiPop name={V.author} label={V.author} all={V.allAuthors} picked={asked.authors} options={authorOptions} onChange={(authors) => change({ authors })} />
+          <MultiPop name={V.entity} label={V.entity} all={V.allEntities} picked={asked.entities} options={entityOptions} onChange={(entities) => change({ entities })} />
         </div>
       </div>
 
@@ -284,14 +263,8 @@ export function ChangesView({ initial, first, today, tz, authors }: ChangesViewP
                 <span>{A.listBar.period}</span>
                 <PeriodPick span={{ from: draft.from, to: draft.to }} today={today} labels={dateLabels} onChange={(p) => set(p)} open />
               </div>
-              <label className="adm-field">
-                <span>{V.author}</span>
-                {narrow.author}
-              </label>
-              <label className="adm-field">
-                <span>{V.entity}</span>
-                {narrow.entity}
-              </label>
+              <TickList legend={V.author} picked={draft.authors} options={authorOptions} onChange={(authors) => set({ authors })} />
+              <TickList legend={V.entity} picked={draft.entities} options={entityOptions} onChange={(entities) => set({ entities })} />
             </form>
           </Sheet>
         </div>
