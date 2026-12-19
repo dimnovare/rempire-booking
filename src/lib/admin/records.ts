@@ -43,7 +43,7 @@ import { addDays, startOfDay, todayIn } from "../tz";
 import { excelSerial, writeXlsx, type XCell } from "../xlsx";
 import { calendarFor, calendarMay, loadVisitData, type CalendarData, type CalMay } from "./calendar";
 import { seenClientsSql } from "./client-scope";
-import { cleanRecords, NO_RECORD_COUNTS, RECORD_PAGE_SIZE, type RecordCounts, type RecordFilter, type RecordSource, type RecordStatus } from "./record-filter";
+import { cleanRecords, NO_RECORD_COUNTS, RECORD_LIVE_STATUSES, RECORD_PAGE_SIZE, RECORD_SOURCES, RECORD_STATUSES, type RecordCounts, type RecordFilter, type RecordSource, type RecordStatus } from "./record-filter";
 import { adminCancelVisit, isUuid } from "./visits";
 
 export type { RecordCounts, RecordFilter };
@@ -152,7 +152,7 @@ async function inScope(q: Querier, business: Business, who: Holder, ids: string[
  * «записан» while the client has not confirmed; «Пришёл» is also a visit
  * marked «done» before «Готово» left the app (Dim, decision round 11).
  */
-const STATUS_SQL: Record<RecordStatus | "cancelled", string> = {
+const STATUS_SQL: Record<RecordStatus, string> = {
   waiting: "a.status in ('pending', 'booked') and a.confirmed_at is null",
   confirmed: "a.status = 'booked' and a.confirmed_at is not null",
   arrived: "a.status in ('arrived', 'done')",
@@ -160,6 +160,8 @@ const STATUS_SQL: Record<RecordStatus | "cancelled", string> = {
   cancelled: "a.status = 'cancelled'",
 };
 const SOURCE_SQL: Record<RecordSource, string> = { online: "a.source = 'online'", admin: "a.source = 'admin'", import: "a.source = 'import'" };
+/** A visit of any of these statuses (" and (… or …)"), or "" for none: every status. Fixed words only. */
+const statusesSql = (list: readonly RecordStatus[]) => (list.length ? ` and (${list.map((k) => STATUS_SQL[k]).join(" or ")})` : "");
 
 /**
  * Which visits a question leaves, as a WHERE over `appointments a` joined
@@ -175,9 +177,10 @@ export function recordWhere(business: Business, f: RecordFilter, who?: Holder, n
 /**
  * The same WHERE in three parts, for the chips' counts (round 22, board
  * 18): `base` is everything but the status and the source, `status` and
- * `source` their own parts (" and …", or ""), fixed words with no values of
- * their own, so each can be left out of a count and the values stay the
- * same.
+ * `source` their own parts (" and …", or ""), so each can be left out of a
+ * count. The status is fixed words; the source's one value (the sources
+ * picked) is used by every count that keeps it, and the counts are one
+ * question, so the values stay the same.
  */
 function recordParts(business: Business, f: RecordFilter, who: Holder | undefined, now: number): { base: string; status: string; source: string; params: unknown[] } {
   const tz = business.timezone;
@@ -194,12 +197,15 @@ function recordParts(business: Business, f: RecordFilter, who: Holder | undefine
   if (f.visitFrom) where += ` and a.starts_at >= ${from(f.visitFrom)}`;
   if (f.visitTo) where += ` and a.starts_at < ${until(f.visitTo)}`;
   if (f.staffIds.length) where += ` and a.staff_id = any(${p(f.staffIds)}::uuid[])`;
-  if (f.by === "client") where += " and a.source = 'online'";
-  else if (f.by) where += ` and a.source <> 'online' and exists (select 1 from audit au where au.entity = 'appointment' and au.entity_id = a.id and au.action = 'create' and au.actor = ${p(f.by)})`;
-  let status = "";
-  if (f.cancelled === "yes") status += ` and ${STATUS_SQL.cancelled}`;
-  if (f.cancelled === "no") status += " and a.status <> 'cancelled'";
-  if (f.status) status += ` and ${STATUS_SQL[f.status]}`;
+  if (f.by.length) {
+    // who made it, any of them: the client himself is a visit booked online; a login, the one its «create» audit row names
+    const made: string[] = [];
+    if (f.by.includes("client")) made.push("a.source = 'online'");
+    const logins = f.by.filter((id) => id !== "client");
+    if (logins.length) made.push(`(a.source <> 'online' and exists (select 1 from audit au where au.entity = 'appointment' and au.entity_id = a.id and au.action = 'create' and au.actor = any(${p(logins)}::text[])))`);
+    where += ` and (${made.join(" or ")})`;
+  }
+  const status = statusesSql(f.statuses);
   if (f.q) {
     const at = `'%' || ${p(likeText(f.q))} || '%'`;
     const digits = f.q.replace(/\D/g, "");
@@ -209,24 +215,25 @@ function recordParts(business: Business, f: RecordFilter, who: Holder | undefine
     else where += ` and c.name ilike ${at}`;
   }
   if (f.serviceIds.length) where += ` and exists (select 1 from appointment_services l where l.appointment_id = a.id and l.service_id = any(${p(f.serviceIds)}::uuid[]))`;
-  const source = f.source ? ` and ${SOURCE_SQL[f.source]}` : "";
+  const source = f.sources.length ? ` and a.source = any(${p(f.sources)}::text[])` : "";
   return { base: where, status, source, params };
 }
 
 /**
  * The list's count and every chip's in one question (as «Сообщения» counts
- * its channels, message-log.ts): the status chips leave out the status
- * pick but keep the source, the source chips the other way round, `any`
- * leaves out both.
+ * its channels, message-log.ts): the status chips leave out the statuses
+ * picked but keep the sources, the source chips the other way round, `any`
+ * leaves out both. A chip counts its own status or source alone, however
+ * many are picked; «Без отменённых» counts the four not cancelled.
  */
 async function recordCounts(q: Querier, parts: { base: string; status: string; source: string; params: unknown[] }): Promise<{ total: number; counts: RecordCounts }> {
   const { base, status, source, params } = parts;
   const n = (where: string, as: string) => `count(*) filter (where true${where})::int as ${as}`;
   const [r] = await q<Record<string, number>>(
     `select ${n(status + source, "total")}, count(*)::int as any_,
-            ${n(source, "s_all")}, ${n(" and a.status <> 'cancelled'" + source, "s_live")},
-            ${(["waiting", "confirmed", "arrived", "no_show", "cancelled"] as const).map((k) => n(` and ${STATUS_SQL[k]}${source}`, `s_${k}`)).join(", ")},
-            ${n(status, "o_all")}, ${(["online", "admin", "import"] as const).map((k) => n(` and ${SOURCE_SQL[k]}${status}`, `o_${k}`)).join(", ")}
+            ${n(source, "s_all")}, ${n(statusesSql(RECORD_LIVE_STATUSES) + source, "s_live")},
+            ${RECORD_STATUSES.map((k) => n(` and ${STATUS_SQL[k]}${source}`, `s_${k}`)).join(", ")},
+            ${n(status, "o_all")}, ${RECORD_SOURCES.map((k) => n(` and ${SOURCE_SQL[k]}${status}`, `o_${k}`)).join(", ")}
        from appointments a join clients c on c.id = a.client_id where ${base}`,
     params,
   );

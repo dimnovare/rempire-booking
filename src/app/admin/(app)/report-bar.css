@@ -69,8 +69,6 @@
   /* the menus at their own width; the search takes the rest of its line */
   :where(.adm) .rb-bar select { flex: none; width: auto; max-width: 200px; height: 32px; min-height: 32px; padding: 0 26px 0 10px; text-overflow: ellipsis; border-color: var(--line-2); color: var(--fg); font-size: 12px; }
   .rb-bar :is(input, select):focus-visible { outline: none; }
-  .rb-bar .rc-drop { max-width: 220px; }
-  .rb-bar .rc-drop > span { overflow: hidden; text-overflow: ellipsis; }
   .rb-search { flex: 1 1 240px; position: relative; display: block; min-width: 200px; }
   .rb-search > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--dim); pointer-events: none; }
   :where(.adm) .rb-search input { width: 100%; height: 32px; min-height: 32px; padding: 0 10px 0 32px; border-color: var(--line-2); color: var(--fg); font-size: 13px; }

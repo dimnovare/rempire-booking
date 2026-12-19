@@ -65,6 +65,7 @@ export function MultiPop({
   onChange,
   place = "left",
   className,
+  word: own,
 }: {
   /** the menu's name, and the button's when its words do not say it */
   name: string;
@@ -77,9 +78,11 @@ export function MultiPop({
   onChange: (next: string[]) => void;
   place?: "left" | "up";
   className?: string;
+  /** the button's words, when the page already has its own («Сотрудников выбрано: 2»); else `pickedWord` */
+  word?: string;
 }) {
   const A = useA();
-  const word = pickedWord(label, all, picked, options);
+  const word = own ?? pickedWord(label, all, picked, options);
   return (
     <span className="mp">
       <Pop

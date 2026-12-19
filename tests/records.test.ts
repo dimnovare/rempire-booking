@@ -6,7 +6,8 @@
  * file never leaves memory.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { addMonths, cleanRecords, defaultRecords, NO_RECORD_COUNTS, RECORD_STATUS_CHIPS, recordStatusOf, statusChipAsks, statusChipOf, type RecordQuery } from "@/lib/admin/record-filter";
+import { questionOf } from "@/app/admin/(app)/records/question";
+import { addMonths, cleanRecords, defaultRecords, NO_RECORD_COUNTS, RECORD_LIVE_STATUSES, RECORD_STATUS_CHIPS, RECORD_STATUSES, recordStatusOf, statusChipOn, statusChipTap, type RecordQuery } from "@/lib/admin/record-filter";
 import { cancelRecords, exportRecords, listRecords, recordsMay, visitForSheet, type RecordWords } from "@/lib/admin/records";
 import { saveClient } from "@/lib/admin/clients";
 import { adminCancelVisit, adminCreateVisit, adminSetStatus } from "@/lib/admin/visits";
@@ -102,7 +103,7 @@ afterAll(closeDb);
 
 describe("the question", () => {
   it("a new page asks for the last month to one month ahead, everything else open", () => {
-    expect(defaultRecords("2026-11-19")).toMatchObject({ visitFrom: "2026-10-19", visitTo: "2026-12-19", createdFrom: "", createdTo: "", cancelled: "all", page: 1, size: 25 });
+    expect(defaultRecords("2026-11-19")).toMatchObject({ visitFrom: "2026-10-19", visitTo: "2026-12-19", createdFrom: "", createdTo: "", by: [], statuses: [], sources: [], page: 1, size: 25 });
     // the 31st of a month that has none is its last day
     expect(addMonths("2026-03-31", -1)).toBe("2026-02-28");
     expect(addMonths("2026-12-31", 2)).toBe("2027-02-28");
@@ -110,10 +111,43 @@ describe("the question", () => {
   });
 
   it("is read by name: what is not one of the choices is nothing chosen, two days go the right way round", () => {
-    const f = cleanRecords({ createdFrom: "2026-11-20", createdTo: "2026-11-10", visitFrom: "nope", staffIds: ["x", 7, demo.staff.renat, demo.staff.renat], by: "'; drop table", cancelled: "maybe", status: "cancelled", source: "fax", size: 7, page: -2, serviceIds: ["1", demo.services.clip, demo.services.clip], q: "  Анна  " });
-    expect(f).toEqual({ createdFrom: "2026-11-10", createdTo: "2026-11-20", visitFrom: null, visitTo: null, staffIds: [demo.staff.renat], by: null, cancelled: "all", status: null, q: "Анна", serviceIds: [demo.services.clip], source: null, page: 1, size: 25 });
-    expect(cleanRecords(null)).toMatchObject({ cancelled: "all", page: 1, size: 25, serviceIds: [] });
-    expect(cleanRecords({ size: 100, page: 3, by: "client", status: "waiting", source: "import", cancelled: "yes" })).toMatchObject({ size: 100, page: 3, by: "client", status: "waiting", source: "import", cancelled: "yes" });
+    const f = cleanRecords({
+      createdFrom: "2026-11-20",
+      createdTo: "2026-11-10",
+      visitFrom: "nope",
+      staffIds: ["x", 7, demo.staff.renat, demo.staff.renat],
+      by: ["'; drop table", "client", 7, "client", owner.id],
+      statuses: ["maybe", "cancelled", "done", "cancelled", "arrived"],
+      sources: ["fax", "import", null],
+      size: 7,
+      page: -2,
+      serviceIds: ["1", demo.services.clip, demo.services.clip],
+      q: "  Анна  ",
+    });
+    expect(f).toEqual({ createdFrom: "2026-11-10", createdTo: "2026-11-20", visitFrom: null, visitTo: null, staffIds: [demo.staff.renat], by: ["client", owner.id], statuses: ["cancelled", "arrived"], q: "Анна", serviceIds: [demo.services.clip], sources: ["import"], page: 1, size: 25 });
+    // nothing at all, or nothing known: every one
+    expect(cleanRecords(null)).toMatchObject({ by: [], statuses: [], sources: [], page: 1, size: 25, serviceIds: [] });
+    expect(cleanRecords({ by: ["nobody"], statuses: "fax", sources: 7 })).toMatchObject({ by: [], statuses: [], sources: [] });
+    expect(cleanRecords({ size: 100, page: 3, by: ["client"], statuses: ["waiting", "cancelled"], sources: ["import", "online"] })).toMatchObject({ size: 100, page: 3, by: ["client"], statuses: ["waiting", "cancelled"], sources: ["import", "online"] });
+    // at most 50 makers
+    const many = Array.from({ length: 60 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    expect(cleanRecords({ by: many }).by).toEqual(many.slice(0, 50));
+  });
+
+  it("an older page's one value is a list of one; its one status, «Отменённые или нет» and source still ask the same", () => {
+    expect(cleanRecords({ by: "client", statuses: "waiting", sources: "online" })).toMatchObject({ by: ["client"], statuses: ["waiting"], sources: ["online"] });
+    // the keys a page sent before 19.12.2026 (a tab left open over the update)
+    expect(cleanRecords({ status: "arrived", cancelled: "all", source: "admin" })).toMatchObject({ statuses: ["arrived"], sources: ["admin"] });
+    expect(cleanRecords({ status: "waiting", cancelled: "no" }).statuses).toEqual(["waiting"]);
+    expect(cleanRecords({ cancelled: "yes" }).statuses).toEqual(["cancelled"]);
+    expect(cleanRecords({ cancelled: "no" }).statuses).toEqual([...RECORD_LIVE_STATUSES]);
+    expect(cleanRecords({ cancelled: "all", status: "", source: "" })).toMatchObject({ statuses: [], sources: [] });
+    // the new lists win when there are both
+    expect(cleanRecords({ statuses: ["no_show"], status: "arrived", sources: ["import"], source: "admin" })).toMatchObject({ statuses: ["no_show"], sources: ["import"] });
+    // the action and the file copy them through by name
+    expect(questionOf({ by: "client", statuses: "waiting", status: "arrived", cancelled: "yes", source: "online" } as never)).toMatchObject({ by: ["client"], statuses: ["waiting"], sources: [], status: "arrived", cancelled: "yes", source: "online" });
+    expect(cleanRecords(questionOf({ status: "arrived", source: "admin" }))).toMatchObject({ statuses: ["arrived"], sources: ["admin"] });
+    expect(cleanRecords(questionOf(null))).toMatchObject({ by: [], statuses: [], sources: [] });
   });
 });
 
@@ -159,37 +193,59 @@ describe("the list", () => {
   });
 
   it("who made it: the client online, or a login", async () => {
-    expect(await ids({ by: "client" })).toEqual([v.online]);
-    expect(await ids({ by: desk.id })).toEqual([v.boris]);
-    expect(sorted(await ids({ by: owner.id }))).toEqual(sorted([v.anna, v.old, v.gone]));
+    expect(await ids({ by: ["client"] })).toEqual([v.online]);
+    expect(await ids({ by: [desk.id] })).toEqual([v.boris]);
+    expect(sorted(await ids({ by: [owner.id] }))).toEqual(sorted([v.anna, v.old, v.gone]));
+    // a login that made none, and a value that is no one: nothing of theirs
+    expect(await ids({ by: ["00000000-0000-4000-8000-000000000000"] })).toEqual([]);
+    expect(await ids({ by: ["nobody", desk.id] })).toEqual([v.boris]);
+    expect(await ids({ by: [] })).toHaveLength(6);
   });
 
-  it("cancelled, not cancelled, or both", async () => {
-    expect(await ids({ cancelled: "yes" })).toEqual([v.gone]);
-    expect((await ids({ cancelled: "no" })).includes(v.gone)).toBe(false);
-    expect(await ids({ cancelled: "no" })).toHaveLength(5);
-    expect(await ids({ cancelled: "all" })).toHaveLength(6);
+  it("who made it, several at once: a visit any of them made (Dim 19.12)", async () => {
+    expect(sorted(await ids({ by: [desk.id, "client"] }))).toEqual(sorted([v.boris, v.online]));
+    expect(sorted(await ids({ by: [desk.id, owner.id] }))).toEqual(sorted([v.boris, v.anna, v.old, v.gone]));
+    // the import's visit was made by none of them
+    expect(sorted(await ids({ by: ["client", owner.id, desk.id] }))).toEqual(sorted([v.online, v.boris, v.anna, v.old, v.gone]));
+  });
+
+  it("cancelled, not cancelled, or both: «Отменён» is one of the statuses, «Без отменённых» the other four", async () => {
+    expect(await ids({ statuses: ["cancelled"] })).toEqual([v.gone]);
+    expect((await ids({ statuses: [...RECORD_LIVE_STATUSES] })).includes(v.gone)).toBe(false);
+    expect(await ids({ statuses: [...RECORD_LIVE_STATUSES] })).toHaveLength(5);
+    expect(await ids({ statuses: [] })).toHaveLength(6);
+    expect(await ids({ statuses: [...RECORD_STATUSES] })).toHaveLength(6);
   });
 
   it("the visit's status", async () => {
-    expect(await ids({ status: "arrived" })).toEqual([v.boris]);
+    expect(await ids({ statuses: ["arrived"] })).toEqual([v.boris]);
     // «waiting» is everything still ahead of the chair
-    expect(sorted(await ids({ status: "waiting" }))).toEqual(sorted([v.anna, v.online, v.old, v.imported]));
-    expect(await ids({ status: "no_show" })).toEqual([]);
+    expect(sorted(await ids({ statuses: ["waiting"] }))).toEqual(sorted([v.anna, v.online, v.old, v.imported]));
+    expect(await ids({ statuses: ["no_show"] })).toEqual([]);
     await adminSetStatus(demo.business, v.anna, "no_show", owner.id);
-    expect(await ids({ status: "no_show" })).toEqual([v.anna]);
+    expect(await ids({ statuses: ["no_show"] })).toEqual([v.anna]);
+  });
+
+  it("several statuses at once: a visit of any of them (Dim 19.12)", async () => {
+    expect(sorted(await ids({ statuses: ["arrived", "cancelled"] }))).toEqual(sorted([v.boris, v.gone]));
+    expect(sorted(await ids({ statuses: ["waiting", "arrived"] }))).toEqual(sorted([v.anna, v.online, v.old, v.imported, v.boris]));
+    expect(await ids({ statuses: ["no_show", "confirmed"] })).toEqual([]);
+    // what is not a status is dropped, the rest still asks
+    expect(await ids({ statuses: ["gone", "arrived"] })).toEqual([v.boris]);
   });
 
   it("«Клиент подтвердил»: a waiting visit the client confirmed, and it is no longer «waiting»", async () => {
-    expect(await ids({ status: "confirmed" })).toEqual([]);
+    expect(await ids({ statuses: ["confirmed"] })).toEqual([]);
     expect(await adminSetStatus(demo.business, v.online, "booked", owner.id, {}, true)).toBe(true);
-    expect(await ids({ status: "confirmed" })).toEqual([v.online]);
-    expect(sorted(await ids({ status: "waiting" }))).toEqual(sorted([v.anna, v.old, v.imported]));
+    expect(await ids({ statuses: ["confirmed"] })).toEqual([v.online]);
+    expect(sorted(await ids({ statuses: ["waiting"] }))).toEqual(sorted([v.anna, v.old, v.imported]));
+    // «Без отменённых» still has it: the four not cancelled are every visit that is not
+    expect(await ids({ statuses: [...RECORD_LIVE_STATUSES] })).toHaveLength(5);
     // he came: neither confirmed nor waiting
     expect(await adminSetStatus(demo.business, v.online, "arrived", owner.id)).toBe(true);
-    expect(await ids({ status: "confirmed" })).toEqual([]);
-    expect(sorted(await ids({ status: "arrived" }))).toEqual(sorted([v.boris, v.online]));
-    expect(cleanRecords({ status: "confirmed" }).status).toBe("confirmed");
+    expect(await ids({ statuses: ["confirmed"] })).toEqual([]);
+    expect(sorted(await ids({ statuses: ["arrived"] }))).toEqual(sorted([v.boris, v.online]));
+    expect(cleanRecords({ statuses: ["confirmed"] }).statuses).toEqual(["confirmed"]);
   });
 
   it("the client, by a part of his name or by his phone's digits", async () => {
@@ -206,16 +262,23 @@ describe("the list", () => {
   });
 
   it("where it came from", async () => {
-    expect(await ids({ source: "online" })).toEqual([v.online]);
-    expect(await ids({ source: "import" })).toEqual([v.imported]);
-    expect(sorted(await ids({ source: "admin" }))).toEqual(sorted([v.anna, v.boris, v.old, v.gone]));
+    expect(await ids({ sources: ["online"] })).toEqual([v.online]);
+    expect(await ids({ sources: ["import"] })).toEqual([v.imported]);
+    expect(sorted(await ids({ sources: ["admin"] }))).toEqual(sorted([v.anna, v.boris, v.old, v.gone]));
+    // several at once: any of them (Dim 19.12); none is every source
+    expect(sorted(await ids({ sources: ["online", "import"] }))).toEqual(sorted([v.online, v.imported]));
+    expect(await ids({ sources: [] })).toHaveLength(6);
+    expect(await ids({ sources: ["fax", "import"] })).toEqual([v.imported]);
   });
 
   it("two filters together leave only what both do", async () => {
-    expect(await ids({ staffIds: [demo.staff.renat], cancelled: "no", source: "admin" })).toEqual([v.anna]);
-    expect(await ids({ by: owner.id, visitFrom: "2026-11-01", visitTo: "2026-11-30", status: "waiting" })).toEqual([v.anna]);
-    expect(await ids({ q: "boris", serviceIds: [demo.services.grey], cancelled: "yes" })).toEqual([v.gone]);
-    expect(await ids({ staffIds: [demo.staff.jevgeni], source: "online" })).toEqual([]);
+    expect(await ids({ staffIds: [demo.staff.renat], statuses: [...RECORD_LIVE_STATUSES], sources: ["admin"] })).toEqual([v.anna]);
+    expect(await ids({ by: [owner.id], visitFrom: "2026-11-01", visitTo: "2026-11-30", statuses: ["waiting"] })).toEqual([v.anna]);
+    expect(await ids({ q: "boris", serviceIds: [demo.services.grey], statuses: ["cancelled"] })).toEqual([v.gone]);
+    expect(await ids({ staffIds: [demo.staff.jevgeni], sources: ["online"] })).toEqual([]);
+    // several in each: any of these statuses, and any of these sources
+    expect(sorted(await ids({ statuses: ["waiting", "cancelled"], sources: ["admin", "import"] }))).toEqual(sorted([v.anna, v.old, v.gone, v.imported]));
+    expect(sorted(await ids({ by: [owner.id, "client"], statuses: ["waiting"], sources: ["admin", "online"] }))).toEqual(sorted([v.anna, v.old, v.online]));
   });
 
   it("pages: 25, 50 or 100 a page; a page past the end is the last one", async () => {
@@ -250,24 +313,45 @@ describe("the chips' counts (round 22, board 18)", () => {
 
   it("each row leaves out its own pick and keeps the other's", async () => {
     // «Записан» picked: the statuses as before, the sources recount to the waiting visits
-    const waiting = await listRecords(query, demo.business, { ...ALL, status: "waiting" }, owner, NOW);
+    const waiting = await listRecords(query, demo.business, { ...ALL, statuses: ["waiting"] }, owner, NOW);
     expect(waiting.total).toBe(4);
     expect(waiting.counts.status).toEqual({ all: 6, live: 5, waiting: 4, confirmed: 0, arrived: 1, no_show: 0, cancelled: 1 });
     expect(waiting.counts.source).toEqual({ all: 4, online: 1, admin: 2, import: 1 });
     // «Салон» picked: the sources as before, the statuses recount to the salon's own
-    const salon = await listRecords(query, demo.business, { ...ALL, source: "admin" }, owner, NOW);
+    const salon = await listRecords(query, demo.business, { ...ALL, sources: ["admin"] }, owner, NOW);
     expect(salon.total).toBe(4);
     expect(salon.counts.status).toEqual({ all: 4, live: 3, waiting: 2, confirmed: 0, arrived: 1, no_show: 0, cancelled: 1 });
     expect(salon.counts.source).toEqual({ all: 6, online: 1, admin: 4, import: 1 });
     // both: the list is what both leave; each row still counts without its own pick; a phone's «Все» without either
-    const both = await listRecords(query, demo.business, { ...ALL, status: "waiting", source: "admin" }, owner, NOW);
+    const both = await listRecords(query, demo.business, { ...ALL, statuses: ["waiting"], sources: ["admin"] }, owner, NOW);
     expect(both.total).toBe(2);
     expect(both.counts).toEqual({ any: 6, status: salon.counts.status, source: waiting.counts.source });
     // «Без отменённых» and «Отменён» are the status row too
-    expect((await counts({ cancelled: "no" })).source).toEqual({ all: 5, online: 1, admin: 3, import: 1 });
-    expect((await counts({ cancelled: "yes" })).source).toEqual({ all: 1, online: 0, admin: 1, import: 0 });
-    // a chip's count is what the list shows when it is picked
-    for (const k of RECORD_STATUS_CHIPS) expect((await listRecords(query, demo.business, { ...ALL, ...statusChipAsks(k) }, owner, NOW)).total, k).toBe((await counts({})).status[k]);
+    expect((await counts({ statuses: [...RECORD_LIVE_STATUSES] })).source).toEqual({ all: 5, online: 1, admin: 3, import: 1 });
+    expect((await counts({ statuses: ["cancelled"] })).source).toEqual({ all: 1, online: 0, admin: 1, import: 0 });
+    // a chip's count is what the list shows when it alone is pressed
+    for (const k of RECORD_STATUS_CHIPS) expect((await listRecords(query, demo.business, { ...ALL, statuses: statusChipTap([], k) }, owner, NOW)).total, k).toBe((await counts({})).status[k]);
+  });
+
+  it("with several picked, each chip still counts its own status or source alone", async () => {
+    // «Записан» and «Пришёл»: the list is either; the status chips as with none; the sources recount to those five
+    const two = await listRecords(query, demo.business, { ...ALL, statuses: ["waiting", "arrived"] }, owner, NOW);
+    expect(two.total).toBe(5);
+    expect(two.counts.status).toEqual({ all: 6, live: 5, waiting: 4, confirmed: 0, arrived: 1, no_show: 0, cancelled: 1 });
+    expect(two.counts.source).toEqual({ all: 5, online: 1, admin: 3, import: 1 });
+    // two sources: the statuses recount to the online and imported visits
+    const away = await listRecords(query, demo.business, { ...ALL, sources: ["online", "import"] }, owner, NOW);
+    expect(away.total).toBe(2);
+    expect(away.counts.status).toEqual({ all: 2, live: 2, waiting: 2, confirmed: 0, arrived: 0, no_show: 0, cancelled: 0 });
+    expect(away.counts.source).toEqual({ all: 6, online: 1, admin: 4, import: 1 });
+    // with several makers too: one question with all their values
+    const mixed = await listRecords(query, demo.business, { ...ALL, by: [owner.id, "client"], statuses: ["waiting"], sources: ["admin", "online"] }, owner, NOW);
+    expect(mixed.total).toBe(3);
+    expect(mixed.counts).toEqual({
+      any: 4,
+      status: { all: 4, live: 3, waiting: 3, confirmed: 0, arrived: 0, no_show: 0, cancelled: 1 },
+      source: { all: 3, online: 1, admin: 2, import: 0 },
+    });
   });
 
   it("they follow the period, the barber, who made it, the services and the search", async () => {
@@ -277,7 +361,7 @@ describe("the chips' counts (round 22, board 18)", () => {
       source: { all: 3, online: 1, admin: 2, import: 0 },
     });
     expect((await counts({ visitFrom: "2026-11-21", visitTo: "2026-11-24" })).status).toMatchObject({ all: 3, arrived: 1, cancelled: 1, waiting: 1 });
-    expect((await counts({ by: "client" })).source).toEqual({ all: 1, online: 1, admin: 0, import: 0 });
+    expect((await counts({ by: ["client"] })).source).toEqual({ all: 1, online: 1, admin: 0, import: 0 });
     expect((await counts({ serviceIds: [demo.services.beard] })).status).toMatchObject({ all: 1, arrived: 1 });
     expect((await counts({ q: "анна" })).status).toMatchObject({ all: 2, waiting: 2 });
     // and what the login may see: another barber's visits are in no count
@@ -297,24 +381,32 @@ describe("the chips' counts (round 22, board 18)", () => {
     expect(recordStatusOf("done", false)).toBe("arrived");
     expect(recordStatusOf("cancelled", false)).toBe("cancelled");
     // the file says it as the row does
-    const r = await exportRecords(demo.business, owner, { ...ALL, by: "client" }, { ...WORDS, status: { ...WORDS.status, confirmed: "Клиент подтвердил" } }, NOW);
+    const r = await exportRecords(demo.business, owner, { ...ALL, by: ["client"] }, { ...WORDS, status: { ...WORDS.status, confirmed: "Клиент подтвердил" } }, NOW);
     if (!r.ok) throw new Error(r.code);
     expect(readXlsx(r.bytes).rows[1][7]).toBe("Клиент подтвердил");
   });
 
-  it("a chip is the status and the cancelled filter together, one pick", () => {
-    expect(statusChipAsks("all")).toEqual({ status: "", cancelled: "all" });
-    expect(statusChipAsks("live")).toEqual({ status: "", cancelled: "no" });
-    expect(statusChipAsks("cancelled")).toEqual({ status: "", cancelled: "yes" });
-    expect(statusChipAsks("arrived")).toEqual({ status: "arrived", cancelled: "all" });
-    expect(statusChipOf({ status: "", cancelled: "all" })).toBe("all");
-    expect(statusChipOf({ status: "", cancelled: "no" })).toBe("live");
-    expect(statusChipOf({ status: "", cancelled: "yes" })).toBe("cancelled");
-    expect(statusChipOf({ status: "waiting", cancelled: "no" })).toBe("waiting");
-    // a status and «only cancelled» is nothing: no chip is pressed
-    expect(statusChipOf({ status: "waiting", cancelled: "yes" })).toBe(null);
-    expect(statusChipOf({})).toBe("all");
-    for (const k of RECORD_STATUS_CHIPS) expect(statusChipOf(statusChipAsks(k))).toBe(k);
+  it("a status chip ticks itself on and off; «Все» clears; «Без отменённых» is exactly the four not cancelled", () => {
+    expect(statusChipTap([], "arrived")).toEqual(["arrived"]);
+    expect(statusChipTap(["arrived"], "waiting")).toEqual(["arrived", "waiting"]);
+    expect(statusChipTap(["arrived", "waiting"], "arrived")).toEqual(["waiting"]);
+    expect(statusChipTap([], "cancelled")).toEqual(["cancelled"]);
+    expect(statusChipTap(["arrived", "cancelled"], "all")).toEqual([]);
+    // «Без отменённых» sets the four, whatever was picked; pressed again, it clears
+    expect(statusChipTap(["cancelled"], "live")).toEqual([...RECORD_LIVE_STATUSES]);
+    expect(statusChipTap(["waiting"], "live")).toEqual([...RECORD_LIVE_STATUSES]);
+    expect(statusChipTap(["no_show", "arrived", "confirmed", "waiting"], "live")).toEqual([]);
+    // pressed: «Все» with none; «Без отменённых» with the four in any order, and nothing else; a status while it is picked
+    expect(statusChipOn([], "all")).toBe(true);
+    expect(statusChipOn(["waiting"], "all")).toBe(false);
+    expect(statusChipOn(["no_show", "arrived", "confirmed", "waiting"], "live")).toBe(true);
+    expect(statusChipOn([...RECORD_LIVE_STATUSES, "cancelled"], "live")).toBe(false);
+    expect(statusChipOn(["waiting", "arrived"], "live")).toBe(false);
+    expect(statusChipOn(["waiting", "arrived"], "arrived")).toBe(true);
+    expect(statusChipOn(["waiting", "arrived"], "cancelled")).toBe(false);
+    // a status taken off «Без отменённых» leaves three: it is no longer pressed
+    expect(statusChipOn(statusChipTap([...RECORD_LIVE_STATUSES], "waiting"), "live")).toBe(false);
+    for (const k of RECORD_STATUS_CHIPS) expect(statusChipOn(statusChipTap([], k), k), k).toBe(true);
   });
 });
 
@@ -358,7 +450,7 @@ describe("what a login may see", () => {
     expect(nobody).toEqual(hidden);
     // and no other filter brings his visits back
     expect(await ids({ q: "Carl" }, one)).toEqual([]);
-    expect(await ids({ by: "client" }, one)).toEqual([]);
+    expect(await ids({ by: ["client"] }, one)).toEqual([]);
     expect(await ids({ serviceIds: [demo.services.long, demo.services.grey] }, one)).toEqual([]);
     // the same login with «all» gets them
     expect(await ids({ staffIds: [demo.staff.renat] }, scoped(owner, { "journal.staff": "all" }))).toHaveLength(3);
@@ -441,6 +533,18 @@ describe("«Выгрузить в Excel»", () => {
     // who made the other one, and its status, in words
     expect(sheet.rows[2][5]).toBe("Owner");
     expect(sheet.rows[2][7]).toBe("Записан");
+  });
+
+  it("is the same filter as the list: several statuses, sources and makers; an older page's question too", async () => {
+    const asked: RecordQuery = { ...ALL, statuses: ["arrived", "cancelled"], sources: ["admin"], by: [desk.id, owner.id] };
+    const r = await exportRecords(demo.business, owner, asked, WORDS, NOW);
+    if (!r.ok) throw new Error(r.code);
+    expect(r.rows).toBe(2);
+    expect(readXlsx(r.bytes).rows.slice(1).map((row) => row[7]).sort()).toEqual(["Отменён", "Пришёл"]);
+    expect(r.rows).toBe((await listRecords(query, demo.business, asked, owner, NOW)).total);
+    // a tab opened before 19.12.2026 sends one status: the route copies it through (question.ts)
+    const old = await exportRecords(demo.business, owner, questionOf({ ...ALL, status: "arrived" } as never), WORDS, NOW);
+    expect(old).toMatchObject({ ok: true, rows: 1 });
   });
 
   it("only with «Выгружать список записей в Excel»; every export is in the audit, without a row of it", async () => {
