@@ -270,35 +270,76 @@ const checks = (wide: boolean) => {
     // «Все» counts what «Найдено» says
     expect(Number(await chip(M.chipAll).locator(".num").innerText())).toBe(n);
     const wa = Number(await chip(M.channels.whatsapp).locator(".num").innerText());
+    const sms = Number(await chip(M.channels.sms).locator(".num").innerText());
     const answer = () => page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
     let asked = answer();
     await chip(M.channels.whatsapp).click();
     await asked;
     await expect(chip(M.channels.whatsapp)).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(M.chipAll)).toHaveAttribute("aria-pressed", "false");
     await expect(found.locator("b")).toHaveText(String(wa));
+    // a second chip adds its channel (Dim 19.12.2026: any number). A WhatsApp-first message is an SMS row too,
+    // so «SMS» and «WhatsApp» together are the SMS rows, each once: «SMS»'s own count, never the sum of the two
+    asked = answer();
+    await chip(M.channels.sms).click();
+    await asked;
+    await expect(chip(M.channels.sms)).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(M.channels.whatsapp)).toHaveAttribute("aria-pressed", "true");
+    await expect(found.locator("b")).toHaveText(String(sms));
+    // a picked chip again takes its channel off
+    asked = answer();
+    await chip(M.channels.whatsapp).click();
+    await asked;
+    await expect(chip(M.channels.whatsapp)).toHaveAttribute("aria-pressed", "false");
+    await expect(chip(M.channels.sms)).toHaveAttribute("aria-pressed", "true");
+    await expect(found.locator("b")).toHaveText(String(sms));
+    // «Все» clears them
     asked = answer();
     await chip(M.chipAll).click();
     await asked;
     await expect(chip(M.chipAll)).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(M.channels.sms)).toHaveAttribute("aria-pressed", "false");
     await expect(found.locator("b")).toHaveText(String(n));
     if (wide) {
       const bar = page.getByRole("search", { name: M.filters });
       // the period first, then the search; the type, the status and the channel under them
       await expect(bar.getByRole("group", { name: A.listBar.period })).toBeVisible();
       await expect(bar.getByRole("searchbox", { name: M.search })).toBeVisible();
-      for (const name of [M.kind, M.status]) await expect(bar.getByRole("combobox", { name })).toBeVisible();
+      // the type and the status: each a menu of ticks (multi-pick.tsx), «Все …» while nothing is ticked
+      const kinds = bar.locator(".mp-btn").nth(0);
+      const statuses = bar.locator(".mp-btn").nth(1);
+      await expect(kinds).toHaveText(M.allKinds);
+      await expect(statuses).toHaveText(M.allStatuses);
       // the page size and the pager under the list, not in the bar
       await expect(bar.getByRole("combobox", { name: M.perPageLabel })).toHaveCount(0);
       if (n > 0) expect((await page.getByRole("combobox", { name: M.perPageLabel }).boundingBox())!.y).toBeGreaterThan((await page.locator(".msg-table").boundingBox())!.y);
-      // a type asks at once, no «Показать»
+      // a type asks at once, no «Показать»; the menu stays open for the next tick
+      await kinds.click();
+      const menu = page.getByRole("menu", { name: M.kind });
+      const tick = (name: string) => menu.getByRole("menuitemcheckbox", { name, exact: true });
       asked = answer();
-      await bar.getByRole("combobox", { name: M.kind }).selectOption("login_code");
+      await tick(M.kinds.login_code).click();
       await asked;
+      await expect(tick(M.kinds.login_code)).toHaveAttribute("aria-checked", "true");
+      await expect(kinds).toHaveText(M.kinds.login_code);
+      // its group «Другое» shows a dash: only some of its types are ticked
+      await expect(tick(M.groups.other)).toHaveAttribute("aria-checked", "mixed");
       await expect(found.locator("b")).toHaveText(/^[0-9]+$/);
+      // a second type: either one; the button says how many
       asked = answer();
-      await bar.getByRole("combobox", { name: M.kind }).selectOption("");
+      await tick(M.kinds.invoice).click();
       await asked;
+      await expect(tick(M.groups.other)).toHaveAttribute("aria-checked", "true");
+      await expect(kinds).toHaveText(`${M.kind}: 2`);
+      await expect(found.locator("b")).toHaveText(/^[0-9]+$/);
+      // «Сбросить» at the menu's foot: every type again
+      asked = answer();
+      await menu.getByRole("menuitem", { name: A.listBar.clear, exact: true }).click();
+      await asked;
+      await expect(kinds).toHaveText(M.allKinds);
       await expect(found.locator("b")).toHaveText(String(n));
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
       await oneBar(page, M.filters, M.show);
     } else {
       // the chip row is above the cards, and the sheet no longer has the channel
@@ -308,7 +349,15 @@ const checks = (wide: boolean) => {
       await expect(sheet.getByLabel(M.channel)).toHaveCount(0);
       // the period, the type, the status and the search are there, a draft until «Показать»
       await expect(sheet.getByRole("group", { name: A.listBar.period })).toBeVisible();
-      await sheet.getByLabel(M.kind).selectOption("login_code");
+      // the type and the status as ticks: a group's box ticks all its types, and is part-ticked when some are off
+      const kinds = sheet.getByRole("group", { name: M.kind, exact: true });
+      await expect(sheet.getByRole("group", { name: M.status, exact: true }).getByRole("checkbox", { name: M.statuses.failed, exact: true })).toBeVisible();
+      const box = (name: string) => kinds.getByRole("checkbox", { name, exact: true });
+      await box(M.groups.other).check();
+      await expect(box(M.kinds.login_code)).toBeChecked();
+      await expect(box(M.kinds.invoice)).toBeChecked();
+      await box(M.kinds.invoice).uncheck();
+      await expect(box(M.groups.other)).toHaveAttribute("aria-checked", "mixed");
       asked = answer();
       await page.locator("button[form=msg-f]").click();
       await asked;
@@ -334,8 +383,56 @@ const checks = (wide: boolean) => {
     } else await expect(page.getByText(A.changes.none)).toBeVisible();
     await expectNoSideScroll(page);
     await shot(page, "changes", wide);
-    if (wide) await oneBar(page, A.changes.filters, A.changes.show);
-    else await funnel(page, A.changes.filters);
+    // the author and the object take any number of their values (Dim 19.12.2026): a menu of ticks from 900px,
+    // ticks in a phone's sheet; the authors are the logins, then the client and the app
+    const C = A.changes;
+    const answer = () => page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
+    if (wide) {
+      const bar = page.getByRole("search", { name: C.filters });
+      const authors = bar.locator(".mp-btn").nth(0);
+      const objects = bar.locator(".mp-btn").nth(1);
+      await expect(authors).toHaveText(C.allAuthors);
+      await expect(objects).toHaveText(C.allEntities);
+      await authors.click();
+      const who = await page.getByRole("menu", { name: C.author }).getByRole("menuitemcheckbox").allTextContents();
+      expect(who.slice(-2)).toEqual([C.authors.client, C.systemPick]);
+      await page.keyboard.press("Escape");
+      await objects.click();
+      const menu = page.getByRole("menu", { name: C.entity });
+      const tick = (name: string) => menu.getByRole("menuitemcheckbox", { name, exact: true });
+      let asked = answer();
+      await tick(C.entities.appointment).click();
+      await asked;
+      await expect(objects).toHaveText(C.entities.appointment);
+      asked = answer();
+      await tick(C.entities.client).click();
+      await asked;
+      await expect(tick(C.entities.appointment)).toHaveAttribute("aria-checked", "true");
+      await expect(tick(C.entities.client)).toHaveAttribute("aria-checked", "true");
+      await expect(objects).toHaveText(`${C.entity}: 2`);
+      await expect(page.locator(".rc-found:visible b")).toHaveText(/^[0-9]+$/);
+      asked = answer();
+      await menu.getByRole("menuitem", { name: A.listBar.clear, exact: true }).click();
+      await asked;
+      await expect(objects).toHaveText(C.allEntities);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      await oneBar(page, C.filters, C.show);
+    } else {
+      await (await funnel(page, C.filters)).click();
+      const sheet = page.locator("form#chg-f");
+      const who = sheet.getByRole("group", { name: C.author, exact: true });
+      await expect(who.getByRole("checkbox").last()).toHaveAccessibleName(C.systemPick);
+      const what = sheet.getByRole("group", { name: C.entity, exact: true });
+      await what.getByRole("checkbox", { name: C.entities.appointment, exact: true }).check();
+      await what.getByRole("checkbox", { name: C.entities.client, exact: true }).check();
+      const asked = answer();
+      await page.locator("button[form=chg-f]").click();
+      await asked;
+      await expect(sheet).toHaveCount(0);
+      // two objects are one filter set: a badge of 1 on the funnel
+      await funnel(page, C.filters, 1);
+    }
   });
 };
 
