@@ -20,14 +20,18 @@ import type { CalendarData, CalStaff, CalVisit } from "./calendar";
  * who no longer works has it only for a visit.
  * Time off does not take the column away: a vacation or a break is shown in
  * it, where it can be opened and removed.
+ * `picked`: the barbers ticked in the bar's «Барберы» (journal-bar.tsx; Dim's
+ * board, 19.12.2026: «pick 2–3 barbers, their columns side by side»): only
+ * theirs of these, in the same order. None ticked is everyone.
  */
-export function dayStaff(data: Pick<CalendarData, "tz" | "staff" | "work" | "visits" | "special">, date: string): string[] {
+export function dayStaff(data: Pick<CalendarData, "tz" | "staff" | "work" | "visits" | "special">, date: string, picked: readonly string[] = []): string[] {
   const day0 = startOfDay(date, data.tz);
   const day1 = startOfDay(addDays(date, 1), data.tz);
   const visited = new Set(data.visits.filter((v) => v.start < day1 && v.end > day0).map((v) => v.staffId));
   const special = new Set(data.special.filter((x) => x.from < day1 && x.to > day0).map((x) => x.staffId));
   return data.staff
     .filter((s) => visited.has(s.id) || (s.active && ((data.work[s.id]?.[date] ?? []).length > 0 || special.has(s.id))))
+    .filter((s) => picked.length === 0 || picked.includes(s.id))
     .map((s) => s.id);
 }
 

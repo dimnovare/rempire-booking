@@ -13,8 +13,9 @@
  *
  * A day shows a column for each barber who works it or has a visit on it
  * (src/lib/admin/journal.ts), from the earliest start to the latest end
- * among them; a day nobody works says so. A week shows one barber's seven
- * days.
+ * among them; a day nobody works says so. From 900px the bar's «Барберы»
+ * narrows a day to the barbers ticked, their columns side by side (Dim,
+ * 19.12.2026). A week shows one barber's seven days.
  *
  * From 900px it is the journal of the product we follow, measured on the
  * design board (docs/reference-looks.md, «The journal: built»): a white bar
@@ -139,6 +140,9 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
   // controls are: a phone's styles take no notice of them.
   const [hiddenRaw, setHiddenRaw] = useTabState("adm-jr-hide", "");
   const hidden = useMemo(() => hiddenRaw.split(",").filter(isVisitState), [hiddenRaw]);
+  // «Барберы»: whose columns a day shows, the ones ticked of the barbers this login sees; none is everyone
+  const [barbersRaw, setBarbersRaw] = useTabState("adm-jr-staff", "");
+  const barbers = useMemo(() => barbersRaw.split(",").filter((id) => data.staff.some((s) => s.id === id)), [barbersRaw, data.staff]);
   const [zoomRaw, setZoomRaw] = useTabState("adm-jr-zoom", "1");
   const zoom: Zoom = isZoom(zoomRaw) ? zoomRaw : "1";
   const [sideRaw, setSideRaw] = useTabState("adm-jr-side", "0");
@@ -161,8 +165,9 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
     if (view === "week") return staffId ? data.dates.map((d) => ({ key: `${staffId}:${d}`, staffId, date: d })) : [];
     // «Мой день»: his column alone, also on a day he is off, so that he can still book himself
     if (mineOn && wide && mineId) return [{ key: `${mineId}:${date}`, staffId: mineId, date }];
-    return dayStaff(data, date).map((id) => ({ key: `${id}:${date}`, staffId: id, date }));
-  }, [view, staffId, data, date, mineOn, wide, mineId]);
+    // the barbers ticked in «Барберы», from 900px where the control is; a phone shows everyone
+    return dayStaff(data, date, wide ? barbers : []).map((id) => ({ key: `${id}:${date}`, staffId: id, date }));
+  }, [view, staffId, data, date, mineOn, wide, mineId, barbers]);
 
   // from the earliest start to the latest end among the columns shown
   const [lo, hi] = useMemo(() => {
@@ -487,6 +492,8 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
         staff={data.staff}
         staffId={staffId}
         numbers={view === "day" && may.stats && goodsCents != null ? { ...dayNumbers(data.visits, date, tz), goodsCents } : null}
+        barbers={barbers}
+        onBarbers={(next) => setBarbersRaw(next.join(","))}
         sell={may.sell}
         hidden={hidden}
         onHidden={(next) => setHiddenRaw(next.join(","))}

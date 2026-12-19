@@ -7,7 +7,8 @@
  *
  *   День · Неделя · Месяц · Период   the period: one day, its week (Monday
  *                    to Sunday), a whole calendar month, or two days;
- *   «Сотрудник»      everyone the login sees in the journal, or one of them;
+ *   «Сотрудник»      everyone the login sees in the journal, or any of them
+ *                    (Dim, 19.12.2026: ticks; their figures add up);
  *   «Выручка»        «Итого» of the wide page, against the period before:
  *                    the day before, the week before, the whole month before
  *                    («к октябрю»), or the same number of days before;
@@ -31,8 +32,8 @@ import { cleanPeriod, kpiReport, periodDates, type Figure, type Period } from ".
 export const PHONE_PERS = ["day", "week", "month", "range"] as const;
 export type PhonePer = (typeof PHONE_PERS)[number];
 
-/** What the phone asks: the kind of period, a day in it («2026-11-20»; a month may be «2026-11»), the end of «Период», a barber. */
-export type PhoneKpiQuery = { per?: unknown; at?: unknown; to?: unknown; staffId?: unknown };
+/** What the phone asks: the kind of period, a day in it («2026-11-20»; a month may be «2026-11»), the end of «Период», the barbers (dashboards.ts, staffPick). */
+export type PhoneKpiQuery = { per?: unknown; at?: unknown; to?: unknown; staffIds?: unknown };
 
 /** A bar: the weekday (0 Monday … 6 Sunday) and its revenue in cents. */
 export type PhoneBar = { weekday: number; cents: number };
@@ -41,8 +42,8 @@ export type PhoneKpi = {
   per: PhonePer;
   period: Period;
   prev: Period;
-  /** the barber picked, as applied; null: everyone the login sees */
-  staffId: string | null;
+  /** the barbers ticked, as applied; none: everyone the login sees */
+  staffIds: string[];
   /** «Выручка»: services and goods, cents */
   revenue: Figure;
   /** the period before had enough visits for its change to be shown (dashboards.ts, CHANGE_MIN_VISITS) */
@@ -107,7 +108,7 @@ export async function phoneKpi(q: Querier, business: Business, raw: PhoneKpiQuer
   const today = todayIn(business.timezone, now);
   const per = oneOf(PHONE_PERS, raw?.per) ?? "month";
   const period = phonePeriod(per, raw?.at, raw?.to, today);
-  const report = await kpiReport(q, business, { from: period.from, to: period.to, staffId: raw?.staffId, compare: per === "month" ? "month" : undefined }, who, now);
+  const report = await kpiReport(q, business, { from: period.from, to: period.to, staffIds: raw?.staffIds, compare: per === "month" ? "month" : undefined }, who, now);
   if (!report) return null;
   const S = report.sales;
   const byDay = S.days.map((d) => ({ date: d.date, cents: d.servicesCents + d.goodsCents }));
@@ -117,7 +118,7 @@ export async function phoneKpi(q: Querier, business: Business, raw: PhoneKpiQuer
   if (per === "day") {
     // one day: its whole week, the day itself lime
     const week = { from: mondayOf(period.from), to: addDays(mondayOf(period.from), 6) };
-    const around = await kpiReport(q, business, { from: week.from, to: week.to, staffId: report.staffId }, who, now);
+    const around = await kpiReport(q, business, { from: week.from, to: week.to, staffIds: raw?.staffIds }, who, now);
     const cents = new Map((around?.sales.days ?? []).map((d) => [d.date, d.servicesCents + d.goodsCents]));
     bars = periodDates(week).map((date) => ({ weekday: weekdayOf(date), cents: cents.get(date) ?? 0 }));
     lit = weekdayOf(period.from);
@@ -134,7 +135,7 @@ export async function phoneKpi(q: Querier, business: Business, raw: PhoneKpiQuer
     per,
     period: report.period,
     prev: report.prev,
-    staffId: report.staffId,
+    staffIds: report.staffIds,
     revenue: S.total,
     compared: report.compared,
     bars,

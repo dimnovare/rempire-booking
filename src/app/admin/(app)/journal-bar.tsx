@@ -5,8 +5,9 @@
  * (docs/reference-looks.md, «The journal: built»; laid out on the design
  * board): white, 48px, every control 32px high with 8px corners and a 1px
  * line. Left to right: «Сегодня», ‹ ›, the day as the title; then «Продать»,
- * the day's numbers, «День | Неделя», the status filter, the scale, the
- * person-plus «Добавить сотрудника в расписание» (a day, any day: Dim,
+ * the day's numbers, «День | Неделя», «Барберы» (a day: which barbers'
+ * columns it shows, any number of them ticked; Dim, 19.12.2026), the status
+ * filter, the scale, the person-plus «Добавить сотрудника в расписание» (a day, any day: Dim,
  * round 15) and the panel on the right. A new visit is a click on the grid (the bar «Новый
  * сеанс» under the mouse): the bar has no «Запись» of its own (Dim,
  * 20.11.2026); a phone keeps its button.
@@ -15,9 +16,9 @@
  * «Продать» (docs/apps.md, «One app for Renat»): a pair, lime on the
  * chosen half.
  *
- * A phone keeps its own bar (calendar.tsx). The filter, the scale, the
- * panel and «Мой день | Весь салон» are the tab's choices (tab-state.ts);
- * the calendar keeps them and hands them down.
+ * A phone keeps its own bar (calendar.tsx). «Барберы», the filter, the
+ * scale, the panel and «Мой день | Весь салон» are the tab's choices
+ * (tab-state.ts); the calendar keeps them and hands them down.
  */
 import type { CalStaff } from "@/lib/admin/calendar";
 import { VISIT_STATES, type DayNumbers, type VisitState } from "@/lib/admin/journal";
@@ -28,6 +29,7 @@ import { HolidayTag } from "../../b/(app)/holiday-tag";
 import { useA } from "../lang";
 import { useFrame } from "./frame";
 import { AddStaffButton } from "./journal-hours";
+import { MultiPop } from "./multi-pick";
 import { Pop } from "./pop";
 
 /** Pixels a minute: 15, 10 and 5 minutes to a 15px line, as the scale we follow. */
@@ -51,6 +53,12 @@ export type JournalBarProps = {
   staffId: string | null;
   /** the day's numbers; none in a week */
   numbers: (DayNumbers & { goodsCents: number }) | null;
+  /**
+   * «Барберы»: the barbers ticked, whose columns a day shows (none: everyone
+   * who works it). Not in a week, which is one barber's, nor in «Мой день».
+   */
+  barbers: readonly string[];
+  onBarbers: (next: string[]) => void;
   hidden: readonly VisitState[];
   onHidden: (next: VisitState[]) => void;
   zoom: Zoom;
@@ -76,7 +84,7 @@ export type JournalBarProps = {
   go: (date: string, view?: "day" | "week", staffId?: string | null) => void;
 };
 
-export function JournalBar({ view, date, today, title, dayText, staff, staffId, numbers, hidden, onHidden, zoom, onZoom, side, onSide, sell, mine, addStaff, go }: JournalBarProps) {
+export function JournalBar({ view, date, today, title, dayText, staff, staffId, numbers, barbers, onBarbers, hidden, onHidden, zoom, onZoom, side, onSide, sell, mine, addStaff, go }: JournalBarProps) {
   const A = useA();
   const C = A.cal;
   const frame = useFrame();
@@ -216,6 +224,11 @@ export function JournalBar({ view, date, today, title, dayText, staff, staffId, 
           </Pop>
         )}
       </div>
+
+      {/* a day's columns: 2–3 barbers side by side, or everyone (a week stays one barber's: 7 × N would not fit) */}
+      {view === "day" && !mine?.on && (
+        <MultiPop name={C.barbers} label={C.barbers} all={C.allBarbers} picked={barbers} options={staff.map((s) => ({ id: s.id, name: s.name }))} onChange={onBarbers} />
+      )}
 
       <Pop kind="menu" name={C.filter} label={C.filter} icon marked={hidden.length > 0} button={<FunnelIcon />}>
         {() =>

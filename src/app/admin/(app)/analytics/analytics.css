@@ -9,6 +9,12 @@
  */
 .dsk-few { margin: -8px 0 0; color: var(--dim); font: 400 12px/16px var(--body); }
 .dsk-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
+/* «Фильтры»: the barbers as ticks (multi-pick.tsx, TickList; Dim, 19.12.2026), as dense as the dialog's other
+   controls; a long staff scrolls inside the dialog */
+.dsk-pop .mp-list { max-height: 296px; overflow-y: auto; }
+.dsk-pop .mp-list legend { margin-bottom: 4px; color: #71757f; font-size: 12px; }
+.dsk-pop .mp-list .adm-check { min-height: 32px; gap: 8px; font: 500 12px/16px var(--body); cursor: pointer; }
+:where(.adm) .dsk-pop .mp-list input[type="checkbox"] { width: 16px; height: 16px; min-height: 16px; }
 /* a dashed series' marker in the tip and the legend */
 .dsk-tip i.is-dash, .dsk-legend i.is-dash { width: 14px; height: 0; border-top: 2px dashed currentColor; border-radius: 0; background: none; vertical-align: 3px; }
 

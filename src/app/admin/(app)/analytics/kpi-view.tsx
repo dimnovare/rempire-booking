@@ -23,21 +23,25 @@
  * and a line under «Период» says why. The charts are quiet: dark for the
  * main series, grey for the others, lime only for the working time.
  *
- * The period and the barber are the page's address: a new one is a new page
- * from the server. «Посмотреть клиентов» asks an action for the names and
- * shows them in a sheet; a name opens the client's card for a login that
- * has the client base.
+ * The period and the barbers are the page's address: a new one is a new page
+ * from the server. «Фильтры» ticks any number of barbers (Dim, 19.12.2026),
+ * their figures added up; none ticked is everyone the login sees.
+ * «Посмотреть клиентов» asks an action for the names and shows them in a
+ * sheet; a name opens the client's card for a login that has the client
+ * base.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useState, useTransition } from "react";
 import type { Figure, KpiClientKind, KpiClients, KpiReport } from "@/lib/admin/dashboards";
 import { addMonths } from "@/lib/admin/record-filter";
+import { listValue } from "@/lib/list-param";
 import { addDays } from "@/lib/tz";
 import { cap } from "../../copy.shared";
 import { CaretIcon, InfoIcon } from "../../icons";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
+import { TickList } from "../multi-pick";
 import { Pop } from "../pop";
 import { FilterMark, filterName } from "../report-bar";
 import { Sheet } from "../sheet";
@@ -86,9 +90,10 @@ export function KpiView({ report, days, today, staff, cards, minVisits }: KpiVie
   const [pending, start] = useTransition();
   const [list, setList] = useState<KpiClientKind | null>(null);
 
-  const go = (from: string, to: string, staffId: string | null) => {
+  const go = (from: string, to: string, staffIds: readonly string[]) => {
     const q = new URLSearchParams({ from, to });
-    if (staffId) q.set("staff", staffId);
+    const staff = listValue(staffIds);
+    if (staff) q.set("staff", staff);
     start(() => router.push(`/admin/analytics?${q}`));
   };
 
@@ -128,9 +133,9 @@ export function KpiView({ report, days, today, staff, cards, minVisits }: KpiVie
 
       <div className="dsk-controls">
         <span className="dsk-label">{D.period}</span>
-        <PeriodPicker report={report} today={today} format={f.dmy} onPick={(from, to) => go(from, to, report.staffId)} />
+        <PeriodPicker report={report} today={today} format={f.dmy} onPick={(from, to) => go(from, to, report.staffIds)} />
         <span className="dsk-label">{D.picked(days)}</span>
-        <FiltersPicker staff={staff} picked={report.staffId} onPick={(id) => go(report.period.from, report.period.to, id)} />
+        <FiltersPicker staff={staff} picked={report.staffIds} onPick={(ids) => go(report.period.from, report.period.to, ids)} />
       </div>
       {!report.compared && <p className="dsk-few">{D.fewBefore(minVisits)}</p>}
 
@@ -352,34 +357,26 @@ function PeriodPicker({ report, today, format, onPick }: { report: KpiReport; to
   );
 }
 
-function FiltersPicker({ staff, picked, onPick }: { staff: Option[]; picked: string | null; onPick: (staffId: string | null) => void }) {
+function FiltersPicker({ staff, picked, onPick }: { staff: Option[]; picked: readonly string[]; onPick: (staffIds: string[]) => void }) {
   const D = useA().dash;
-  const [who, setWho] = useState(picked ?? "");
+  // the ticks are a draft until «Применить»; none ticked is everyone
+  const [who, setWho] = useState<string[]>(() => [...picked]);
+  const n = picked.length ? 1 : 0;
   return (
-    // the funnel alone, the word its name and tooltip; a barber picked is one filter set, a badge on it (Dim's review of board 18)
-    <Pop kind="dialog" name={D.filters} label={filterName(D.filters, picked ? 1 : 0)} title={D.filters} icon place="left" className="dsk-filters rb-fpop" button={<FilterMark n={picked ? 1 : 0} />}>
+    // the funnel alone, the word its name and tooltip; barbers ticked are one filter set, a badge on it (Dim's review of board 18)
+    <Pop kind="dialog" name={D.filters} label={filterName(D.filters, n)} title={D.filters} icon place="left" className="dsk-filters rb-fpop" button={<FilterMark n={n} />}>
       {(close) => (
         <form
           className="dsk-pop"
           onSubmit={(e) => {
             e.preventDefault();
             close();
-            onPick(who || null);
+            onPick(who);
           }}
         >
-          <label className="dsk-field">
-            <span>{D.staff}</span>
-            <select value={who} onChange={(e) => setWho(e.target.value)}>
-              <option value="">{D.allStaff}</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.active ? s.name : `${s.name} (${D.left})`}
-                </option>
-              ))}
-            </select>
-          </label>
+          <TickList legend={D.staff} picked={who} options={staff.map((s) => ({ id: s.id, name: s.active ? s.name : `${s.name} (${D.left})` }))} onChange={setWho} />
           <div className="dsk-pop-btns">
-            <button type="button" className="dsk-link" onClick={() => setWho("")}>
+            <button type="button" className="dsk-link" onClick={() => setWho([])}>
               {D.reset}
             </button>
             <span />
@@ -413,13 +410,14 @@ function ClientsSheet({ kind, report, cards, format, onClose }: { kind: KpiClien
   const frame = useFrame();
   const [data, setData] = useState<KpiClients | null | "failed">(null);
   const { from, to } = report.period;
-  const staffId = report.staffId;
+  // the barbers as one value, so that the effect runs again only when they change
+  const staff = report.staffIds.join(",");
   const { say } = frame;
   const error = A.error;
   useEffect(() => {
     // an answer that comes after the sheet is closed is dropped
     let live = true;
-    kpiClientsAction({ from, to, staffId, kind }).then(
+    kpiClientsAction({ from, to, staffIds: staff ? staff.split(",") : [], kind }).then(
       (r) => live && setData(r ?? "failed"),
       () => {
         if (!live) return;
@@ -430,7 +428,7 @@ function ClientsSheet({ kind, report, cards, format, onClose }: { kind: KpiClien
     return () => {
       live = false;
     };
-  }, [from, to, staffId, kind, say, error]);
+  }, [from, to, staff, kind, say, error]);
   const dmy = new Intl.DateTimeFormat(A.intl, { day: "2-digit", month: "2-digit", year: "numeric" });
   return (
     <Sheet title={D.listOf[kind]} onClose={onClose}>

@@ -7,9 +7,10 @@
  *
  *   /admin/analytics                                  the last 30 days
  *   /admin/analytics?from=2026-10-01&to=2026-10-31    a period
- *   …&staff=<id>                                      one barber («Фильтры»)
+ *   …&staff=<id>,<id>                                 barbers («Фильтры»), their
+ *                                                     figures added up
  *
- * The address holds only days and a barber's id, never a client. What the
+ * The address holds only days and barbers' ids, never a client. What the
  * figures mean is written once, in src/lib/admin/dashboards.ts.
  *
  * Only with «Основные показатели»; the figures are those of the barbers the
@@ -17,7 +18,7 @@
  *
  * Below 900px it is the phone's tab «Отчёты» (Dim, decision round 11):
  * the board's one screen (phone-kpi.tsx), this month for everyone first;
- * another period or barber is asked of an action, not of the address.
+ * another period or barbers are asked of an action, not of the address.
  */
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -27,6 +28,7 @@ import { listStaff } from "@/lib/admin/staff";
 import { requireAdmin } from "@/lib/auth/current";
 import { can, canGroup } from "@/lib/auth/rights";
 import { dbConfigured, query } from "@/lib/db";
+import { listParam } from "@/lib/list-param";
 import { todayIn } from "@/lib/tz";
 import { Wait } from "../../lang";
 import { getA } from "../../lang-server";
@@ -55,12 +57,12 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/analyt
   if (!can(user, "reports.dashboard")) return <NoRights />;
   const sp = await searchParams;
   const [report, phone, staff] = await Promise.all([
-    kpiReport(query, business, { from: one(sp.from), to: one(sp.to), staffId: one(sp.staff) }, user),
+    kpiReport(query, business, { from: one(sp.from), to: one(sp.to), staffIds: listParam(sp.staff) }, user),
     phoneKpi(query, business, { per: "month" }, user),
     listStaff(query, business.id),
   ]);
   if (!report || !phone) return <NoRights />;
-  // the barbers «Фильтры» and the phone's «Сотрудник» pick from: the ones this login sees in the journal
+  // the barbers «Фильтры» and the phone's «Сотрудник» tick: the ones this login sees in the journal
   const seen = staff.filter((s) => can(user, "journal.staff", { staffId: s.id }));
   return (
     <>
@@ -69,8 +71,8 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/analyt
       </div>
       <div className="only-wide">
         <KpiView
-          // another period or barber is a fresh page: no sheet left open
-          key={`${report.period.from}:${report.period.to}:${report.staffId ?? ""}`}
+          // another period or barbers is a fresh page: no sheet left open
+          key={`${report.period.from}:${report.period.to}:${report.staffIds.join(",")}`}
           report={report}
           days={periodDays(report.period)}
           today={todayIn(business.timezone)}

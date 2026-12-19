@@ -81,6 +81,25 @@ const checks = (wide: boolean) => {
       await expect(funnel).toHaveAttribute("title", D.filters);
       await expectNoSideScroll(page);
       await shot(page, "kpi", wide);
+
+      // its barbers are ticks (Dim, 19.12.2026): two ticked are one filter set, both in the address
+      await funnel.click();
+      const ticks = () => page.getByRole("dialog", { name: D.filters }).getByRole("group", { name: D.staff }).getByRole("checkbox");
+      await expect(ticks().first()).not.toBeChecked();
+      await ticks().nth(0).check();
+      await ticks().nth(1).check();
+      await page.getByRole("dialog", { name: D.filters }).getByRole("button", { name: D.apply, exact: true }).click();
+      await page.waitForURL((u) => (u.searchParams.get("staff") ?? "").split(",").length === 2);
+      const set = page.getByRole("button", { name: `${D.filters} · 1`, exact: true });
+      await expect(set).toBeVisible();
+      await set.click();
+      await expect(ticks().nth(0)).toBeChecked();
+      await expect(ticks().nth(1)).toBeChecked();
+      // «Сбросить все» takes the ticks off: everyone again
+      await page.getByRole("dialog", { name: D.filters }).getByRole("button", { name: D.reset, exact: true }).click();
+      await page.getByRole("dialog", { name: D.filters }).getByRole("button", { name: D.apply, exact: true }).click();
+      await page.waitForURL((u) => !u.searchParams.has("staff"));
+      await expect(page.getByRole("button", { name: D.filters, exact: true })).toBeVisible();
     });
   else
     test("«Отчёты» on a phone: the period, a barber, the revenue and its rows", async ({ page }) => {
@@ -114,16 +133,37 @@ const checks = (wide: boolean) => {
       await expect(pk).toHaveAttribute("aria-busy", "false");
       await expect(pk.locator(".pk-pick input")).toHaveAttribute("type", "date");
 
-      // one barber
+      // one barber: a row ticks him, «Показать» applies (Dim, 19.12.2026: any number of them)
       await expect(pk.locator(".pk-staff b")).toHaveText(K.allStaff);
       await pk.locator(".pk-staff").click();
-      const list = page.getByRole("dialog", { name: K.staff }).getByRole("group", { name: K.staff });
-      await expect(list.getByRole("button", { name: K.allStaff })).toHaveAttribute("aria-pressed", "true");
-      const one = list.getByRole("button").nth(1);
+      const sheet = page.getByRole("dialog", { name: K.staff });
+      const list = sheet.getByRole("group", { name: K.staff });
+      const everyone = list.getByRole("button", { name: K.allStaff });
+      await expect(everyone).toHaveAttribute("aria-pressed", "true");
+      const [one, two] = [list.getByRole("button").nth(1), list.getByRole("button").nth(2)];
       const name = (await one.innerText()).trim();
       await one.click();
-      await expect(page.getByRole("dialog", { name: K.staff })).toHaveCount(0);
+      await expect(one).toHaveAttribute("aria-pressed", "true");
+      await expect(everyone).toHaveAttribute("aria-pressed", "false");
+      // the sheet stays for the next tick
+      await expect(sheet).toBeVisible();
+      await sheet.getByRole("button", { name: K.show, exact: true }).click();
+      await expect(sheet).toHaveCount(0);
       await expect(pk.locator(".pk-staff b")).toHaveText(name);
+      await expect(pk).toHaveAttribute("aria-busy", "false");
+      // a second one: «Сотрудники: 2»; «Все сотрудники» takes every tick off again
+      await pk.locator(".pk-staff").click();
+      await expect(one).toHaveAttribute("aria-pressed", "true");
+      await two.click();
+      await sheet.getByRole("button", { name: K.show, exact: true }).click();
+      await expect(pk.locator(".pk-staff b")).toHaveText(`${D.staff}: 2`);
+      await expect(pk).toHaveAttribute("aria-busy", "false");
+      await pk.locator(".pk-staff").click();
+      await everyone.click();
+      await expect(one).toHaveAttribute("aria-pressed", "false");
+      await expect(two).toHaveAttribute("aria-pressed", "false");
+      await sheet.getByRole("button", { name: K.show, exact: true }).click();
+      await expect(pk.locator(".pk-staff b")).toHaveText(K.allStaff);
       await expect(pk).toHaveAttribute("aria-busy", "false");
 
       // «Период» asks for two dates first
