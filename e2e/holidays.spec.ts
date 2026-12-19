@@ -48,6 +48,36 @@ test("«Праздники»: next year's list, the chips, a public day off and 
   await expect(years.getByRole("link", { name: String(year) })).toHaveAttribute("aria-current", "page");
   await hydrated(page);
 
+  /* ---- the calendar on a phone: one month at a time (Dim 19.12.2026); next year's page opens on January ---- */
+  const cap = (t: string) => t.charAt(0).toLocaleUpperCase("ru") + t.slice(1);
+  const monthName = (m: number) => cap(new Intl.DateTimeFormat("ru", { month: "long", timeZone: "UTC" }).format(Date.UTC(year, m, 1)));
+  const cal = page.getByRole("region", { name: H.calendar });
+  const title = cal.locator(".hol-pager-t");
+  await expect(title).toHaveText(`${monthName(0)} ${year}`);
+  await expect(cal.locator(".hol-mon:visible")).toHaveCount(1);
+  await expect(cal.getByRole("button", { name: H.prevMonth })).toBeDisabled();
+  // big days: 40 px or more apart, where two months a row gave 22.7 on the iPhone
+  const [d1, d2] = await Promise.all([cal.locator(".hol-mon.is-cur button.hol-d").nth(9).boundingBox(), cal.locator(".hol-mon.is-cur button.hol-d").nth(10).boundingBox()]);
+  if (Math.abs(d1!.y - d2!.y) < 2) expect(d2!.x - d1!.x).toBeGreaterThanOrEqual(40);
+  // › the next month; a finger pulled to the left, the one after; the month row follows
+  await cal.getByRole("button", { name: H.nextMonth }).click();
+  await expect(title).toHaveText(`${monthName(1)} ${year}`);
+  const grid = cal.locator(".hol-months");
+  const gb = (await grid.boundingBox())!;
+  const finger = (x: number) => ({ pointerType: "touch", pointerId: 9, isPrimary: true, clientX: x, clientY: gb.y + 60, bubbles: true });
+  await grid.dispatchEvent("pointerdown", finger(gb.x + gb.width - 30));
+  await grid.dispatchEvent("pointerup", finger(gb.x + 30));
+  await expect(title).toHaveText(`${monthName(2)} ${year}`);
+  const monthsRow = cal.getByRole("group", { name: H.months });
+  await expect(monthsRow.getByRole("button", { name: new RegExp(`^${monthName(2)}`) })).toHaveAttribute("aria-pressed", "true");
+  // a month with days has a dot, and its days are listed under it
+  await monthsRow.getByRole("button", { name: H.monthWithDays(monthName(publicDay.slice(5, 7) === "06" ? 5 : 7)) }).click();
+  await expect(title).toHaveText(`${monthName(Number(publicDay.slice(5, 7)) - 1)} ${year}`);
+  await expect(cal.locator(".hol-mdays button").first()).toBeVisible();
+  // back to January, then a tap on a row of the list shows its day's month
+  await monthsRow.getByRole("button", { name: new RegExp(`^${monthName(0)}`) }).click();
+  await expect(title).toHaveText(`${monthName(0)} ${year}`);
+
   /* ---- the chips: «Все», «Государственные», «Поводы», each with its count, the list follows ---- */
   const chips = page.getByRole("group", { name: H.show });
   const rows = page.locator(".hol-list > li");
@@ -72,6 +102,10 @@ test("«Праздники»: next year's list, the chips, a public day off and 
   const sw = pub.locator("input.adm-sw");
   await expect(sw).toBeChecked();
   await expect(calDay(page, publicDay)).toHaveClass(/is-public/);
+  await pub.locator(".hol-name b").click();
+  await expect(title).toHaveText(`${monthName(Number(publicDay.slice(5, 7)) - 1)} ${year}`);
+  await expect(calDay(page, publicDay)).toBeVisible();
+  await expect(calDay(page, publicDay)).toHaveClass(/is-sel/);
   try {
     await sw.uncheck();
     await expect(calDay(page, publicDay)).toHaveClass(/is-off/);
@@ -89,6 +123,7 @@ test("«Праздники»: next year's list, the chips, a public day off and 
   await expect(rowOf(page, publicDay).locator("input.adm-sw")).toBeChecked();
 
   /* ---- a tap on an empty day: «Новый день» on that date; «Отмена» closes it ---- */
+  await cal.getByRole("group", { name: H.months }).getByRole("button", { name: new RegExp(`^${monthName(2)}`) }).click();
   const free = page.getByRole("region", { name: H.calendar }).locator(`button.hol-d[aria-label^="${addText}: "][aria-label$=" ${empty.slice(8, 10)}.${empty.slice(5, 7)}"]`);
   await expect(free).toHaveCount(1);
   await free.click();
@@ -114,12 +149,12 @@ test("«Праздники»: next year's list, the chips, a public day off and 
     await expect(mine.locator("input.adm-sw")).toBeChecked();
     await expect(calDay(page, own)).toHaveClass(/is-occasion/);
     await expect(calDay(page, own)).toHaveAttribute("title", NAME);
+    // March is on screen (the empty day's month): the new day is listed under it
+    await expect(cal.locator(".hol-mdays button", { hasText: NAME })).toBeVisible();
     await expect(chips.getByRole("button", { name: new RegExp(`^${H.all} · ${all + 1}$`) })).toBeVisible();
     await expectNoSideScroll(page);
-    // everything but the year's calendar is 24 px or more. Its days on a phone, two months a row, are
-    // 22 px wide: centres 24 px apart on Android, 22.7 px on the iPhone, under WCAG 2.2's 24 px.
-    // Open for Dim (18.12.2026): one month a row on a phone, or the card's padding; a layout change.
-    expect((await smallTargets(page)).filter((t) => !/^button «[^»]*\d\d\.\d\d/.test(t))).toEqual([]);
+    // everything, the calendar's days too since one month shows at a time, is 24 px or more
+    expect(await smallTargets(page)).toEqual([]);
 
     // the barber's «Моё время»: the day ringed in his month, its name on it
     const his = await phoneOf(browser, info, String(info.project.metadata.barber ?? "valentin"));

@@ -1458,6 +1458,12 @@ export const ru = {
     // round 21: the year's calendar beside the list, and the list's filter
     calendar: "Календарь на год",
     legend: { public: "Государственный праздник", occasion: "Повод", off: "Выключен" },
+    // a phone: one month at a time (Dim 19.12.2026)
+    prevMonth: "Прошлый месяц",
+    nextMonth: "Следующий месяц",
+    months: "Месяцы",
+    monthWithDays: (m: string) => `${m}: есть дни`,
+    monthNone: "В этом месяце дней нет.",
     show: "Какие дни показать",
     all: "Все",
     publics: "Государственные",

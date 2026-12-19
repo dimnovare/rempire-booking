@@ -12,11 +12,19 @@
  * dark, an occasion lime, a day switched off ringed grey. A tap on a day
  * finds it in the list; on a day with nothing, it opens «Новый день» with
  * that date. On a phone the list comes first and the calendar under it.
+ *
+ * On a phone (the calendar's card under 520px; Dim 19.12.2026, board
+ * «Праздники calendar on a phone»): one month at a time, its days 40px
+ * wide instead of 22, ‹ › and a sideways swipe for the month before and
+ * after, a row of months (a dot on those with days) that jumps there, and
+ * the month's days listed under it. It opens on this month, on another
+ * year's page on January; a tap on a row of the list moves it to that
+ * day's month. Tablets and computers keep the twelve months side by side.
  */
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import type { Holiday } from "@/lib/holidays";
-import { PlusIcon, XIcon } from "../../../icons";
+import { NextIcon, PlusIcon, PrevIcon, XIcon } from "../../../icons";
 import { useA } from "../../../lang";
 import { Titled } from "../../star";
 import { addHolidayAction, removeHolidayAction, setHolidayOnAction } from "./actions";
@@ -43,6 +51,15 @@ export function HolidaysView({ year, years, list, today }: { year: number; years
   // the day tapped in the calendar, and where the page goes to show it
   const [sel, setSel] = useState<string | null>(null);
   const [jump, setJump] = useState<{ to: "row" | "add"; day: string } | null>(null);
+  // the month a phone shows: this one this year, January on another year's page
+  const firstMonth = (y: number) => (String(y) === today.slice(0, 4) ? Number(today.slice(5, 7)) - 1 : 0);
+  const [mon, setMon] = useState(() => firstMonth(year));
+  const [monFor, setMonFor] = useState(year);
+  if (monFor !== year) {
+    setMonFor(year);
+    setMon(firstMonth(year));
+  }
+  const monthOf = (d: string) => Number(d.slice(5, 7)) - 1;
   const addCard = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -101,6 +118,7 @@ export function HolidaysView({ year, years, list, today }: { year: number; years
   // a day in the calendar: its rows in the list (all of them, if the filter hides them), or a new day on that date
   const pick = (d: string) => {
     setSel(d);
+    setMon(monthOf(d));
     const hs = byDay.get(d);
     if (hs) {
       if (show !== "all" && !hs.some((h) => h.kind === show)) setShow("all");
@@ -200,7 +218,17 @@ export function HolidaysView({ year, years, list, today }: { year: number; years
                   const on = isOn(h);
                   const n = nameIn(h);
                   return (
-                    <li key={h.id} data-day={h.day} className={[on ? "" : "is-off", sel === h.day ? "is-sel" : ""].filter(Boolean).join(" ") || undefined}>
+                    <li
+                      key={h.id}
+                      data-day={h.day}
+                      className={[on ? "" : "is-off", sel === h.day ? "is-sel" : ""].filter(Boolean).join(" ") || undefined}
+                      // a tap on the row (not its switch or bin) shows its day in the calendar, on a phone in its month
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest("button, input, label")) return;
+                        setSel(h.day);
+                        setMon(monthOf(h.day));
+                      }}
+                    >
                       <div className="hol-row">
                         <span className="hol-day">{when(h.day)}</span>
                         <span className="hol-name">
@@ -235,7 +263,7 @@ export function HolidaysView({ year, years, list, today }: { year: number; years
           )}
         </div>
 
-        <YearCalendar year={year} today={today} byDay={byDay} isOn={isOn} sel={sel} onPick={pick} when={when} nameIn={nameIn} addText={addText} />
+        <YearCalendar year={year} today={today} byDay={byDay} isOn={isOn} sel={sel} onPick={pick} when={when} nameIn={nameIn} addText={addText} mon={mon} onMon={setMon} />
       </div>
 
       {toast && (
@@ -265,6 +293,8 @@ function YearCalendar({
   when,
   nameIn,
   addText,
+  mon,
+  onMon,
 }: {
   year: number;
   today: string;
@@ -275,6 +305,9 @@ function YearCalendar({
   when: (d: string) => string;
   nameIn: (h: Holiday) => string;
   addText: string;
+  /** the month a phone shows, 0–11 */
+  mon: number;
+  onMon: (m: number) => void;
 }) {
   const A = useA();
   const H = A.holidays;
@@ -283,12 +316,31 @@ function YearCalendar({
   const dayFmt = new Intl.DateTimeFormat(A.intl, { weekday: "short", timeZone: "UTC" });
   // 1 January 2024 was a Monday
   const weekdays = Array.from({ length: 7 }, (_, i) => dayFmt.format(Date.UTC(2024, 0, 1 + i)).replace(/\.$/, ""));
+  const shortFmt = new Intl.DateTimeFormat(A.intl, { month: "short", timeZone: "UTC" });
+  const cap = (t: string) => t.charAt(0).toLocaleUpperCase(A.intl) + t.slice(1);
   const months = Array.from({ length: 12 }, (_, m) => {
     const name = monthFmt.format(Date.UTC(year, m, 1));
     const lead = (new Date(Date.UTC(year, m, 1)).getUTCDay() + 6) % 7;
     const days = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
-    return { m, name: name.charAt(0).toLocaleUpperCase(A.intl) + name.slice(1), lead, days };
+    const own = [...byDay.keys()].filter((d) => Number(d.slice(5, 7)) === m + 1).sort();
+    return { m, name: cap(name), short: cap(shortFmt.format(Date.UTC(year, m, 1)).replace(/\.$/, "")), lead, days, own };
   });
+  const cur = months[mon];
+  const go = (m: number) => onMon(Math.min(11, Math.max(0, m)));
+  // the month row follows: the month shown in the middle of it, without moving the page
+  const chips = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const row = chips.current;
+    const on = row?.querySelector<HTMLElement>("[aria-pressed=\"true\"]");
+    if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }, [mon]);
+  // a finger moved sideways over the month: the month before or after
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const kindOf = (d: string) => {
+    const hs = byDay.get(d) ?? [];
+    const on = hs.filter(isOn);
+    return on.some((h) => h.kind === "public") ? "is-public" : on.length ? "is-occasion" : hs.length ? "is-off" : "";
+  };
 
   return (
     <section className="adm-card hol-cal" aria-label={H.calendar}>
@@ -306,9 +358,43 @@ function YearCalendar({
           {H.legend.off}
         </li>
       </ul>
-      <div className="hol-months">
+      <div className="hol-pager">
+        <button type="button" className="adm-ibtn" aria-label={H.prevMonth} disabled={mon === 0} onClick={() => go(mon - 1)}>
+          <PrevIcon />
+        </button>
+        <span className="hol-pager-t" aria-live="polite">
+          {cur.name} {year}
+        </span>
+        <button type="button" className="adm-ibtn" aria-label={H.nextMonth} disabled={mon === 11} onClick={() => go(mon + 1)}>
+          <NextIcon />
+        </button>
+      </div>
+      <div className="hol-mchips" role="group" aria-label={H.months} ref={chips}>
+        {months.map(({ m, name, short, own }) => (
+          <button key={m} type="button" className="hol-mchip" aria-pressed={m === mon} aria-label={own.length ? H.monthWithDays(name) : name} onClick={() => go(m)}>
+            {short}
+            {own.length > 0 && <i aria-hidden="true" />}
+          </button>
+        ))}
+      </div>
+      <div
+        className="hol-months"
+        onPointerDown={(e) => {
+          swipe.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY };
+        }}
+        onPointerUp={(e) => {
+          const s = swipe.current;
+          swipe.current = null;
+          if (!s) return;
+          const dx = e.clientX - s.x;
+          if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(e.clientY - s.y)) go(mon + (dx < 0 ? 1 : -1));
+        }}
+        onPointerCancel={() => {
+          swipe.current = null;
+        }}
+      >
         {months.map(({ m, name, lead, days }) => (
-          <div key={m} className="hol-mon" role="group" aria-labelledby={`${id}-m${m}`}>
+          <div key={m} className={`hol-mon${m === mon ? " is-cur" : ""}`} role="group" aria-labelledby={`${id}-m${m}`}>
             <span className="hol-mon-h" id={`${id}-m${m}`}>
               {name}
             </span>
@@ -324,8 +410,7 @@ function YearCalendar({
               {Array.from({ length: days }, (_, i) => {
                 const d = `${year}-${pad(m + 1)}-${pad(i + 1)}`;
                 const hs = byDay.get(d) ?? [];
-                const on = hs.filter(isOn);
-                const kind = on.some((h) => h.kind === "public") ? "is-public" : on.length ? "is-occasion" : hs.length ? "is-off" : "";
+                const kind = kindOf(d);
                 const names = hs.map(nameIn).join(", ");
                 const cls = ["hol-d", kind, d === today ? "is-today" : "", d === sel ? "is-sel" : ""].filter(Boolean).join(" ");
                 return (
@@ -346,6 +431,20 @@ function YearCalendar({
           </div>
         ))}
       </div>
+      {cur.own.length > 0 ? (
+        <ul className="hol-mdays" aria-label={cur.name}>
+          {cur.own.map((d) => (
+            <li key={d}>
+              <button type="button" onClick={() => onPick(d)}>
+                <span className={`hol-mday ${kindOf(d)}`}>{Number(d.slice(8, 10))}</span>
+                <span className="hol-mname">{(byDay.get(d) ?? []).map(nameIn).join(", ")}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="adm-meta hol-mnone">{H.monthNone}</p>
+      )}
     </section>
   );
 }

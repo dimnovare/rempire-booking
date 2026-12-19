@@ -30,7 +30,7 @@
 .hol-list > li.is-off .hol-name b { text-decoration: line-through; text-decoration-thickness: 1px; }
 .hol-confirm { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 12px; }
 
-/* the calendar: two months in a row on a phone, three or four as its card grows */
+/* the calendar: three or four months in a row as its card grows; one at a time on a phone (below) */
 .hol-cal { container-type: inline-size; }
 .hol-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--mute); }
 .hol-legend li { display: inline-flex; align-items: center; gap: 6px; }
@@ -51,6 +51,35 @@
 .hol-d.is-occasion > span { background: var(--lime); color: var(--on-lime); font-weight: 600; box-shadow: inset 0 0 0 1px var(--lime-line); }
 .hol-d.is-off > span { background: none; color: var(--mute); box-shadow: inset 0 0 0 1.5px var(--dim); }
 .hol-d.is-sel > span { outline: 2px solid var(--lime-line); outline-offset: 1px; }
+/* a phone (the card under 520px; Dim 19.12.2026): one month at a time, its days 40px wide, ‹ › and the month row
+   above it, its days listed under it; wider, these are not there and the months stand side by side */
+.hol-pager, .hol-mchips, .hol-mdays, .hol-mnone { display: none; }
+@container (max-width: 519px) {
+  .hol-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .hol-pager .adm-ibtn { width: 44px; height: 44px; border: 1px solid var(--line-2); border-radius: 10px; }
+  .hol-pager .adm-ibtn:disabled { opacity: .4; }
+  .hol-pager-t { font: 600 17px/1.2 var(--display); text-align: center; }
+  .hol-mchips { position: relative; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; }
+  .hol-mchips::-webkit-scrollbar { display: none; }
+  .hol-mchip { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-2) !important; border-radius: 18px; background: var(--raise); color: var(--fg); font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .hol-mchip[aria-pressed="true"] { background: var(--fg); border-color: var(--fg) !important; color: var(--raise); font-weight: 600; }
+  .hol-mchip > i { width: 6px; height: 6px; border-radius: 50%; background: var(--lime-line); }
+  .hol-mchip[aria-pressed="true"] > i { background: var(--lime); }
+  .hol-months { grid-template-columns: minmax(0, 1fr); touch-action: pan-y; }
+  .hol-mon:not(.is-cur), .hol-mon-h { display: none; }
+  .hol-grid { gap: 4px 0; }
+  .hol-wd { font-size: 12px; line-height: 20px; }
+  .hol-d { height: 44px; }
+  .hol-d > span { max-width: 40px; font-size: 15px; }
+  .hol-mdays { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 4px 0 0; border-top: 1px solid var(--line-2); }
+  .hol-mdays button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 0; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; }
+  .hol-mday { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hol-mday.is-public { background: var(--fg); color: var(--raise); }
+  .hol-mday.is-occasion { background: var(--lime); color: var(--on-lime); box-shadow: inset 0 0 0 1px var(--lime-line); }
+  .hol-mday.is-off { color: var(--mute); box-shadow: inset 0 0 0 1.5px var(--dim); }
+  .hol-mname { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .hol-mnone { display: block; margin: 0; }
+}
 @container (min-width: 520px) {
   .hol-months { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; }
 }
@@ -72,3 +101,7 @@
 @media (min-width: 1400px) {
   .hol-cols { grid-template-columns: minmax(0, 2fr) minmax(380px, 1fr); }
 }
+
+/* a row of the list shows its day in the calendar */
+.hol-list > li { cursor: pointer; }
+.hol-list > li .adm-sw, .hol-list > li .adm-ibtn { cursor: pointer; }
