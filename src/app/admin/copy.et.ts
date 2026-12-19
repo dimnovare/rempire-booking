@@ -1647,6 +1647,7 @@ export const et: typeof ru = {
     byVisit: "külastuse kuupäeva järgi",
     byCreated: "loomise kuupäeva järgi",
     range: (a: number, b: number, n: number) => `${a}–${b} / ${n}`,
+    clear: "Tühjenda",
   },
   /** «Записи» (records/): every visit in one table, the first page of «Отчёты». */
   records: {

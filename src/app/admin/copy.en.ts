@@ -1648,6 +1648,7 @@ export const en: typeof ru = {
     byVisit: "by visit date",
     byCreated: "by date created",
     range: (a: number, b: number, n: number) => `${a}–${b} of ${n}`,
+    clear: "Clear",
   },
   /** «Записи» (records/): every visit in one table, the first page of «Отчёты». */
   records: {

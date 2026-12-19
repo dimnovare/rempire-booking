@@ -1735,6 +1735,7 @@ export const ru = {
     byVisit: "по дате визита",
     byCreated: "по дате создания",
     range: (a: number, b: number, n: number) => `${a}–${b} из ${n}`,
+    clear: "Сбросить",
   },
   /** «Записи» (records/): every visit in one table, the first page of «Отчёты». */
   records: {
