@@ -5,21 +5,26 @@
  *
  *   from, to  the day it was queued, between two days of the salon; a new
  *             page starts with the last month (`defaultMessages`);
- *   kind      one type of message (MESSAGE_KINDS), or every type;
- *   status    one status as the report shows it: the outbox's own, and
- *             «opened» for a letter the reader opened (025);
- *   channel   SMS, e-mail or a notification (push); or «whatsapp»: the SMS
- *             that went WhatsApp first (round 21, board 9), told by the
- *             row's payload (channels ["whatsapp", "sms"], src/lib/outbox.ts);
+ *   kinds     the types of message picked (MESSAGE_KINDS);
+ *   statuses  the statuses picked as the report shows them: the outbox's
+ *             own, and «opened» for a letter the reader opened (025);
+ *   channels  the channel chips picked: SMS, e-mail or a notification
+ *             (push); or «whatsapp»: the SMS that went WhatsApp first (round
+ *             21, board 9), told by the row's payload (channels
+ *             ["whatsapp", "sms"], src/lib/outbox.ts);
  *   q         the recipient: a part of the client's or the login's name,
  *             or a phone's digits or a part of an e-mail address (these
  *             two only for a login that sees them whole: message-log.ts).
+ *
+ * Each list takes any number of its values (Dim, 19.12.2026): a message
+ * that is any one of them; none picked is every one.
  *
  * The page sends every field as it was typed or picked (`MessageQuery`);
  * `cleanMessages` reads it, and what is not one of the choices is the same
  * as nothing chosen. No database and no Next.js in here: the page in the
  * browser reads the same sizes and choices.
  */
+import { listParam } from "../list-param";
 import { OWNER_KINDS, STAFF_KINDS } from "../push-kinds";
 import { isLocalDate } from "../tz";
 import { addMonths } from "./record-filter";
@@ -57,13 +62,18 @@ export const MESSAGE_KIND_GROUPS = [
 ] as const satisfies readonly { key: string; kinds: readonly string[] }[];
 export const MESSAGE_KINDS: readonly string[] = MESSAGE_KIND_GROUPS.flatMap((g) => [...g.kinds]);
 
+/** The most values one list takes from the page: more than any of its choices. */
+export const MESSAGE_PICK_MAX = 50;
+
 export type MessageQuery = {
   from?: string;
   to?: string;
-  /** one of MESSAGE_KINDS, or «» for every type */
-  kind?: string;
-  status?: string;
-  channel?: string;
+  /** the types picked, any of MESSAGE_KINDS; none is every type */
+  kinds?: string[];
+  /** the statuses picked, any of MESSAGE_STATUSES; none is every status */
+  statuses?: string[];
+  /** the channel chips picked, any of MESSAGE_CHANNEL_FILTERS; none is «Все» */
+  channels?: string[];
   q?: string;
   page?: number;
   size?: number;
@@ -72,9 +82,9 @@ export type MessageQuery = {
 export type MessageFilter = {
   from: string | null;
   to: string | null;
-  kind: string | null;
-  status: MessageStatus | null;
-  channel: MessageChannelFilter | null;
+  kinds: string[];
+  statuses: MessageStatus[];
+  channels: MessageChannelFilter[];
   q: string;
   page: number;
   size: number;
@@ -82,11 +92,16 @@ export type MessageFilter = {
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
 const day = (v: unknown) => (isLocalDate(str(v)) ? str(v) : null);
-const oneOf = <T extends string>(list: readonly T[], v: unknown): T | null => ((list as readonly string[]).includes(str(v)) ? (str(v) as T) : null);
+/**
+ * The values sent that are among `list`, each once; anything else is
+ * dropped. An array, or one value alone (an older caller's single pick,
+ * read as a list of one).
+ */
+const picks = <T extends string>(list: readonly T[], v: unknown): T[] => listParam(v, MESSAGE_PICK_MAX).filter((x): x is T => (list as readonly string[]).includes(x));
 
 /** What the page opens with: the last month, every type, status and channel. `today` is the salon's day. */
 export function defaultMessages(today: string): Required<MessageQuery> {
-  return { from: addMonths(today, -1), to: today, kind: "", status: "", channel: "", q: "", page: 1, size: MESSAGE_PAGE_SIZE };
+  return { from: addMonths(today, -1), to: today, kinds: [], statuses: [], channels: [], q: "", page: 1, size: MESSAGE_PAGE_SIZE };
 }
 
 /** A question as it was sent, every part copied by name and checked. */
@@ -100,9 +115,9 @@ export function cleanMessages(raw: unknown): MessageFilter {
   return {
     from,
     to,
-    kind: oneOf(MESSAGE_KINDS, f.kind),
-    status: oneOf(MESSAGE_STATUSES, f.status),
-    channel: oneOf(MESSAGE_CHANNEL_FILTERS, f.channel),
+    kinds: picks(MESSAGE_KINDS, f.kinds),
+    statuses: picks(MESSAGE_STATUSES, f.statuses),
+    channels: picks(MESSAGE_CHANNEL_FILTERS, f.channels),
     q: str(f.q).replace(/\s+/g, " ").slice(0, MESSAGE_Q_MAX),
     page: Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1,
     size: (MESSAGE_PAGE_SIZES as readonly number[]).includes(size) ? size : MESSAGE_PAGE_SIZE,
@@ -114,9 +129,9 @@ export function messageQuestion(q: MessageQuery | null | undefined): MessageQuer
   return {
     from: String(q?.from ?? ""),
     to: String(q?.to ?? ""),
-    kind: String(q?.kind ?? ""),
-    status: String(q?.status ?? ""),
-    channel: String(q?.channel ?? ""),
+    kinds: listParam(q?.kinds, MESSAGE_PICK_MAX),
+    statuses: listParam(q?.statuses, MESSAGE_PICK_MAX),
+    channels: listParam(q?.channels, MESSAGE_PICK_MAX),
     q: String(q?.q ?? ""),
     page: Number(q?.page),
     size: Number(q?.size),

@@ -1005,7 +1005,7 @@ describe("Отчёты: «Сообщения» and «Изменения данн
   }, (r) => r.rows.some((m) => m.kind === "reminder"));
   both("reports.messages.phones", "desk", async (c) => {
     await sms(c);
-    return (await messagesActs.listMessagesAction({ ...EVER, kind: "reminder" })).rows[0]?.contact;
+    return (await messagesActs.listMessagesAction({ ...EVER, kinds: ["reminder"] })).rows[0]?.contact;
   }, (contact) => contact === PHONE);
 
   it("«Изменения данных»: the owner's alone; the front desk gets nothing with every right it has", async () => {

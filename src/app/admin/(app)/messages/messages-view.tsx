@@ -9,10 +9,12 @@
  * **From 900px:** the title with its star, «Найдено N» beside it and the
  * breadcrumb «Отчёты»; the bar: the period first (the day it was queued:
  * «Сегодня · Неделя · Месяц» or the dates; the last month to start with)
- * and the search by the recipient; under them the type, the status and the
+ * and the search by the recipient; under them the type and the status, each
+ * a menu of ticks (multi-pick.tsx; the types in their groups), and the
  * channel as chips with their counts: «Все», «SMS», «WhatsApp» (the
  * reminders that went WhatsApp first), «E-mail», «Push» (round 21, board
- * 9). Every
+ * 9). Every filter takes any number of its values (Dim, 19.12.2026): a tap
+ * on a chip adds its channel or takes it off again, «Все» clears them. Every
  * change asks at once (the search a moment after the typing stops); there
  * is no «Показать». The table across the page: the date, the
  * contact (the client's card when he is known, the phone or e-mail under
@@ -32,10 +34,10 @@
  * Under the list: «1–25 из 214», how many a page, and the pager.
  *
  * **A phone:** «Найдено N» by the title; the channel chips in one row above
- * the cards that scrolls sideways, applied at once; the period, the type,
- * the status and the search in a sheet behind «Фильтры», a draft until its
- * «Показать». Every question after the page's own first is asked by an
- * action.
+ * the cards that scrolls sideways, applied at once; the period, the type
+ * and the status (their ticks) and the search in a sheet behind «Фильтры»,
+ * a draft until its «Показать». Every question after the page's own first
+ * is asked by an action.
  */
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -45,6 +47,7 @@ import { MESSAGE_CHANNEL_FILTERS, MESSAGE_KIND_GROUPS, MESSAGE_PAGE_SIZES, MESSA
 import type { MessageList, MessageRow, MessagesMay } from "@/lib/admin/message-log";
 import { NextIcon, PrevIcon, SearchIcon } from "../../icons";
 import { useA } from "../../lang";
+import { MultiPop, TickList, toggled, type PickOption } from "../multi-pick";
 import { CountChip, FilterButton, ListFoot, PeriodPick, setCount, type Span } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
@@ -246,33 +249,22 @@ export function MessagesView({ initial, first, today, tz, may, openId = null, op
 
   /* ---------- the filters' fields: one set, drawn for the wide bar (applied at once) and for a phone's sheet (a draft) ---------- */
 
-  const kindPick = (q: Asked, put: (patch: Partial<Asked>) => void) => (
-    <select aria-label={V.kind} value={q.kind} onChange={(e) => put({ kind: e.target.value })}>
-      <option value="">{V.allKinds}</option>
-      {MESSAGE_KIND_GROUPS.map((g) => (
-        <optgroup key={g.key} label={V.groups[g.key]}>
-          {g.kinds.map((k) => (
-            <option key={k} value={k}>
-              {V.kinds[k] ?? k}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
-  );
-  const statusPick = (q: Asked, put: (patch: Partial<Asked>) => void) => (
-    <select aria-label={V.status} value={q.status} onChange={(e) => put({ status: e.target.value })}>
-      <option value="">{V.allStatuses}</option>
-      {MESSAGE_STATUSES.map((k) => (
-        <option key={k} value={k}>
-          {V.statuses[k]}
-        </option>
-      ))}
-    </select>
-  );
-  /** The channel as chips with their counts, applied at once: «Все», then each channel. */
+  /** The types in their groups: a group's row ticks or unticks all its types (it is not a value itself). */
+  const kindOptions: PickOption[] = MESSAGE_KIND_GROUPS.flatMap((g) => [{ id: `group:${g.key}`, name: V.groups[g.key], members: g.kinds }, ...g.kinds.map((k) => ({ id: k, name: V.kinds[k] ?? k }))]);
+  const statusOptions: PickOption[] = MESSAGE_STATUSES.map((k) => ({ id: k, name: V.statuses[k] }));
+  /**
+   * The channel as chips with their counts, applied at once: «Все», then
+   * each channel. A chip adds its channel or takes it off; «Все» clears them
+   * and is pressed while none is picked.
+   */
   const channelChips = (["", ...MESSAGE_CHANNEL_FILTERS] as const).map((k) => (
-    <CountChip key={k || "all"} label={k ? V.channels[k] : V.chipAll} n={data.counts[k || "all"]} on={asked.channel === k} onClick={() => change({ channel: k })} />
+    <CountChip
+      key={k || "all"}
+      label={k ? V.channels[k] : V.chipAll}
+      n={data.counts[k || "all"]}
+      on={k ? asked.channels.includes(k) : asked.channels.length === 0}
+      onClick={() => change({ channels: k ? toggled(asked.channels, k) : [] })}
+    />
   ));
 
   const who = (m: MessageRow) =>
@@ -318,7 +310,7 @@ export function MessagesView({ initial, first, today, tz, may, openId = null, op
           </p>
         </div>
         {/* the sheet's filters: the funnel alone, how many are set as its badge (chips the row above shows are not counted) */}
-        <FilterButton word={V.filters} n={setCount(asked, first, [["from", "to"], ["kind"], ["status"], ["q"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
+        <FilterButton word={V.filters} n={setCount(asked, first, [["from", "to"], ["kinds"], ["statuses"], ["q"]])} className="adm-btn adm-btn-line adm-btn-sm only-narrow" onClick={openFilters} />
       </div>
 
       <div
@@ -353,8 +345,8 @@ export function MessagesView({ initial, first, today, tz, may, openId = null, op
           </label>
         </div>
         <div className="rb-line">
-          {kindPick(asked, change)}
-          {statusPick(asked, change)}
+          <MultiPop name={V.kind} label={V.kind} all={V.allKinds} picked={asked.kinds} options={kindOptions} onChange={(kinds) => change({ kinds })} />
+          <MultiPop name={V.status} label={V.status} all={V.allStatuses} picked={asked.statuses} options={statusOptions} onChange={(statuses) => change({ statuses })} />
           <span className="rb-vsep" aria-hidden="true" />
           <div className="rb-chip-row" role="group" aria-label={V.channel}>
             <span className="rb-cl" aria-hidden="true">
@@ -393,14 +385,8 @@ export function MessagesView({ initial, first, today, tz, may, openId = null, op
                 <span>{V.period}</span>
                 <PeriodPick span={spanOf(draft)} today={today} labels={periodLabels} onChange={(span) => set(span)} open />
               </div>
-              <label className="adm-field">
-                <span>{V.kind}</span>
-                {kindPick(draft, set)}
-              </label>
-              <label className="adm-field">
-                <span>{V.status}</span>
-                {statusPick(draft, set)}
-              </label>
+              <TickList legend={V.kind} picked={draft.kinds} options={kindOptions} onChange={(kinds) => set({ kinds })} />
+              <TickList legend={V.status} picked={draft.statuses} options={statusOptions} onChange={(statuses) => set({ statuses })} />
               <label className="adm-field">
                 <span>{V.search}</span>
                 <input
@@ -513,7 +499,7 @@ export function MessagesView({ initial, first, today, tz, may, openId = null, op
               </li>
             ))}
           </ul>
-          {(asked.channel === "whatsapp" || data.rows.some((m) => m.wa)) && <p className="adm-meta msg-wa-note">{V.waNote}</p>}
+          {(asked.channels.includes("whatsapp") || data.rows.some((m) => m.wa)) && <p className="adm-meta msg-wa-note">{V.waNote}</p>}
         </div>
       )}
 

@@ -112,16 +112,42 @@ function deskOf(staff: string[]): Holder & { id: string } {
 
 describe("the question", () => {
   it("is copied by name and checked: unknown kinds, statuses and channels are dropped", () => {
-    const f = cleanMessages({ from: "2026-11-20", to: "2026-11-01", kind: "nope", status: "lost", channel: "fax", q: "  Анна   Тест ", page: -3, size: 7, extra: 1 });
-    expect(f).toEqual({ from: "2026-11-01", to: "2026-11-20", kind: null, status: null, channel: null, q: "Анна Тест", page: 1, size: 25 });
-    expect(cleanMessages({ kind: "reminder", status: "opened", channel: "email", size: 100, page: 3 })).toMatchObject({ kind: "reminder", status: "opened", channel: "email", size: 100, page: 3 });
+    const f = cleanMessages({ from: "2026-11-20", to: "2026-11-01", kinds: ["nope"], statuses: ["lost"], channels: ["fax"], q: "  Анна   Тест ", page: -3, size: 7, extra: 1 });
+    expect(f).toEqual({ from: "2026-11-01", to: "2026-11-20", kinds: [], statuses: [], channels: [], q: "Анна Тест", page: 1, size: 25 });
+    expect(cleanMessages({ kinds: ["reminder"], statuses: ["opened"], channels: ["email"], size: 100, page: 3 })).toMatchObject({
+      kinds: ["reminder"],
+      statuses: ["opened"],
+      channels: ["email"],
+      size: 100,
+      page: 3,
+    });
     expect(cleanMessages({ q: "x".repeat(200) }).q).toHaveLength(MESSAGE_Q_MAX);
-    expect(cleanMessages(null)).toMatchObject({ from: null, to: null, page: 1, size: 25 });
+    expect(cleanMessages(null)).toMatchObject({ from: null, to: null, kinds: [], statuses: [], channels: [], page: 1, size: 25 });
+  });
+
+  it("takes any number of values a list, each once; the unknown ones and what is not text are dropped", () => {
+    const f = cleanMessages({
+      kinds: ["reminder", "nope", "reminder", "birthday", 7, null, { kind: "manual" }],
+      statuses: ["opened", "failed", "lost"],
+      channels: ["whatsapp", "email", "fax", "whatsapp"],
+    });
+    expect(f).toMatchObject({ kinds: ["reminder", "birthday"], statuses: ["opened", "failed"], channels: ["whatsapp", "email"] });
+    // nothing picked is everything: no list at all, an empty one, or one of unknowns only
+    expect(cleanMessages({ kinds: [], statuses: "", channels: ["fax"] })).toMatchObject({ kinds: [], statuses: [], channels: [] });
+    // no more than the cap is even looked at
+    expect(cleanMessages({ kinds: [...Array.from({ length: 60 }, (_, i) => `x${i}`), "reminder"] }).kinds).toEqual([]);
+  });
+
+  it("an older caller's one value alone is a list of one", () => {
+    expect(cleanMessages({ kinds: "reminder", statuses: "opened", channels: "whatsapp" })).toMatchObject({ kinds: ["reminder"], statuses: ["opened"], channels: ["whatsapp"] });
+    expect(messageQuestion({ kinds: "reminder" as unknown as string[] }).kinds).toEqual(["reminder"]);
   });
 
   it("opens on the last month; the action hands on its known parts only", () => {
-    expect(defaultMessages("2026-11-20")).toMatchObject({ from: "2026-10-20", to: "2026-11-20", kind: "", page: 1, size: 25 });
-    expect(Object.keys(messageQuestion({ from: "2026-11-01", q: "a", ...({ payload: "x" } as object) })).sort()).toEqual(["channel", "from", "kind", "page", "q", "size", "status", "to"]);
+    expect(defaultMessages("2026-11-20")).toMatchObject({ from: "2026-10-20", to: "2026-11-20", kinds: [], statuses: [], channels: [], page: 1, size: 25 });
+    expect(Object.keys(messageQuestion({ from: "2026-11-01", q: "a", ...({ payload: "x" } as object) })).sort()).toEqual(["channels", "from", "kinds", "page", "q", "size", "statuses", "to"]);
+    // the lists as lists of text, whatever came
+    expect(messageQuestion({ kinds: ["reminder", 5 as unknown as string], statuses: undefined, channels: null as unknown as string[] })).toMatchObject({ kinds: ["reminder"], statuses: [], channels: [] });
   });
 });
 
@@ -265,14 +291,44 @@ describe("the filters and the pages", () => {
     await add({ kind: "confirmation", channel: "email", visit: jevVisit, at: "2026-11-10T12:00:00Z" });
     await add({ kind: "manual", status: "failed", at: "2026-11-10T13:00:00Z", payload: { text: "Ждём вас" } });
     await add({ kind: "visit_new", channel: "push", user: login, status: "skipped", at: "2026-11-10T14:00:00Z" });
-    expect((await list({ kind: "confirmation" })).total).toBe(2);
-    expect((await list({ channel: "sms" })).total).toBe(2);
-    expect((await list({ channel: "push" })).total).toBe(1);
-    expect((await list({ status: "opened" })).rows.map((m) => m.status)).toEqual(["opened"]);
-    expect((await list({ status: "sent" })).total).toBe(3);
-    expect((await list({ status: "failed" })).rows.map((m) => m.content)).toEqual(["Ждём вас"]);
-    expect((await list({ status: "skipped", channel: "push" })).total).toBe(1);
-    expect((await list({ kind: "reminder", channel: "email" })).total).toBe(0);
+    expect((await list({ kinds: ["confirmation"] })).total).toBe(2);
+    expect((await list({ channels: ["sms"] })).total).toBe(2);
+    expect((await list({ channels: ["push"] })).total).toBe(1);
+    expect((await list({ statuses: ["opened"] })).rows.map((m) => m.status)).toEqual(["opened"]);
+    expect((await list({ statuses: ["sent"] })).total).toBe(3);
+    expect((await list({ statuses: ["failed"] })).rows.map((m) => m.content)).toEqual(["Ждём вас"]);
+    expect((await list({ statuses: ["skipped"], channels: ["push"] })).total).toBe(1);
+    expect((await list({ kinds: ["reminder"], channels: ["email"] })).total).toBe(0);
+  });
+
+  it("several values of one filter: a message that is any of them; two filters: both (Dim 19.12.2026)", async () => {
+    const reminder = await add({ kind: "reminder", visit: valVisit, at: "2026-11-10T10:00:00Z" });
+    const opened = await add({ kind: "confirmation", channel: "email", visit: valVisit, at: "2026-11-10T11:00:00Z", openedAt: "2026-11-10T12:00:00Z" });
+    const letter = await add({ kind: "confirmation", channel: "email", visit: jevVisit, at: "2026-11-10T12:00:00Z" });
+    const manual = await add({ kind: "manual", status: "failed", at: "2026-11-10T13:00:00Z", payload: { text: "Ждём вас" } });
+    const push = await add({ kind: "visit_new", channel: "push", user: login, status: "skipped", at: "2026-11-10T14:00:00Z" });
+    const ids = async (over: Record<string, unknown>) => (await list(over)).rows.map((m) => m.id);
+    // nothing picked: everything
+    expect((await list({ kinds: [], statuses: [], channels: [] })).total).toBe(5);
+    // two types: either one
+    expect(await ids({ kinds: ["reminder", "manual"] })).toEqual([manual, reminder]);
+    // a whole group («Вручную и рассылки»: manual, mass) is its types, one of them never sent here
+    expect(await ids({ kinds: ["manual", "mass"] })).toEqual([manual]);
+    // two statuses; «opened» with another is either: a letter opened, or a message of that status
+    expect(await ids({ statuses: ["failed", "skipped"] })).toEqual([push, manual]);
+    expect(await ids({ statuses: ["opened", "failed"] })).toEqual([manual, opened]);
+    // «sent» takes the opened ones anyway; with «opened» nothing is counted twice
+    expect((await list({ statuses: ["sent", "opened"] })).total).toBe(3);
+    // two channels: either
+    expect(await ids({ channels: ["sms", "push"] })).toEqual([push, manual, reminder]);
+    // two filters still both: a confirmation that was opened, never the one that was not
+    expect(await ids({ kinds: ["confirmation", "reminder"], statuses: ["opened"] })).toEqual([opened]);
+    expect(await ids({ kinds: ["confirmation"], channels: ["email", "push"] })).toEqual([letter, opened]);
+    // an unknown value is no value: the others alone; only unknowns, everything
+    expect(await ids({ kinds: ["manual", "nope"] })).toEqual([manual]);
+    expect((await list({ kinds: ["nope"], statuses: ["lost"], channels: ["fax"] })).total).toBe(5);
+    // an older caller's one value alone
+    expect(await ids({ kinds: "manual" })).toEqual([manual]);
   });
 
   it("WhatsApp first (round 21, through Meta): the row's real channel and status, its SMS and why, a chip of its own, every chip counted", async () => {
@@ -298,14 +354,27 @@ describe("the filters and the pages", () => {
     expect(r.rows.find((m) => m.id === sms)?.wa).toBeNull();
     // a WhatsApp-first message is an SMS row too: «SMS» counts it, «WhatsApp» counts it alone
     expect(r.counts).toEqual({ all: 4, sms: 3, whatsapp: 2, email: 1, push: 0 });
-    const only = await list({ channel: "whatsapp" });
+    const only = await list({ channels: ["whatsapp"] });
     expect(only.rows.map((m) => m.id).sort()).toEqual([wa, both].sort());
     expect(only.total).toBe(2);
     // the chips count the question as asked but its channel
     expect(only.counts).toEqual(r.counts);
-    expect((await list({ kind: "confirmation" })).counts).toEqual({ all: 1, sms: 0, whatsapp: 0, email: 1, push: 0 });
-    expect((await list({ kind: "birthday" })).counts).toEqual({ all: 0, sms: 0, whatsapp: 0, email: 0, push: 0 });
-    expect(cleanMessages({ channel: "whatsapp" }).channel).toBe("whatsapp");
+    expect((await list({ kinds: ["confirmation"] })).counts).toEqual({ all: 1, sms: 0, whatsapp: 0, email: 1, push: 0 });
+    expect((await list({ kinds: ["birthday"] })).counts).toEqual({ all: 0, sms: 0, whatsapp: 0, email: 0, push: 0 });
+    expect(cleanMessages({ channels: ["whatsapp"] }).channels).toEqual(["whatsapp"]);
+    // two chips overlap: «SMS» and «WhatsApp» are the SMS rows, each once, not 3 + 2
+    const smsAndWa = await list({ channels: ["sms", "whatsapp"] });
+    expect(smsAndWa.total).toBe(3);
+    expect(smsAndWa.rows.map((m) => m.id).sort()).toEqual([wa, both, sms].sort());
+    expect(smsAndWa.counts).toEqual(r.counts);
+    // chips that do not overlap: either one, as many as both
+    const waAndEmail = await list({ channels: ["whatsapp", "email"] });
+    expect(waAndEmail.total).toBe(3);
+    expect(waAndEmail.rows.map((m) => m.id)).not.toContain(sms);
+    // every chip at once is every message
+    expect((await list({ channels: ["sms", "whatsapp", "email", "push"] })).total).toBe(4);
+    // the pages are counted from the list's own total
+    expect(await list({ channels: ["sms", "whatsapp"], size: 25, page: 9 })).toMatchObject({ total: 3, page: 1, pages: 1 });
   });
 
   it("by the salon's days, not UTC's", async () => {
@@ -327,7 +396,7 @@ describe("the filters and the pages", () => {
     expect(two.rows.map((m) => m.content)).toEqual(["№4", "№3", "№2", "№1", "№0"]);
     expect(await list({ size: 25, page: 99 })).toMatchObject({ page: 2, pages: 2 });
     expect((await list({ size: 50 })).rows).toHaveLength(30);
-    expect(await list({ kind: "birthday" })).toMatchObject({ total: 0, pages: 0, rows: [] });
+    expect(await list({ kinds: ["birthday"] })).toMatchObject({ total: 0, pages: 0, rows: [] });
   });
 });
 

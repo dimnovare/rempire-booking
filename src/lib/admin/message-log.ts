@@ -213,9 +213,15 @@ export async function listMessageLog(q: Querier, business: Pick<Business, "id" |
   let where = "n.business_id = $1 and n.provider is distinct from 'altegio'";
   if (f.from) where += ` and n.created_at >= ${p(new Date(zonedToUtc(f.from, "00:00", business.timezone)).toISOString())}::timestamptz`;
   if (f.to) where += ` and n.created_at < ${p(new Date(zonedToUtc(addDays(f.to, 1), "00:00", business.timezone)).toISOString())}::timestamptz`;
-  if (f.kind) where += ` and n.kind = ${p(f.kind)}`;
-  if (f.status === "opened") where += " and n.status = 'sent' and n.opened_at is not null";
-  else if (f.status) where += ` and n.status = ${p(f.status)}`;
+  if (f.kinds.length) where += ` and n.kind = any(${p(f.kinds)}::text[])`;
+  if (f.statuses.length) {
+    // any of the statuses picked; «opened» is no status of the outbox's but a letter sent and then opened
+    const own = f.statuses.filter((s) => s !== "opened");
+    const any: string[] = [];
+    if (own.length) any.push(`n.status = any(${p(own)}::text[])`);
+    if (f.statuses.includes("opened")) any.push("(n.status = 'sent' and n.opened_at is not null)");
+    where += ` and (${any.join(" or ")})`;
+  }
   if (f.q) {
     const at = `'%' || ${p(likeText(f.q))} || '%'`;
     let any = `c.name ilike ${at} or u.name ilike ${at}`;
@@ -233,13 +239,17 @@ export async function listMessageLog(q: Querier, business: Pick<Business, "id" |
   }
   where += seenMessagesSql(who, p);
 
-  // every chip's count in one question: the filter as asked, but its channel
-  const [head] = await q<{ n_all: number; n_sms: number; n_whatsapp: number; n_email: number; n_push: number }>(
+  // the channels picked, any of them: fixed words of CHANNEL_SQL, so the values already pushed stay all the question has
+  const picked = f.channels.length ? `(${f.channels.map((c) => CHANNEL_SQL[c]).join(" or ")})` : null;
+  // every chip's count in one question: the filter as asked, but its channel. The list's own
+  // count is apart: the chips overlap (a WhatsApp-first message is an SMS row too), so it is never their sum
+  const [head] = await q<{ n_all: number; n_sms: number; n_whatsapp: number; n_email: number; n_push: number; n_picked: number }>(
     `select count(*)::int as n_all,
             count(*) filter (where ${CHANNEL_SQL.sms})::int as n_sms,
             count(*) filter (where ${CHANNEL_SQL.whatsapp})::int as n_whatsapp,
             count(*) filter (where ${CHANNEL_SQL.email})::int as n_email,
-            count(*) filter (where ${CHANNEL_SQL.push})::int as n_push
+            count(*) filter (where ${CHANNEL_SQL.push})::int as n_push,
+            count(*) filter (where ${picked ?? "true"})::int as n_picked
        from ${MESSAGES_FROM} where ${where}`,
     params,
   );
@@ -250,9 +260,8 @@ export async function listMessageLog(q: Querier, business: Pick<Business, "id" |
     email: Number(head?.n_email ?? 0),
     push: Number(head?.n_push ?? 0),
   };
-  // the channel picked: fixed words of CHANNEL_SQL, so the values already pushed stay all the question has
-  if (f.channel) where += ` and ${CHANNEL_SQL[f.channel]}`;
-  const total = f.channel ? counts[f.channel] : counts.all;
+  if (picked) where += ` and ${picked}`;
+  const total = Number(head?.n_picked ?? 0);
   if (!total) return { ...NONE, page: f.page, counts };
   const pages = Math.ceil(total / f.size);
   const page = Math.min(f.page, pages);
