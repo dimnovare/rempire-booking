@@ -14,7 +14,7 @@
  * was: a search only.
  *
  * The shop's list is asked for whole and kept five minutes for everyone
- * (round 21: keptList); a page, a brand and the stock are cut from it here,
+ * (round 21: keptList); a page, the brands and the stock are cut from it here,
  * with no call to the shop. A sale that reaches the shop drops it (the cron,
  * SHOP_LIST_TAG). The 30 days' sales stay live, and a search still asks the
  * shop's own lookup: it finds a name in all three languages, the list
@@ -65,7 +65,10 @@ export type CatItem = {
 };
 
 export type CatStock = "" | "in" | "out";
-export type CatFilter = { brand: string; stock: CatStock };
+/** `brands`: any of them (Dim 19.12: every filter takes several); none is every brand. */
+export type CatFilter = { brands: string[]; stock: CatStock };
+/** At most this many brands in one question. */
+export const CAT_BRANDS_MOST = 50;
 
 export type CatalogueList = {
   items: CatItem[];
@@ -148,11 +151,24 @@ function catItem(p: ShopProduct, sold: Map<string, number>): CatItem {
   };
 }
 
-/** A filter as it may be asked for: an exact brand, in or out of stock. */
+/**
+ * A filter as it may be asked for: exact brands, any of them, and in or out
+ * of stock. The brands come as a list, or one alone (a string, or an older
+ * page's `brand`); each a string of the shop's length (80), once, at most
+ * CAT_BRANDS_MOST. A brand the shop does not have matches nothing.
+ */
 export function cleanFilter(raw: unknown): CatFilter {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const stock = r.stock === "in" || r.stock === "out" ? r.stock : "";
-  return { brand: String(r.brand ?? "").trim().slice(0, 80), stock };
+  const sent = Array.isArray(r.brands) ? r.brands : [r.brands ?? r.brand];
+  const brands = [...new Set(sent.filter((b): b is string => typeof b === "string").map((b) => b.trim().slice(0, 80)).filter(Boolean))].slice(0, CAT_BRANDS_MOST);
+  return { brands, stock };
+}
+
+/** The filter as a test of one product: one of the brands (or any), and the stock. */
+function kept(filter: CatFilter): (p: ShopProduct) => boolean {
+  const brands = new Set(filter.brands);
+  return (p) => (!brands.size || brands.has(p.brand)) && (!filter.stock || (filter.stock === "in") === (p.stock ?? 0) > 0);
 }
 
 /** The shop's whole list, or why there is none: what is kept between requests (a class instance would not be). */
@@ -190,11 +206,11 @@ async function keptList(lang: string): Promise<WholeList> {
 /** The kept list for the app's own settings; any other (a test's stand-in shop) is asked directly, every time. */
 const wholeList = (lang: string, env: Env) => (env === process.env ? keptList(lang) : askWhole(lang, env));
 
-/** One page of the list, with the 30 days' sales beside each product: cut from the whole list, filtered by the brand and the stock as the shop filters. */
+/** One page of the list, with the 30 days' sales beside each product: cut from the whole list, filtered by the brands and the stock as the shop filters. */
 export async function cataloguePage(q: Querier, business: Business, page: number, filter: CatFilter, lang: string, env: Env = process.env, now = Date.now()): Promise<CatalogueList> {
   const [whole, sold] = await Promise.all([wholeList(lang, env), soldLastDays(q, business.id, now)]);
   if (!whole.ok) throw new ShopError(whole.code);
-  const hits = whole.items.filter((p) => (!filter.brand || p.brand === filter.brand) && (!filter.stock || (filter.stock === "in") === (p.stock ?? 0) > 0));
+  const hits = whole.items.filter(kept(filter));
   const pages = Math.max(1, Math.ceil(hits.length / CAT_PAGE));
   // a page past the end (the list grew shorter since it was turned): the last one
   const p = Number.isInteger(page) && page >= 1 ? Math.min(page, pages) : 1;
@@ -212,7 +228,7 @@ export async function cataloguePage(q: Querier, business: Business, page: number
 /** A search by a name, a brand or a barcode (as «Продажа товара» finds), the filter over what it found. */
 export async function catalogueSearch(q: Querier, business: Business, text: string, filter: CatFilter, lang: string, env: Env = process.env, now = Date.now()): Promise<CatalogueFound> {
   const [found, sold] = await Promise.all([findProducts(String(text ?? ""), CAT_FIND_MOST, env, lang), soldLastDays(q, business.id, now)]);
-  const keep = found.filter((p) => (!filter.brand || p.brand === filter.brand) && (!filter.stock || (filter.stock === "in") === (p.stock ?? 0) > 0));
+  const keep = found.filter(kept(filter));
   return { items: keep.map((p) => catItem(p, sold)), capped: found.length >= CAT_FIND_MOST, most: CAT_FIND_MOST, soldTotal: sum(sold) };
 }
 

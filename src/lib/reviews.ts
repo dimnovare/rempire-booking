@@ -39,7 +39,7 @@ import type { Business } from "./availability";
 import type { Querier } from "./db";
 import { can, maskPhone, seenStaff, type Holder } from "./auth/rights";
 import { seenClientsSql } from "./admin/client-scope";
-import { REVIEW_COMPANY, type ReviewFilter } from "./admin/review-filter";
+import { REVIEW_COMPANY, type ReviewFilter, type ReviewShown } from "./admin/review-filter";
 import { normalizePhone } from "./phone";
 import { queuePush } from "./push";
 import { loadHolder } from "./auth/rights-store";
@@ -299,6 +299,9 @@ export function reviewsMay(who: Holder | null | undefined): ReviewsMay {
 
 const NONE: ReviewList = { total: 0, page: 1, pages: 0, average: null, rows: [], waiting: 0 };
 
+/** «На странице записи»: each choice's own part of the WHERE; a new one from the site is hidden until approved. */
+const SHOWN_SQL: Record<ReviewShown, string> = { pending: "r.pending", shown: "not r.hidden", hidden: "r.hidden and not r.pending" };
+
 /** One page of the list for this filter, newest first. `who` null: no cut (the tests, the script). */
 /**
  * A WHERE part over `reviews r` for the barbers a login sees, as the other
@@ -323,12 +326,12 @@ export async function listReviews(q: Querier, business: Pick<Business, "id" | "t
   let where = "r.business_id = $1";
   if (f.from) where += ` and r.created_at >= ${p(new Date(zonedToUtc(f.from, "00:00", business.timezone)).toISOString())}::timestamptz`;
   if (f.to) where += ` and r.created_at < ${p(new Date(zonedToUtc(addDays(f.to, 1), "00:00", business.timezone)).toISOString())}::timestamptz`;
-  if (f.staffId === REVIEW_COMPANY) where += " and r.staff_id is null";
-  else if (f.staffId) where += ` and r.staff_id = ${p(f.staffId)}::uuid`;
-  if (f.rating) where += ` and r.rating = ${p(f.rating)}`;
-  if (f.shown === "shown") where += " and not r.hidden";
-  else if (f.shown === "hidden") where += " and r.hidden and not r.pending";
-  else if (f.shown === "pending") where += " and r.pending";
+  // several picked in one filter: a review that is any of them
+  const barbers = f.staffIds.filter((id) => id !== REVIEW_COMPANY);
+  const about = [...(f.staffIds.includes(REVIEW_COMPANY) ? ["r.staff_id is null"] : []), ...(barbers.length ? [`r.staff_id = any(${p(barbers)}::uuid[])`] : [])];
+  if (about.length) where += ` and (${about.join(" or ")})`;
+  if (f.ratings.length) where += ` and r.rating = any(${p(f.ratings)}::int[])`;
+  if (f.shown.length) where += ` and (${f.shown.map((k) => `(${SHOWN_SQL[k]})`).join(" or ")})`;
   const seen = seenReviewsSql(who, p);
   where += seen;
 

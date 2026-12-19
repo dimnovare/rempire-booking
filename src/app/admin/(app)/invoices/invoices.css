@@ -46,6 +46,12 @@
    badge on it); the status and the period live in the sheet */
 .iv-tools > .iv-tools-wide { display: contents; }
 .iv-tools > .iv-tools-wide > .f-sel { flex: 1 1 200px; }
+/* «Статус» as a menu of ticks (Dim 19.12: any number): its button dressed as the toolbar's other 56px fields,
+   «Статус» cut into its border; open, it has the fields' focus ring */
+.iv-mp .mp .jr-pop-wrap { width: 100%; }
+.iv-mp .mp .mp-btn { width: 100%; max-width: none; height: 56px; padding: 0 12px 0 14px; border: 1px solid rgba(0, 0, 0, .23); border-radius: 8px; background: none; box-shadow: none; color: var(--iv-text); font: 400 16px/24px var(--body); }
+.iv-mp .mp .mp-btn[aria-expanded="true"] { border-color: #312e6b; box-shadow: inset 0 0 0 1px #312e6b; }
+.iv-mp .mp .jr-pop { top: 60px; min-width: 100%; }
 .iv-fbtn { height: 56px; }
 .iv-fbtn.rb-fbtn { width: 56px; min-width: 56px; height: 56px; }
 @media (max-width: 899.98px) {

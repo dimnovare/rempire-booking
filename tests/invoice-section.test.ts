@@ -31,6 +31,7 @@ import {
   splitAddress,
   summaryOf,
   type ListRow,
+  type StatusFilter,
 } from "@/lib/billing/list";
 import { listIssuers, receiverForStaff, saveReceiver, setRent } from "@/lib/billing/parties";
 import { referenceNumber } from "@/lib/billing/reference";
@@ -61,7 +62,7 @@ const ROWS: ListRow[] = [
   row({ id: "n1", status: "credit", receiver: "Lõikus OÜ", number: "478", date: "2026-10-05", netCents: -10000, vatCents: -2400, grossCents: -12400 }),
 ];
 const ids = (rows: ListRow[]) => rows.map((r) => r.id);
-const all = { q: "", status: "" as const, from: "", to: "" };
+const all = { q: "", statuses: [] as StatusFilter[], from: "", to: "" };
 
 describe("the list: status, search, period", () => {
   it("names a row's status from the invoice and today", () => {
@@ -78,16 +79,40 @@ describe("the list: status, search, period", () => {
   });
 
   it("filters by status: drafts, awaiting payment, issued and not due, overdue, paid, credited with its credit invoice", () => {
-    const by = (status: string) => ids(filterRows(ROWS, { ...all, status: status as never }, TODAY));
-    expect(by("")).toEqual(["d1", "i1", "o1", "p1", "c1", "n1"]);
+    const by = (...statuses: StatusFilter[]) => ids(filterRows(ROWS, { ...all, statuses }, TODAY));
+    expect(by()).toEqual(["d1", "i1", "o1", "p1", "c1", "n1"]);
     expect(by("draft")).toEqual(["d1"]);
     // a phone's chip «Ждут оплаты» (round 21): issued, due or not; the address and the export take it too
     expect(by("unpaid")).toEqual(["i1", "o1"]);
-    expect(listQueryOf({ status: "unpaid" }).status).toBe("unpaid");
+    expect(listQueryOf({ statuses: ["unpaid"] }).statuses).toEqual(["unpaid"]);
     expect(by("issued")).toEqual(["i1"]);
     expect(by("overdue")).toEqual(["o1"]);
     expect(by("paid")).toEqual(["p1"]);
     expect(by("credited")).toEqual(["c1", "n1"]);
+  });
+
+  it("takes any number of statuses (Dim 19.12): an invoice that is any of them, each keeping its own meaning", () => {
+    const by = (...statuses: StatusFilter[]) => ids(filterRows(ROWS, { ...all, statuses }, TODAY));
+    expect(by("draft", "paid")).toEqual(["d1", "p1"]);
+    expect(by("overdue", "issued")).toEqual(["i1", "o1"]);
+    // «Ждут оплаты» and «Кредитованные» stay what they were: issued due or not, and the credit invoice with what it took back
+    expect(by("unpaid", "credited")).toEqual(["i1", "o1", "c1", "n1"]);
+    // overlapping picks count a row once
+    expect(by("unpaid", "overdue")).toEqual(["i1", "o1"]);
+    // every one ticked is every invoice again
+    expect(by("draft", "unpaid", "paid", "credited")).toEqual(ids(ROWS));
+    // with the other filters: AND
+    expect(ids(filterRows(ROWS, { q: "habe", statuses: ["draft", "paid"], from: "2026-10-01", to: "2026-10-31" }, TODAY))).toEqual(["p1"]);
+  });
+
+  it("reads the statuses from outside: a list, the address's «a,b», or one alone as an older link sends it; unknown ones dropped", () => {
+    expect(listQueryOf({ statuses: ["overdue", "issued"] }).statuses).toEqual(["overdue", "issued"]);
+    expect(listQueryOf({ statuses: "overdue,issued" }).statuses).toEqual(["overdue", "issued"]);
+    // the desk's «?status=overdue», and an export body from before
+    expect(listQueryOf({ status: "overdue" }).statuses).toEqual(["overdue"]);
+    expect(listQueryOf({ statuses: ["paid", "everything", "", "paid", 5, "draft"] }).statuses).toEqual(["paid", "draft"]);
+    // an old «all» ("") is nothing picked
+    expect(listQueryOf({ status: "" }).statuses).toEqual([]);
   });
 
   it("searches the receiver, the number and the barber, whatever the case", () => {
@@ -104,13 +129,13 @@ describe("the list: status, search, period", () => {
     expect(ids(filterRows(ROWS, { ...all, from: "2026-10-03", to: "2026-10-31" }, TODAY))).toEqual(["n1"]);
     expect(ids(filterRows(ROWS, { ...all, to: "2026-10-02" }, TODAY))).toEqual(["p1", "c1"]);
     // the filters work together
-    expect(ids(filterRows(ROWS, { q: "habe", status: "paid", from: "2026-10-01", to: "2026-10-31" }, TODAY))).toEqual(["p1"]);
+    expect(ids(filterRows(ROWS, { q: "habe", statuses: ["paid"], from: "2026-10-01", to: "2026-10-31" }, TODAY))).toEqual(["p1"]);
   });
 
   it("takes a question from outside and drops what is not one", () => {
-    expect(listQueryOf({ q: "x", status: "overdue", from: "2026-11-01", to: "2026-11-30", sort: { key: "gross", dir: "asc" } })).toEqual({ q: "x", status: "overdue", from: "2026-11-01", to: "2026-11-30", sort: { key: "gross", dir: "asc" } });
-    expect(listQueryOf({ status: "everything", from: "tomorrow", to: "2026-13-40", sort: { key: "id; drop table", dir: "up" } })).toEqual({ q: "", status: "", from: "", to: "", sort: DEFAULT_SORT });
-    expect(listQueryOf(null)).toEqual({ q: "", status: "", from: "", to: "", sort: DEFAULT_SORT });
+    expect(listQueryOf({ q: "x", statuses: ["overdue"], from: "2026-11-01", to: "2026-11-30", sort: { key: "gross", dir: "asc" } })).toEqual({ q: "x", statuses: ["overdue"], from: "2026-11-01", to: "2026-11-30", sort: { key: "gross", dir: "asc" } });
+    expect(listQueryOf({ statuses: ["everything"], from: "tomorrow", to: "2026-13-40", sort: { key: "id; drop table", dir: "up" } })).toEqual({ q: "", statuses: [], from: "", to: "", sort: DEFAULT_SORT });
+    expect(listQueryOf(null)).toEqual({ q: "", statuses: [], from: "", to: "", sort: DEFAULT_SORT });
   });
 
   it("steps a period: a month, a year, a week from Monday, a day", () => {
@@ -613,14 +638,18 @@ describe("«Экспорт счетов в таблицу»", () => {
     const inv = (await invoiceById(query, biz.id, d.id))!;
     expect(sheet.rows[2]).toEqual(["Выставлен", v.legalName, issued.number, referenceNumber(issued.number), "19.11.2026", sheet.rows[2][5], inv.netCents / 100, inv.vatCents / 100, inv.grossCents / 100]);
 
-    const some = await exportInvoices(biz, { id: owner }, { status: "issued", q: "näidis" }, WORDS, undefined, NOW);
+    const some = await exportInvoices(biz, { id: owner }, { statuses: ["issued"], q: "näidis" }, WORDS, undefined, NOW);
     expect(some.rows).toBe(1);
     expect(readXlsx(some.bytes).rows).toHaveLength(2);
+    // the statuses ticked, any of them (Dim 19.12); a body from before with one «status» still reads
+    expect((await exportInvoices(biz, { id: owner }, { statuses: ["draft", "issued"] }, WORDS, undefined, NOW)).rows).toBe(2);
+    expect((await exportInvoices(biz, { id: owner }, { status: "draft" }, WORDS, undefined, NOW)).rows).toBe(1);
 
     const log = await query<{ actor: string; entity: string; after: Record<string, unknown> }>("select actor, entity, after from audit where action = 'export' order by id");
-    expect(log).toHaveLength(2);
+    expect(log).toHaveLength(4);
     expect(log[0]).toMatchObject({ actor: owner, entity: "invoice", after: { by: "admin", rows: 2, status: "all" } });
     expect(log[1].after).toMatchObject({ rows: 1, status: "issued" });
+    expect(log[2].after).toMatchObject({ rows: 2, status: "draft,issued" });
     // who and how many, never a receiver's name or what was searched for
     expect(JSON.stringify(log)).not.toContain("Näidis");
     expect(JSON.stringify(log)).not.toContain("näidis");

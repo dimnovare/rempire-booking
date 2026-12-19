@@ -11,12 +11,12 @@ import { requireAdmin } from "@/lib/auth/current";
 import { query } from "@/lib/db";
 import { adminLang } from "../../lang-server";
 
-export async function catalogueListAction(page: number, filter: { brand: string; stock: string }): Promise<CatAnswer<CatalogueList>> {
+export async function catalogueListAction(page: number, filter: { brands: string[]; stock: string }): Promise<CatAnswer<CatalogueList>> {
   const { business } = await requireAdmin();
   return catalogueList(business, Number(page), filter, await adminLang());
 }
 
-export async function catalogueFindAction(text: string, filter: { brand: string; stock: string }): Promise<CatAnswer<CatalogueFound>> {
+export async function catalogueFindAction(text: string, filter: { brands: string[]; stock: string }): Promise<CatAnswer<CatalogueFound>> {
   const { business } = await requireAdmin();
   return catalogueFound(business, String(text ?? ""), filter, await adminLang());
 }

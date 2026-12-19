@@ -514,15 +514,39 @@ test.describe("the frame", () => {
       await expectNoSideScroll(page);
       await shot(page, "catalogue");
 
-      // a brand, and the stock: each asks the list again
-      const brand = page.getByRole("combobox", { name: C.brand });
-      await expect(brand.locator("option")).toHaveText([C.brandAll, "Demo Beard Co", "Demo Grooming", "Demo Tools"]);
-      await brand.selectOption("Demo Tools");
+      // the brands, and the stock: each asks the list again; the brands are ticks, any number (Dim 19.12)
+      const brand = page.locator(".cat-filters .cat-brand");
+      const brands = page.getByRole("menu", { name: C.brand });
+      const tick = (b: string) => brands.getByRole("menuitemcheckbox", { name: b, exact: true });
+      /** The brands' menu, opened if shut, `names` ticked or unticked, shut again. */
+      const pickBrands = async (...names: string[]) => {
+        await brand.click();
+        for (const b of names) await tick(b).click();
+        await page.keyboard.press("Escape");
+        await expect(brands).toHaveCount(0);
+      };
+      /** «Сбросить» at the menu's foot: every brand again. */
+      const allBrands = async () => {
+        await brand.click();
+        await brands.getByRole("menuitem", { name: A.listBar.clear }).click();
+        await page.keyboard.press("Escape");
+        await expect(brand).toHaveText(C.brandAll);
+      };
+      await expect(brand).toHaveText(C.brandAll);
+      await brand.click();
+      await expect(brands.getByRole("menuitemcheckbox")).toHaveText(["Demo Beard Co", "Demo Grooming", "Demo Tools"]);
+      await page.keyboard.press("Escape");
+      await pickBrands("Demo Tools");
+      await expect(brand).toHaveText("Demo Tools");
       await expect(rows).toHaveCount(1);
       await expect(rows).toContainText("Pocket Comb");
+      // a second brand: either one's
+      await pickBrands("Demo Beard Co");
+      await expect(brand).toHaveText(`${C.brand}: 2`);
+      await expect(rows.locator(".cat-open > span")).toHaveText(["Aftershave Balm 100 ml", "Beard Oil Cedar 30 ml", "Daily Shampoo 250 ml", "Pocket Comb"]);
       const stock = page.getByRole("group", { name: C.stockLabel });
       await expect(stock.getByRole("button")).toHaveText([C.stockAll, C.stockIn, C.stockOut]);
-      await brand.selectOption("");
+      await allBrands();
       await expect(rows).toHaveCount(8);
       await stock.getByRole("button", { name: C.stockOut }).click();
       await expect(stock.getByRole("button", { name: C.stockOut })).toHaveAttribute("aria-pressed", "true");
@@ -530,10 +554,10 @@ test.describe("the frame", () => {
       await expect(rows).toContainText("Aftershave Balm");
       await stock.getByRole("button", { name: C.stockIn }).click();
       await expect(rows).toHaveCount(7);
-      await brand.selectOption("Demo Beard Co");
+      await pickBrands("Demo Beard Co");
       await expect(rows.locator(".cat-open > span")).toHaveText(["Beard Oil Cedar 30 ml", "Daily Shampoo 250 ml"]);
       await stock.getByRole("button", { name: C.stockAll }).click();
-      await brand.selectOption("");
+      await allBrands();
       await expect(rows).toHaveCount(8);
 
       // a search goes through the whole shop: a barcode, a word nobody sells; emptied, the list again
@@ -732,7 +756,8 @@ test.describe("the frame", () => {
       expect(await smallTargets(page)).toEqual([]);
       // a thumb's width to tap: the rows and the stock's chips
       const chips = page.getByRole("group", { name: C.stockLabel }).getByRole("button");
-      for (const el of [items.first(), chips.first(), chips.last(), page.getByRole("combobox", { name: C.brand })]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // (the brands' menu: its button is 44px on a phone)
+      for (const el of [items.first(), chips.first(), chips.last(), page.locator(".cat-filters .cat-brand")]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await phoneShot(page, "catalogue");
       // a row opens the product's card on the whole screen
       await items.filter({ hasText: "Matte Paste" }).click();

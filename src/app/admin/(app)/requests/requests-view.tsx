@@ -7,16 +7,21 @@
  * for a day off over visits, which visits stay in the journal. «Согласовать»
  * answers at once; «Отклонить» asks first in a small window under itself,
  * with the answer to the barber.
- * Above the list: the barber and the kind, to narrow it.
+ * Above the list: the barbers and the kinds, to narrow it; any number of
+ * each (Dim, 19.12.2026), none picked is all of them. The barbers are a menu
+ * of ticks; a kind chip goes on and off, «Всё» clears them.
  */
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RequestRow } from "@/lib/barber/requests";
 import {
   euro,
+  REQUEST_KINDS,
   requestParts,
+  requestsPicked,
   requestWords,
   weekGroups,
+  type RequestKind,
   type RequestWhat,
   type WeekHours,
 } from "@/lib/barber/request-words";
@@ -24,24 +29,11 @@ import { localParts } from "@/lib/tz";
 import { PlusIcon, TickIcon, WarnIcon } from "../../icons";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
+import { MultiPop } from "../multi-pick";
 import { answer } from "./actions";
 
 /** What an open request shows besides its own row: the weekly hours it replaces, the visits a day off leaves. */
 export type OpenExtra = { was?: WeekHours; visits?: number[] };
-
-/** The kind chips: what a barber asks for, in the words a salon uses. */
-const KINDS = ["off", "break", "special", "hours", "price"] as const;
-type KindKey = (typeof KINDS)[number];
-const kindOf = (w: RequestWhat): KindKey =>
-  w.kind === "time_off"
-    ? w.offKind === "block"
-      ? "break"
-      : "off"
-    : w.kind === "special"
-      ? "special"
-      : w.kind === "hours"
-        ? "hours"
-        : "price";
 
 function useWhen(tz: string) {
   const A = useA();
@@ -71,50 +63,47 @@ export function RequestsView({
 }) {
   const A = useA();
   const R = A.req;
-  const [staff, setStaff] = useState("");
-  const [kind, setKind] = useState<KindKey | "">("");
+  const [staff, setStaff] = useState<string[]>([]);
+  const [kinds, setKinds] = useState<RequestKind[]>([]);
   const people = useMemo(() => {
     const m = new Map<string, string>();
     for (const r of rows) m.set(r.staffId, r.staffName);
     return [...m].sort((a, b) => a[1].localeCompare(b[1]));
   }, [rows]);
-  const shown = rows.filter(
-    (r) =>
-      (!staff || r.staffId === staff) && (!kind || kindOf(r.what) === kind),
-  );
+  const shown = requestsPicked(rows, staff, kinds);
 
   return (
     <div className="rq">
       {rows.length > 1 && (
         <div className="rq-tools">
-          <select
-            aria-label={R.barber}
-            value={staff}
-            onChange={(e) => setStaff(e.target.value)}
-          >
-            <option value="">{R.allStaff}</option>
-            {people.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+          <MultiPop
+            name={R.barber}
+            label={R.barber}
+            all={R.allStaff}
+            picked={staff}
+            options={people.map(([id, name]) => ({ id, name }))}
+            onChange={setStaff}
+          />
           <div className="rq-chips" role="group" aria-label={R.what}>
             <button
               type="button"
               className="rq-chip"
-              aria-pressed={kind === ""}
-              onClick={() => setKind("")}
+              aria-pressed={kinds.length === 0}
+              onClick={() => setKinds([])}
             >
               {R.kinds.all}
             </button>
-            {KINDS.map((k) => (
+            {REQUEST_KINDS.map((k) => (
               <button
                 key={k}
                 type="button"
                 className="rq-chip"
-                aria-pressed={kind === k}
-                onClick={() => setKind(kind === k ? "" : k)}
+                aria-pressed={kinds.includes(k)}
+                onClick={() =>
+                  setKinds((cur) =>
+                    cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k],
+                  )
+                }
               >
                 {R.kinds[k]}
               </button>

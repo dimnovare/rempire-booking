@@ -4,8 +4,8 @@
  *   sectionRows      every invoice of the business as a list row
  *                    (src/lib/billing/list.ts), for the list, the desk, the
  *                    reports and a receiver's own page;
- *   exportInvoices   the list as it was asked for (status, search, period,
- *                    order), every page of it, as an .xlsx file. Each export
+ *   exportInvoices   the list as it was asked for (the statuses ticked,
+ *                    search, period, order), every page of it, as an .xlsx file. Each export
  *                    leaves an audit row with who and how many rows, never
  *                    the rows, as the other exports do (src/lib/admin/records.ts).
  */
@@ -14,6 +14,7 @@ import { query, withTx, type Querier } from "../db";
 import { todayIn } from "../tz";
 import { writeXlsx, type XCell } from "../xlsx";
 import { listInvoices, monthRange, type Invoice } from "./invoices";
+import { listValue } from "../list-param";
 import { filterRows, listQueryOf, listStatus, sortRows, type ListRow, type ListStatus } from "./list";
 import { referenceNumber } from "./reference";
 
@@ -76,7 +77,7 @@ export async function exportInvoices(business: Business, by: { id: string }, raw
     widths: [14, 36, 20, 14, 12, 12, 12, 12, 12],
   });
   await withTx(async (tx) => {
-    await tx(`insert into audit (actor, entity, action, after) values ($1, 'invoice', 'export', $2::jsonb)`, [by.id, JSON.stringify({ by: "admin", rows: rows.length, status: asked.status || "all", from: asked.from || null, to: asked.to || null })]);
+    await tx(`insert into audit (actor, entity, action, after) values ($1, 'invoice', 'export', $2::jsonb)`, [by.id, JSON.stringify({ by: "admin", rows: rows.length, status: listValue(asked.statuses) ?? "all", from: asked.from || null, to: asked.to || null })]);
   });
   return { ok: true, bytes, rows: rows.length };
 }

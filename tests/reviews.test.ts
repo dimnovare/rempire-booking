@@ -114,11 +114,11 @@ describe("the admin's list", () => {
     expect(l.average).toBe(3.5);
     // the newest first
     expect(l.rows.map((r) => r.rating)).toEqual([5, 3, 4, 2]);
-    expect((await listReviews(query, b, all({ staffId: demo.staff.valentin }))).total).toBe(2);
-    expect((await listReviews(query, b, all({ staffId: "company" }))).rows.map((r) => r.staffName)).toEqual([null]);
-    expect((await listReviews(query, b, all({ rating: "4" }))).rows.map((r) => r.staffId)).toEqual([demo.staff.jevgeni]);
-    expect((await listReviews(query, b, all({ shown: "hidden" }))).rows.map((r) => r.rating)).toEqual([3]);
-    expect((await listReviews(query, b, all({ shown: "shown" }))).total).toBe(3);
+    expect((await listReviews(query, b, all({ staffIds: [demo.staff.valentin] }))).total).toBe(2);
+    expect((await listReviews(query, b, all({ staffIds: ["company"] }))).rows.map((r) => r.staffName)).toEqual([null]);
+    expect((await listReviews(query, b, all({ ratings: [4] }))).rows.map((r) => r.staffId)).toEqual([demo.staff.jevgeni]);
+    expect((await listReviews(query, b, all({ shown: ["hidden"] }))).rows.map((r) => r.rating)).toEqual([3]);
+    expect((await listReviews(query, b, all({ shown: ["shown"] }))).total).toBe(3);
     // the salon's days: 1 October up to and with 10 November
     expect((await listReviews(query, b, all({ from: "2026-10-01", to: "2026-11-10" }))).total).toBe(2);
     // a new page opens on the last twelve months
@@ -129,7 +129,52 @@ describe("the admin's list", () => {
     for (let i = 0; i < 30; i++) await add("valentin", 1 + (i % 5), { at: `2026-11-${String(1 + (i % 19)).padStart(2, "0")}T10:00:00Z` });
     const p2 = await listReviews(query, demo.business, all({ page: 2, size: 25 }));
     expect([p2.total, p2.pages, p2.page, p2.rows.length]).toEqual([30, 2, 2, 5]);
-    expect(cleanReviews({ rating: "7", staffId: "x", shown: "nope", size: 33, page: -1 })).toMatchObject({ rating: null, staffId: null, shown: "all", size: 25, page: 1 });
+    expect(cleanReviews({ ratings: ["7"], staffIds: ["x"], shown: ["nope"], size: 33, page: -1 })).toMatchObject({ ratings: [], staffIds: [], shown: [], size: 25, page: 1 });
+  });
+
+  it("several ticked in one filter: a review that is any of them; the filters together: all of them (Dim 19.12)", async () => {
+    await add("valentin", 5, { at: "2026-11-10T10:00:00Z" });
+    await add("valentin", 3, { at: "2026-10-01T10:00:00Z", hidden: true });
+    await add("jevgeni", 4, { at: "2026-09-01T10:00:00Z" });
+    await add("milena", 1, { at: "2026-08-15T10:00:00Z" });
+    await add(null, 2, { at: "2026-08-01T10:00:00Z" });
+    // a pending one from the site: hidden until approved
+    const [fresh] = await query<{ id: string }>(
+      "insert into reviews (business_id, rating, staff_id, created_at, hidden, pending, source) values ($1, 4, $2, '2026-11-12T10:00:00Z', true, true, 'ours') returning id",
+      [demo.business.id, demo.staff.jevgeni],
+    );
+    const b = demo.business;
+    const ids = async (over: Record<string, unknown>) => (await listReviews(query, b, all(over))).rows.map((r) => r.rating);
+    // nothing ticked: everything
+    expect((await listReviews(query, b, all({ staffIds: [], ratings: [], shown: [] }))).total).toBe(6);
+    // two barbers: either one's; a barber and «О компании»: his and the salon's
+    expect((await listReviews(query, b, all({ staffIds: [demo.staff.valentin, demo.staff.jevgeni] }))).total).toBe(4);
+    expect(await ids({ staffIds: [demo.staff.milena, "company"] })).toEqual([1, 2]);
+    // two ratings: either
+    expect(await ids({ ratings: [5, 1] })).toEqual([5, 1]);
+    // new and hidden: the pending one and the one hidden by the salon, not those on show
+    const nh = await listReviews(query, b, all({ shown: ["pending", "hidden"] }));
+    expect(nh.rows.map((r) => r.id)[0]).toBe(fresh.id);
+    expect(nh.rows.map((r) => r.rating)).toEqual([4, 3]);
+    // every choice ticked is everything again
+    expect((await listReviews(query, b, all({ shown: ["pending", "shown", "hidden"] }))).total).toBe(6);
+    // different filters still AND: Valentin's or Jevgeni's, rated 4 or 5, on the booking page
+    expect(await ids({ staffIds: [demo.staff.valentin, demo.staff.jevgeni], ratings: [4, 5], shown: ["shown"] })).toEqual([5, 4]);
+  });
+
+  it("reads the lists strictly: unknown values dropped, each once, a cap; one value alone as an older caller sends it", () => {
+    const v = demo.staff.valentin;
+    expect(cleanReviews({ staffIds: [v, "x", v, "company", 5, null], ratings: [5, "4", 4, 0, 6, "2.5", ""], shown: ["hidden", "all", "pending", "hidden"] })).toMatchObject({
+      staffIds: [v, "company"],
+      ratings: [5, 4],
+      shown: ["hidden", "pending"],
+    });
+    // not an array: one value; an old «all» is nothing ticked
+    expect(cleanReviews({ staffIds: v, ratings: "3", shown: "pending" })).toMatchObject({ staffIds: [v], ratings: [3], shown: ["pending"] });
+    expect(cleanReviews({ shown: "all" }).shown).toEqual([]);
+    expect(cleanReviews({ staffIds: { a: 1 }, ratings: 99 })).toMatchObject({ staffIds: [], ratings: [] });
+    const many = Array.from({ length: 80 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    expect(cleanReviews({ staffIds: many }).staffIds).toHaveLength(50);
   });
 
   it("only with «Просматривать отзывы»; the client's phone only with the contacts right", async () => {
@@ -158,7 +203,7 @@ describe("the admin's list", () => {
     // Valentin's review alone: not Jevgeni's, not the salon's; a pick of Jevgeni finds nothing
     const mine = await listReviews(query, demo.business, all(), onlyValentin([demo.staff.valentin]));
     expect(mine.rows.map((r) => r.id)).toEqual([valentins]);
-    expect((await listReviews(query, demo.business, all({ staffId: demo.staff.jevgeni }), onlyValentin([demo.staff.valentin]))).total).toBe(0);
+    expect((await listReviews(query, demo.business, all({ staffIds: [demo.staff.jevgeni] }), onlyValentin([demo.staff.valentin]))).total).toBe(0);
     // the client has no visit with the barbers whose clients this login sees: no card, no phone
     const blind = await listReviews(query, demo.business, all(), onlyValentin([demo.staff.jevgeni]));
     expect(blind.rows[0]).toMatchObject({ id: valentins, clientId: null, clientPhone: null });

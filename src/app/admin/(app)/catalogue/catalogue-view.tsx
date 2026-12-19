@@ -2,8 +2,9 @@
 
 /**
  * «Каталог товаров»: the shop's whole list, a page at a time (design board
- * «Catalogue», Dim 26.11.2026). A search by a name, a brand or a barcode, a
- * brand, «Все / Есть на складе / Нет на складе», and the products: one
+ * «Catalogue», Dim 26.11.2026). A search by a name, a brand or a barcode, the
+ * brands as a menu of ticks (any number, Dim 19.12; none is every brand),
+ * «Все / Есть на складе / Нет на складе», and the products: one
  * table from 900px, a row per product on a phone. A row opens the
  * product's card (CatalogueItem): a drawer from the right, the whole screen
  * on a phone. Nothing here can be changed and nothing links out: names,
@@ -20,23 +21,25 @@
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import type { BarberSold, CatalogueFound, CatalogueList, CatAnswer, CatFail, CatItem, CatStock } from "@/lib/admin/catalogue";
 import { bpText, commissionFor, euroText, type Basis } from "@/lib/money";
-import { Ava, NextIcon, PrevIcon } from "../../icons";
+import { Ava, CaretIcon, NextIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
 import { Pager } from "../clients/base-actions";
 import { Drawer } from "../drawer";
+import { MultiPop } from "../multi-pick";
 import { Titled } from "../star";
 import { catalogueFindAction, catalogueListAction, productMonthAction } from "./actions";
 
 /** After the last keystroke, before the shop is asked. */
 const DELAY = 300;
 
-type Filter = { brand: string; stock: CatStock };
+/** `brands`: any of them, none is every brand (Dim 19.12: every filter takes several) */
+type Filter = { brands: string[]; stock: CatStock };
 type Look = "idle" | "looking" | "nothing" | "shop_down" | "not_configured";
 type Share = { bp: number; basis: Basis };
 
-const ALL: Filter = { brand: "", stock: "" };
+const ALL: Filter = { brands: [], stock: "" };
 const keyOf = (p: Pick<CatItem, "productId" | "variant">) => `${p.productId}:${p.variant}`;
-const filterKey = (f: Filter) => `${f.brand}\u0000${f.stock}`;
+const filterKey = (f: Filter) => `${f.brands.join("\u0001")}\u0000${f.stock}`;
 /** «Matte Paste 100 ml»: the brand goes under it. */
 const nameOf = (p: CatItem) => [p.name, p.variantLabel].filter(Boolean).join(" ");
 const down = <T,>(): CatAnswer<T> => ({ ok: false, code: "shop_down" });
@@ -210,15 +213,20 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Pr
           />
         </label>
         {!only && (
-          // the brands come with the list: until then the select stands in its place, closed
+          // the brands come with the list: until then the menu's button stands in its place, shut
           <Suspense
             fallback={
-              <select className="cat-brand" aria-label={C.brand} disabled>
-                <option>{C.brandAll}</option>
-              </select>
+              <span className="mp">
+                <span className="jr-pop-wrap">
+                  <button type="button" className="jr-btn mp-btn cat-brand" disabled>
+                    <span>{C.brandAll}</span>
+                    <CaretIcon size={10} />
+                  </button>
+                </span>
+              </span>
             }
           >
-            <BrandPick first={first} asked={asked} value={filter.brand} onPick={(brand) => refilter({ ...filter, brand })} />
+            <BrandPick first={first} asked={asked} value={filter.brands} onPick={(brands) => refilter({ ...filter, brands })} />
           </Suspense>
         )}
         {!only && (
@@ -248,22 +256,13 @@ export function CatalogueView({ demo, first, share }: { demo: boolean; first: Pr
   );
 }
 
-/** The brand select, once the list has given the brands. */
-function BrandPick({ first, asked, value, onPick }: { first: Promise<CatAnswer<CatalogueList>>; asked: Listed | null; value: string; onPick: (brand: string) => void }) {
+/** The brands as a menu of ticks, once the list has given them: any number, none is every brand. The same on a phone (44px there). */
+function BrandPick({ first, asked, value, onPick }: { first: Promise<CatAnswer<CatalogueList>>; asked: Listed | null; value: string[]; onPick: (brands: string[]) => void }) {
   const C = useA().catalogue;
   const shown = asked ?? listedOf(use(first));
   const brands = shown.list?.brands ?? [];
   if (shown.only || !brands.length) return null;
-  return (
-    <select className="cat-brand" aria-label={C.brand} value={value} onChange={(e) => onPick(e.target.value)}>
-      <option value="">{C.brandAll}</option>
-      {brands.map((b) => (
-        <option key={b} value={b}>
-          {b}
-        </option>
-      ))}
-    </select>
-  );
+  return <MultiPop name={C.brand} label={C.brand} all={C.brandAll} picked={value} options={brands.map((b) => ({ id: b, name: b }))} onChange={onPick} className="cat-brand" />;
 }
 
 /** «Продано за 30 дн.»: of what a search found, or of the whole list. */
@@ -303,7 +302,7 @@ function Listing({
   const C = A.catalogue;
   const { list, fail: listFail, only } = asked ?? (searching ? NOTHING : listedOf(use(first)));
   const rows: CatItem[] = searching ? (found?.items ?? []) : only ? [] : (list?.items ?? []);
-  const filtered = !!(filter.brand || filter.stock);
+  const filtered = !!(filter.brands.length || filter.stock);
 
   // the line under the filters: what is happening, or why nothing is shown; empty, it is not shown
   let status = "";

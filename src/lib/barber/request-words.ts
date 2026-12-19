@@ -183,3 +183,21 @@ export function isRequestWhat(x: unknown): x is RequestWhat {
   const k = (x as { kind?: unknown })?.kind;
   return k === "time_off" || k === "special" || k === "hours" || k === "price";
 }
+
+/* ---------- «Запросы»' filter ---------- */
+
+/** The kind chips over «Запросы»: what a barber asks for, in the words a salon uses. */
+export const REQUEST_KINDS = ["off", "break", "special", "hours", "price"] as const;
+export type RequestKind = (typeof REQUEST_KINDS)[number];
+
+/** A request's chip: a break is a time_off of its own kind; vacation and sick days are «off». */
+export const requestKind = (w: RequestWhat): RequestKind => (w.kind === "time_off" ? (w.offKind === "block" ? "break" : "off") : w.kind);
+
+/**
+ * What «Запросы» shows for the barbers and the kinds picked: any of each
+ * (Dim, 19.12.2026: every filter takes several), none picked is every one;
+ * a barber and a kind together.
+ */
+export function requestsPicked<T extends { staffId: string; what: RequestWhat }>(rows: readonly T[], staffIds: readonly string[], kinds: readonly RequestKind[]): T[] {
+  return rows.filter((r) => (!staffIds.length || staffIds.includes(r.staffId)) && (!kinds.length || kinds.includes(requestKind(r.what))));
+}
