@@ -238,6 +238,15 @@ test.describe("invoices", () => {
     await expect(card).toContainText(who);
     await expect(card.locator(".inv-st")).toHaveText(cap(I.status.issued));
     await expect(card.locator("small")).toContainText(`${I.lcols.due}: `);
+    // a second chip adds its status, any of them (Dim 19.12); tapped again it goes; «Все» is pressed only with none
+    const chip = (c: string) => chips.getByRole("button", { name: new RegExp(`^${c} · `) });
+    await chip(I.chips.draft).click();
+    await expect(chip(I.chips.draft)).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(I.chips.unpaid)).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(I.chips[""])).toHaveAttribute("aria-pressed", "false");
+    await chip(I.chips.draft).click();
+    await expect(chip(I.chips.draft)).toHaveAttribute("aria-pressed", "false");
+    await expect(chip(I.chips.unpaid)).toHaveAttribute("aria-pressed", "true");
     // the rest of the filters in a sheet behind the funnel alone: no word on it, «Фильтры» its name and tooltip, the field's
     // 56px square; nothing set there yet (the status is a chip), so no badge (Dim's review of board 18)
     const funnel = page.getByRole("button", { name: I.filterBtn(0), exact: true });
@@ -246,7 +255,8 @@ test.describe("invoices", () => {
     expect(await funnel.evaluate((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height].map(Math.round))).toEqual([56, 56]);
     await funnel.click();
     const filters = page.getByRole("dialog", { name: I.filterBtn(0) });
-    await expect(filters.getByRole("combobox", { name: I.statusLabel })).toHaveValue("unpaid");
+    // the statuses as ticks, «Ждут оплаты» ticked from its chip
+    await expect(filters.getByRole("group", { name: I.statusLabel }).getByRole("checkbox", { name: I.filters.unpaid, exact: true })).toBeChecked();
     await expect(filters.getByRole("combobox", { name: I.period })).toBeVisible();
     await expectNoSideScroll(page);
     await shot(page, "list-filters");
@@ -541,7 +551,8 @@ test.describe("invoices", () => {
       await page.locator(".iv-stat.is-late:visible").click();
       await page.waitForURL(/\/admin\/invoices\?status=overdue$/);
       await hydrated(page);
-      await expect(page.getByRole("combobox", { name: I.statusLabel })).toHaveValue("overdue");
+      // the status menu says it: «Статус: Просроченные»
+      await expect(page.getByRole("button", { name: `${I.statusLabel}: ${I.filters.overdue}`, exact: true })).toBeVisible();
 
       // the two old tab addresses lead to where their content went
       await page.goto("/admin/invoices/month?m=2026-10");
@@ -851,21 +862,38 @@ test.describe("invoices", () => {
       const table = page.locator(".inv-table:visible");
       const rows = table.locator("tbody tr");
       const pills = table.locator("tbody .inv-st");
-      const status = page.getByRole("combobox", { name: I.statusLabel });
+      // the status: a menu of ticks, any number (Dim 19.12); its button says «Все счета», the one picked, or «Статус: 2»
+      const status = page.locator(".iv-tools:visible .iv-mp .mp-btn");
+      const menu = page.getByRole("menu", { name: I.statusLabel });
+      const tick = (key: string) => menu.getByRole("menuitemcheckbox", { name: I.filters[key], exact: true });
       await expect(rows.first()).toBeVisible();
       await expectNoSideScroll(page);
       await wideShot(page, "list");
 
-      /* ---- the status select ---- */
-      await expect(status.locator("option")).toHaveText([I.filters[""], I.filters.draft, I.filters.unpaid, I.filters.issued, I.filters.overdue, I.filters.paid, I.filters.credited]);
-      await status.selectOption("draft");
+      /* ---- the status menu ---- */
+      await expect(status).toHaveText(I.filters[""]);
+      await status.click();
+      await expect(menu.getByRole("menuitemcheckbox")).toHaveText([I.filters.draft, I.filters.unpaid, I.filters.issued, I.filters.overdue, I.filters.paid, I.filters.credited]);
+      await tick("draft").click();
+      await expect(tick("draft")).toHaveAttribute("aria-checked", "true");
+      await expect(status).toHaveText(I.filters.draft);
       await expect(pills.first()).toBeVisible();
       for (const text of await pills.allInnerTexts()) expect(text).toBe(cap(I.status.draft));
-      await status.selectOption("issued");
+      // a second tick: either one
+      await tick("issued").click();
+      await expect(status).toHaveText(`${I.statusLabel}: 2`);
+      await expect(pills.first()).toBeVisible();
+      for (const text of await pills.allInnerTexts()) expect([cap(I.status.draft), cap(I.status.issued)]).toContain(text);
+      // the drafts off again: the issued ones alone
+      await tick("draft").click();
+      await expect(status).toHaveText(I.filters.issued);
       await expect(pills.first()).toBeVisible();
       for (const text of await pills.allInnerTexts()) expect(text).toBe(cap(I.status.issued));
       // credited: the invoice and the credit invoice that took it back, both the new receiver's
-      await status.selectOption("credited");
+      await tick("issued").click();
+      await tick("credited").click();
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
       await page.getByRole("searchbox", { name: I.search }).fill("Habe");
       await expect(pills).toHaveText([cap(I.status.credit), cap(I.status.credited)]);
       await expect(page.locator(".iv-count:visible")).toHaveText(I.countLine(1, 2, 2));
@@ -902,7 +930,11 @@ test.describe("invoices", () => {
       await download.delete();
 
       /* ---- every column sorts; a click again turns it round ---- */
-      await status.selectOption("");
+      // «Сбросить» at the menu's foot: every status again
+      await status.click();
+      await menu.getByRole("menuitem", { name: A.listBar.clear }).click();
+      await expect(status).toHaveText(I.filters[""]);
+      await page.keyboard.press("Escape");
       await page.getByRole("searchbox", { name: I.search }).fill("");
       const head = (name: string) => table.locator("thead th", { hasText: name });
       // as it opens: the newest date first

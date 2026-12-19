@@ -3,14 +3,19 @@
 /**
  * «Счета», the list, to its design board: the bar with «+ Новый счёт»,
  * «Сводка по выбранным счетам» and «Инструменты»; the toolbar (search,
- * status, period and dates); the count; one table whose every column sorts
- * and whose rows open the invoice; the foot with the rows a page.
+ * the status as a menu of ticks, period and dates); the count; one table
+ * whose every column sorts and whose rows open the invoice; the foot with
+ * the rows a page.
  *
  * A phone (round 21, board 7): «+» and «⋯» in the page's bar (IvTop), the
  * search beside the funnel (the status and the period, in a sheet; «Фильтры ·
  * N» its name, N a badge on it), the status again as three chips with their
  * counts, the invoices as cards.
  * A wide screen keeps the toolbar in one row from 1200px.
+ *
+ * The status takes any number of its values (Dim, 19.12.2026): an invoice
+ * that is any of them, none ticked is every invoice. The chips toggle and
+ * «Все» clears; each chip's count is what it alone would show.
  *
  * The rows come whole with the page; filtering, sorting and paging are
  * src/lib/billing/list.ts, here in the browser. «Сводка» sums the rows that
@@ -20,12 +25,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { filterRows, nextSort, pageOf, PAGE_SIZES, sortRows, STATUS_FILTERS, summaryOf, type ListQuery, type ListRow, type SortKey, type StatusFilter, type Sum } from "@/lib/billing/list";
+import { filterRows, isStatusFilter, nextSort, pageOf, PAGE_SIZES, sortRows, STATUS_FILTERS, summaryOf, type ListQuery, type ListRow, type SortKey, type StatusFilter, type Sum } from "@/lib/billing/list";
 import { euroText } from "@/lib/money";
 import { NextIcon, PlusIcon, PrevIcon } from "../../icons";
 import { FilterButton } from "../report-bar";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
+import { MultiPop, TickList, toggled, type PickOption } from "../multi-pick";
 import { Sheet } from "../sheet";
 import { dmy, INV_ROOT, SortArrow, StatusTag, ToolIcon } from "./common";
 import { Dialog, downloadPost, Field, IvTop, MenuButton, Period, type PeriodValue } from "./ui";
@@ -33,14 +39,14 @@ import { Dialog, downloadPost, Field, IvTop, MenuButton, Period, type PeriodValu
 // «Референц-номер» after the number, as Isolta's list has «Референц-номер для оплаты»
 const COLS: { key: SortKey; num?: boolean }[] = [{ key: "status" }, { key: "receiver" }, { key: "number", num: true }, { key: "reference", num: true }, { key: "date" }, { key: "due" }, { key: "net", num: true }, { key: "gross", num: true }];
 /** a phone's status chips (the board): all, drafts, awaiting payment; the other statuses are in «Фильтры» */
-const CHIPS: readonly StatusFilter[] = ["", "draft", "unpaid"];
+const CHIPS: readonly ("" | StatusFilter)[] = ["", "draft", "unpaid"];
 
 export function InvoiceList({ rows, today, initial, canNew = true, embedded = false }: { rows: ListRow[]; today: string; initial: ListQuery; canNew?: boolean; embedded?: boolean }) {
   const A = useA();
   const router = useRouter();
   const frame = useFrame();
   const [q, setQ] = useState(initial.q);
-  const [status, setStatus] = useState<StatusFilter>(initial.status);
+  const [statuses, setStatuses] = useState<StatusFilter[]>(initial.statuses);
   const [period, setPeriod] = useState<PeriodValue>({ gran: "month", from: initial.from, to: initial.to });
   const [sort, setSort] = useState(initial.sort);
   const [page, setPage] = useState(1);
@@ -49,7 +55,7 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
   const [busy, setBusy] = useState(false);
   const [filtering, setFiltering] = useState(false);
 
-  const asked = useMemo(() => ({ q, status, from: period.from, to: period.to, sort }), [q, status, period.from, period.to, sort]);
+  const asked = useMemo(() => ({ q, statuses, from: period.from, to: period.to, sort }), [q, statuses, period.from, period.to, sort]);
   const found = useMemo(() => sortRows(filterRows(rows, asked, today), asked.sort, today), [rows, asked, today]);
   const pg = pageOf(found, page, size);
   const C = A.inv.lcols;
@@ -57,25 +63,22 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
     set(v);
     setPage(1);
   };
-  // the chips' counts: what each would show with the search and the dates as they are
-  const counts = useMemo(() => new Map(CHIPS.map((c) => [c, filterRows(rows, { ...asked, status: c }, today).length])), [rows, asked, today]);
+  // the chips' counts: what each alone would show with the search and the dates as they are, whatever is ticked
+  const counts = useMemo(() => new Map(CHIPS.map((c) => [c, filterRows(rows, { ...asked, statuses: c ? [c] : [] }, today).length])), [rows, asked, today]);
   // «Фильтры · N»: what the sheet holds that the chips do not show
-  const inSheet = (CHIPS.includes(status) ? 0 : 1) + (period.from || period.to ? 1 : 0);
+  const inSheet = (statuses.some((s) => !CHIPS.includes(s)) ? 1 : 0) + (period.from || period.to ? 1 : 0);
   const resetSheet = () => {
-    first(setStatus)("");
+    first(setStatuses)([]);
     first(setPeriod)({ ...period, from: "", to: "" });
   };
-  const statusField = (
-    <Field label={A.inv.statusLabel} className="f-sel">
-      <select value={status} onChange={(e) => first(setStatus)(e.target.value as StatusFilter)}>
-        {STATUS_FILTERS.map((s) => (
-          <option key={s} value={s}>
-            {A.inv.filters[s]}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
+  const statusOptions: PickOption[] = STATUS_FILTERS.map((s) => ({ id: s, name: A.inv.filters[s] }));
+  const pickStatuses = first((ids: string[]) => setStatuses(ids.filter(isStatusFilter)));
+  /** A chip: its status on or off; «Все» clears them all. */
+  const chipOn = (c: "" | StatusFilter) => (c ? statuses.includes(c) : statuses.length === 0);
+  const tapChip = (c: "" | StatusFilter) => {
+    if (c) pickStatuses(toggled(statuses, c));
+    else if (statuses.length) pickStatuses([]);
+  };
   const exportItem = (close: () => void) => (
     <button
       type="button"
@@ -111,7 +114,13 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
           <input type="search" autoComplete="off" maxLength={120} aria-label={A.inv.search} value={q} onChange={(e) => first(setQ)(e.target.value)} />
         </Field>
         <div className="iv-tools-wide only-wide">
-          {statusField}
+          {/* a div, not the fields' label: the menu's button names itself («Статус: Просроченные») */}
+          <div className="iv-field f-sel iv-mp">
+            <span>{A.inv.statusLabel}</span>
+            <div>
+              <MultiPop name={A.inv.statusLabel} label={A.inv.statusLabel} all={A.inv.filters[""]} picked={statuses} options={statusOptions} onChange={pickStatuses} />
+            </div>
+          </div>
           <Period value={period} today={today} onChange={first(setPeriod)} />
         </div>
         {/* the funnel alone, «Фильтры · N» its name; N as a badge on it (Dim's review of board 18) */}
@@ -119,7 +128,7 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
       </div>
       <div className="iv-stchips only-narrow" role="group" aria-label={A.inv.statusLabel}>
         {CHIPS.map((c) => (
-          <button key={c || "all"} type="button" className="iv-stchip" aria-pressed={status === c} onClick={() => status !== c && first(setStatus)(c)}>
+          <button key={c || "all"} type="button" className="iv-stchip" aria-pressed={chipOn(c)} onClick={() => tapChip(c)}>
             {`${A.inv.chips[c]} · ${counts.get(c) ?? 0}`}
           </button>
         ))}
@@ -201,7 +210,7 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
           onClose={() => setFiltering(false)}
           bar={
             <>
-              <button type="button" className="iv-btn" disabled={!inSheet && !status} onClick={resetSheet}>
+              <button type="button" className="iv-btn" disabled={!inSheet && !statuses.length} onClick={resetSheet}>
                 {A.inv.resetFilters}
               </button>
               <button type="button" className="iv-btn is-main" onClick={() => setFiltering(false)}>
@@ -211,7 +220,8 @@ export function InvoiceList({ rows, today, initial, canNew = true, embedded = fa
           }
         >
           <div className="iv-fsheet">
-            {statusField}
+            {/* applied as it is ticked, as the period: «Показать: N» says how many already */}
+            <TickList legend={A.inv.statusLabel} picked={statuses} options={statusOptions} onChange={pickStatuses} />
             <Period value={period} today={today} onChange={first(setPeriod)} />
           </div>
         </Sheet>

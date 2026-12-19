@@ -86,7 +86,7 @@ describe("the reference in the list", () => {
     const row = rows.find((r) => r.number === one.number)!;
     expect(row.reference).toBe(referenceNumber(one.number));
     expect(rows.find((r) => r.id === draft)!.reference).toBe("");
-    const found = filterRows(rows, { q: row.reference, status: "", from: "", to: "" }, today);
+    const found = filterRows(rows, { q: row.reference, statuses: [], from: "", to: "" }, today);
     expect(found.map((r) => r.id)).toEqual([row.id]);
   });
 });

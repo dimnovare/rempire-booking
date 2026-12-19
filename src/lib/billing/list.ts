@@ -11,6 +11,7 @@
  * Money is integer cents, and every sum is a sum of the invoices' own
  * totals (src/lib/billing/invoices.ts keeps them): nothing is recalculated.
  */
+import { listParam } from "../list-param";
 
 /** A row's status as the list shows it. «overdue» is an issued invoice past its day; «credit» is a credit invoice itself. */
 export type ListStatus = "draft" | "issued" | "overdue" | "paid" | "credited" | "credit";
@@ -61,13 +62,17 @@ export function listStatus(inv: Pick<InvoiceLike, "status" | "kind" | "dueOn">, 
 /* ---------- the filter ---------- */
 
 /**
- * The status select: all, drafts, awaiting payment (issued, due or not: a
- * phone's third chip, round 21), issued and not due, overdue, paid, credited
- * (a credit invoice goes with what it credits).
+ * The status filter's choices: drafts, awaiting payment (issued, due or not:
+ * a phone's third chip, round 21), issued and not due, overdue, paid,
+ * credited (a credit invoice goes with what it credits). Any number of them
+ * (Dim, 19.12.2026): an invoice that is any of them; none is every invoice.
  */
-export const STATUS_FILTERS = ["", "draft", "unpaid", "issued", "overdue", "paid", "credited"] as const;
+export const STATUS_FILTERS = ["draft", "unpaid", "issued", "overdue", "paid", "credited"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 export const isStatusFilter = (v: unknown): v is StatusFilter => typeof v === "string" && (STATUS_FILTERS as readonly string[]).includes(v);
+
+/** Statuses from outside: a list, «overdue,issued» as the address has them, or one alone as an older link sends it; the known ones once each. */
+export const statusesOf = (v: unknown): StatusFilter[] => listParam(v).filter(isStatusFilter);
 
 export const SORT_KEYS = ["status", "receiver", "number", "reference", "date", "due", "net", "gross"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
@@ -82,16 +87,17 @@ export const isDay = (v: unknown): v is string => typeof v === "string" && DATE.
 
 export type ListQuery = {
   q: string;
-  status: StatusFilter;
+  /** the statuses picked, any of them; none is every invoice */
+  statuses: StatusFilter[];
   /** the invoice's date, both ends included; "" is open */
   from: string;
   to: string;
   sort: Sort;
 };
 
-export const EMPTY_QUERY: ListQuery = { q: "", status: "", from: "", to: "", sort: DEFAULT_SORT };
+export const EMPTY_QUERY: ListQuery = { q: "", statuses: [], from: "", to: "", sort: DEFAULT_SORT };
 
-/** A question from outside (the address, the export's body), with anything odd dropped. */
+/** A question from outside (the address, the export's body), with anything odd dropped. An older one's single `status` still reads. */
 export function listQueryOf(raw: unknown): ListQuery {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const s = (r.sort && typeof r.sort === "object" ? r.sort : {}) as Record<string, unknown>;
@@ -99,7 +105,7 @@ export function listQueryOf(raw: unknown): ListQuery {
   const dir = s.dir === "asc" || s.dir === "desc" ? s.dir : DEFAULT_SORT.dir;
   return {
     q: typeof r.q === "string" ? r.q.slice(0, 120) : "",
-    status: isStatusFilter(r.status) ? r.status : "",
+    statuses: statusesOf(r.statuses ?? r.status),
     from: isDay(r.from) ? r.from : "",
     to: isDay(r.to) ? r.to : "",
     sort: { key, dir },
@@ -111,17 +117,22 @@ const fold = (s: string) => s.toLocaleLowerCase();
 /** The day a row is filtered and sorted by: its date, and today for a draft. */
 const dayOf = (r: Pick<ListRow, "date">, today: string) => r.date || today;
 
-export function matchesStatus(status: ListStatus, f: StatusFilter): boolean {
-  if (!f) return true;
+/** One choice: «credited» takes its credit invoice too, «unpaid» is issued, due or not. */
+function isStatus(status: ListStatus, f: StatusFilter): boolean {
   if (f === "credited") return status === "credited" || status === "credit";
   if (f === "unpaid") return status === "issued" || status === "overdue";
   return status === f;
 }
 
-export function filterRows<R extends ListRow>(rows: readonly R[], f: Pick<ListQuery, "q" | "status" | "from" | "to">, today: string): R[] {
+/** A row's status against the statuses picked: any of them; none picked is every row. */
+export function matchesStatus(status: ListStatus, statuses: readonly StatusFilter[]): boolean {
+  return !statuses.length || statuses.some((f) => isStatus(status, f));
+}
+
+export function filterRows<R extends ListRow>(rows: readonly R[], f: Pick<ListQuery, "q" | "statuses" | "from" | "to">, today: string): R[] {
   const needle = fold(f.q.trim());
   return rows.filter((r) => {
-    if (!matchesStatus(r.status, f.status)) return false;
+    if (!matchesStatus(r.status, f.statuses)) return false;
     const day = dayOf(r, today);
     if (f.from && day < f.from) return false;
     if (f.to && day > f.to) return false;

@@ -1,7 +1,7 @@
 /**
  * POST /admin/invoices/export: «Счета» → «Инструменты» → «Экспорт счетов в
- * таблицу». The body is the list's own question as JSON (status, search,
- * dates, order: src/lib/billing/list.ts, listQueryOf); the answer is that
+ * таблицу». The body is the list's own question as JSON (the statuses,
+ * search, dates, order: src/lib/billing/list.ts, listQueryOf); the answer is that
  * list as an .xlsx file. A POST, not a link: what is searched for stays out
  * of addresses.
  *
