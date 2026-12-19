@@ -150,8 +150,8 @@ test.describe("the journal", () => {
       // the controls, left to right
       const buttons = bar(page).locator("button:visible");
       const names = await buttons.evaluateAll((els) => els.map((el) => (el.getAttribute("aria-label") || el.textContent || "").trim()));
-      // (no «Запись» from 900px: a free time under the mouse books, as the board's)
-      expect(names).toEqual([C.today, C.prev, C.next, C.sell, `${C.numbers}: € 0`, C.day, C.week, C.filter, C.scale, C.addStaffTitle, C.panel]);
+      // (no «Запись» from 900px: a free time under the mouse books, as the board's; «Барберы» says «Все барберы» with none ticked)
+      expect(names).toEqual([C.today, C.prev, C.next, C.sell, `${C.numbers}: € 0`, C.day, C.week, C.allBarbers, C.filter, C.scale, C.addStaffTitle, C.panel]);
       // every one 32px high, 12px / 500, with a 1px line
       const looks = await buttons.evaluateAll((els) =>
         els.map((el) => {
@@ -965,6 +965,66 @@ test.describe("the journal", () => {
       await bar(page).getByRole("menuitemcheckbox", { name: C.states.came }).click();
       await expect(came).toBeVisible();
       await expect(bar(page).getByRole("button", { name: C.filter, exact: true })).not.toHaveClass(/is-marked/);
+    });
+
+    test("«Барберы»: the barbers ticked are the day's only columns, side by side; the tab remembers; none ticked is everyone", async ({ page }) => {
+      // Dim's board, 19.12.2026: «pick 2–3 barbers, their columns side by side»; a day far ahead, nothing booked on it
+      const day = dayWhere(45, (names) => names.length >= 3 && names.length <= 4);
+      await open(page, day);
+      const all = working(day);
+      const [first, last] = [all[0], all[all.length - 1]];
+      const heads = cal(page).locator(".cal-head b");
+      await expect(heads).toHaveText(all.map((s) => s.name));
+
+      // with none ticked the button says «Все барберы»; its menu has every barber, none ticked
+      const pick = bar(page).locator(".mp-btn");
+      await expect(pick).toHaveText(C.allBarbers);
+      await expect(pick).not.toHaveClass(/is-set/);
+      await pick.click();
+      const menu = bar(page).getByRole("menu", { name: C.barbers });
+      const ticks = menu.getByRole("menuitemcheckbox");
+      await expect(ticks).toHaveText(DEMO.staff.map((s) => s.name));
+      for (const tick of await ticks.all()) await expect(tick).toHaveAttribute("aria-checked", "false");
+
+      // the last who works, then the first: their columns in the usual order, the menu still open
+      await menu.getByRole("menuitemcheckbox", { name: last.name }).click();
+      await expect(heads).toHaveText([last.name]);
+      await expect(pick).toHaveText(last.name);
+      await menu.getByRole("menuitemcheckbox", { name: first.name }).click();
+      await expect(heads).toHaveText([first.name, last.name]);
+      await expect(cal(page).locator(".cal-col")).toHaveCount(2);
+      await expect(menu.getByRole("menuitemcheckbox", { name: first.name })).toHaveAttribute("aria-checked", "true");
+      await expect(pick).toHaveText(`${C.barbers}: 2`);
+      await expect(pick).toHaveClass(/is-set/);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+
+      // kept for the tab: another day and back, and a reload
+      await bar(page).getByRole("button", { name: C.next, exact: true }).click();
+      await page.waitForURL((u) => u.searchParams.get("d") === plusDays(day, 1));
+      await expect(bar(page).locator(".mp-btn")).toHaveText(`${C.barbers}: 2`);
+      await bar(page).getByRole("button", { name: C.prev, exact: true }).click();
+      await page.waitForURL((u) => u.searchParams.get("d") === day);
+      await expect(heads).toHaveText([first.name, last.name]);
+      await page.reload();
+      await hydrated(page);
+      await expect(heads).toHaveText([first.name, last.name]);
+
+      // a week stays one barber's: no «Барберы» there
+      await bar(page).getByRole("button", { name: C.week, exact: true }).click();
+      await bar(page).getByRole("menu", { name: C.weekOf }).getByRole("menuitemradio", { name: first.name }).click();
+      await page.waitForURL((u) => u.searchParams.get("v") === "week");
+      await expect(bar(page).locator(".mp-btn")).toHaveCount(0);
+      await expect(cal(page).locator(".cal-head")).toHaveCount(7);
+      await bar(page).getByRole("button", { name: C.day, exact: true }).click();
+      await page.waitForURL((u) => u.searchParams.get("v") === null);
+      await expect(heads).toHaveText([first.name, last.name]);
+
+      // «Сбросить»: everyone again
+      await bar(page).locator(".mp-btn").click();
+      await bar(page).getByRole("menu", { name: C.barbers }).getByRole("menuitem", { name: A.listBar.clear, exact: true }).click();
+      await expect(heads).toHaveText(all.map((s) => s.name));
+      await expect(bar(page).locator(".mp-btn")).toHaveText(C.allBarbers);
     });
 
     test("the scale: three stops change the pixels a minute, and the tab remembers", async ({ page }) => {

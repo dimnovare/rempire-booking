@@ -144,7 +144,9 @@ export const ru = {
     prev: "Назад",
     next: "Вперёд",
     pickDate: "Выбрать дату",
-    allBarbers: "Все",
+    // «Барберы» on the bar from 900px: which barbers' columns a day shows (Dim, 19.12.2026); none ticked is everyone
+    barbers: "Барберы",
+    allBarbers: "Все барберы",
     noStaff: "Нет барберов. Добавьте их в разделе «Барберы».",
     closed: "Выходной",
     visits: (n: number) => `${n} ${plural(n, "запись", "записи", "записей")}`,

@@ -77,6 +77,23 @@ describe("who gets a column on a day", () => {
     expect(await names(TUE)).toEqual(["Jevgeni Hair", "Slava Krasytel", "Renat Gayanov"]);
   });
 
+  it("«Барберы» ticked (Dim, 19.12.2026): only their columns, in the usual order; none ticked is everyone", async () => {
+    const cal = await loadCalendar(query, demo.business, TUE, 1);
+    const named = (ids: string[]) => ids.map((id) => cal.staff.find((s) => s.id === id)?.name);
+    // two of the three who work, ticked in another order: side by side in the list's order
+    expect(named(dayStaff(cal, TUE, [demo.staff.renat, demo.staff.jevgeni]))).toEqual(["Jevgeni Hair", "Renat Gayanov"]);
+    expect(named(dayStaff(cal, TUE, []))).toEqual(["Jevgeni Hair", "Slava Krasytel", "Renat Gayanov"]);
+    // one ticked who is off that day has no column; ticked alone, the day has none (the grid's empty day)
+    expect(named(dayStaff(cal, TUE, [demo.staff.valentin, demo.staff.slava]))).toEqual(["Slava Krasytel"]);
+    expect(dayStaff(cal, TUE, [demo.staff.valentin])).toEqual([]);
+    // an id of nobody is dropped
+    expect(named(dayStaff(cal, TUE, ["nope", demo.staff.slava]))).toEqual(["Slava Krasytel"]);
+    // a visit on his day off gives him a column: ticked, he is shown
+    await book("valentin", TUE, "12:00");
+    const again = await loadCalendar(query, demo.business, TUE, 1);
+    expect(dayStaff(again, TUE, [demo.staff.valentin])).toEqual([demo.staff.valentin]);
+  });
+
   it("a barber who no longer works has a column only for a visit", async () => {
     await book("jevgeni", TUE, "12:00");
     for (const who of ["jevgeni", "slava"]) {
