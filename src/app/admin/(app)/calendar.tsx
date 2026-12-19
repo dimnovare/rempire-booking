@@ -517,7 +517,15 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
 
       <div className="cal-body">
         {!cols.length ? (
-          data.staff.length > 0 && view === "day" ? (
+          view === "day" && wide && barbers.length > 0 && dayStaff(data, date).length > 0 ? (
+            // the barbers ticked in «Барберы» are all off this day, while others work: say so, not «no hours»
+            <div className="jr-empty">
+              <h2>{A.cal.pickedOff}</h2>
+              <button type="button" className="jr-empty-btn is-main" onClick={() => setBarbersRaw("")}>
+                {A.cal.showAll}
+              </button>
+            </div>
+          ) : data.staff.length > 0 && view === "day" ? (
             // nobody works this day and nobody is booked
             <DayOff staff={addableStaff(data, date)} date={date} dayText={dayText} longDay={longDay(date)} may={hours} onSaid={say} />
           ) : (

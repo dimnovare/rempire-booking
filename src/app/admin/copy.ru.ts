@@ -147,6 +147,9 @@ export const ru = {
     // «Барберы» on the bar from 900px: which barbers' columns a day shows (Dim, 19.12.2026); none ticked is everyone
     barbers: "Барберы",
     allBarbers: "Все барберы",
+    /** «Барберы» ticked, and none of them works that day while others do */
+    pickedOff: "Отмеченные барберы в этот день не работают",
+    showAll: "Показать всех",
     noStaff: "Нет барберов. Добавьте их в разделе «Барберы».",
     closed: "Выходной",
     visits: (n: number) => `${n} ${plural(n, "запись", "записи", "записей")}`,

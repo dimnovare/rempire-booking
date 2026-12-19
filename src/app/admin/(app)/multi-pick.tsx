@@ -88,7 +88,7 @@ export function MultiPop({
       <Pop
         kind="menu"
         name={name}
-        label={word === all ? undefined : `${name}: ${word}`}
+        label={word === all ? undefined : word.startsWith(`${name}:`) ? word : `${name}: ${word}`}
         place={place}
         className={`mp-btn${picked.length > 0 ? " is-set" : ""}${className ? ` ${className}` : ""}`}
         button={

@@ -132,6 +132,8 @@ export const et: typeof ru = {
     pickDate: "Vali kuupäev",
     barbers: "Barberid",
     allBarbers: "Kõik barberid",
+    pickedOff: "Valitud barberid sel päeval ei tööta",
+    showAll: "Näita kõiki",
     noStaff: "Barbereid ei ole. Lisage nad jaotises «Barberid».",
     closed: "Puhkepäev",
     visits: (n: number) => `${n} ${pl(n, "broneering", "broneeringut")}`,

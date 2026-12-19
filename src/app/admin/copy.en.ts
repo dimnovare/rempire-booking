@@ -132,6 +132,8 @@ export const en: typeof ru = {
     pickDate: "Pick a date",
     barbers: "Barbers",
     allBarbers: "All barbers",
+    pickedOff: "The barbers you ticked do not work this day",
+    showAll: "Show everyone",
     noStaff: "No barbers yet. Add them under «Barbers».",
     closed: "Day off",
     visits: (n: number) => `${n} ${pl(n, "visit", "visits")}`,
