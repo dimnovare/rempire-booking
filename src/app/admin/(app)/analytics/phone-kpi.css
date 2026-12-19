@@ -43,5 +43,7 @@
 .pk-row small { font-size: 12px; line-height: 16px; color: #5f6475; }
 
 .pk-list { display: flex; flex-direction: column; }
-.pk-list button { min-height: 48px; padding: 0 4px; border: 0; border-bottom: 1px solid #eceef3; background: none; color: #22222e; font: 500 15px/20px var(--body); text-align: left; cursor: pointer; }
+/* the staff sheet: a row ticks a barber (Dim, 19.12.2026, any number), its tick at the right */
+.pk-list button { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; border: 0; border-bottom: 1px solid #eceef3; background: none; color: #22222e; font: 500 15px/20px var(--body); text-align: left; cursor: pointer; }
 .pk-list button[aria-pressed="true"] { font-weight: 700; box-shadow: inset 3px 0 0 var(--lime-line); padding-left: 12px; }
+.pk-list button > svg { flex: none; color: #22222e; }

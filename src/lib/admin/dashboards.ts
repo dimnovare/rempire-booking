@@ -60,7 +60,8 @@
  *
  * **Whose** (src/lib/auth/rights.ts): «Основные показатели» needs its right
  * and counts only the barbers whose column the login sees in the journal
- * (journal.staff), narrowed to the one picked in «Фильтры»; the names
+ * (journal.staff), narrowed to the ones ticked in «Фильтры» (any number,
+ * their figures added up: Dim, 19.12.2026); the names
  * behind a card also only the clients it is shown (clients.show). «Визиты»
  * needs its right and lists exactly what «Записи» would show the login (its
  * scope, records.ts recordWhere): the columns it sees, nothing before its
@@ -71,6 +72,7 @@ import { can, maskPhone, seenStaff, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { L10n } from "../catalog";
 import type { Querier } from "../db";
+import { listParam } from "../list-param";
 import { mergeIntervals, subtractIntervals, workWindows, type HoursRow, type Interval } from "../slots";
 import { addDays, isLocalDate, startOfDay, todayIn } from "../tz";
 import { calendarFor, calendarMay, loadVisitData } from "./calendar";
@@ -157,25 +159,38 @@ export const CHANGE_MIN_VISITS = 10;
 /** Are the changes worth showing: did the period before have at least CHANGE_MIN_VISITS visits? */
 export const changesShown = (prevVisits: number): boolean => prevVisits >= CHANGE_MIN_VISITS;
 
+/** Barbers one «Фильтры» may tick, at most. */
+export const KPI_STAFF_MAX = 50;
+
+/**
+ * The barbers a question ticks (Dim, 19.12.2026: every filter takes any
+ * number of its values): a list of ids, each once, only real ids, at most
+ * KPI_STAFF_MAX. An older caller's single id, or the address's «a,b»,
+ * reads the same way.
+ */
+export const staffPick = (v: unknown): string[] => listParam(v, KPI_STAFF_MAX).filter(isUuid);
+
 /**
  * Whose figures: the barbers the login sees in the journal, narrowed to the
- * one picked. Null: everyone's. An empty list: nobody's (a barber the login
- * does not see is nobody, as in «Записи»).
+ * ones picked (any of them: their figures add up). Null: everyone's. A
+ * barber the login does not see is dropped from the pick; a pick of none
+ * it sees is nobody's (an empty list), as in «Записи».
  */
-export function staffScope(who: Holder | undefined, picked: string | null): string[] | null {
+export function staffScope(who: Holder | undefined, picked: readonly string[]): string[] | null {
   const seen = who ? seenStaff(who) : "all";
-  if (picked) return seen === "all" || seen.includes(picked) ? [picked] : [];
+  if (picked.length) return seen === "all" ? [...picked] : picked.filter((id) => seen.includes(id));
   return seen === "all" ? null : [...seen];
 }
 
 /* ---------- «Основные показатели» ---------- */
 
 /**
- * What the page asks: the period and the barber of «Фильтры». `compare`
- * «month»: a whole calendar month is compared with the whole month before
- * it (the phone's «Отчёты», «к октябрю»), not with the same number of days.
+ * What the page asks: the period and the barbers of «Фильтры» (`staffIds`:
+ * a list, read by staffPick; none is everyone). `compare` «month»: a whole
+ * calendar month is compared with the whole month before it (the phone's
+ * «Отчёты», «к октябрю»), not with the same number of days.
  */
-export type KpiQuery = { from?: unknown; to?: unknown; staffId?: unknown; compare?: unknown };
+export type KpiQuery = { from?: unknown; to?: unknown; staffIds?: unknown; compare?: unknown };
 
 export type SalesDay = { date: string; servicesCents: number; goodsCents: number };
 export type VisitorsDay = { date: string; fresh: number; regular: number };
@@ -185,8 +200,8 @@ export type FillDay = { date: string; shiftMin: number; busyMin: number; noShowM
 export type KpiReport = {
   period: Period;
   prev: Period;
-  /** the barber picked in «Фильтры», as applied; null: all the login sees */
-  staffId: string | null;
+  /** the barbers ticked in «Фильтры», as applied (the ones the login sees); none: all it sees */
+  staffIds: string[];
   /** the period before had CHANGE_MIN_VISITS visits or more: the pages show the changes */
   compared: boolean;
   sales: {
@@ -411,9 +426,10 @@ export async function kpiReport(q: Querier, business: Business, raw: KpiQuery, w
   if (who && !can(who, "reports.dashboard")) return null;
   const period = cleanPeriod(raw?.from, raw?.to, todayIn(business.timezone, now));
   const prev = raw?.compare === "month" && wholeMonth(period) ? previousMonth(period) : previousPeriod(period);
-  const asked = raw?.staffId;
-  const picked = isUuid(asked) ? asked : null;
-  const staff = staffScope(who, picked);
+  const asked = staffPick(raw?.staffIds);
+  const staff = staffScope(who, asked);
+  // the ticks as applied: the barbers asked that the login sees
+  const picked = asked.length ? (staff ?? []) : [];
   const [rows, goods, work, lostCur, lostPrev] = await Promise.all([
     loadVisitRows(q, business, prev.from, period.to, staff),
     loadGoods(q, business, prev.from, period.to, staff),
@@ -442,7 +458,7 @@ export async function kpiReport(q: Querier, business: Business, raw: KpiQuery, w
   return {
     period,
     prev,
-    staffId: picked,
+    staffIds: picked,
     compared: changesShown(b.visits),
     sales: {
       total: figure(a.servicesCents + a.goodsCents, b.servicesCents + b.goodsCents),
@@ -500,8 +516,7 @@ export async function kpiClients(q: Querier, business: Business, raw: KpiQuery &
   if (!kind) return null;
   const tz = business.timezone;
   const period = cleanPeriod(raw?.from, raw?.to, todayIn(tz, now));
-  const asked = raw?.staffId;
-  const staff = staffScope(who, isUuid(asked) ? asked : null);
+  const staff = staffScope(who, staffPick(raw?.staffIds));
   const params: unknown[] = [business.id];
   const p = (v: unknown) => {
     params.push(v);

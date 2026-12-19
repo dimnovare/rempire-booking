@@ -144,12 +144,29 @@ describe("the phone's figures", () => {
     const week = (await phoneKpi(query, demo.business, { per: "week", at: "2026-11-12" }, undefined, NOW))!;
     expect(week.period).toEqual({ from: "2026-11-09", to: "2026-11-15" });
     expect(week.revenue.cur).toBe(2500);
-    const jevOnly = (await phoneKpi(query, demo.business, { per: "month", at: "2026-11", staffId: jev }, undefined, NOW))!;
-    expect(jevOnly.staffId).toBe(jev);
+    const jevOnly = (await phoneKpi(query, demo.business, { per: "month", at: "2026-11", staffIds: [jev] }, undefined, NOW))!;
+    expect(jevOnly.staffIds).toEqual([jev]);
     expect(jevOnly.revenue).toEqual({ cur: 0, prev: 4000, change: -100 });
     expect(jevOnly.cancelled).toBe(1);
     expect(jevOnly.lit).toBe(-1);
     // a kind of period it does not know is a month
     expect((await phoneKpi(query, demo.business, { per: "year" }, undefined, NOW))!.per).toBe("month");
+  });
+
+  it("several barbers ticked (Dim, 19.12.2026): their figures add up, a day's bars too", async () => {
+    await fixture();
+    const both = (await phoneKpi(query, demo.business, { per: "month", at: "2026-11", staffIds: [val, jev] }, undefined, NOW))!;
+    expect(both.staffIds).toEqual([val, jev]);
+    // the same as everyone: the two are the only ones with visits
+    expect(both.revenue).toEqual({ cur: 5500, prev: 5000, change: 10 });
+    expect(both.records).toBe(4);
+    expect(both.cancelled).toBe(1);
+    // nothing ticked is everyone
+    expect((await phoneKpi(query, demo.business, { per: "month", at: "2026-11", staffIds: [] }, undefined, NOW))!.revenue.cur).toBe(5500);
+    // a day: its week's bars are the ticked barbers' too
+    const day = (await phoneKpi(query, demo.business, { per: "day", at: "2026-11-10", staffIds: [jev] }, undefined, NOW))!;
+    expect(day.bars.map((b) => b.cents)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    // an older caller's single id still reads as one barber
+    expect((await phoneKpi(query, demo.business, { per: "month", at: "2026-11", staffIds: val }, undefined, NOW))!.revenue.cur).toBe(5500);
   });
 });

@@ -8,7 +8,8 @@
  *
  *   head      the title and the period: a day, a month, or «С – По»;
  *   segments  День · Неделя · Месяц · Период;
- *   staff     «Все сотрудники» or one barber, in a sheet;
+ *   staff     «Все сотрудники», or any barbers ticked in a sheet (Dim,
+ *             19.12.2026), their figures added up; «Показать» applies them;
  *   revenue   the sum, its change against the period before, seven bars;
  *   rows      Клиенты / Средний чек, Записи / Онлайн, Не пришли /
  *             Отменили, Товары / Продано барберами, Загрузка.
@@ -19,15 +20,16 @@
 import { useState } from "react";
 import type { PhoneKpi, PhonePer } from "@/lib/admin/phone-kpi";
 import { cap } from "../../copy.shared";
-import { CaretIcon, NextIcon } from "../../icons";
+import { CaretIcon, NextIcon, TickIcon } from "../../icons";
 import { useA } from "../../lang";
 import { useFrame } from "../frame";
+import { pickedWord, toggled } from "../multi-pick";
 import { Sheet } from "../sheet";
 import { phoneKpiAction } from "./actions";
 import "./phone-kpi.css";
 
 const PERS: readonly PhonePer[] = ["day", "week", "month", "range"];
-type Query = { per: PhonePer; at: string; to: string; staffId: string | null };
+type Query = { per: PhonePer; at: string; to: string; staffIds: string[] };
 
 const noon = (date: string) => new Date(`${date}T12:00:00Z`);
 const fmt = (intl: string, date: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(intl, { timeZone: "UTC", ...o }).format(noon(date));
@@ -41,7 +43,9 @@ export function PhoneKpiView({ initial, staff, today }: { initial: PhoneKpi; sta
   const K = A.kpiPhone;
   const frame = useFrame();
   const [data, setData] = useState(initial);
-  const [q, setQ] = useState<Query>({ per: initial.per, at: initial.period.from, to: initial.period.to, staffId: initial.staffId });
+  const [q, setQ] = useState<Query>({ per: initial.per, at: initial.period.from, to: initial.period.to, staffIds: initial.staffIds });
+  // the staff sheet's ticks, until «Показать»
+  const [ticks, setTicks] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<"staff" | "range" | null>(null);
   const [range, setRange] = useState({ from: initial.period.from, to: initial.period.to });
@@ -50,7 +54,7 @@ export function PhoneKpiView({ initial, staff, today }: { initial: PhoneKpi; sta
     setQ(next);
     setBusy(true);
     try {
-      const r = await phoneKpiAction({ per: next.per, at: next.at, to: next.to, staffId: next.staffId });
+      const r = await phoneKpiAction({ per: next.per, at: next.at, to: next.to, staffIds: next.staffIds });
       if (r) setData(r);
       else frame.say(K.failed, true);
     } catch {
@@ -92,7 +96,8 @@ export function PhoneKpiView({ initial, staff, today }: { initial: PhoneKpi; sta
   const change = data.compared ? data.revenue.change : null;
   const days = Array.from({ length: 7 }, (_, i) => fmt(A.intl, addDay(MONDAY, i), { weekday: "short" }).replace(".", ""));
   const top = Math.max(1, ...data.bars.map((b) => b.cents));
-  const who = q.staffId ? (staff.find((s) => s.id === q.staffId)?.name ?? K.allStaff) : K.allStaff;
+  // «Все сотрудники», the one barber's name, or «Сотрудники: 2»
+  const who = pickedWord(A.dash.staff, K.allStaff, q.staffIds, staff);
 
   return (
     <div className="pk" aria-busy={busy}>
@@ -132,7 +137,14 @@ export function PhoneKpiView({ initial, staff, today }: { initial: PhoneKpi; sta
         ))}
       </div>
 
-      <button type="button" className="pk-staff" onClick={() => setSheet("staff")}>
+      <button
+        type="button"
+        className="pk-staff"
+        onClick={() => {
+          setTicks(q.staffIds);
+          setSheet("staff");
+        }}
+      >
         <span className="txt">
           <small>{K.staff}</small>
           <b>{who}</b>
@@ -174,19 +186,32 @@ export function PhoneKpiView({ initial, staff, today }: { initial: PhoneKpi; sta
       </dl>
 
       {sheet === "staff" && (
-        <Sheet title={K.staff} onClose={() => setSheet(null)}>
+        <Sheet
+          title={K.staff}
+          onClose={() => setSheet(null)}
+          bar={
+            <button
+              type="button"
+              className="adm-btn adm-btn-lime"
+              onClick={() => {
+                setSheet(null);
+                // the same barbers in another order are the same figures
+                if ([...ticks].sort().join() !== [...q.staffIds].sort().join()) void load({ ...q, per: data.per, at: P.from, to: P.to, staffIds: ticks });
+              }}
+            >
+              {K.show}
+            </button>
+          }
+        >
+          {/* a row ticks a barber or takes him off; «Все сотрудники» takes every tick off (none is everyone) */}
           <div className="pk-list" role="group" aria-label={K.staff}>
-            {[{ id: null, name: K.allStaff }, ...staff].map((s) => (
-              <button
-                key={s.id ?? "all"}
-                type="button"
-                aria-pressed={q.staffId === s.id}
-                onClick={() => {
-                  setSheet(null);
-                  if (q.staffId !== s.id) void load({ ...q, per: data.per, at: P.from, to: P.to, staffId: s.id });
-                }}
-              >
-                {s.name}
+            <button type="button" aria-pressed={ticks.length === 0} onClick={() => setTicks([])}>
+              {K.allStaff}
+            </button>
+            {staff.map((s) => (
+              <button key={s.id} type="button" aria-pressed={ticks.includes(s.id)} onClick={() => setTicks(toggled(ticks, s.id))}>
+                <span>{s.name}</span>
+                {ticks.includes(s.id) && <TickIcon size={16} />}
               </button>
             ))}
           </div>

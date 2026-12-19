@@ -11,6 +11,7 @@ import {
   changesShown,
   cleanPeriod,
   dashVisitForSheet,
+  KPI_STAFF_MAX,
   kpiClients,
   kpiReport,
   listDashVisits,
@@ -18,6 +19,7 @@ import {
   LOST_DAYS,
   periodDays,
   previousPeriod,
+  staffPick,
 } from "@/lib/admin/dashboards";
 import { phoneKpi } from "@/lib/admin/phone-kpi";
 import type { Holder } from "@/lib/auth/rights";
@@ -279,7 +281,7 @@ describe("«Заполненность»", () => {
     await visit(val, g, "2026-11-13", "10:00", 30, "booked", 2000);
     // another barber's day is not in Valentin's figures
     await visit(jev, g, "2026-11-14", "10:00", 300, "done", 9000);
-    const r = await report({ from: "2026-11-14", to: "2026-11-14", staffId: val });
+    const r = await report({ from: "2026-11-14", to: "2026-11-14", staffIds: [val] });
     expect(r.prev).toEqual({ from: "2026-11-13", to: "2026-11-13" });
     // 480 minutes less the 120 blocked: 360; busy 120 (33.3 %), no-show 60 (16.7 %), the cancelled one nothing
     expect(r.fill.days).toEqual([{ date: "2026-11-14", shiftMin: 360, busyMin: 120, noShowMin: 60, busyPct: 33.3, noShowPct: 16.7 }]);
@@ -292,7 +294,7 @@ describe("«Заполненность»", () => {
     await query("insert into staff_day_overrides (staff_id, day, intervals) values ($1, '2026-11-15', '[]'::jsonb), ($1, '2026-11-16', $2::jsonb) on conflict (staff_id, day) do update set intervals = excluded.intervals", [val, JSON.stringify([["10:00", "11:00"]])]);
     const g = await client("Тест Восемь");
     await visit(val, g, "2026-11-16", "10:00", 30, "done", 1000);
-    const F = (await report({ from: "2026-11-15", to: "2026-11-16", staffId: val })).fill;
+    const F = (await report({ from: "2026-11-15", to: "2026-11-16", staffIds: [val] })).fill;
     expect(F.days.map((d) => d.busyPct)).toEqual([null, 50]);
     expect(F.avg.cur).toBe(50);
   });
@@ -301,16 +303,56 @@ describe("«Заполненность»", () => {
 describe("whose figures", () => {
   it("the barber of «Фильтры»: his visits, his sales; new and lost by him", async () => {
     const c = await fixture();
-    const v = await report({ staffId: val });
-    expect(v.staffId).toBe(val);
+    const v = await report({ staffIds: [val] });
+    expect(v.staffIds).toEqual([val]);
     expect(v.attendance.visits.cur).toBe(2);
     expect(v.attendance.clients.cur).toBe(1);
     expect(v.sales.goods.cur).toBe(2400);
-    const j = await report({ staffId: jev });
+    const j = await report({ staffIds: [jev] });
     // B's first visit with Jevgeni is this period's
     expect(j.attendance.fresh.cur).toBe(1);
     expect(j.sales.goods.cur).toBe(0);
-    expect((await kpiClients(query, demo.business, { kind: "fresh", staffId: jev }, undefined, NOW))!.rows.map((r) => r.id)).toEqual([c.b]);
+    expect((await kpiClients(query, demo.business, { kind: "fresh", staffIds: [jev] }, undefined, NOW))!.rows.map((r) => r.id)).toEqual([c.b]);
+  });
+
+  it("several barbers ticked (Dim, 19.12.2026): either one's visits and sales, added up; none ticked is everyone", async () => {
+    const c = await fixture();
+    const all = await report();
+    const both = await report({ staffIds: [val, jev] });
+    expect(both.staffIds).toEqual([val, jev]);
+    // Valentin's two visits and Jevgeni's one; his sale of 24 €
+    expect(both.attendance.visits.cur).toBe(3);
+    expect(both.attendance.clients.cur).toBe(2);
+    expect(both.sales.goods.cur).toBe(2400);
+    // B came to Valentin before the period: not new with the two of them
+    expect([both.attendance.fresh.cur, both.attendance.regular.cur]).toEqual([1, 1]);
+    // the two are every barber with a visit: the same figures as everyone's
+    expect(both.sales.total).toEqual(all.sales.total);
+    expect(both.attendance.lost).toEqual(all.attendance.lost);
+    expect((await kpiClients(query, demo.business, { kind: "clients", staffIds: [val, jev] }, undefined, NOW))!.rows.map((r) => r.id)).toEqual([c.a, c.b]);
+    // nothing ticked: everyone
+    const none = await report({ staffIds: [] });
+    expect(none.staffIds).toEqual([]);
+    expect(none.attendance).toEqual(all.attendance);
+  });
+
+  it("the barbers asked: real ids once each; an older single id, or «a,b» from the address, too", async () => {
+    await fixture();
+    expect(staffPick([val, "nope", "", val, 7, jev])).toEqual([val, jev]);
+    expect(staffPick(`${val},${jev}`)).toEqual([val, jev]);
+    expect(staffPick(val)).toEqual([val]);
+    expect(staffPick(undefined)).toEqual([]);
+    expect(staffPick(null)).toEqual([]);
+    expect(staffPick({ id: val })).toEqual([]);
+    const many = Array.from({ length: KPI_STAFF_MAX + 10 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    expect(staffPick(many)).toHaveLength(KPI_STAFF_MAX);
+    // what is not an id is dropped; one id alone, as an older caller sends it, is one barber
+    const v = await report({ staffIds: ["nope", val] });
+    expect(v.staffIds).toEqual([val]);
+    expect(v.attendance.visits.cur).toBe(2);
+    expect((await report({ staffIds: val })).attendance.visits.cur).toBe(2);
+    expect((await report({ staffIds: "nope" })).staffIds).toEqual([]);
+    expect((await report({ staffIds: "nope" })).attendance.visits.cur).toBe(3);
   });
 
   it("a login sees only the barbers whose column it sees, and nothing without the right", async () => {
@@ -320,7 +362,12 @@ describe("whose figures", () => {
     const r = await report({}, onlyJev);
     expect(r.attendance.visits.cur).toBe(1);
     // a barber it does not see, picked by hand, is nobody
-    expect((await report({ staffId: val }, onlyJev)).attendance.records.cur).toBe(0);
+    expect((await report({ staffIds: [val] }, onlyJev)).attendance.records.cur).toBe(0);
+    // ticked with one it sees, the one it does not see is dropped
+    const mixed = await report({ staffIds: [val, jev] }, onlyJev);
+    expect(mixed.staffIds).toEqual([jev]);
+    expect(mixed.attendance.visits.cur).toBe(1);
+    expect(mixed.sales.goods.cur).toBe(0);
     const without: Holder = { ...desk, rights: { ...desk.rights, on: new Set([...desk.rights.on].filter((k) => k !== "reports.dashboard")) } };
     expect(await kpiReport(query, demo.business, {}, without, NOW)).toBeNull();
     expect(await kpiClients(query, demo.business, { kind: "clients" }, without, NOW)).toBeNull();
