@@ -2,9 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { businessOfVisitToken, linkBase } from "@/lib/business";
+import { query } from "@/lib/db";
 import { isLocale } from "@/lib/i18n";
-import { sendPushSoon } from "@/lib/outbox";
-import { cancelByClient } from "@/lib/visits";
+import { sendPushSoon, sendVisitSoon } from "@/lib/outbox";
+import { cancelByClient, findVisit } from "@/lib/visits";
 
 /**
  * The client cancels from their own link. The token is the only proof
@@ -13,7 +14,12 @@ import { cancelByClient } from "@/lib/visits";
  */
 export async function cancelVisit(locale: string, token: string): Promise<void> {
   const business = await businessOfVisitToken(String(token));
-  // the barber's push goes right after this answer, not at the next cron run
-  if (business && (await cancelByClient(business, String(token))) === "cancelled") sendPushSoon();
+  const visit = business ? await findVisit(query, business.id, String(token)) : null;
+  // the barber's push and the client's «cancelled» letter go right after
+  // this answer, not at the next cron run
+  if (business && visit && (await cancelByClient(business, String(token))) === "cancelled") {
+    sendPushSoon();
+    sendVisitSoon(visit.id);
+  }
   redirect(`${linkBase(business)}/${isLocale(locale) ? locale : "ru"}/visit/${encodeURIComponent(String(token))}`);
 }

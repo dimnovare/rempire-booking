@@ -25,6 +25,7 @@ import {
 import { requireAdmin } from "@/lib/auth/current";
 import { can } from "@/lib/auth/rights";
 import { query } from "@/lib/db";
+import { sendVisitSoon } from "@/lib/outbox";
 import { remindNow, type RemindNow } from "@/lib/remind-now";
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v));
@@ -98,6 +99,8 @@ export async function cancelVisit(id: string): Promise<string> {
   const { user, business } = await requireAdmin();
   const r = await adminCancelVisit(business, String(id), user.id, { who: user });
   refresh();
+  // the client's «cancelled» letter now, not at the next cron run
+  if (r === "cancelled") sendVisitSoon(String(id));
   return r;
 }
 

@@ -480,10 +480,7 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
     body = [
       K.intro({ origin: o.origin, pill: [kind === "moved" ? "moved" : "ok", copy.pill], hello, title, lead: esc(lead), after: was }),
       K.block(
-        K.buttonPair(
-          K.button({ origin: o.origin, href: manage, label: look.cancel, icon: "btn-cancel" }),
-          K.button({ origin: o.origin, href: `${manage}/move`, label: look.move, icon: "btn-move" }),
-        ) +
+        K.buttonPair(o.origin, { href: manage, label: look.cancel, icon: "btn-cancel" }, { href: `${manage}/move`, label: look.move, icon: "btn-move" }) +
           K.space(8) +
           K.button({ origin: o.origin, href: ics, label: c.addCal, dark: true, icon: "btn-cal" }),
       ),

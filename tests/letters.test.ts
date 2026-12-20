@@ -180,6 +180,23 @@ describe("the letters' look", () => {
     expect(l.text).toContain("Вы записаны на пятницу, 20 ноября, в 12:30");
   });
 
+  it("«Отменить» and «Перенести» are two cells of one row: one grows when the other's label wraps (Dim, 20.12.2026)", () => {
+    for (const locale of ["ru", "et", "en"] as const) {
+      const html = confirmationLetter(visit(), o(locale)).html;
+      const cancel = html.indexOf(`href="${ORIGIN}/${locale}/visit/${TOKEN}"`);
+      const move = html.indexOf(`href="${ORIGIN}/${locale}/visit/${TOKEN}/move"`);
+      expect(cancel).toBeGreaterThan(0);
+      expect(move).toBeGreaterThan(cancel);
+      const between = html.slice(cancel, move);
+      // no table and no row closes between the two: the outlines are the row's own cells
+      expect(between).not.toContain("</table>");
+      expect(between).not.toContain("</tr>");
+      expect(between.match(/<td[^>]*border:1px solid/g)).toHaveLength(1);
+      const row = html.slice(html.lastIndexOf("<tr>", cancel), cancel);
+      expect(row).toMatch(/<td[^>]*valign="middle"[^>]*border:1px solid/);
+    }
+  });
+
   it("the weekday after «на» in Russian: среду, пятницу, субботу; the others as they are", () => {
     const on = (day: string) => visitLetter("confirmation", visit({ startsAt: new Date(at(day, "10:00")).toISOString(), endsAt: new Date(at(day, "11:00")).toISOString() }), o()).html;
     expect(on("2026-11-18")).toContain("на среду, 18 ноября");

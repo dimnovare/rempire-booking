@@ -1315,6 +1315,28 @@ export async function sendDuePush(q: Querier, now = Date.now(), env: Env = proce
  * the response instead of at the next cron run. Outside a request (tests,
  * scripts) it does nothing; the cron sends it.
  */
+/**
+ * A visit's due messages right after the answer, not at the next cron run
+ * (up to 5 minutes later): the «cancelled» letter when the client, the salon
+ * or the barber cancels (Dim, 20.12.2026: he cancelled and the letter came
+ * 4 minutes later). Only what is already due goes; a «moved» letter still
+ * waits its CHANGE_LETTER_DELAY_MS. Outside a request the cron sends it.
+ */
+export function sendVisitSoon(appointmentId: string): void {
+  try {
+    after(async () => {
+      try {
+        await sendForVisit(query, appointmentId);
+      } catch (err) {
+        // the row stays queued for the cron; never log the address
+        console.error("[outbox] send after the change failed:", err instanceof Error ? err.message : err);
+      }
+    });
+  } catch {
+    /* not in a request: the cron sends it */
+  }
+}
+
 export function sendPushSoon(): void {
   if (!pushConfigured()) return;
   try {

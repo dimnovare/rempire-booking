@@ -16,6 +16,7 @@ import { can } from "@/lib/auth/rights";
 import { barberBook, barberCancel, barberFreeStarts, barberMove, searchMyClients, type MyClient, type NewVisitInput, type StartsAnswer } from "@/lib/barber/book";
 import { clientCard, setClientNote, setVisitNote, type ClientCard } from "@/lib/barber/clients";
 import { query } from "@/lib/db";
+import { sendVisitSoon } from "@/lib/outbox";
 
 /**
  * A visit's status. `confirmed` is «Подтвердил» on a visit that waits
@@ -83,7 +84,11 @@ export async function moveVisit(visitId: string, start: number, force = false): 
 export async function cancelVisit(visitId: string, reason: string): Promise<"cancelled" | "already" | "not_found" | "reason" | "forbidden"> {
   const { user, business, staff } = await requireStaff();
   const out = await barberCancel(business, staff.id, user.id, String(visitId), String(reason ?? ""), user);
-  if (out === "cancelled") refresh();
+  if (out === "cancelled") {
+    refresh();
+    // the client's «cancelled» letter now, not at the next cron run
+    sendVisitSoon(String(visitId));
+  }
   return out;
 }
 

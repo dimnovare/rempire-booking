@@ -161,9 +161,23 @@ export function button(o: { origin: string; href: string; label: string; dark?: 
   return `<table ${WIDE} style="border-collapse:separate;"><tr><td align="center" ${cell}><a href="${esc(o.href)}" style="display:block;padding:${pad};${text(15, 22, color, 500)}text-align:center;text-decoration:none;">${label}</a></td></tr></table>`;
 }
 
-/** Two outlined buttons side by side, 8 px apart, as on a phone too. */
-export const buttonPair = (a: string, b: string) =>
-  `<table ${WIDE}><tr><td width="50%" valign="top" style="padding-right:4px;">${a}</td><td width="50%" valign="top" style="padding-left:4px;">${b}</td></tr></table>`;
+export type PairButton = { href: string; label: string; icon?: IconName };
+
+/**
+ * Two outlined buttons side by side, 8 px apart, as on a phone too. The
+ * outlines are the cells of one table row, and every mail client gives the
+ * cells of a row one height: when a narrow phone wraps one label under its
+ * icon («Reschedule» in Gmail on Android), the other button grows with it
+ * instead of staying a line shorter (Dim, 20.12.2026). 8 px at the sides
+ * instead of 12 leaves the label more room before it wraps at all.
+ */
+export function buttonPair(origin: string, a: PairButton, b: PairButton): string {
+  const pad = "13px 8px";
+  const cell = (x: PairButton) =>
+    `<td width="50%" align="center" valign="middle" style="border:1px solid ${C.edge};border-radius:16px;mso-padding-alt:${pad};"><a href="${esc(x.href)}" style="display:block;padding:${pad};${text(15, 22, C.ink, 500)}text-align:center;text-decoration:none;">${x.icon ? icon(origin, x.icon, 18, true) : ""}<span style="vertical-align:middle;">${esc(x.label)}</span></a></td>`;
+  const gap = `<td width="8" style="width:8px;min-width:8px;font-size:0;line-height:0;">&nbsp;</td>`;
+  return `<table ${WIDE} style="border-collapse:separate;border-spacing:0;"><tr>${cell(a)}${gap}${cell(b)}</tr></table>`;
+}
 
 /* ---------- rows ---------- */
 
