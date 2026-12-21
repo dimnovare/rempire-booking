@@ -75,6 +75,7 @@ import {
 } from "@/components/brand";
 import type { Catalog, CatalogLocation, CatalogStaff } from "@/lib/catalog";
 import { initialOf, REMPIRE_BRAND, rebrand, type Brand } from "@/lib/brand";
+import { FROM_SITE_KEY, takeFromSite, websiteUrl } from "@/lib/from-site";
 import { COPY, duration, eur, euroRange, INTL, LOCALES, pick, type Locale } from "@/lib/i18n";
 import { reminderLeads } from "@/lib/reminder-leads";
 import type { SalonReview } from "@/lib/reviews";
@@ -347,6 +348,18 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const reviewsRef = useRef<HTMLElement | null>(null);
   const key = useRef("");
   const byeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // opened from the salon's website (its buttons add from=site, src/lib/from-site.ts): «Готово» closes this tab
+  const [fromSite, setFromSite] = useState(false);
+  useEffect(() => {
+    const { fromSite: marked, rest } = takeFromSite(window.location.href);
+    try {
+      if (marked) sessionStorage.setItem(FROM_SITE_KEY, "1");
+      setFromSite(marked || sessionStorage.getItem(FROM_SITE_KEY) === "1");
+    } catch {
+      setFromSite(marked);
+    }
+    if (marked) window.history.replaceState(null, "", rest);
+  }, []);
 
   const staffById = useMemo(() => new Map(catalog.staff.map((s) => [s.id, s])), [catalog.staff]);
   // the barbers as listed: a barber's own link (?b=) puts him first, right under «any», and the others keep
@@ -1150,6 +1163,20 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     setScreen("barber");
   };
 
+  // «Готово» for a tab the website opened: the browser closes it where it lets a page do that (a tab that
+  // moved through no other page); otherwise, a moment later, back to the website, or the start without one
+  const finish = () => {
+    if (byeTimer.current) clearTimeout(byeTimer.current);
+    byeTimer.current = null;
+    window.close();
+    const site = websiteUrl(catalog.location.website);
+    byeTimer.current = setTimeout(() => {
+      byeTimer.current = null;
+      if (site) window.location.assign(site);
+      else home();
+    }, 400);
+  };
+
   // the calendar file opens or downloads; then the goodbye, and the start again by itself
   const addedToCalendar = () => {
     if (byeTimer.current) clearTimeout(byeTimer.current);
@@ -1940,6 +1967,11 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
               {c.changeCancel}
             </a>
           )}
+          {fromSite && (
+            <button type="button" className="btn btn-soft" onClick={finish}>
+              {c.finish}
+            </button>
+          )}
           <button type="button" className="btn btn-text" onClick={again}>
             {c.again}
           </button>
@@ -1958,8 +1990,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       <h1 className="t1">{c.byeTitle(form.name.trim().split(/\s+/)[0] ?? "")}</h1>
       {done && <p>{c.seeYou(dLong(localParts(done.start, tz).date), fmtTime(done.start))}</p>}
       <p className="day">{c.goodDay}</p>
-      <button type="button" className="btn btn-primary" onClick={home}>
-        {c.home}
+      <button type="button" className="btn btn-primary" onClick={fromSite ? finish : home}>
+        {fromSite ? c.finish : c.home}
       </button>
       <p className="sub">{c.homeSoon}</p>
     </div>
