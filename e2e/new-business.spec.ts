@@ -20,7 +20,7 @@ import { asOwner, expect, expectNoSideScroll, hydrated, logMark, passBookingCode
  *
  * The screens (e2e/.out/screens/nb-*.png) are the phone's screen as it
  * shows, on one device. For Dim: E2E_PROD=yes E2E_SCREENS=yes
- * E2E_SITE_URL=https://book.rempire.ee, a production build (no Next.js
+ * E2E_SITE_URL=https://booking.rempire.ee, a production build (no Next.js
  * badge) with REMPIRE's booking address in every link field, and without
  * the in-memory demo's strip «Демо: данные-примеры…» (only the in-memory
  * database shows it, never staging).

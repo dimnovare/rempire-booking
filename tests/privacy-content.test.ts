@@ -51,12 +51,22 @@ describe("the three languages say the same thing", () => {
     for (const l of LOCALES) expect(keys(PRIVACY[l]), l).toEqual(keys(PRIVACY.ru));
   });
 
-  it("as many «[to confirm]» markers in each language; the version date is still a placeholder", () => {
+  it("the version date is the switch night's, in every language", () => {
+    for (const l of LOCALES) {
+      expect(PRIVACY[l].since, l).toContain("03.01.2027");
+      expect(PRIVACY[l].since.match(PRIVACY_TODO), l).toBeNull();
+    }
+  });
+
+  // What a client reads must hold no «[…]» marker on the live site. The only
+  // ones left are the contact fallbacks, shown just when «Контакты» has no
+  // phone (or the salon no e-mail) — never the case once the setup is copied.
+  it("markers are left only in the contact fallbacks", () => {
     const n = todos(PRIVACY.ru).length;
-    expect(n).toBeGreaterThan(0);
     for (const l of LOCALES) {
       expect(todos(PRIVACY[l]).length, l).toBe(n);
-      expect(PRIVACY[l].since, l).toContain("[date of launch]");
+      const left = strings(PRIVACY[l]).filter(([, s]) => s.match(PRIVACY_TODO));
+      expect(left.map(([at]) => at.replace(/^.*\./, "")).sort(), l).toEqual(["emailTodo", "phoneTodo"]);
     }
   });
 

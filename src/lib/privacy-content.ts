@@ -81,7 +81,7 @@ const ru: PrivacyCopy = {
   metaDescription: "Как барбершоп REMPIRE хранит и использует данные клиентов, которые записываются на визит.",
   title: "Политика конфиденциальности",
   lead: "Какие данные о вас хранит REMPIRE, когда вы записываетесь на визит, зачем они нужны, кто их видит и какие у вас права.",
-  since: "Действует с [date of launch]",
+  since: "Действует с 03.01.2027",
   toc: "Содержание",
   controller: {
     label: "Кто отвечает за данные",
@@ -283,7 +283,7 @@ const et: PrivacyCopy = {
   metaDescription: "Kuidas REMPIRE barbershop hoiab ja kasutab aega broneerivate klientide andmeid.",
   title: "Privaatsuspoliitika",
   lead: "Milliseid andmeid REMPIRE sinu kohta hoiab, kui broneerid aja, milleks neid vaja on, kes neid näeb ja millised on sinu õigused.",
-  since: "Kehtib alates [date of launch]",
+  since: "Kehtib alates 03.01.2027",
   toc: "Sisukord",
   controller: {
     label: "Kes vastutab andmete eest",
@@ -485,7 +485,7 @@ const en: PrivacyCopy = {
   metaDescription: "How REMPIRE barbershop keeps and uses the details of clients who book a visit.",
   title: "Privacy policy",
   lead: "What REMPIRE keeps about you when you book a visit, why it is needed, who sees it, and what your rights are.",
-  since: "In force from [date of launch]",
+  since: "In force from 03.01.2027",
   toc: "Contents",
   controller: {
     label: "Who is responsible for the data",

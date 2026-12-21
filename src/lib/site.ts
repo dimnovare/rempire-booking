@@ -9,7 +9,7 @@
  *              letter, the invoice letter, Google's way back). Unset, it is
  *              SITE_URL: one address for both halves, as on staging today.
  *
- * Staging until the move; then SITE_URL is https://book.rempire.ee and
+ * Staging until the move; then SITE_URL is https://booking.rempire.ee and
  * STAFF_URL https://staff.rempire.ee in Vercel. Which host serves which
  * half is decided in src/lib/hosts.ts.
  */
