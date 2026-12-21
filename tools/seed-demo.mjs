@@ -14,6 +14,10 @@
  * With SEED_BUSY=yes (staging only, never tests) it also fills the calendar
  * with generated visits of fake clients: seedDemoBusy below.
  *
+ * Never on the live site: with ALLOW_INDEXING=yes, or SITE_URL or STAFF_URL
+ * on rempire.ee, it refuses and exits 1 (demoSeedRefusal below), so a
+ * production build that has SEED_DEMO=yes by mistake fails.
+ *
  * Safe to run again: it only adds what is missing and never overwrites a
  * row Renat has since edited in the admin. One exception: when the structure
  * itself is a new one (DEMO.version is not the one the database has), the
@@ -353,19 +357,30 @@ export async function seedDemoSpecial(db, now = Date.now()) {
 }
 
 /**
- * Renat's questions page (src/lib/owner-qa.ts). Its link, /ru/q/<token>,
- * went to Dim in chat on 17.11.2026; only the token's SHA-256 is here.
+ * Renat's questions page (src/lib/owner-qa.ts). Only the token's SHA-256 is
+ * here. Its link, /ru/q/<token>, went to Dim privately on 21.12.2026: a new
+ * token of 32 characters in place of the link of 17.11.2026, which stops
+ * working. The label stays, so it is the same form, answers and all; the
+ * seed writes the new hash over the old one on staging's next deploy.
  * DEMO_QA is /ru/q/demo, for the in-memory database only (src/lib/db.ts).
  */
-export const OWNER_QA = [{ label: "renat-2026-11", tokenHash: "c618cc254cafdfe4f84eca6b4869199281a8572049133320da006e2c3b7214cd" }];
+export const OWNER_QA = [{ label: "renat-2026-11", tokenHash: "c02404c875fe73556fafcd5d2ad62b33efa315ec29e72422b4d3cecf0927f09f" }];
 export const DEMO_QA = { label: "demo", tokenHash: createHash("sha256").update("demo").digest("hex") };
 
-/** @param {{query: (sql: string, params?: unknown[]) => Promise<{rows: any[]}>}} db */
+/**
+ * Each form by its fixed id: added when missing, and given the hash above
+ * when its stored one differs, so a new link replaces the old one. Returns
+ * how many forms were added or got a new link.
+ * @param {{query: (sql: string, params?: unknown[]) => Promise<{rows: any[]}>}} db
+ */
 export async function seedOwnerQa(db, forms = OWNER_QA) {
   let added = 0;
   for (const f of forms) {
     const r = await db.query(
-      "insert into qa_forms (id, token_hash, label) values ($1, $2, $3) on conflict do nothing returning id",
+      `insert into qa_forms (id, token_hash, label) values ($1, $2, $3)
+       on conflict (id) do update set token_hash = excluded.token_hash
+         where qa_forms.token_hash is distinct from excluded.token_hash
+       returning id`,
       [demoId("qa", f.label), f.tokenHash, f.label],
     );
     added += r.rows.length;
@@ -909,10 +924,54 @@ export function busyEnabled(env = process.env) {
   return env.SEED_BUSY === "yes" && env.ALLOW_INDEXING !== "yes";
 }
 
+/** A host from an address as Vercel's variables hold it, scheme or not; the text itself when it is no address. */
+function hostOf(value) {
+  const s = String(value ?? "").trim().toLowerCase();
+  if (!s) return "";
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(s) ? s : `https://${s}`).hostname.replace(/\.$/, "");
+  } catch {
+    return s;
+  }
+}
+
+/**
+ * Why the demo seed must not run here, or null. The demo business has the
+ * real salon's slug, «rempire», and the seed adds what is missing on
+ * conflict, so on the live database the demo barbers, services, hours,
+ * sales and reviews would merge into REMPIRE's own. The production deploy
+ * sets no SEED_DEMO (.github/workflows/ci.yml); this catches one set there
+ * by mistake: the build fails, and Vercel keeps the deployment that was live.
+ *
+ * The live site is known by ALLOW_INDEXING=yes (set there on the switch
+ * night) or by a client or staff address on rempire.ee (SITE_URL,
+ * STAFF_URL). Staging has neither.
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function demoSeedRefusal(env = process.env) {
+  if (env.SEED_DEMO !== "yes") return null;
+  if (env.ALLOW_INDEXING === "yes") return "ALLOW_INDEXING is yes, so this is the live site";
+  for (const key of ["SITE_URL", "STAFF_URL"]) {
+    const host = hostOf(env[key]);
+    if (host.endsWith("rempire.ee")) return `${key} is on rempire.ee (${host}), so this is the live site`;
+  }
+  return null;
+}
+
 async function main() {
-  if (process.argv.includes("--if-enabled") && process.env.SEED_DEMO !== "yes") {
+  const ifEnabled = process.argv.includes("--if-enabled");
+  if (ifEnabled && process.env.SEED_DEMO !== "yes") {
     console.log("Demo seed skipped (SEED_DEMO is not yes).");
     return;
+  }
+  // a run by hand is a seed as much as SEED_DEMO=yes is
+  const refused = demoSeedRefusal(ifEnabled ? process.env : { ...process.env, SEED_DEMO: "yes" });
+  if (refused) {
+    console.error(
+      `Demo seed REFUSED: ${refused}. The demo salon has REMPIRE's own slug and would merge into the real one. ` +
+        "SEED_DEMO belongs to staging only: remove it from this project's variables and deploy again.",
+    );
+    process.exit(1);
   }
   const url = process.env.DATABASE_URL;
   if (!url && process.argv.includes("--if-enabled")) {
@@ -931,7 +990,7 @@ async function main() {
     const special = await seedDemoSpecial(client);
     const qa = await seedOwnerQa(client);
     const sales = await seedDemoSales(client);
-    console.log(`Demo seed done (${special} special-time windows, ${qa} question forms, ${sales} demo sales added).`);
+    console.log(`Demo seed done (${special} special-time windows, ${qa} question forms added or given a new link, ${sales} demo sales added).`);
     if (busyEnabled()) {
       const busy = await seedDemoBusy(client);
       console.log(`Busy calendar: ${busy.visits} visits of ${busy.clients} new clients in ${busy.shifts} shifts added, ${busy.closed} past visits closed.`);

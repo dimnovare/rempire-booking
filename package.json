@@ -15,6 +15,8 @@
     "test": "vitest run",
     "migrate": "node tools/migrate.mjs",
     "seed:demo": "node tools/seed-demo.mjs",
+    "import:reviews": "tsx scripts/import-reviews.ts",
+    "import:isolta": "tsx scripts/import-isolta-invoices.ts",
     "check:noindex": "node tools/check-noindex.mjs",
     "e2e": "playwright test",
     "test:shop-link": "node tools/shop-link-local.mjs"
@@ -42,6 +44,7 @@
     "@types/react-dom": "^19",
     "@types/web-push": "^3.6.4",
     "tailwindcss": "4.3.3",
+    "tsx": "4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.0"
   }

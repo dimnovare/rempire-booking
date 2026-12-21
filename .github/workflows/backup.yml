@@ -1,0 +1,153 @@
+# The live booking database, backed up every night, proven restorable each
+# time, kept 30 days. Modelled on the shop's (rempire-web,
+# .github/workflows/backup.yml); how to restore: docs/launch.md, «Backups».
+#
+#   1. pg_dump of the whole database (Postgres 18, custom format);
+#   2. that dump restored into a throwaway Postgres in this job, and the row
+#      counts of the tables that matter compared with the live ones: a
+#      backup nobody has restored is a hope, not a backup;
+#   3. encrypted (gpg, AES-256, the BACKUP_PASSPHRASE secret), checked to
+#      decrypt to the same bytes, and kept as a workflow artifact 30 days.
+#
+# THIS REPOSITORY IS PUBLIC, and so are its run logs and artifacts (anyone
+# signed in to GitHub can download an artifact). So:
+#   - the artifact is only ever the encrypted file; the plain dump never
+#     leaves the runner, and is deleted on it as soon as it is encrypted;
+#   - the database's address is never printed. GitHub masks the secret as a
+#     whole; its host, port, password and the host's IP addresses are masked
+#     one by one too, since pg_dump's and psql's errors name the host alone;
+#   - the log holds counts of rows, never a row. No `set -x` here, ever.
+#
+# Secrets (repository → Settings → Secrets and variables → Actions), set by Dim:
+#   BACKUP_DATABASE_URL  the live database's public address (Railway's proxy)
+#   BACKUP_PASSPHRASE    a long passphrase, kept by Dim and Renat outside
+#                        GitHub: without it no backup can be read
+# Until both exist the job says so in a notice and stays green.
+#
+# A red run mails whoever last changed this schedule. GitHub switches a
+# schedule off after 60 days without a commit in a public repository (it
+# mails first): a push, or «Enable workflow» in the Actions tab, turns it on.
+name: Database backup
+
+on:
+  schedule:
+    # 01:13 UTC: 03:13 in Tallinn in winter, 04:13 in summer. Not on the
+    # hour, when GitHub is busiest and drops scheduled runs.
+    - cron: "13 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # the throwaway Postgres the dump is restored into; it lives as long as the job
+    services:
+      scratch:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: scratch
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      SRC: ${{ secrets.BACKUP_DATABASE_URL }}
+      PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+      SCRATCH: postgres://postgres:scratch@localhost:5432/postgres
+      # Postgres 18's own tools, the image the service already pulled; the
+      # workspace is /work inside. Railway's certificate is signed by a CA of
+      # its own and names no public host, so the link is encrypted
+      # (sslmode=require) without a name check, as the shop's backup does.
+      PG: docker run --rm -i --network host -e PGSSLMODE=require -v ${{ github.workspace }}:/work postgres:18
+      PGLOCAL: docker run --rm -i --network host -v ${{ github.workspace }}:/work postgres:18
+    steps:
+      - name: Secrets set?
+        id: ready
+        run: |
+          if [ -z "$SRC" ] || [ -z "$PASS" ]; then
+            echo "::notice::BACKUP_DATABASE_URL or BACKUP_PASSPHRASE is not set, so no backup was made. See docs/launch.md, «Backups»."
+            echo "go=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=yes" >> "$GITHUB_OUTPUT"
+            echo "stamp=$(date -u +%Y-%m-%dT%H%MZ)" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Before anything can fail and print an error: the parts of the address
+      # an error message shows on their own.
+      - name: Mask the address's parts
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          python3 - <<'PY'
+          import os, socket, urllib.parse
+          u = urllib.parse.urlsplit(os.environ["SRC"])
+          parts = {u.hostname, u.password, urllib.parse.unquote(u.password or "")}
+          try:
+              parts.add(str(u.port or ""))
+          except ValueError:
+              pass
+          try:
+              parts |= {a[4][0] for a in socket.getaddrinfo(u.hostname, None)}
+          except Exception:
+              pass
+          for p in parts:
+              if p and len(p) >= 4:
+                  print("::add-mask::" + p)
+          PY
+
+      - name: Dump
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          $PG pg_dump --format=custom --compress=9 --no-owner --no-privileges --file=/work/booking.dump "$SRC"
+          test -s booking.dump
+          echo "dump: $(stat -c %s booking.dump) bytes"
+
+      - name: Restore into the throwaway Postgres and compare
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          $PGLOCAL pg_restore --no-owner --no-privileges --exit-on-error --dbname "$SCRATCH" /work/booking.dump
+          live() { $PG psql -tA "$SRC" -c "$1" 2>/dev/null || echo "?"; }
+          restored() { $PGLOCAL psql -tA "$SCRATCH" -c "$1" 2>/dev/null || echo "?"; }
+          tables="select count(*) from information_schema.tables where table_schema = 'public'"
+          a=$(live "$tables"); b=$(restored "$tables")
+          echo "tables: live $a, restored $b"
+          if [ "$a" = "?" ] || [ "$a" != "$b" ]; then echo "::error::the restored database has $b tables, the live one $a"; exit 1; fi
+          for t in _migrations businesses staff services clients appointments appointment_services invoices reviews; do
+            a=$(live "select count(*) from $t"); b=$(restored "select count(*) from $t")
+            echo "$t: live $a, restored $b"
+            # the live table may have changed in the minutes since the dump (bookings, the reminder cron): a little, never much
+            if [ "$a" = "?" ] || [ "$b" = "?" ] || [ $(( a > b ? a - b : b - a )) -gt 50 ]; then
+              echo "::error::$t does not match ($a live, $b restored)"; exit 1
+            fi
+          done
+
+      - name: Encrypt, and check it decrypts to the same bytes
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          out="booking-${{ steps.ready.outputs.stamp }}.dump.gpg"
+          printf '%s' "$PASS" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$out" booking.dump
+          want=$(sha256sum < booking.dump | cut -d' ' -f1)
+          got=$(printf '%s' "$PASS" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 --decrypt "$out" | sha256sum | cut -d' ' -f1)
+          rm -f booking.dump
+          if [ "$want" != "$got" ]; then echo "::error::the encrypted file does not decrypt to the dump"; exit 1; fi
+          echo "encrypted: $(stat -c %s "$out") bytes"
+
+      # only the encrypted file, by its own name: nothing else in the workspace can match
+      - uses: actions/upload-artifact@v4
+        if: steps.ready.outputs.go == 'yes'
+        with:
+          name: booking-db-${{ steps.ready.outputs.stamp }}
+          path: booking-${{ steps.ready.outputs.stamp }}.dump.gpg
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error
+
+      # a step that failed above may have left the plain dump: never kept, even on a runner that is thrown away
+      - name: Remove the plain dump
+        if: always()
+        run: rm -f booking.dump

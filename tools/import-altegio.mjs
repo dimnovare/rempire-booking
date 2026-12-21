@@ -29,6 +29,13 @@
  *   digits) is refused and counted; every number that is not Estonian is
  *   counted by its country code, so a dry run shows a +55 that should not
  *   be there.
+ * - Clients whose last visit («Последний визит») is more than KEEP_YEARS
+ *   (3) years before the run's own day on the salon's clock are left out
+ *   and counted: the privacy page keeps a client's card 3 years after his
+ *   last visit (src/lib/privacy-content.ts). Unless a visit to come in the
+ *   visits file (not deleted, on --from or later) has his phone or his
+ *   second phone: he is a client today. An empty last visit is imported;
+ *   one that is no date is imported and counted.
  * - Clients: a client the database has already (by his phone) is left
  *   exactly as he is; of two rows with one phone the first wins. No
  *   name, or an e-mail address for a name: the phone stands in, as when the
@@ -123,7 +130,7 @@ export const VISIT_COLUMNS = [
   ["Сотрудник", "", "Клиент", "", "", "Время визита", "Создал", "", "Статус", "Источник", "Информация", "", "", "Услуги", "", "", "", "Оплачено полностью", "Комментарий", "Категория"],
   ["Имя", "Специализация", "Имя", "Сотовый", "Email", "", "Имя", "Дата", "", "", "Статус", "Имя", "Дата", "Категория", "Название", "Стоимость, €", "Стоимость с учетом скидки, €", "", "", ""],
 ];
-const C = { name: 0, phone: 1, email: 2, birthday: 4, note: 13, phone2: 14, mailings: 15 };
+const C = { name: 0, phone: 1, email: 2, birthday: 4, lastVisit: 10, note: 13, phone2: 14, mailings: 15 };
 const V = { staff: 0, client: 2, phone: 3, email: 4, start: 5, created: 7, status: 8, source: 9, deleted: 10, service: 14, price: 15, priceNet: 16, comment: 18 };
 /** a visit's own columns, and the four a second service fills alone */
 const VISIT_OWN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 17, 18, 19];
@@ -287,6 +294,65 @@ export function birthdayOf(v, today) {
   if (!y) return { value: { day: d, month: m, year: null }, bad: false };
   if (y < 1900 || (m === 2 && d === 29 && !leap(y)) || `${y}-${two(m)}-${two(d)}` > today) return { value: null, bad: true };
   return { value: { day: d, month: m, year: y }, bad: false };
+}
+
+/**
+ * How long a client's card is kept after his last visit, in years: the
+ * privacy page's promise (src/lib/privacy-content.ts, «3 года после
+ * последнего визита»). An older client is not brought over at all.
+ */
+export const KEEP_YEARS = 3;
+
+/**
+ * A «Последний визит» cell as a day, «2023-12-20»; null when it is empty.
+ * `bad`: something is there and it is no date. Altegio writes «20.12.2023»,
+ * maybe with a time; a date cell comes from the helper as «2023-12-20
+ * 14:30:00», and one it could not show as Excel's day number.
+ */
+export function lastVisitOf(v) {
+  let y;
+  let m;
+  let d;
+  if (typeof v === "number") {
+    if (!Number.isFinite(v) || v < 1 || v > 100_000) return { day: null, bad: true };
+    const t = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86_400_000);
+    [y, m, d] = [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()];
+  } else {
+    const s = line(v);
+    if (!s) return { day: null, bad: false };
+    const time = String.raw`(?:,?\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?`;
+    const dmy = new RegExp(String.raw`^(\d{1,2})\.(\d{1,2})\.(\d{4})${time}$`).exec(s);
+    const iso = new RegExp(String.raw`^(\d{4})-(\d{1,2})-(\d{1,2})(?:T\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?|${time})$`).exec(s);
+    if (dmy) [d, m, y] = [Number(dmy[1]), Number(dmy[2]), Number(dmy[3])];
+    else if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+    else return { day: null, bad: true };
+  }
+  if (y < 1900 || m < 1 || m > 12 || d < 1 || d > MONTH_DAYS[m - 1] || (m === 2 && d === 29 && !leap(y))) return { day: null, bad: true };
+  return { day: `${y}-${two(m)}-${two(d)}`, bad: false };
+}
+
+/** The same day `years` earlier: «2026-12-21» → «2023-12-21»; a 29 February becomes the 28th. */
+export function yearsBefore(day, years) {
+  const [y, m, d] = day.split("-").map(Number);
+  const year = y - years;
+  return `${year}-${two(m)}-${two(m === 2 && d === 29 && !leap(year) ? 28 : d)}`;
+}
+
+/**
+ * The phones of the visits to come in the visits file: not deleted, on
+ * --from or later, whatever the import then makes of each (imported, or
+ * listed to enter by hand: the desk needs the card for those too). Their
+ * clients are the salon's today, however long ago Altegio last saw them.
+ * @param {{visits: {deleted: boolean, early: boolean, phoneCell: unknown}[]} | null} booked what readVisits returned
+ */
+export function comingPhones(booked) {
+  const out = new Set();
+  for (const v of booked?.visits ?? []) {
+    if (v.deleted || v.early) continue;
+    const phone = readPhone(v.phoneCell).phone;
+    if (phone) out.add(phone);
+  }
+  return out;
 }
 
 /** A price cell in euros as cents; null when it is no amount. */
@@ -469,18 +535,32 @@ const shown = (...parts) => parts.map(text).filter(Boolean).join(", ");
 /**
  * The clients file as rows of `clients`, and what was left out. Pure: no
  * database. `row` is the row's number in the sheet.
+ *
+ * A client whose last visit is more than KEEP_YEARS before the salon's day
+ * (`timezone`'s clock at `now`) is left out, unless `coming` (the phones of
+ * the visits to come, comingPhones) has his phone or his second phone.
+ * `left`: the phone and address of each one left out, so that an address
+ * many clients share is still counted as theirs (PLACEHOLDER_FROM).
  * @param {unknown[][]} rows
- * @param {{defaultLocale?: string, details?: boolean, now?: number}} [opts]
+ * @param {{defaultLocale?: string, details?: boolean, now?: number, timezone?: string, coming?: Set<string> | null}} [opts]
  */
 export function readClients(rows, opts = {}) {
   checkHeader("clients file", rows, [CLIENT_COLUMNS], opts.details);
   const defaultLocale = opts.defaultLocale ?? "en";
+  const now = opts.now ?? Date.now();
   // no birthday is after today, wherever the salon is
-  const today = new Date((opts.now ?? Date.now()) + 14 * 3_600_000).toISOString().slice(0, 10);
+  const today = new Date(now + 14 * 3_600_000).toISOString().slice(0, 10);
+  // the run's own day on the salon's clock, and the last visit that is still within KEEP_YEARS of it
+  const salonDay = wallClock(now, opts.timezone ?? "Europe/Tallinn").slice(0, 10);
+  const keepFrom = yearsBefore(salonDay, KEEP_YEARS);
+  const coming = opts.coming ?? new Set();
   const list = [];
+  const left = [];
   const seen = new Set();
   const n = {
     read: 0, noPhone: [], badPhone: [], twoPhones: [], twice: [], odd: [], assumed: [], assumed2: [], countries: {}, noEmail: 0, badEmail: [], noName: [], badPhone2: [], badBirthday: [], mailings: [], noteCut: 0,
+    // the 3-year rule: left out, kept for a visit to come, and a last visit that is no date (imported)
+    old: [], oldKept: [], badLastVisit: [], keepFrom,
     // Altegio cuts an export at 5 000 rows
     cut: rows.length - 1 === EXPORT_MAX,
   };
@@ -500,6 +580,19 @@ export function readClients(rows, opts = {}) {
       n.twice.push(who);
       continue;
     }
+    // the privacy page's promise. A row left out here does not take its phone: a later row with it may still come in
+    const last = lastVisitOf(r[C.lastVisit]);
+    const old = last.day !== null && last.day < keepFrom;
+    if (old) {
+      const phone2 = readPhone(r[C.phone2]).phone;
+      if (!coming.has(phone) && !(phone2 && coming.has(phone2))) {
+        n.old.push(who);
+        left.push({ phone, email: emailOf(r[C.email]).email });
+        continue;
+      }
+      n.oldKept.push(who);
+    }
+    if (last.bad) n.badLastVisit.push({ row, pd: shown(r[C.lastVisit]) });
     seen.add(phone);
     if (read.assumed) n.assumed.push(who);
     countCountry(n.countries, phone);
@@ -520,7 +613,7 @@ export function readClients(rows, opts = {}) {
     if (fold(r[C.mailings]) === "да") n.mailings.push(who);
     list.push({ ...p, row });
   }
-  return { list, n };
+  return { list, left, n };
 }
 
 /**
@@ -676,13 +769,15 @@ export async function importAltegio(db, input, opts = {}) {
   if (input.visits && !o.from) throw new Refused("Say from which day on visits are imported: --from YYYY-MM-DD, the salon's own day.");
   if (input.visits && !isDay(o.from)) throw new Refused("--from is a day: YYYY-MM-DD.");
   // the layout first: a wrong file is refused before the database is asked anything
-  const people = input.clients ? readClients(input.clients, o) : null;
+  if (input.clients) checkHeader("clients file", input.clients, [CLIENT_COLUMNS], o.details);
   const booked = input.visits ? readVisits(input.visits, o) : null;
   const q = querier(db);
   await q("begin");
   try {
     const [biz] = await q("select id, timezone, settings from businesses where slug = $1", [o.business]);
     if (!biz) throw new Refused(`No business «${o.business}» in this database.`);
+    // the clients once the salon's clock is known: the 3-year rule counts back from its day, and spares a client with a visit to come
+    const people = input.clients ? readClients(input.clients, { ...o, timezone: biz.timezone, coming: comingPhones(booked) }) : null;
     // one change at a time per barber, as a booking takes it (src/lib/booking.ts): nothing is booked under the import
     await q("select id from staff where business_id = $1 order by id for update", [biz.id]);
     /** @type {{dryRun: boolean, business: string, timezone: string, from: string | null, clients: any, visits: any, stops: string[]}} */
@@ -917,7 +1012,8 @@ async function importVisits(q, biz, booked, people, o, report, fresh) {
   const owns = (email, phone) => {
     if (email && phone) owners.set(email, (owners.get(email) ?? new Set()).add(known.get(phone)?.id ?? phone));
   };
-  for (const c of people?.list ?? []) owns(c.email, c.phone);
+  // the clients the 3-year rule left out still count: they are in the file, and an address they share is no one's own
+  for (const c of [...(people?.list ?? []), ...(people?.left ?? [])]) owns(c.email, c.phone);
   booked.visits.forEach((v, i) => owns(emailOf(v.email).email, rowPhones[i]));
   const shared = new Set([...owners].filter(([, set]) => set.size >= PLACEHOLDER_FROM).map(([email]) => email));
 
@@ -1207,8 +1303,8 @@ export function formatImport(r, opts = {}) {
   const details = opts.details === true;
   /** @type {string[]} */
   const out = [];
-  const some = (label, list) => {
-    out.push(count(label, list.length) + rowsText(list));
+  const some = (label, list, note = "") => {
+    out.push(count(label, list.length) + note + rowsText(list));
     if (details) for (const x of list) if (x.pd) out.push(`      row ${x.row}: ${x.pd}`);
   };
   out.push(r.dryRun ? "DRY RUN: everything was done and rolled back. Nothing was written." : "IMPORTED.");
@@ -1225,6 +1321,9 @@ export function formatImport(r, opts = {}) {
     some("  two numbers in one cell", c.twoPhones);
     some("  no phone", c.noPhone);
     some("  the same phone again in the file", c.twice);
+    some(`last visit over ${KEEP_YEARS} years ago (privacy: left out)`, c.old, ` · before ${c.keepFrom}`);
+    if (c.oldKept.length) some(`  over ${KEEP_YEARS} years, kept: a visit to come has his phone`, c.oldKept);
+    if (c.badLastVisit.length) some("last visit is no date: imported", c.badLastVisit);
     some("odd numbers (372 and not 7–8 digits), imported", c.odd);
     some("no country code (7–8 digits): read as +372", c.assumed);
     if (c.assumed2.length) some("  the same for a second phone", c.assumed2);

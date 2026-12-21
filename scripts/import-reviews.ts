@@ -2,7 +2,11 @@
  * The clients' reviews from Altegio into the reviews table (migration 023;
  * Dim, 20.11.2026: «Import now, show ★ on the booking page»).
  *
- *   DATABASE_URL=… npx tsx scripts/import-reviews.ts <file.json> [--dry-run] [--no-mask] [--business=rempire]
+ *   DATABASE_URL=… npm run import:reviews -- <file.json> [--dry-run] [--no-mask] [--business=rempire]
+ *
+ * The npm script runs this file with tsx, pinned in package.json's
+ * devDependencies (so `npm ci` brings it; `npx tsx` would fetch whatever
+ * version is newest that day).
  *
  * The file is a JSON array, one object per review:
  *
@@ -49,7 +53,7 @@ import { getBusiness } from "../src/lib/availability";
 import { closeDb, query, withTx } from "../src/lib/db";
 import { importReviews, type ReviewImportReport } from "../src/lib/reviews";
 
-const USAGE = "Usage: npx tsx scripts/import-reviews.ts <file.json> [--dry-run] [--no-mask] [--business=rempire]";
+const USAGE = "Usage: npm run import:reviews -- <file.json> [--dry-run] [--no-mask] [--business=rempire]";
 
 class DryRun extends Error {
   constructor(readonly report: ReviewImportReport) {
@@ -125,7 +129,7 @@ export async function run(args: readonly string[], log: (line: string) => void =
   }
 }
 
-// from the command line (npx tsx scripts/import-reviews.ts …); a test imports run() instead
+// from the command line (npm run import:reviews, tsx running this file); a test imports run() instead
 if (/import-reviews\.[cm]?[jt]s$/.test(process.argv[1] ?? "")) {
   run(process.argv.slice(2))
     .catch((err: unknown) => {

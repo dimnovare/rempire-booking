@@ -1,19 +1,20 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { GET, PUT } from "@/app/api/qa/[token]/route";
 import { closeDb, query, withTx } from "@/lib/db";
-import { findForm, hashToken, loadAnswers, loadLog, saveAnswer } from "@/lib/owner-qa";
+import { DEMO_TOKEN, findForm, hashToken, loadAnswers, loadLog, saveAnswer, tokenAccepted } from "@/lib/owner-qa";
 import { cleanValue, DECIDED, FIELDS, INTRO, LATER, QUESTIONS } from "@/lib/owner-qa-content";
 import { DEMO_QA, OWNER_QA, seedOwnerQa } from "../tools/seed-demo.mjs";
 import { freshDemo } from "./helpers";
 
-const TOKEN = "test-token-for-renat";
+// made up, and as long as a real one may be at the least (22 characters)
+const TOKEN = "test-token-for-renat-1";
 let formId: string;
+
+const db = { query: async (sql: string, p?: unknown[]) => ({ rows: await query(sql, p) }) };
 
 beforeEach(async () => {
   await freshDemo();
-  await seedOwnerQa({ query: async (sql: string, p?: unknown[]) => ({ rows: await query(sql, p) }) }, [
-    { label: "test", tokenHash: hashToken(TOKEN) },
-  ]);
+  await seedOwnerQa(db, [{ label: "test", tokenHash: hashToken(TOKEN) }]);
   formId = (await findForm(query, TOKEN))!.id;
 });
 afterAll(closeDb);
@@ -77,14 +78,46 @@ describe("the questions", () => {
 describe("the link", () => {
   it("opens only with its token; only the hash is stored", async () => {
     expect(await findForm(query, TOKEN)).toMatchObject({ label: "test" });
-    expect(await findForm(query, "test-token-for-renaT")).toBeNull();
+    expect(await findForm(query, "test-token-for-renaT-1")).toBeNull();
     expect(await findForm(query, "bad token!")).toBeNull();
     const stored = await query<{ token_hash: string }>("select token_hash from qa_forms");
     expect(stored.map((r) => r.token_hash)).not.toContain(TOKEN);
   });
 
+  it("a token shorter than 22 characters is never looked up, even with its form in the database", async () => {
+    const short = "x".repeat(21);
+    await seedOwnerQa(db, [{ label: "short", tokenHash: hashToken(short) }]);
+    expect(await findForm(query, short)).toBeNull();
+    expect(tokenAccepted(short)).toBe(false);
+    expect(tokenAccepted("x".repeat(22))).toBe(true);
+    expect(tokenAccepted("x".repeat(101))).toBe(false);
+  });
+
+  it("the demo form's «demo» opens on the in-memory database only", async () => {
+    await seedOwnerQa(db, [DEMO_QA]);
+    expect(await findForm(query, DEMO_TOKEN)).toMatchObject({ label: "demo" });
+    expect(tokenAccepted(DEMO_TOKEN, { DB_DRIVER: "pglite" })).toBe(true);
+    expect(tokenAccepted(DEMO_TOKEN, { DB_DRIVER: "auto" })).toBe(true);
+    // staging's database and the live one: never
+    expect(tokenAccepted(DEMO_TOKEN, { DATABASE_URL: "postgres://db.example.test/booking" })).toBe(false);
+    expect(tokenAccepted(DEMO_TOKEN, { DB_DRIVER: "auto", DATABASE_URL: "postgres://db.example.test/booking" })).toBe(false);
+    // only the word itself: any other short token is still too short
+    expect(tokenAccepted("demo2", { DB_DRIVER: "pglite" })).toBe(false);
+  });
+
   it("Renat's and the demo form are hashes, never tokens", () => {
     for (const f of [...OWNER_QA, DEMO_QA]) expect(f.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("a new link for a form: the seed writes the new hash over the old one, the answers stay, the old link stops", async () => {
+    const next = "test-token-for-renat-2";
+    await withTx((q) => saveAnswer(q, formId, "accountant.needs", "ответ"));
+    expect(await seedOwnerQa(db, [{ label: "test", tokenHash: hashToken(next) }])).toBe(1);
+    expect(await findForm(query, TOKEN)).toBeNull();
+    expect(await findForm(query, next)).toEqual({ id: formId, label: "test" });
+    expect((await loadAnswers(query, formId))["accountant.needs"].value).toBe("ответ");
+    // the same hash again changes nothing
+    expect(await seedOwnerQa(db, [{ label: "test", tokenHash: hashToken(next) }])).toBe(0);
   });
 });
 

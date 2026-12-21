@@ -35,6 +35,7 @@ import {
   ACTOR,
   CLIENT_COLUMNS,
   EXPORT_MAX,
+  KEEP_YEARS,
   PLACEHOLDER_FROM,
   Refused,
   SENT_BY,
@@ -45,6 +46,7 @@ import {
   formatImport,
   formatUndo,
   importAltegio,
+  lastVisitOf,
   matchService,
   matchStaff,
   oddNumber,
@@ -60,6 +62,7 @@ import {
   selfBooked,
   undoAltegio,
   visitKey,
+  yearsBefore,
   zonedToUtc as toolZonedToUtc,
 } from "../tools/import-altegio.mjs";
 import { freshDemo, type Demo } from "./helpers";
@@ -91,7 +94,7 @@ afterAll(closeDb);
 
 /* ---------- made-up rows ---------- */
 
-type ClientCells = { name?: Cell; phone?: Cell; email?: Cell; birthday?: Cell; note?: Cell; phone2?: Cell; mailings?: Cell };
+type ClientCells = { name?: Cell; phone?: Cell; email?: Cell; birthday?: Cell; lastVisit?: Cell; note?: Cell; phone2?: Cell; mailings?: Cell };
 function clientRow(o: ClientCells): Cell[] {
   const r: Cell[] = Array(17).fill("");
   r[0] = o.name ?? "";
@@ -101,6 +104,8 @@ function clientRow(o: ClientCells): Cell[] {
   r[4] = o.birthday ?? "";
   r[5] = 120.0;
   r[6] = 120.0;
+  // «Последний визит»: empty for most clients in the real export
+  r[10] = o.lastVisit ?? "";
   r[13] = o.note ?? "";
   r[14] = o.phone2 ?? "";
   r[15] = o.mailings ?? "Нет";
@@ -462,6 +467,138 @@ describe("clients", () => {
     expect(birthdayOf(33010, today)).toEqual({ value: { day: 17, month: 5, year: 1990 }, bad: false });
     expect(birthdayOf("", today)).toEqual({ value: null, bad: false });
     for (const bad of ["29.02.1991", "31.04", "2090-01-01", "1890-01-01", "tomorrow", 0, 999999]) expect(birthdayOf(bad, today), String(bad)).toEqual({ value: null, bad: true });
+  });
+});
+
+/* ---------- the privacy page's 3 years ---------- */
+
+describe("a client whose last visit is over 3 years ago is not imported", () => {
+  // the run's own day: 21.12.2026 on the salon's clock, so 3 years back is 21.12.2023
+  const NOW = at("2026-12-21", "12:00");
+  const cut = (o: Omit<VisitCells, "service">) => visitRow({ service: CUT, price: 30.0, ...o });
+  const phones = async () => (await query<{ phone_e164: string }>("select phone_e164 from clients where source = 'import' order by phone_e164")).map((c) => c.phone_e164);
+
+  it("reads the last visit as Altegio writes it, and the day 3 years back", () => {
+    expect(KEEP_YEARS).toBe(3);
+    expect(lastVisitOf("20.12.2023")).toEqual({ day: "2023-12-20", bad: false });
+    expect(lastVisitOf("1.2.2020 14:30")).toEqual({ day: "2020-02-01", bad: false });
+    expect(lastVisitOf("2023-12-20 14:30:00")).toEqual({ day: "2023-12-20", bad: false });
+    expect(lastVisitOf(45000)).toEqual({ day: "2023-03-15", bad: false });
+    expect(lastVisitOf("")).toEqual({ day: null, bad: false });
+    for (const bad of ["вчера", "31.02.2023", "29.02.2023", "20.12.23", "20/12/2023", 0]) expect(lastVisitOf(bad), String(bad)).toEqual({ day: null, bad: true });
+    expect(yearsBefore("2026-12-21", 3)).toBe("2023-12-21");
+    // no 29 February that year: the 28th
+    expect(yearsBefore("2028-02-29", 3)).toBe("2025-02-28");
+  });
+
+  it("left out and counted with its rows; exactly 3 years, a recent visit and an empty cell come in", async () => {
+    const r = await imp(
+      clientsFile(
+        // row 2: one day over 3 years
+        clientRow({ name: "Old Client", phone: 37255500061.0, lastVisit: "20.12.2023" }),
+        // row 3: exactly 3 years: kept
+        clientRow({ name: "Three Years", phone: 37255500062.0, lastVisit: "21.12.2023 18:00" }),
+        // row 4: last month
+        clientRow({ name: "Recent Client", phone: 37255500063.0, lastVisit: "15.11.2026" }),
+        // row 5: never written, as for most clients in the real export
+        clientRow({ name: "No Date", phone: 37255500064.0 }),
+        // row 6: something that is no date: imported, and counted on its own line
+        clientRow({ name: "Odd Date", phone: 37255500065.0, lastVisit: "давно" }),
+        // row 7: long ago, a date cell as the helper writes it
+        clientRow({ name: "Very Old", phone: 37255500066.0, lastVisit: "2019-06-01 12:00:00" }),
+      ),
+      null,
+      { now: NOW },
+    );
+    const c = r.clients;
+    expect(c.read).toBe(6);
+    expect(c.imported).toBe(4);
+    expect(c.old.map((x: { row: number }) => x.row)).toEqual([2, 7]);
+    expect(c.oldKept).toEqual([]);
+    expect(c.badLastVisit.map((x: { row: number }) => x.row)).toEqual([6]);
+    expect(c.keepFrom).toBe("2023-12-21");
+    expect(await phones()).toEqual(["+37255500062", "+37255500063", "+37255500064", "+37255500065"]);
+    const text = formatImport(r).join("\n");
+    expect(text).toMatch(/last visit over 3 years ago \(privacy: left out\)\s+2 · before 2023-12-21 \(file rows 2, 7\)/);
+    expect(text).toMatch(/last visit is no date: imported\s+1 \(file row 6\)/);
+    // names and phones only with --details
+    expect(text).not.toContain("Old Client");
+    expect(formatImport(r, { details: true }).join("\n")).toContain("row 2: Old Client, 37255500061");
+  });
+
+  it("the salon's day, not UTC's: half past midnight in Tallinn is already the 21st", async () => {
+    const r = await imp(clientsFile(clientRow({ name: "Old Client", phone: 37255500061.0, lastVisit: "20.12.2023" })), null, { now: at("2026-12-21", "00:30") });
+    expect(r.clients.old.map((x: { row: number }) => x.row)).toEqual([2]);
+    expect(r.clients.imported).toBe(0);
+  });
+
+  it("an old client with a visit to come, by his phone or his second phone, is imported; a deleted visit does not count", async () => {
+    const r = await imp(
+      clientsFile(
+        // row 2: his own phone books on day one
+        clientRow({ name: "Old But Coming", phone: 37255500071.0, lastVisit: "01.06.2019" }),
+        // row 3: the visit is under his second phone
+        clientRow({ name: "Old Second Phone", phone: 37255500072.0, phone2: 37255500082.0, lastVisit: "01.06.2019" }),
+        // row 4: his only visit to come was deleted in Altegio
+        clientRow({ name: "Old Deleted", phone: 37255500073.0, lastVisit: "01.06.2019" }),
+        // row 5: his visit is before --from: not one to come
+        clientRow({ name: "Old Before From", phone: 37255500074.0, lastVisit: "01.06.2019" }),
+        // row 6: a visit to come that the import lists to enter by hand (no service) still keeps him
+        clientRow({ name: "Old By Hand", phone: 37255500075.0, lastVisit: "01.06.2019" }),
+      ),
+      visitsFile(
+        cut({ staff: "Renat Gayanov", client: "Old But Coming", phone: 37255500071.0, start: `${MON} 10:00` }),
+        cut({ staff: "Slava Krasytel", client: "Old Second Phone", phone: 37255500082.0, start: `${MON} 10:00` }),
+        cut({ staff: "Jevgeni Hair", client: "Old Deleted", phone: 37255500073.0, start: `${MON} 10:00`, deleted: true }),
+        cut({ staff: "Jevgeni Hair", client: "Old Before From", phone: 37255500074.0, start: "2026-12-30 10:00" }),
+        visitRow({ staff: "Milena Orehhova", client: "Old By Hand", phone: 37255500075.0, start: `${TUE} 10:00` }),
+      ),
+      { now: NOW },
+    );
+    const c = r.clients;
+    expect(c.old.map((x: { row: number }) => x.row)).toEqual([4, 5]);
+    expect(c.oldKept.map((x: { row: number }) => x.row)).toEqual([2, 3, 6]);
+    expect(c.imported).toBe(3);
+    expect(await phones()).toEqual(["+37255500071", "+37255500072", "+37255500075"]);
+    // both visits went to the cards that were kept: none was made from a visit's row
+    expect(r.visits.imported).toBe(2);
+    expect(c.fromVisits).toBe(0);
+    expect(r.visits.byHand.map((x: { why: string }) => x.why)).toEqual(["no service in the export"]);
+    expect(formatImport(r).join("\n")).toMatch(/over 3 years, kept: a visit to come has his phone\s+3 \(file rows 2, 3, 6\)/);
+  });
+
+  it("a row left out does not take its phone: a later row with it comes in", async () => {
+    const r = await imp(
+      clientsFile(
+        clientRow({ name: "Old Row", phone: 37255500061.0, lastVisit: "20.12.2020", note: "old note" }),
+        clientRow({ name: "Newer Row", phone: 37255500061.0, lastVisit: "20.12.2026" }),
+      ),
+      null,
+      { now: NOW },
+    );
+    expect(r.clients.old.map((x: { row: number }) => x.row)).toEqual([2]);
+    expect(r.clients.twice).toEqual([]);
+    expect(await query("select name, staff_note from clients where source = 'import'")).toEqual([{ name: "Newer Row", staff_note: "" }]);
+  });
+
+  it("an address shared with clients left out is still a placeholder", async () => {
+    const r = await imp(
+      clientsFile(
+        clientRow({ name: "Old One", phone: 37255500051.0, email: "desk@example.test", lastVisit: "01.01.2020" }),
+        clientRow({ name: "Old Two", phone: 37255500052.0, email: "desk@example.test", lastVisit: "01.01.2020" }),
+        clientRow({ name: "Card Three", phone: 37255500053.0, email: "desk@example.test" }),
+      ),
+      visitsFile(
+        cut({ staff: "Renat Gayanov", client: "Card Three", phone: 37255500053.0, email: "desk@example.test", start: `${TUE} 10:00` }),
+        cut({ staff: "Slava Krasytel", client: "Walk Four", phone: 37255500054.0, email: "desk@example.test", start: `${TUE} 10:00` }),
+        cut({ staff: "Jevgeni Hair", client: "Walk Five", phone: 37255500055.0, email: "desk@example.test", start: `${TUE} 10:00` }),
+      ),
+      { now: NOW },
+    );
+    expect(r.clients.old).toHaveLength(2);
+    // five clients have it in the two files: nobody's own, no confirmation recorded
+    expect(r.visits.mail.recorded).toBe(0);
+    expect(r.visits.mail.shared.map((x: { row: number }) => x.row)).toEqual([3, 4, 5]);
   });
 });
 
