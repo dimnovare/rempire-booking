@@ -859,7 +859,7 @@ export async function deleteClient(business: Business, id: string, actor: string
       );
       if (used.n > 0) return { ok: false, code: "has_history" };
       await tx("delete from clients where id = $1", [id]);
-      await tx(`insert into audit (actor, entity, entity_id, action, after) values ($1, 'client', $2, 'delete', $3::jsonb)`, [actor, id, JSON.stringify({ by: "admin" })]);
+      await tx(`insert into audit (actor, entity, entity_id, action, after, business_id) values ($1, 'client', $2, 'delete', $3::jsonb, $4)`, [actor, id, JSON.stringify({ by: "admin" }), business.id]);
       return { ok: true };
     });
   } catch (err) {

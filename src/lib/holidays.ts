@@ -221,7 +221,7 @@ export async function removeHoliday(q: Querier, businessId: string, actor: strin
   if (!h) return { ok: false, code: "not_found" };
   if (h.code !== null) return { ok: false, code: "seeded" };
   await q("delete from holidays where id = $1", [id]);
-  await q(`insert into audit (actor, entity, entity_id, action, before) values ($1, 'holiday', $2, 'delete', $3::jsonb)`, [actor, id, JSON.stringify({ day: h.day, name: h.name, kind: h.kind, active: h.active })]);
+  await q(`insert into audit (actor, entity, entity_id, action, before, business_id) values ($1, 'holiday', $2, 'delete', $3::jsonb, $4)`, [actor, id, JSON.stringify({ day: h.day, name: h.name, kind: h.kind, active: h.active }), businessId]);
   return { ok: true };
 }
 

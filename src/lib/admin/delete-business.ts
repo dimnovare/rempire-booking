@@ -22,7 +22,7 @@ import { defaultSlug } from "@/lib/default-slug";
 import { withTx, type Querier } from "@/lib/db";
 
 export const BUSINESS_TABLES = [
-  "appointments", "bell", "booking_code_alerts", "booking_codes", "booking_limit", "business_hosts", "chair_rents",
+  "appointments", "audit", "bell", "booking_code_alerts", "booking_codes", "booking_limit", "business_hosts", "chair_rents",
   "client_comments", "client_files", "client_push_subscriptions", "clients", "holidays", "invoice_issuers",
   "invoice_receivers", "invoices", "locations", "memberships", "notifications", "problem_reports", "product_sales",
   "reviews", "service_categories", "services", "sessions", "special_time", "staff", "staff_commission",
@@ -151,8 +151,14 @@ export async function deleteBusiness(q: Querier | null, id: string, userId: stri
     await del(`delete from service_categories where business_id = $1`);
     await del(`delete from locations where business_id = $1`);
     await del(`delete from business_hosts where business_id = $1`);
+    // its change log goes with it (064_audit_business.sql); the deletion itself is in the deleting login's own business
+    await del(`delete from audit where business_id = $1`);
     await del(`delete from businesses where id = $1`);
-    await tx(`insert into audit (actor, entity, entity_id, action, before) values ($1, 'business', $2, 'delete', $3::jsonb)`, [userId, id, JSON.stringify({ name: b.name, slug: b.slug })]);
+    await tx(
+      `insert into audit (actor, entity, entity_id, action, before, business_id)
+       values ($1, 'business', $2, 'delete', $3::jsonb, (select business_id from users where id::text = $1))`,
+      [userId, id, JSON.stringify({ name: b.name, slug: b.slug })],
+    );
     return { ok: true as const, name: b.name };
   };
   if (q && (q as { inTx?: boolean }).inTx) return run(q);

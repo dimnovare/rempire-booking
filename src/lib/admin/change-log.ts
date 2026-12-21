@@ -17,7 +17,8 @@
  *   anything else       the app.
  *
  * Only the owner sees it: no switch of the rights list matches it, and it
- * shows every login's work. A phone or an e-mail address inside a row is
+ * shows every login's work, in the business it is opened in only (each row
+ * carries its business: 064_audit_business.sql). A phone or an e-mail address inside a row is
  * masked unless the login sees the client base's contacts
  * (clients.list_contacts).
  *
@@ -163,8 +164,8 @@ export async function listChanges(
     params.push(v);
     return `$${params.length}`;
   };
-  // one salon (001): the log has no business of its own
-  let where = "true";
+  // this business's rows only (064_audit_business.sql): a row nothing placed is nobody's
+  let where = `au.business_id = ${p(business.id)}::uuid`;
   if (f.from) where += ` and au.at >= ${p(new Date(zonedToUtc(f.from, "00:00", business.timezone)).toISOString())}::timestamptz`;
   if (f.to) where += ` and au.at < ${p(new Date(zonedToUtc(addDays(f.to, 1), "00:00", business.timezone)).toISOString())}::timestamptz`;
   if (f.entities.length) where += ` and au.entity = any(${p(f.entities)}::text[])`;

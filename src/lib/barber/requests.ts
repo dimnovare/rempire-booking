@@ -207,10 +207,11 @@ export async function barberRemoveTimeOff(business: Business, who: Who, timeOffI
     // a waiting one: its request is withdrawn first (the delete clears time_off_id)
     if (t.status === "requested") await tx("update staff_requests set status = 'withdrawn', decided_at = now() where time_off_id = $1 and status = 'requested'", [t.id]);
     await tx("delete from time_off where id = $1", [t.id]);
-    await tx(`insert into audit (actor, entity, entity_id, action, before) values ($1, 'time_off', $2, 'delete', $3::jsonb)`, [
+    await tx(`insert into audit (actor, entity, entity_id, action, before, business_id) values ($1, 'time_off', $2, 'delete', $3::jsonb, $4)`, [
       who.userId,
       t.id,
       JSON.stringify({ staff_id: who.staffId, from: ms(t.starts_at), to: ms(t.ends_at), kind: t.kind, status: t.status, by: who.viewing ? "admin" : "barber" }),
+      business.id,
     ]);
     if (t.status === "requested") return { ok: true as const };
     const what: RequestWhat = { kind: "time_off", action: "remove", offKind: t.kind, from: ms(t.starts_at), to: ms(t.ends_at) };
@@ -422,11 +423,12 @@ export async function barberEditSpecial(business: Business, who: Who, specialId:
     }
     await tx("delete from special_time where id = $1", [s.id]);
     const ids = await writeSpecial(tx, business, who, units, c.extra, "applied", input.note, now, s.id);
-    await tx(`insert into audit (actor, entity, entity_id, action, before, after) values ($1, 'special_time', $2, 'update', $3::jsonb, $4::jsonb)`, [
+    await tx(`insert into audit (actor, entity, entity_id, action, before, after, business_id) values ($1, 'special_time', $2, 'update', $3::jsonb, $4::jsonb, $5)`, [
       who.userId,
       s.id,
       JSON.stringify({ staff_id: who.staffId, from: ms(s.starts_at), to: ms(s.ends_at), extra_cents: s.extra_cents, extra_pct: s.extra_pct }),
       JSON.stringify({ staff_id: who.staffId, spans, extra_cents: c.extra.extraCents, extra_pct: c.extra.extraPct ?? 0, by: who.viewing ? "admin" : "barber" }),
+      business.id,
     ]);
     return { ok: true as const, id: ids[0], status: "applied" as const };
   });
@@ -446,10 +448,11 @@ export async function barberRemoveSpecial(business: Business, who: Who, specialI
     if (!s) return { ok: false as const, code: "not_found" as const };
     if (!s.mine && !who.viewing) return { ok: false as const, code: "not_yours" as const };
     await tx("delete from special_time where id = $1", [s.id]);
-    await tx(`insert into audit (actor, entity, entity_id, action, before) values ($1, 'special_time', $2, 'delete', $3::jsonb)`, [
+    await tx(`insert into audit (actor, entity, entity_id, action, before, business_id) values ($1, 'special_time', $2, 'delete', $3::jsonb, $4)`, [
       who.userId,
       s.id,
       JSON.stringify({ staff_id: who.staffId, from: ms(s.starts_at), to: ms(s.ends_at), extra_cents: s.extra_cents, extra_pct: s.extra_pct, by: who.viewing ? "admin" : "barber" }),
+      business.id,
     ]);
     const what: RequestWhat = { kind: "special", action: "remove", from: ms(s.starts_at), to: ms(s.ends_at), ...extraOf({ extraCents: s.extra_cents, extraPct: s.extra_pct }) };
     const id = await insertRequest(tx, business, who, { what, status: "applied" });
@@ -632,10 +635,11 @@ export async function answerRequest(business: Business, actor: string, requestId
             [replaces, r.staff_id, business.id],
           );
           if (gone)
-            await tx(`insert into audit (actor, entity, entity_id, action, before) values ($1, 'special_time', $2, 'delete', $3::jsonb)`, [
+            await tx(`insert into audit (actor, entity, entity_id, action, before, business_id) values ($1, 'special_time', $2, 'delete', $3::jsonb, $4)`, [
               actor,
               gone.id,
               JSON.stringify({ staff_id: r.staff_id, from: ms(gone.starts_at), to: ms(gone.ends_at), extra_cents: gone.extra_cents, extra_pct: gone.extra_pct, by: "answer", request_id: r.id }),
+              business.id,
             ]);
         }
         await insertSpecial(tx, business, r.staff_id, spansOf(what, business.timezone), { extraCents: what.extraCents, extraPct: what.extraPct ?? 0 }, "", r.created_by ?? "staff", now);

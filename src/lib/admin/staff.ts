@@ -382,7 +382,7 @@ export async function removeSpecialTime(business: Business, id: string, actor: s
   if (!isUuid(id)) return false;
   const rows = await withTx(async (tx) => {
     const r = await tx<{ id: string }>("delete from special_time where id = $1 and business_id = $2 returning id", [id, business.id]);
-    if (r.length) await tx(`insert into audit (actor, entity, entity_id, action) values ($1, 'special_time', $2, 'delete')`, [actor, id]);
+    if (r.length) await tx(`insert into audit (actor, entity, entity_id, action, business_id) values ($1, 'special_time', $2, 'delete', $3)`, [actor, id, business.id]);
     return r;
   });
   return rows.length > 0;

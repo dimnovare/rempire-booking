@@ -198,7 +198,7 @@ export async function queueMassMessage(business: Business, target: BulkTarget | 
     await tx("update clients set mass_sent_at = $2 where id = any($1::uuid[])", [reached, at]);
     const parts = queued.sms.length * smsSegments(text).segments;
     const counts = { clients: chosen.length, reached: reached.length, sms: queued.sms.length, email: queued.email.length, push: queued.push.length, parts };
-    await tx(`insert into audit (actor, entity, action, after) values ($1, 'client', 'mass_message', $2::jsonb)`, [by.id, JSON.stringify({ by: "admin", batch, channels, ...counts })]);
+    await tx(`insert into audit (actor, entity, action, after, business_id) values ($1, 'client', 'mass_message', $2::jsonb, $3)`, [by.id, JSON.stringify({ by: "admin", batch, channels, ...counts }), business.id]);
     return { ok: true, batch, ...counts };
   });
 }
@@ -232,7 +232,7 @@ export async function bulkAddLabel(business: Business, target: BulkTarget | null
     const add = rows.filter((r) => !has(r) && (r.labels ?? []).length < LABELS_MAX).map((r) => r.id);
     if (add.length) {
       await tx("update clients set labels = array_append(labels, $2::text), updated_at = now() where id = any($1::uuid[])", [add, word]);
-      await tx(`insert into audit (actor, entity, action, after) values ($1, 'client', 'bulk_label', $2::jsonb)`, [actor, JSON.stringify({ by: "admin", label: word, clients: rows.length, added: add.length })]);
+      await tx(`insert into audit (actor, entity, action, after, business_id) values ($1, 'client', 'bulk_label', $2::jsonb, $3)`, [actor, JSON.stringify({ by: "admin", label: word, clients: rows.length, added: add.length }), business.id]);
     }
     return { ok: true, label: word, clients: rows.length, added: add.length, had, full: rows.length - had - add.length };
   });
@@ -275,8 +275,8 @@ export async function bulkDelete(business: Business, target: BulkTarget | null, 
       if (free.length) {
         await tx(
           `with gone as (delete from clients where id = any($1::uuid[]) returning id)
-           insert into audit (actor, entity, entity_id, action, after) select $2, 'client', id, 'delete', $3::jsonb from gone`,
-          [free, by.id, JSON.stringify({ by: "admin", bulk: true })],
+           insert into audit (actor, entity, entity_id, action, after, business_id) select $2, 'client', id, 'delete', $3::jsonb, $4::uuid from gone`,
+          [free, by.id, JSON.stringify({ by: "admin", bulk: true }), business.id],
         );
       }
       const kept = { visits: rows.filter((r) => r.visits).length, sales: rows.filter((r) => !r.visits && r.sales).length, merged: rows.filter((r) => !r.visits && !r.sales && r.merged).length };

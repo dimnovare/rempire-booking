@@ -273,11 +273,12 @@ export async function saveRights(business: Business, actor: Holder & { id: strin
     await writeSet(tx, business.id, t.id, next);
     await tx("update memberships set role = $3 where user_id = $1 and business_id = $2", [t.id, business.id, role]);
     await tx("update users set updated_at = now() where id = $1", [t.id]);
-    await tx(`insert into audit (actor, entity, entity_id, action, before, after) values ($1, 'user', $2, 'rights', $3::jsonb, $4::jsonb)`, [
+    await tx(`insert into audit (actor, entity, entity_id, action, before, after, business_id) values ($1, 'user', $2, 'rights', $3::jsonb, $4::jsonb, $5)`, [
       actor.id,
       t.id,
       JSON.stringify({ preset: before.preset, role: t.role }),
       JSON.stringify({ preset: next.preset, role, on: d.on, off: d.off, values: Object.fromEntries(d.values.map((k) => [k, next.values[k] ?? null])) }),
+      business.id,
     ]);
     return { ok: true, role, changed: true };
   });
@@ -326,7 +327,7 @@ export async function listRightsHistory(q: Querier, businessId: string, userId: 
     `select a.id::text as id, a.at, w.name as by_name, coalesce(w.deleted_was->>'email', w.email) as by_email, a.before, a.after
        from audit a join member_logins u on u.id = a.entity_id and u.business_id = $1
        left join users w on w.id::text = a.actor
-      where a.entity = 'user' and a.action = 'rights' and a.entity_id = $2
+      where a.entity = 'user' and a.action = 'rights' and a.entity_id = $2 and a.business_id = $1
       order by a.at desc, a.id desc limit $3`,
     [businessId, userId, Math.max(1, Math.min(200, limit))],
   );

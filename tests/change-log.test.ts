@@ -39,10 +39,19 @@ beforeEach(async () => {
 });
 
 /** One audit row, as the app writes them. */
-async function add(o: { actor?: string; entity: string; id?: string | null; action?: string; before?: unknown; after?: unknown; at?: string }): Promise<string> {
+async function add(o: { actor?: string; entity: string; id?: string | null; action?: string; before?: unknown; after?: unknown; at?: string; business?: string | null }): Promise<string> {
   const [row] = await query<{ id: string }>(
-    "insert into audit (at, actor, entity, entity_id, action, before, after) values ($1::timestamptz, $2, $3, $4, $5, $6::jsonb, $7::jsonb) returning id::text as id",
-    [o.at ?? "2026-11-10T10:00:00Z", o.actor ?? me, o.entity, o.id ?? null, o.action ?? "update", o.before === undefined ? null : JSON.stringify(o.before), o.after === undefined ? null : JSON.stringify(o.after)],
+    "insert into audit (at, actor, entity, entity_id, action, before, after, business_id) values ($1::timestamptz, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8) returning id::text as id",
+    [
+      o.at ?? "2026-11-10T10:00:00Z",
+      o.actor ?? me,
+      o.entity,
+      o.id ?? null,
+      o.action ?? "update",
+      o.before === undefined ? null : JSON.stringify(o.before),
+      o.after === undefined ? null : JSON.stringify(o.after),
+      o.business === undefined ? demo.business.id : o.business,
+    ],
   );
   return row.id;
 }
@@ -335,5 +344,57 @@ describe("the filters and the pages", () => {
     expect(two.rows.map((x) => (x.fields[0].after as { v: string }).v)).toEqual(["4", "3", "2", "1", "0"]);
     expect(await list({ size: 25, page: 99 })).toMatchObject({ page: 2, pages: 2 });
     expect(await list({ entities: ["review"] })).toMatchObject({ total: 0, pages: 0, rows: [] });
+  });
+});
+
+describe("one business's log (064_audit_business.sql, audit 21.12.2026)", () => {
+  async function other() {
+    const [b] = await query<{ id: string }>("insert into businesses (slug, name) values ('log-other', 'Другой салон') returning id");
+    const [c] = await query<{ id: string }>("insert into clients (business_id, name, phone_e164) values ($1, 'Борис Чужой', '+37255500999') returning id", [b.id]);
+    return { id: b.id, timezone: demo.business.timezone, client: c.id };
+  }
+  const businessOf = async (id: string) => (await query<{ b: string | null }>("select business_id::text as b from audit where id = $1::bigint", [id]))[0].b;
+
+  it("a row is placed by its object when the writer names no business", async () => {
+    const b = await other();
+    expect(await businessOf(await add({ entity: "client", id: anna, business: null }))).toBe(demo.business.id);
+    expect(await businessOf(await add({ entity: "client", id: b.client, business: null }))).toBe(b.id);
+    expect(await businessOf(await add({ entity: "appointment", id: visit.id, business: null }))).toBe(demo.business.id);
+    expect(await businessOf(await add({ entity: "business", id: b.id, business: null }))).toBe(b.id);
+    // a value naming the business places a row about the business as a whole (the holidays' yearly seed)
+    expect(await businessOf(await add({ actor: "system", entity: "holiday", action: "seed", after: { business_id: b.id }, business: null }))).toBe(b.id);
+  });
+
+  it("each business sees only its own rows; another business's owner never sees REMPIRE's", async () => {
+    const b = await other();
+    await add({ entity: "client", id: anna, after: { phone: PHONE } });
+    await add({ entity: "client", id: b.client, business: null });
+    await add({ entity: "client", action: "export", business: b.id });
+    const ours = await list();
+    expect(ours.total).toBe(1);
+    expect(ours.rows[0].entityId).toBe(anna);
+    const theirs = await listChanges(query, b, all(), owner());
+    expect(theirs.total).toBe(2);
+    expect(theirs.rows.map((r) => r.entityId)).not.toContain(anna);
+    expect(JSON.stringify(theirs)).not.toContain("Анна");
+  });
+
+  it("a row nothing places is nobody's; the tests refuse to write one", async () => {
+    await expect(add({ entity: "invoice", id: randomUUID(), business: null })).rejects.toThrow(/without a business/);
+    await query("select set_config('rempire.audit_strict', 'off', false)");
+    try {
+      const id = await add({ entity: "invoice", id: randomUUID(), business: null });
+      expect(await businessOf(id)).toBeNull();
+      expect((await list()).total).toBe(0);
+    } finally {
+      await query("select set_config('rempire.audit_strict', 'on', false)");
+    }
+  });
+
+  it("a login of two businesses is placed only by its writer", async () => {
+    const b = await other();
+    await query("insert into memberships (user_id, business_id, role) values ($1, $2, 'owner')", [me, b.id]);
+    await expect(add({ entity: "user", id: me, action: "rights", business: null })).rejects.toThrow(/without a business/);
+    expect(await businessOf(await add({ entity: "user", id: me, action: "rights" }))).toBe(demo.business.id);
   });
 });

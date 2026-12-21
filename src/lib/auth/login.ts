@@ -239,10 +239,11 @@ export async function createUser(q: Querier, businessId: string, input: UserInpu
   );
   await backfillRights(q, businessId);
   if (by) {
-    await q(`insert into audit (actor, entity, entity_id, action, after) values ($1, 'user', $2, 'create', $3::jsonb)`, [
+    await q(`insert into audit (actor, entity, entity_id, action, after, business_id) values ($1, 'user', $2, 'create', $3::jsonb, $4)`, [
       by.actor,
       row.id,
       JSON.stringify({ email, role: by.preset, ...(input.staffId ? { staffId: input.staffId } : {}) }),
+      businessId,
     ]);
   }
   return { ok: true, id: row.id };
@@ -267,11 +268,12 @@ export async function setUserStaff(q: Querier, businessId: string, userId: strin
   );
   if (!rows.length) return false;
   if (actor && rows[0].was !== staffId) {
-    await q(`insert into audit (actor, entity, entity_id, action, before, after) values ($1, 'user', $2, 'edit', $3::jsonb, $4::jsonb)`, [
+    await q(`insert into audit (actor, entity, entity_id, action, before, after, business_id) values ($1, 'user', $2, 'edit', $3::jsonb, $4::jsonb, $5)`, [
       actor,
       userId,
       JSON.stringify({ staffId: rows[0].was }),
       JSON.stringify({ staffId }),
+      businessId,
     ]);
   }
   return true;
@@ -301,7 +303,7 @@ export async function setUserActive(q: Querier, businessId: string, userId: stri
   );
   if (!left?.on) await revokeOtherSessions(q, userId, null);
   if (actor && hit[0].was !== active) {
-    await q(`insert into audit (actor, entity, entity_id, action) values ($1, 'user', $2, $3)`, [actor, userId, active ? "on" : "off"]);
+    await q(`insert into audit (actor, entity, entity_id, action, business_id) values ($1, 'user', $2, $3, $4)`, [actor, userId, active ? "on" : "off", businessId]);
   }
   return true;
 }
@@ -327,7 +329,7 @@ export async function deleteUser(q: Querier, businessId: string, userId: string,
         where m.user_id = $1 and m.business_id = $2 and m.removed_at is null
           and exists (select 1 from users u where u.id = m.user_id and u.deleted_at is null)
         returning m.user_id as id)
-     insert into audit (actor, entity, entity_id, action) select $3, 'user', id, 'delete' from d returning entity_id as id`,
+     insert into audit (actor, entity, entity_id, action, business_id) select $3, 'user', id, 'delete', $2::uuid from d returning entity_id as id`,
     [userId, businessId, actorId],
   );
   if (!hit.length) return false;
@@ -362,7 +364,7 @@ export async function restoreUser(q: Querier, businessId: string, userId: string
   if (!m.tombstoned) {
     const back = await q<{ id: string }>(
       `with r as (update memberships set removed_at = null where user_id = $1 and business_id = $2 and removed_at is not null returning user_id as id)
-       insert into audit (actor, entity, entity_id, action) select $3, 'user', id, 'restore' from r returning entity_id as id`,
+       insert into audit (actor, entity, entity_id, action, business_id) select $3, 'user', id, 'restore', $2::uuid from r returning entity_id as id`,
       [userId, businessId, actorId],
     );
     return back.length ? "ok" : "gone";
@@ -384,7 +386,7 @@ export async function restoreUser(q: Querier, businessId: string, userId: string
             and not exists (select 1 from users o where o.email = $3::text)
           returning id),
        p as (update memberships set removed_at = null where user_id = $1 and business_id = $2 and exists (select 1 from r) returning user_id)
-       insert into audit (actor, entity, entity_id, action) select $6, 'user', id, 'restore' from r returning entity_id as id`,
+       insert into audit (actor, entity, entity_id, action, business_id) select $6, 'user', id, 'restore', $2::uuid from r returning entity_id as id`,
       [userId, businessId, u.was.email, u.was.google_sub ?? null, u.was.active === true, actorId],
     );
     return hit.length ? "ok" : "taken";

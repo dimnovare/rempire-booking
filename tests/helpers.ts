@@ -28,6 +28,8 @@ export async function freshDemo(): Promise<Demo> {
   await closeDb();
   process.env.DB_DRIVER = "pglite";
   g.__bookingPgliteSeed = snapshot;
+  // a change-log row that names no business is an error here, not a hidden row (064_audit_business.sql)
+  await query("select set_config('rempire.audit_strict', 'on', false)");
   const business = (await getBusiness(query, "rempire"))!;
   const svc = await query<{ slug: string; id: string }>("select slug, id from services");
   const st = await query<{ slug: string; id: string }>("select slug, id from staff");

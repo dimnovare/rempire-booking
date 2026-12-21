@@ -594,7 +594,7 @@ export async function removeTimeOff(business: Business, id: string, actor: strin
     if (scope.who && !can(scope.who, "journal.staff", { staffId: row.staff_id })) return false;
     await tx("select id from staff where id = $1 for update", [row.staff_id]);
     await tx("delete from time_off where id = $1", [id]);
-    await tx(`insert into audit (actor, entity, entity_id, action, before) values ($1, 'time_off', $2, 'delete', $3::jsonb)`, [actor, id, JSON.stringify(row)]);
+    await tx(`insert into audit (actor, entity, entity_id, action, before, business_id) values ($1, 'time_off', $2, 'delete', $3::jsonb, $4)`, [actor, id, JSON.stringify(row), business.id]);
     return true;
   });
 }

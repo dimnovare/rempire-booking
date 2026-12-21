@@ -401,7 +401,7 @@ export async function exportRecords(business: Business, by: Holder & { id: strin
       rows: rows.map((r) => columns.map((c) => cell(r, c, business.timezone, words))),
       widths: columns.map((c) => WIDTH[c]),
     });
-    await tx(`insert into audit (actor, entity, action, after) values ($1, 'appointment', 'export', $2::jsonb)`, [by.id, JSON.stringify({ by: "admin", rows: rows.length, columns })]);
+    await tx(`insert into audit (actor, entity, action, after, business_id) values ($1, 'appointment', 'export', $2::jsonb, $3)`, [by.id, JSON.stringify({ by: "admin", rows: rows.length, columns }), business.id]);
     return { ok: true, bytes, rows: rows.length, columns };
   });
 }

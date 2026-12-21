@@ -77,7 +77,7 @@ export async function exportInvoices(business: Business, by: { id: string }, raw
     widths: [14, 36, 20, 14, 12, 12, 12, 12, 12],
   });
   await withTx(async (tx) => {
-    await tx(`insert into audit (actor, entity, action, after) values ($1, 'invoice', 'export', $2::jsonb)`, [by.id, JSON.stringify({ by: "admin", rows: rows.length, status: listValue(asked.statuses) ?? "all", from: asked.from || null, to: asked.to || null })]);
+    await tx(`insert into audit (actor, entity, action, after, business_id) values ($1, 'invoice', 'export', $2::jsonb, $3)`, [by.id, JSON.stringify({ by: "admin", rows: rows.length, status: listValue(asked.statuses) ?? "all", from: asked.from || null, to: asked.to || null }), business.id]);
   });
   return { ok: true, bytes, rows: rows.length };
 }
