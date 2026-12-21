@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { GET, PUT } from "@/app/api/qa/[token]/route";
 import { closeDb, query, withTx } from "@/lib/db";
 import { DEMO_TOKEN, findForm, hashToken, loadAnswers, loadLog, saveAnswer, tokenAccepted } from "@/lib/owner-qa";
-import { cleanValue, DECIDED, FIELDS, INTRO, LATER, QUESTIONS } from "@/lib/owner-qa-content";
+import { cleanValue, DECIDED, FIELDS, INTRO, isDone, LATER, QUESTIONS, TITLE } from "@/lib/owner-qa-content";
 import { DEMO_QA, OWNER_QA, seedOwnerQa } from "../tools/seed-demo.mjs";
 import { freshDemo } from "./helpers";
 
@@ -24,54 +24,50 @@ const put = (token: string, body: unknown) =>
   PUT(new Request(`http://x/api/qa/${token}`, { method: "PUT", body: JSON.stringify(body) }), ctx(token));
 
 describe("the questions", () => {
-  it("are as many as the intro says, each field a key the table accepts", () => {
-    expect(INTRO).toContain(`${QUESTIONS.length} коротких вопросов`);
+  it("set 5 (21.12): Renat's tasks before the move, each with a date, each field a key the table accepts", () => {
     for (const key of FIELDS.keys()) expect(key).toMatch(/^[a-z_]{1,30}\.[a-z_]{1,30}$/);
-    // Renat's note of 18.11 is in «Уже решено»; the field under it starts empty (23.11)
-    expect(FIELDS.has("decided.more")).toBe(true);
-    expect(FIELDS.has("decided.note")).toBe(false);
-    // 23.11 (Dim): Altegio and Isolta, where the booking lives, access, the export, which side the accounts go to; then the open ones from 20.11
-    expect(QUESTIONS.map((q) => q.id).slice(0, 5)).toEqual(["subs", "site", "access", "export", "payer"]);
-    expect(cleanValue("payer.side", "К магазину, rempireshop.com")).toBe("К магазину, rempireshop.com");
-    expect(FIELDS.has("payer.who")).toBe(false);
-    expect(INTRO).toContain("Первые пять");
-    expect(cleanValue("subs.altegio", "На год")).toBe("На год");
-    expect(cleanValue("subs.isolta", "На 1–2 месяца")).toBe("На 1–2 месяца");
-    expect(cleanValue("subs.altegio", "Да")).toBeNull();
-    // closed questions are off the page; their answers stay in the table
-    for (const gone of ["access.altegio", "costs.isolta", "universal.who", "altegio_extra.cash", "switch.ok", "switch.isolta"]) expect(FIELDS.has(gone)).toBe(false);
-    // no switch date is agreed with Renat, so the page names none
-    for (const text of [INTRO, ...QUESTIONS.map((q) => q.lead), ...DECIDED]) expect(text).not.toMatch(/января|2 декабря/);
-    // Messaggio's login and the barbers' e-mails come later; never a login or a password on the page
-    expect(LATER.join(" ")).toMatch(/Messaggio/);
-    expect(LATER.join(" ")).toMatch(/Почта барберов/);
-    for (const q of QUESTIONS) for (const f of q.fields) expect(f.label).not.toMatch(/пароль|логин/i);
-    // answered by Renat on 18.11, now in «Уже решено»
-    for (const gone of ["emails.who", "commission.vat", "self.may", "telegram.how", "qr.want"]) expect(FIELDS.has(gone)).toBe(false);
-    expect(cleanValue("emails.who", "Сначала я сам")).toBeNull();
-    // settled by Dim on 23.11 (no client app, another business when wanted) or answered on 18.11 («Что ещё важно»)
-    for (const gone of ["app.ok", "place.tattoo", "place.note", "extra.note"]) expect(FIELDS.has(gone)).toBe(false);
-    expect(DECIDED.join(" ")).toMatch(/приложения для клиентов не делаем/);
-    expect(DECIDED.join(" ")).toMatch(/Тату-студию/);
-    expect(QUESTIONS.at(-1)?.id).toBe("skipped");
-    // asked, not decided (Dim, 23.11 evening): the down alert and the privacy draft, right after the first five
-    expect(QUESTIONS.map((q) => q.id).slice(5, 7)).toEqual(["alert", "privacy"]);
-    expect(DECIDED.join(" ")).not.toMatch(/перестанет работать/);
-    expect(QUESTIONS.find((q) => q.id === "privacy")?.link?.href).toBe("/ru/privacy");
-    expect(cleanValue("privacy.health", "Нет")).toBe("Нет");
+    expect(QUESTIONS.map((q) => q.id)).toEqual([
+      "jan_shifts", "wa_number", "gmaps", "wa_setup", "panel_check", "sat_text", "sun_text", "social", "renewals",
+    ]);
+    for (const q of QUESTIONS) expect(q.due, q.id).toBeTruthy();
+    expect(TITLE).toBe("Перед переездом записи");
+    expect(INTRO).toMatch(/со 2 на 3 января/);
+    // set 4's questions are off the page; their answers stay in the table under their old ids
+    for (const gone of ["subs.altegio", "payer.side", "alert.want", "privacy.health", "decided.more"]) expect(FIELDS.has(gone)).toBe(false);
+    expect(FIELDS.has("decided.remark")).toBe(true);
+    // never a login or a password: the WhatsApp values go to Dim in person
+    for (const q of QUESTIONS) for (const f of q.fields) expect(f.label).not.toMatch(/пароль|логин|токен|секрет/i);
+    expect(QUESTIONS.find((q) => q.id === "wa_setup")?.lead).toMatch(/лично/);
+    // the down alert is ours now (docs/watcher.md): decided, not asked
+    expect(DECIDED.join(" ")).toMatch(/SMS от REMPIRE/);
+    // the Sunday text carries every barber's own link
+    const sun = QUESTIONS.find((q) => q.id === "sun_text")?.copy ?? "";
+    for (const slug of ["renat", "valentin", "milena", "jevgeni", "slava"]) expect(sun).toContain(`https://booking.rempire.ee/?b=${slug}`);
+    expect(LATER.join(" ")).toMatch(/QR/);
+  });
+
+  it("a task is done on its «done» field's first option; a question on its first answer", () => {
+    const q = (id: string) => QUESTIONS.find((x) => x.id === id)!;
+    expect(isDone(q("jan_shifts"), {})).toBe(false);
+    expect(isDone(q("jan_shifts"), { "jan_shifts.done": "Не успеваем — напишу Диме" })).toBe(false);
+    expect(isDone(q("jan_shifts"), { "jan_shifts.done": "Сделано" })).toBe(true);
+    expect(isDone(q("panel_check"), { "panel_check.seen": ["Цены"], "panel_check.done": "Нашёл ошибки — написал ниже" })).toBe(false);
+    expect(isDone(q("panel_check"), { "panel_check.done": "Всё верно" })).toBe(true);
+    expect(isDone(q("wa_number"), { "wa_number.path": "Обсудим с Димой" })).toBe(false);
+    expect(isDone(q("wa_number"), { "wa_number.app": "Стоит WhatsApp" })).toBe(true);
   });
 
   it("take only what the page offers", () => {
     expect(cleanValue("nope.x", "a")).toBeNull();
-    expect(cleanValue("pay.need", "Нет, не нужно")).toBe("Нет, не нужно");
-    expect(cleanValue("pay.need", "")).toBe("");
-    expect(cleanValue("pay.need", "something else")).toBeNull();
-    expect(cleanValue("pay.need", ["Нет, не нужно"])).toBeNull();
+    expect(cleanValue("jan_shifts.done", "Сделано")).toBe("Сделано");
+    expect(cleanValue("jan_shifts.done", "")).toBe("");
+    expect(cleanValue("jan_shifts.done", "something else")).toBeNull();
+    expect(cleanValue("jan_shifts.done", ["Сделано"])).toBeNull();
     // many: the page's order, no repeats, nothing it never offered
-    expect(cleanValue("skipped.need", ["Акции", "Расчёт зарплат", "Акции"])).toEqual(["Расчёт зарплат", "Акции"]);
-    expect(cleanValue("skipped.need", ["Всё"])).toBeNull();
-    expect(cleanValue("accountant.needs", "x".repeat(5000))).toHaveLength(5000);
-    expect(cleanValue("accountant.needs", "x".repeat(5001))).toBeNull();
+    expect(cleanValue("panel_check.seen", ["Смены на январь", "Цены", "Смены на январь"])).toEqual(["Цены", "Смены на январь"]);
+    expect(cleanValue("panel_check.seen", ["Всё"])).toBeNull();
+    expect(cleanValue("panel_check.note", "x".repeat(5000))).toHaveLength(5000);
+    expect(cleanValue("panel_check.note", "x".repeat(5001))).toBeNull();
   });
 });
 
@@ -111,11 +107,11 @@ describe("the link", () => {
 
   it("a new link for a form: the seed writes the new hash over the old one, the answers stay, the old link stops", async () => {
     const next = "test-token-for-renat-2";
-    await withTx((q) => saveAnswer(q, formId, "accountant.needs", "ответ"));
+    await withTx((q) => saveAnswer(q, formId, "panel_check.note", "ответ"));
     expect(await seedOwnerQa(db, [{ label: "test", tokenHash: hashToken(next) }])).toBe(1);
     expect(await findForm(query, TOKEN)).toBeNull();
     expect(await findForm(query, next)).toEqual({ id: formId, label: "test" });
-    expect((await loadAnswers(query, formId))["accountant.needs"].value).toBe("ответ");
+    expect((await loadAnswers(query, formId))["panel_check.note"].value).toBe("ответ");
     // the same hash again changes nothing
     expect(await seedOwnerQa(db, [{ label: "test", tokenHash: hashToken(next) }])).toBe(0);
   });
@@ -123,44 +119,44 @@ describe("the link", () => {
 
 describe("saving", () => {
   it("keeps the latest value and logs every change, not repeats", async () => {
-    const a = await withTx((q) => saveAnswer(q, formId, "accountant.needs", "первое"));
-    const again = await withTx((q) => saveAnswer(q, formId, "accountant.needs", "первое"));
-    const b = await withTx((q) => saveAnswer(q, formId, "accountant.needs", "первое и ещё"));
+    const a = await withTx((q) => saveAnswer(q, formId, "panel_check.note", "первое"));
+    const again = await withTx((q) => saveAnswer(q, formId, "panel_check.note", "первое"));
+    const b = await withTx((q) => saveAnswer(q, formId, "panel_check.note", "первое и ещё"));
     expect([a.changed, again.changed, b.changed]).toEqual([true, false, true]);
     expect(again.savedAt).toBe(a.savedAt);
 
     const answers = await loadAnswers(query, formId);
-    expect(answers["accountant.needs"].value).toBe("первое и ещё");
+    expect(answers["panel_check.note"].value).toBe("первое и ещё");
     const log = await loadLog(query, formId);
     expect(log.map((l) => l.value)).toEqual(["первое", "первое и ещё"]);
   });
 
   it("stores lists as lists", async () => {
-    await withTx((q) => saveAnswer(q, formId, "skipped.need", ["Акции"]));
-    expect((await loadAnswers(query, formId))["skipped.need"].value).toEqual(["Акции"]);
+    await withTx((q) => saveAnswer(q, formId, "panel_check.seen", ["Цены"]));
+    expect((await loadAnswers(query, formId))["panel_check.seen"].value).toEqual(["Цены"]);
   });
 });
 
 describe("/api/qa/<token>", () => {
   it("PUT saves, GET reads back, ?log=1 adds the history", async () => {
-    const res = await put(TOKEN, { field: "pay.need", value: "Да, всем барберам" });
+    const res = await put(TOKEN, { field: "jan_shifts.done", value: "Не успеваем — напишу Диме" });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toMatchObject({ changed: true });
-    await put(TOKEN, { field: "pay.need", value: "Только тем, кто хочет" });
+    await put(TOKEN, { field: "jan_shifts.done", value: "Сделано" });
 
     const got = await (await GET(new Request(`http://x/api/qa/${TOKEN}`), ctx(TOKEN))).json();
-    expect(got.answers["pay.need"].value).toBe("Только тем, кто хочет");
+    expect(got.answers["jan_shifts.done"].value).toBe("Сделано");
     expect(got.log).toBeUndefined();
     const withLog = await (await GET(new Request(`http://x/api/qa/${TOKEN}?log=1`), ctx(TOKEN))).json();
-    expect(withLog.log.map((l: { value: string }) => l.value)).toEqual(["Да, всем барберам", "Только тем, кто хочет"]);
+    expect(withLog.log.map((l: { value: string }) => l.value)).toEqual(["Не успеваем — напишу Диме", "Сделано"]);
   });
 
   it("refuses a wrong token, an unknown field, a value never offered, bad JSON", async () => {
-    expect((await put("wrong-token", { field: "accountant.needs", value: "x" })).status).toBe(404);
+    expect((await put("wrong-token", { field: "panel_check.note", value: "x" })).status).toBe(404);
     expect((await GET(new Request("http://x/api/qa/wrong-token"), ctx("wrong-token"))).status).toBe(404);
     expect((await put(TOKEN, { field: "admin.role", value: "x" })).status).toBe(400);
-    expect((await put(TOKEN, { field: "pay.need", value: "SMS" })).status).toBe(400);
+    expect((await put(TOKEN, { field: "jan_shifts.done", value: "SMS" })).status).toBe(400);
     expect((await put(TOKEN, { field: "telegram.how", value: "В приложении барбера" })).status).toBe(400);
     const bad = await PUT(new Request(`http://x/api/qa/${TOKEN}`, { method: "PUT", body: "{" }), ctx(TOKEN));
     expect(bad.status).toBe(400);

@@ -350,6 +350,22 @@ a.ab-row { align-self: flex-start; }
 .qa-ticks li { display: flex; gap: 10px; align-items: flex-start; }
 .qa-ticks svg { flex: none; margin-top: 3px; color: var(--primary); }
 .qa-plain li { padding-left: 14px; border-left: 2px solid var(--edge); color: var(--ink-2); }
+.qa-hd { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.qa-due { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink-2); }
+.qa-q.is-done .qa-n { color: var(--primary); }
+.qa-q.is-done .qa-due { color: var(--ink-3); font-weight: 400; }
+.qa-steps { border: 1px solid var(--edge); border-radius: 12px; padding: 0 14px; }
+.qa-steps summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; list-style: none; font-weight: 600; cursor: pointer; }
+.qa-steps summary::-webkit-details-marker { display: none; }
+.qa-steps summary::after { content: ""; width: 9px; height: 9px; margin: -4px 4px 0 0; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg); }
+.qa-steps[open] summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.qa-steps ol { margin: 0 0 14px; padding-left: 22px; list-style: decimal; display: flex; flex-direction: column; gap: 10px; font-size: 15px; }
+.qa-steps li { white-space: pre-line; overflow-wrap: anywhere; padding-left: 2px; }
+.qa-steps li::marker { font-weight: 700; color: var(--ink-2); }
+.qa-copy { display: flex; flex-direction: column; gap: 8px; }
+.qa-copy pre { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--fill); font: 400 14px/20px var(--body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.qa-copy-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 12px; background: transparent; font: inherit; font-weight: 600; cursor: pointer; }
+.qa-copy-btn svg { color: var(--primary); }
 .qa-end { margin: 8px 0 0; padding: 16px; border: 1px solid var(--primary); border-radius: 16px; font-size: 15px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

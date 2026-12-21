@@ -12,9 +12,10 @@ import {
   DECIDED,
   DECIDED_NOTE,
   INTRO,
-  isAnswered,
+  isDone,
   LATER,
   QUESTIONS,
+  TITLE,
   WE_READ,
   type Field,
   type Value,
@@ -153,7 +154,7 @@ export function QaForm({ token, initial }: { token: string; initial: Record<stri
     };
   }, [send, token]);
 
-  const answered = QUESTIONS.filter((q) => q.fields.some((f) => isAnswered(values[`${q.id}.${f.id}`]))).length;
+  const done = QUESTIONS.filter((q) => isDone(q, values)).length;
 
   const statusLine = (sec: string) => {
     const s = status[sec];
@@ -253,24 +254,41 @@ export function QaForm({ token, initial }: { token: string; initial: Record<stri
 
   return (
     <div className="qa">
-      <h1 className="h1">Вопросы по новой системе</h1>
+      <h1 className="h1">{TITLE}</h1>
       <p className="lead">{INTRO}</p>
       <p className="qa-count" aria-live="polite">
-        Отвечено {answered} из {QUESTIONS.length}
+        Сделано {done} из {QUESTIONS.length}
       </p>
 
       <ol className="qa-list">
-        {QUESTIONS.map((q, i) => (
-          <li key={q.id} className="qa-q" aria-labelledby={`q-${q.id}`}>
+        {QUESTIONS.map((q, i) => {
+          const ok = isDone(q, values);
+          return (
+          <li key={q.id} className={`qa-q${ok ? " is-done" : ""}`} aria-labelledby={`q-${q.id}`}>
             <div className="qa-head">
               <span className="qa-n" aria-hidden="true">
-                {i + 1}
+                {ok ? <CheckIcon size={20} width={3} /> : i + 1}
               </span>
-              <h2 className="qa-title" id={`q-${q.id}`}>
-                {q.title}
-              </h2>
+              <div className="qa-hd">
+                <h2 className="qa-title" id={`q-${q.id}`}>
+                  {q.title}
+                  {ok && <span className="sr"> — сделано</span>}
+                </h2>
+                {q.due && <p className="qa-due">{q.due}</p>}
+              </div>
             </div>
             <p className="qa-lead">{q.lead}</p>
+            {q.steps && (
+              <details className="qa-steps">
+                <summary>Как сделать</summary>
+                <ol>
+                  {q.steps.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ol>
+              </details>
+            )}
+            {q.copy && <CopyText text={q.copy} />}
             {q.link && (
               <p className="qa-lead">
                 <a href={q.link.href} target="_blank" rel="noopener">
@@ -283,9 +301,11 @@ export function QaForm({ token, initial }: { token: string; initial: Record<stri
               {statusLine(q.id)}
             </p>
           </li>
-        ))}
+          );
+        })}
       </ol>
 
+      {LATER.length > 0 && (
       <section className="qa-q qa-read" aria-labelledby="q-later">
         <h2 className="qa-title" id="q-later">
           Понадобится позже
@@ -297,6 +317,7 @@ export function QaForm({ token, initial }: { token: string; initial: Record<stri
           ))}
         </ul>
       </section>
+      )}
 
       <section className="qa-q qa-done" aria-labelledby="q-decided">
         <h2 className="qa-title" id="q-decided">
@@ -316,6 +337,7 @@ export function QaForm({ token, initial }: { token: string; initial: Record<stri
         </p>
       </section>
 
+      {WE_READ.length > 0 && (
       <section className="qa-q qa-read" aria-labelledby="q-read">
         <h2 className="qa-title" id="q-read">
           Это мы уже посмотрели
@@ -327,8 +349,43 @@ export function QaForm({ token, initial }: { token: string; initial: Record<stri
           ))}
         </ul>
       </section>
+      )}
 
       <p className="qa-end">Отправлять ничего не нужно: всё уже сохранено, Дима увидит. Можно вернуться по этой же ссылке и дописать.</p>
+    </div>
+  );
+}
+
+/** A text Renat forwards as it is, with a button that copies it. */
+function CopyText({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const pre = useRef<HTMLPreElement>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // no clipboard (old browser, http): select it, so a long press copies
+      const r = document.createRange();
+      if (pre.current) r.selectNodeContents(pre.current);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(r);
+    }
+  };
+  return (
+    <div className="qa-copy">
+      <pre ref={pre}>{text}</pre>
+      <button type="button" className="qa-copy-btn" onClick={() => void copy()}>
+        {copied ? (
+          <>
+            <CheckIcon size={14} width={3} /> Скопировано
+          </>
+        ) : (
+          "Скопировать текст"
+        )}
+      </button>
     </div>
   );
 }

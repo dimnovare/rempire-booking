@@ -1,44 +1,22 @@
 /**
  * Renat's questions page (/ru/q/<token>), in plain Russian.
  *
- * Set 3, 20.11.2026 (Dim, decisions round 10: «replace the questions, same
- * link»): what the re-scan of Altegio and Isolta could not answer
- * (docs/port-check.md, «❓ Renat»), first; then the questions of the first
- * set that are still open, under their old ids, so whatever Renat wrote
- * there shows again. Dropped from the first set: «access» (we are in both
- * systems), «costs» (read in their billing), «universal» (now «place») and
- * «altegio_extra» (now «pay», «skipped» and the dashboards). Their answers
- * stay in qa_answers. docs/questions-for-renat.ru.md keeps the same list.
+ * Set 5, 21.12.2026 (Dim: «a questions site he can fill with data and mark
+ * complete; the messages are very long and he will lose track»): what Renat
+ * does and answers before the move, each with its date (the switch night
+ * 02→03.01.2027, docs/switch-night.md). Same link as before; sets 1–4 are in
+ * git history and their answers stay in qa_answers under their old ids.
+ * docs/questions-for-renat.ru.md keeps the same list.
  *
- * 20.11.2026 evening (Dim: «check if those are still actual»): the questions
- * Renat answered on 18.11 (emails, commission, self, telegram, qr) left the
- * list; his answers are in DECIDED. Isolta shows no renewal date (its
- * licence API gives a rolling "last 12 months"), so «switch.isolta» asks
- * Renat for the date of Isolta's last invoice to him.
+ * A task is done when its «done» field holds its first option; a question
+ * without one is done once its first field is answered (isDone below).
+ * `steps` fold open under «Как сделать»; `copy` is a text he forwards, with
+ * a copy button. Logins and passwords are never asked here: the WhatsApp
+ * values go to Dim in person.
  *
- * Set 4, 23.11.2026, reworked the same day on Dim's notes: no switch date
- * is agreed with Renat, so none is stated; Renat is only told to check and
- * decide on Altegio and Isolta himself (a year, or 1-2 months while Dim is
- * away). «switch» gives way to «subs», then «site» (where the booking
- * moves), «access» (one place, fewer logins), «export» (Altegio mails its
- * export only to the owner) and «payer». Messaggio's login, the barbers'
- * e-mails and access come later: LATER. The down alert goes to Renat after
- * the switch: DECIDED. Logins and passwords are never asked here.
- *
- * 23.11.2026 evening (Dim): «payer» asks which side the accounts move to
- * (the salon, rempire.ee, or the shop, rempireshop.com), not who pays; «app»
- * and «place» are settled (no client app of our own, the installable page
- * is enough; another business, tattoo or other, is added when Renat wants
- * it) and left for DECIDED; «extra» left (answered 18.11, kickoff decision
- * 37). Renat's note under DECIDED of 18.11 is in DECIDED itself (the 17 %
- * lines), so the note field is new («decided.more») and starts empty.
- * Then (Dim: «ask him»): «alert», whether he wants the uptime check that
- * mails him when the booking is down (no longer in DECIDED), and «privacy»,
- * the policy draft to read, with the few points only the salon knows.
- *
- * Each field saves on its own («subs.altegio», «extra.note»…). The page sends
- * one field at a time; every change is logged (qa_answer_log), so a later
- * addition never loses what was written first.
+ * Each field saves on its own («jan_shifts.done»…). The page sends one field
+ * at a time; every change is logged (qa_answer_log), so a later addition
+ * never loses what was written first.
  *
  * Content and checks only, so the page can import it; the database side is
  * src/lib/owner-qa.ts.
@@ -49,218 +27,195 @@ export type Field =
   | { id: string; kind: "text"; label: string; rows?: number }
   | { id: string; kind: "money"; label: string; hint: string };
 
-/** `link`: a page of ours to read first, opened in a new tab (a path on the same site). */
-export type Question = { id: string; title: string; lead: string; link?: { href: string; text: string }; fields: Field[] };
+/**
+ * `due`: by when, as Renat reads it. `link`: a page of ours to read first,
+ * opened in a new tab (a path on the same site). `steps`: how to do it.
+ * `copy`: a text to forward as it is.
+ */
+export type Question = {
+  id: string;
+  title: string;
+  due?: string;
+  lead: string;
+  link?: { href: string; text: string };
+  steps?: string[];
+  copy?: string;
+  fields: Field[];
+};
+
+export const TITLE = "Перед переездом записи";
 
 export const INTRO =
-  "Ренат, здесь 13 коротких вопросов о новой системе записи. Первые пять хорошо бы до 29 ноября: " +
-  "с 30 ноября по 13 декабря Дима в отъезде. Остальные могут подождать. " +
-  "Что ты уже ответил, внизу, в «Уже решено». " +
-  "Ответы сохраняются сами: можно закрыть страницу, вернуться и дописать. Логины и пароли здесь не пиши.";
+  "Ренат, здесь всё, что нужно от тебя до переезда записи в новую программу: в ночь со 2 на 3 января. " +
+  "Салон закрыт 3 и 4 января, с 5 января работаем в новой. У каждого пункта срок. " +
+  "Сделал — отметь «Сделано». Всё сохраняется само, Дима видит. Логины и пароли здесь не пиши.";
 
-/** One choice for each subscription in «subs». */
-const TERM = ["На год", "На 1–2 месяца", "Ещё не решил"];
+const SAT_TEXT =
+  "Ребята, сегодня ночью запись переезжает из Altegio в нашу новую программу. После закрытия салона, пожалуйста, " +
+  "ничего не меняйте в Altegio: ни новых записей, ни переносов, ни отмен. Все записи с 3 января переедут сами. " +
+  "Завтра утром пришлю, как войти в новое приложение.";
+
+const SUN_TEXT = [
+  "Доброе утро! Запись теперь в новой программе, Altegio больше не используем.",
+  "",
+  "1. Откройте на телефоне staff.rempire.ee",
+  "2. Войдите через Google (ваши gmail уже добавлены) или по коду на e-mail.",
+  "3. Установите приложение на экран и разрешите уведомления.",
+  "4. Проверьте свои записи на январь: все ли на месте, верное ли время и услуга. Если что-то не так — кнопка «Сообщить о проблеме» в приложении или напишите мне.",
+  "",
+  "Ваша личная ссылка для записи — поставьте в свой Instagram и давайте клиентам:",
+  "Ренат — https://booking.rempire.ee/?b=renat",
+  "Валентин — https://booking.rempire.ee/?b=valentin",
+  "Милена — https://booking.rempire.ee/?b=milena",
+  "Евгений — https://booking.rempire.ee/?b=jevgeni",
+  "Слава — https://booking.rempire.ee/?b=slava",
+  "",
+  "Тестовое приложение, которое было на телефоне раньше, можно удалить.",
+].join("\n");
 
 export const QUESTIONS: Question[] = [
-  /* Dim, 23.11: inform only; Renat checks and decides himself. */
   {
-    id: "subs",
-    title: "Altegio и Isolta",
+    id: "jan_shifts",
+    title: "Смены на январь",
+    due: "до воскресенья 27.12",
     lead:
-      "Altegio и Isolta продлеваются сами. Проверь и реши сам, продлевать ли их на год. " +
-      "Дима будет в отъезде с 30 ноября по 13 декабря, поэтому, может быть, хватит ещё 1–2 месяцев, " +
-      "а потом перейдём на новую систему.",
+      "Попроси барберов заполнить в Altegio весь январь: рабочие дни, часы, выходные, отпуска. " +
+      "28.12 мы перенесём это в новую программу: из Altegio смены сами не выгружаются.",
+    fields: [{ id: "done", kind: "one", label: "Январь заполнен?", options: ["Сделано", "Не успеваем — напишу Диме"] }],
+  },
+  {
+    id: "wa_number",
+    title: "WhatsApp: номер магазина",
+    due: "до воскресенья 27.12",
+    lead:
+      "Коды и напоминания клиентам будут приходить в WhatsApp с номера магазина (тот, что на rempireshop.com), " +
+      "а если не дошло — SMS, как сейчас. Для этого на номере не должно быть приложения WhatsApp.",
     fields: [
-      { id: "altegio", kind: "one", label: "Altegio:", options: TERM },
-      { id: "isolta", kind: "one", label: "Isolta:", options: TERM },
+      { id: "app", kind: "one", label: "На номере магазина сейчас:", options: ["WhatsApp там нет", "Стоит WhatsApp", "Стоит WhatsApp Business", "Не знаю"] },
+      { id: "path", kind: "one", label: "Если стоит:", options: ["Удалю там WhatsApp (переписка пропадёт)", "Возьму для записи отдельную SIM-карту", "Обсудим с Димой"] },
     ],
   },
   {
-    id: "site",
-    title: "Где будет онлайн-запись",
-    lead:
-      "Когда всё проверим, онлайн-запись переедет на постоянный адрес. " +
-      "Если на rempire.ee, например booking.rempire.ee, тогда понадобится доступ к настройкам домена rempire.ee. " +
-      "Можно и без доступа: тот, кто ведёт сайт, сам добавит две строчки по нашей инструкции. " +
-      "Или запись будет на адресе магазина, а rempire.ee и Google Карты просто ведут на неё.",
-    fields: [
-      {
-        id: "where",
-        kind: "one",
-        label: "Запись будет:",
-        options: ["На rempire.ee", "На адресе магазина rempireshop.com", "Не знаю, обсудим"],
-      },
-    ],
-  },
-  {
-    id: "access",
+    id: "gmaps",
     title: "Google Карты",
+    due: "до понедельника 28.12",
+    lead: "Добавь rempireshopinfo@gmail.com менеджером профиля салона. Тогда в ночь переезда мы сами поставим в Картах ссылку на новую запись.",
+    steps: [
+      "Войди в свой Google-аккаунт и найди в Google «REMPIRE Mardi 1».",
+      "У карточки салона: ⋮ → «Настройки профиля компании» → «Пользователи и доступ» (People and access).",
+      "«Добавить» → rempireshopinfo@gmail.com → доступ «Менеджер» → «Пригласить».",
+    ],
+    fields: [{ id: "done", kind: "one", label: "Добавил?", options: ["Сделано", "Не нашёл, как — помогите"] }],
+  },
+  {
+    id: "wa_setup",
+    title: "WhatsApp: настройка, около часа",
+    due: "до вторника 29.12",
     lead:
-      "Чтобы всё было в одном месте и логинов было меньше, позже понадобится доступ к Google-аккаунту салона: " +
-      "там профиль на Google Картах, туда поставим кнопку «Записаться». Сейчас ничего не нужно.",
+      "Лучше с компьютера, из твоего Facebook: Диму Meta в бизнес-аккаунт не пускает. Под рукой: телефон магазина " +
+      "(придёт код), карта фирмы, данные Rempire OÜ. В конце будут три значения: передай их Диме лично, при встрече " +
+      "(10 минут, ты сам вставишь их на его компьютере). Здесь, в мессенджере и на фото их не пиши: значения 2 и 3 — как пароль. " +
+      "Не успеешь — не страшно: запись работает с SMS, WhatsApp включим в январе.",
+    steps: [
+      "business.facebook.com → войди своим Facebook → выбери портфолио REMPIRE (если его нет — «Создать», Rempire OÜ, Mardi 1, Tallinn).",
+      "developers.facebook.com → «Мои приложения» → «Создать приложение» → тип «Бизнес» (Business) → название «REMPIRE Booking» → портфолио REMPIRE. В приложении: «Добавить продукт» → WhatsApp → «Настроить».",
+      "WhatsApp → «Настройка API» (API Setup) → «Добавить номер телефона»: номер магазина, имя «REMPIRE», категория — салон красоты. Введи код из SMS или звонка. «Идентификатор номера телефона» (Phone number ID) — это ЗНАЧЕНИЕ 1.",
+      "Оплата: WhatsApp Manager → «Способы оплаты» (Payment settings) → карта фирмы. Meta берёт плату за каждое отправленное сообщение.",
+      "Шаблоны: WhatsApp Manager → «Шаблоны сообщений» → «Создать», два шаблона, у каждого языки русский, эстонский, английский.\n" +
+        "а) Категория «Аутентификация» (Authentication), имя rempire_code, кнопка «Копировать код», включить «Не сообщайте этот код» и «Код действует 10 минут». Текст Meta пишет сама.\n" +
+        "б) Категория «Служебные» (Utility), имя rempire_reminder, без ссылки. Примеры для проверки: 17.11, 12:00, Renat. Тексты:\n" +
+        "ru: Напоминаем о записи в REMPIRE {{1}} в {{2}}, барбер {{3}}. До встречи!\n" +
+        "et: Meeldetuletus: sinu aeg salongis REMPIRE {{1}} kell {{2}}, meister {{3}}. Kohtumiseni!\n" +
+        "en: Reminder: your visit to REMPIRE on {{1}} at {{2}} with {{3}}. See you soon!\n" +
+        "Meta проверяет шаблоны до суток.",
+      "Ключ: business.facebook.com → Настройки компании → Пользователи → «Системные пользователи» → «Добавить»: имя booking, роль «Администратор» → «Назначить активы»: приложение REMPIRE Booking и аккаунт WhatsApp, полный доступ → «Создать маркер» (Generate token): приложение REMPIRE Booking, срок «Никогда», разрешения whatsapp_business_messaging и whatsapp_business_management. Это ЗНАЧЕНИЕ 2, показывается один раз.",
+      "developers.facebook.com → REMPIRE Booking → «Настройки приложения» → «Основное» (App settings → Basic) → «Секрет приложения» → «Показать» — это ЗНАЧЕНИЕ 3. Там же в поле «Политика конфиденциальности»: https://booking.rempire.ee/privacy",
+      "Если Meta попросит подтвердить компанию (Rempire OÜ, регистрационный код) — можно позже, работает и без этого.",
+    ],
     fields: [
-      {
-        id: "google",
-        kind: "one",
-        label: "Доступ к этому аккаунту у тебя есть?",
-        options: ["Да", "Нет, он у другого человека", "Не знаю"],
-      },
+      { id: "done", kind: "one", label: "Готово?", options: ["Сделано — договорюсь с Димой о встрече", "Застрял — написал ниже", "Сделаю в январе"] },
+      { id: "note", kind: "text", label: "Где застрял (без значений 1–3)", rows: 2 },
     ],
   },
   {
-    id: "export",
-    title: "Клиенты и записи из Altegio",
+    id: "panel_check",
+    title: "Проверь новую программу",
+    due: "30–31.12",
     lead:
-      "Клиентов и записи из Altegio мы сами выгрузить не можем: файл выгрузки Altegio отправляет только владельцу, " +
-      "тебе на почту. Нужны две выгрузки в Excel: клиенты и все записи. Перешли эти письма Диме. " +
-      "По ним проверим перенос, а перед самым переходом попросим ещё раз, свежие.",
-    fields: [{ id: "done", kind: "one", label: "Выгрузил и переслал?", options: ["Да, переслал", "Сделаю", "Не нашёл, как выгрузить"] }],
-  },
-  /* Dim, 23.11 evening: the accounts move to Renat anyway; which side is the question */
-  {
-    id: "payer",
-    title: "На кого перевести аккаунты",
-    lead:
-      "Сервер, база данных и почта новой системы сейчас на аккаунтах Димы. Позже всё переведём на тебя. " +
-      "Нужно понять, к чему их привязать: к салону, rempire.ee, или к магазину, rempireshop.com.",
-    fields: [{ id: "side", kind: "one", label: "Аккаунты:", options: ["К салону, rempire.ee", "К магазину, rempireshop.com", "Обсудим"] }],
-  },
-  /* Dim, 23.11 evening: ask, don't decide (launch B7) */
-  {
-    id: "alert",
-    title: "Если онлайн-запись перестанет работать",
-    lead:
-      "Можно поставить бесплатную проверку: каждые 5 минут она открывает онлайн-запись и, если та не открывается, " +
-      "сразу пишет тебе на почту. Тогда можно попросить клиентов звонить, пока мы чиним. Без неё о сбое узнаем, только когда кто-то заметит.",
-    fields: [{ id: "want", kind: "one", label: "Нужно?", options: ["Да, пусть пишет мне", "Не нужно", "Не знаю"] }],
-  },
-  /* Dim, 23.11 evening: Renat reads the draft (launch B6); the server regions are ours to check */
-  {
-    id: "privacy",
-    title: "Политика конфиденциальности",
-    lead:
-      "Онлайн-запись хранит имена, телефоны и почту клиентов, поэтому по закону (GDPR) нужна страница: какие данные храним, " +
-      "зачем и сколько. Её же требует Google для входа через Google. Черновик готов: прочитай, всё ли так о салоне. " +
-      "Выделенные места мы ещё уточняем, от тебя нужно только то, что ниже.",
-    link: { href: "/ru/privacy", text: "Открыть черновик" },
+      "29.12 вечером Дима пришлёт ссылку. Вход: staff.rempire.ee → твоя почта → код из письма. " +
+      "Ошибки напиши ниже до 31.12 — исправим до переезда.",
     fields: [
-      { id: "email", kind: "text", label: "Почта салона, куда клиент пишет о своих данных", rows: 1 },
-      { id: "keep", kind: "one", label: "Сколько хранить карточку клиента после его последнего визита?", options: ["3 года, как в черновике", "Другой срок, напишу ниже", "Не знаю"] },
-      { id: "health", kind: "one", label: "Пишете ли в карточку что-то о здоровье, например аллергию перед тату?", options: ["Нет", "Да", "Не знаю"] },
+      { id: "seen", kind: "many", label: "Проверил:", options: ["Цены", "Услуги", "Барберы", "Часы работы салона", "Смены на январь"] },
+      { id: "done", kind: "one", label: "Итог:", options: ["Всё верно", "Нашёл ошибки — написал ниже"] },
       { id: "note", kind: "text", label: "Что поправить" },
     ],
   },
   {
-    id: "pay",
-    title: "Оплата визитов",
+    id: "sat_text",
+    title: "Текст барберам перед переездом",
+    due: "суббота 02.01, до закрытия",
+    lead: "Отправь барберам этот текст. После закрытия в Altegio ничего не менять.",
+    copy: SAT_TEXT,
+    fields: [{ id: "done", kind: "one", label: "Отправил?", options: ["Отправил"] }],
+  },
+  {
+    id: "sun_text",
+    title: "Текст барберам в воскресенье",
+    due: "воскресенье 03.01, утром",
+    lead: "Когда Дима напишет, что переезд прошёл, отправь барберам этот текст. В нём личная ссылка каждого.",
+    copy: SUN_TEXT,
+    fields: [{ id: "done", kind: "one", label: "Отправил?", options: ["Отправил"] }],
+  },
+  {
+    id: "social",
+    title: "Instagram и Facebook",
+    due: "воскресенье 03.01",
     lead:
-      "В Altegio оплату визита отмечает только Евгений, остальные барберы не отмечают. " +
-      "Новая система может записывать, сколько клиент заплатил, наличными или картой.",
-    fields: [
-      { id: "need", kind: "one", label: "Это нужно?", options: ["Да, всем барберам", "Только тем, кто хочет", "Нет, не нужно"] },
-      { id: "note", kind: "text", label: "Как сейчас считаете деньги за визиты?" },
+      "Не раньше 3 января: до переезда клиенты ещё записываются в Altegio. Сейчас обе ссылки ведут на rempire.ee, " +
+      "там будут новые кнопки, но прямая ссылка на запись быстрее.",
+    steps: [
+      "Instagram: «Редактировать профиль» → «Ссылки» → «REMPIRE book appointment» → адрес https://booking.rempire.ee. Ссылку на магазин не трогай.",
+      "Facebook, страница REMPIRE: кнопка под обложкой «Связаться с нами» → «Изменить кнопку» → «Забронировать» (Book now) → ссылка на сайт → https://booking.rempire.ee",
     ],
+    fields: [{ id: "done", kind: "one", label: "Поменял?", options: ["Сделано", "Не получилось — помогите"] }],
   },
   {
-    id: "reviews",
-    title: "Новые отзывы",
-    lead:
-      "Отзывы из Altegio переносим и показываем при записи. На странице салона клиент сможет сам написать отзыв, " +
-      "а ты его одобришь. Сейчас Altegio не просит клиента оставить отзыв, новые приходили из его приложения.",
-    fields: [{ id: "ask", kind: "one", label: "Просить отзыв после визита?", options: ["Да, через 3 часа", "Нет"] }],
-  },
-  {
-    id: "paid",
-    title: "Оплата счетов барберами",
-    lead:
-      "В Isolta ни один счёт не отмечен оплаченным, поэтому все 422 стоят как просроченные. " +
-      "В новой системе можно отмечать оплату и видеть, кто должен. Пока мы эту кнопку спрятали.",
-    fields: [
-      {
-        id: "track",
-        kind: "one",
-        label: "Где ты видишь, кто заплатил?",
-        options: ["В банке, этого хватает", "Барберы платят сразу, следить не нужно", "Хочу отмечать в новой системе"],
-      },
-      { id: "terms", kind: "text", label: "У одних срок оплаты 5 дней, у других 14. От чего это зависит?" },
+    id: "renewals",
+    title: "Подписки и домен",
+    due: "до 02.02 и 04.02",
+    lead: "После переезда Altegio нужен только для просмотра старых записей.",
+    steps: [
+      "До 02.02 — отменить продление Altegio.",
+      "До 04.02 — продлить домен rempire.ee (Zone.ee). Без него не будет ни сайта, ни записи, ни почты rempire.ee.",
+      "Isolta — отменить за месяц до продления (дата в её последнем счёте).",
     ],
-  },
-  {
-    id: "drafts",
-    title: "Черновики в Isolta",
-    lead: "В Isolta 58 неотправленных черновиков, по 5–12 в год. Выставленные счета переносим, черновики только если нужны.",
-    fields: [
-      { id: "what", kind: "one", label: "Черновики нужны?", options: ["Нет, не нужны", "Нужны, объясню ниже", "Не знаю"] },
-      { id: "note", kind: "text", label: "Если нужны, зачем" },
-    ],
-  },
-  {
-    id: "accountant",
-    title: "Бухгалтер",
-    lead: "Новая система выгружает счета в Excel и PDF. Что нужно твоему бухгалтеру и как часто?",
-    fields: [{ id: "needs", kind: "text", label: "Что бухгалтер берёт сейчас из Isolta или Altegio" }],
-  },
-  /* Dim, round 10: «list them in the Q&A for Renat if he needs any» */
-  {
-    id: "skipped",
-    title: "Что не переносим",
-    lead: "Этим в Altegio и Isolta не пользуются, поэтому в новой системе этого нет. Отметь, если что-то всё же нужно.",
-    fields: [
-      {
-        id: "need",
-        kind: "many",
-        label: "Нужно:",
-        options: [
-          "Склад и учёт товаров в салоне",
-          "Онлайн-оплата и предоплата",
-          "Расчёт зарплат",
-          "Скидки и карты постоянных клиентов",
-          "Сертификаты и абонементы",
-          "Акции",
-          "Групповые записи",
-          "Звонки и телефония",
-          "Электронные счета (e-arve)",
-          "Напоминания барберам об оплате счёта",
-        ],
-      },
-      { id: "note", kind: "text", label: "Если что-то нужно, зачем" },
-    ],
+    fields: [{ id: "done", kind: "one", label: "Все три сделаны?", options: ["Сделано", "Ещё не всё"] }],
   },
 ];
 
-/** Settled by Dim (17.11 and 20.11.2026) and by Renat's answers of 18.11. Renat can object in «decided.note». */
+/** Settled; Renat can object in «decided.remark». */
 export const DECIDED: string[] = [
-  "Запись подтверждается сразу. Барбер сам открыл время, значит клиент записывается без подтверждения. В экстренном случае барбер может отменить запись.",
-  "Время для записи как сейчас в Altegio: каждые 30 минут от начала дня барбера, записаться можно в последний момент.",
-  "Сообщения клиентам как сейчас: SMS за 2 часа и письмо за 12 часов до визита, поздравление в день рождения, приглашение прийти снова после неявки. SMS идут через твой Messaggio.",
-  "Без депозита и предоплаты, как сейчас.",
-  "Особое время: барбер сам открывает вечер, выходной или обед по своей цене, например +20 €. Доплата целиком идёт барберу.",
-  "Из Altegio переносим всё, что можно: клиентов с номерами, историю визитов, отзывы. Отзывы видны при записи, звёзды у каждого барбера.",
-  "Счета барберам: PDF на почту. Нумерация продолжает Isolta, со счёта 423. Старые счета из Isolta переносим как историю.",
-  "17 % барберу от продажи товара: от конечной цены с НДС, от обычной цены, даже если у товара скидка.",
-  "Товар себе барбер берёт по закупочной цене с НДС, без 17 %.",
-  "Барбер сам меняет свой график, отпуск и выходные, цены и время своих услуг.",
-  "Уведомления барберам приходят в приложении барбера. Тебе: новая запись онлайн, перенос или отмена клиентом.",
-  "Новую систему сначала пробуешь ты сам, барберов добавим потом.",
-  "Сделаем табличку с QR-кодом для записи: одна на салон, на ресепшн.",
-  "Отдельного приложения для клиентов не делаем. Клиенты записываются по ссылке, с сайта или из Google Карт; кто хочет, сохраняет страницу записи на телефон как приложение.",
-  "Тату-студию или любое другое направление можно будет добавить в систему отдельно, со своими мастерами, услугами и онлайн-записью, когда понадобится.",
+  "Ночь со 2 на 3 января: переносим записи и клиентов из Altegio. Салон закрыт 3 и 4 января, с 5 января работаем в новой программе.",
+  "Если запись перестанет работать, тебе и Диме придёт SMS от REMPIRE, и ещё одно, когда заработает. Делать ничего не нужно.",
+  "Кнопки записи на rempire.ee и ссылку в Google Картах в ночь переезда меняем мы.",
+  "Логины ко всем сервисам Дима отдаст листом при встрече.",
 ];
-/** A new id on 23.11: Renat's note of 18.11 («decided.note», the 17 % lines) is in DECIDED already. */
-export const DECIDED_NOTE: Field = { id: "more", kind: "text", label: "Если что-то здесь не так, напиши" };
+export const DECIDED_NOTE: Field = { id: "remark", kind: "text", label: "Если что-то здесь не так, напиши" };
 
-/** Asked when the work gets there, not now (Dim, 23.11). */
+/** After the move, nothing to do now. */
 export const LATER: string[] = [
-  "Логин Messaggio: попросим, когда дойдём до проверки SMS. Логины и пароли говори Диме лично, не здесь.",
-  "Почта барберов: когда всё проверим. По ней барберы будут входить в своё приложение.",
-  "Доступ к Google-аккаунту салона и, если запись будет на rempire.ee, к настройкам этого домена.",
+  "Табличка с QR-кодом для записи на ресепшн и визитки со ссылкой — после переезда.",
 ];
 
-/** What we read in Altegio and Isolta ourselves (20.11.2026), so we do not ask. */
-export const WE_READ: string[] = [
-  "Altegio: барберы, услуги, цены, график, сообщения клиентам, настройки онлайн-записи, отчёты.",
-  "Isolta: фирма, счета барберам, сроки оплаты, нумерация, как выглядит счёт.",
-];
+/** Set 4's «what we read ourselves»; none in set 5. */
+export const WE_READ: string[] = [];
+
+/** Done: the «done» field holds its first option; without one, the first field is answered. */
+export function isDone(q: Question, values: Record<string, Value | undefined>): boolean {
+  const done = q.fields.find((f) => f.id === "done");
+  if (done && (done.kind === "one" || done.kind === "many")) return values[`${q.id}.done`] === done.options[0];
+  return isAnswered(values[`${q.id}.${q.fields[0].id}`]);
+}
 
 /** Every field the page may save, by its full key. */
 export const FIELDS: ReadonlyMap<string, Field> = new Map([

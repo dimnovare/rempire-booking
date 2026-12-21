@@ -13,7 +13,7 @@ import { findForm, loadAnswers } from "@/lib/owner-qa";
 import { QaForm } from "./qa-form";
 
 export const metadata: Metadata = {
-  title: "REMPIRE · Вопросы по новой системе",
+  title: "REMPIRE · Перед переездом записи",
   description: "Короткие вопросы для новой системы записи REMPIRE. Ответы сохраняются сами.",
   referrer: "no-referrer",
   openGraph: {
