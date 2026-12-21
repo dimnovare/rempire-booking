@@ -102,7 +102,7 @@ The full list with comments is `.env.example`.
 
 ## Production (set up 21.12.2026)
 
-Created by Claude in the shop's browser on Dim's go-ahead of 21.12.2026.
+Created by Claude in the shop's browser on Dim's go-ahead of 21.12.2026. Both projects' Vercel avatar is the booking tower (`public/icon.svg`).
 Nothing in it serves clients until the switch night.
 
 | What | Where | Value |
@@ -114,7 +114,7 @@ Nothing in it serves clients until the switch night.
 | CI token | Vercel → rempireshop → Account Settings → Tokens | **to create (Dim):** name `rempire-booking-production-ci`, scope the `rempire-booking-production` project, 1 year; stored as repo secret `VERCEL_TOKEN_LIVE`. Nobody else reads the value. The one new key: Vercel tokens cannot be widened (their menu offers only Delete), and `rempire-booking-ci` is scoped to `rempire-booking` |
 | Variables | that project's Production, all **Config** (Dim 21.12: reuse staging's values, no new keys, no Secret type) | **Set by Claude 21.12:** `SITE_URL`, `STAFF_URL`, `EMAIL_FROM` (`booking@rempire.ee`), `SHOP_API_URL`, `GOOGLE_CLIENT_ID`, `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT` (staging's values), `DATABASE_SSL_CA` (production's own CA: `CN=root-ca`, SHA-256 `AC:9F:70:54:D9:91:65:1D:8F:FE:50:61:C6:83:29:68:E8:77:45:CD:88:7E:90:D7:A7:7A:80:1D:1A:F6:9D:E5`, expires 18.12.2036; read in Railway's console from `/var/lib/postgresql/data/certs/root.crt`). **Dim copies from staging:** `RESEND_API_KEY`, `CRON_SECRET`, `GOOGLE_CLIENT_SECRET`, `VAPID_PRIVATE_KEY`, `SHOP_API_SECRET`, `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD`, `MESSAGGIO_LOGIN`, `MESSAGGIO_SENDER`; **new:** `DATABASE_URL` = this project's `DATABASE_PUBLIC_URL`. **Never copied:** `SMS_TEST_TO`. **Switch night:** `ALLOW_INDEXING=yes` last; `SHOP_API_WRITE_SECRET`, `SHOP_SALES` per «Shop partner API» |
 | Resend | booking account (free: 3 domains, 100 letters a day, 3 000 a month) | domain `rempire.ee`, Ireland (eu-west-1), no tracking, opportunistic TLS, as staging; receiving **off**; **Verified** 21.12 |
-| Uptime | UptimeRobot (free), signed in as the shop's Google account | `booking.rempire.ee/api/health`, `/api/health/cron`, `staff.rempire.ee/api/health`: created **paused**, resume after the first production deploy; every 5 minutes, e-mail to the shop's address. Also `rempireshop.com` (running) |
+| Uptime | UptimeRobot (free), signed in as the shop's Google account | `booking.rempire.ee/api/health`, `/api/health/cron`, `staff.rempire.ee/api/health`: created **paused**; resume once the salon's setup is copied in (health is 503 on an empty database); every 5 minutes, e-mail to the shop's address. Also `rempireshop.com` (running) |
 
 DNS added on 21.12.2026 in the `rempire.ee` zone (Renat's Cloudflare
 account, through the shop's membership), all **DNS only**:
