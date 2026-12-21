@@ -100,6 +100,37 @@ channels are live, without values.
 
 The full list with comments is `.env.example`.
 
+## Production (set up 21.12.2026)
+
+Created by Claude in the shop's browser on Dim's go-ahead of 21.12.2026.
+Nothing in it serves clients until the switch night.
+
+| What | Where | Value |
+|---|---|---|
+| Database | Railway, «rempireshop's Projects» (Hobby), project `rempire-booking-production` | Postgres 18 (`postgres-ssl:18`), EU West (Amsterdam): Railway's only EU region, the closest to Tallinn. Empty |
+| Backups | — | **none**: Railway Hobby makes no backups (its Backups tab: «Upgrade to Pro to create new backups»). Dim 21.12: stay on Hobby. See `docs/launch.md` «Backups» |
+| Vercel project | team `rempire` (Pro), `rempire-booking-production`, **no Git connection** | ID `prj_eZFYuoTWUR8AF42Q0lFUFQz9n4S9`, repo variable `VERCEL_PROJECT_ID_LIVE` (set 21.12). Node 26.x and build settings as staging; region from `vercel.json` (`fra1`, next to Amsterdam) |
+| Domains | that project's Production | `booking.rempire.ee`, `staff.rempire.ee` |
+| CI token | Vercel → rempireshop → Account Settings → Tokens | **to create (Dim):** name `rempire-booking-production-ci`, scope the `rempire-booking-production` project only, 1 year; stored as repo secret `VERCEL_TOKEN_LIVE`. Nobody else reads the value |
+| Resend | booking account (free: 3 domains, 100 letters a day, 3 000 a month) | domain `rempire.ee`, Ireland (eu-west-1), no tracking, opportunistic TLS, as staging; receiving **off** |
+
+DNS added on 21.12.2026 in the `rempire.ee` zone (Renat's Cloudflare
+account, through the shop's membership), all **DNS only**:
+
+| Type | Name | Value |
+|---|---|---|
+| CNAME | `booking` | `f829272612bce8f2.vercel-dns-016.com` |
+| CNAME | `staff` | `f829272612bce8f2.vercel-dns-016.com` |
+| CNAME | `send` | `send.forge.rmta.net` (Resend) |
+| CNAME | `rsend` | `rsend-euw1.forge.rmta.net` (Resend) |
+| TXT | `resend._domainkey` | Resend's DKIM key (`p=MIGfMA0…IDAQAB`) |
+
+- **Never add Resend's `MX @` record.** Resend offers it for receiving; on
+  the root it would take rempire.ee's mail away from Zone (`zonemx.eu`),
+  i.e. Renat's own mail.
+- Root records (site, Zone MX, SPF, DMARC `p=none`, Google verification)
+  were not touched.
+
 ## Google Cloud (staff Google login)
 
 Set up 17.11.2026 by Dim, with Claude filling the forms in Rempire's

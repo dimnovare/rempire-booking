@@ -122,7 +122,9 @@ jobs:
       group: deploy-live
       cancel-in-progress: false
     env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      # Its own token: rempire-booking-ci is scoped to the staging project
+      # only and cannot deploy rempire-booking-production.
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN_LIVE }}
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID_LIVE }}
       # SITE_URL's host; STAFF_URL's is STAFF_DOMAIN
@@ -136,7 +138,7 @@ jobs:
         id: ready
         run: |
           if [ -z "$VERCEL_TOKEN" ]; then
-            echo "::notice::No VERCEL_TOKEN secret, so no production deploy. See docs/staging-setup.md."
+            echo "::notice::No VERCEL_TOKEN_LIVE secret, so no production deploy. See docs/accounts.md, «Production»."
             echo "go=no" >> "$GITHUB_OUTPUT"
           elif [ -z "$VERCEL_PROJECT_ID" ]; then
             echo "::notice::No VERCEL_PROJECT_ID_LIVE repo variable yet, so no production deploy. See docs/launch.md, «The move», step 1."
