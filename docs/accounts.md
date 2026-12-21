@@ -153,8 +153,11 @@ browser.
   dots included. Renat's Google account has no dot, so
   `ADMIN_BOOTSTRAP_EMAIL` lists it that way.
 - **Client:** «rempire-booking», Web application. Redirect URIs:
-  `https://rempire-booking.diipsolutions.eu/api/auth/google/callback` and
-  `http://localhost:3400/api/auth/google/callback`.
+  `https://rempire-booking.diipsolutions.eu/api/auth/google/callback`,
+  `http://localhost:3400/api/auth/google/callback`,
+  `https://staff-rempire.diipsolutions.eu/api/auth/google/callback` and,
+  since 21.12.2026, production's
+  `https://staff.rempire.ee/api/auth/google/callback`.
 - **Secret:** shown once, at creation; only in Vercel. If lost: add a new
   secret on the client, put it in Vercel, redeploy, delete the old one.
 
