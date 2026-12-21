@@ -323,7 +323,7 @@ only. 15 minutes.
 8. «Сообщения»: every row sent, nothing failed, nobody else.
 9. `npm run check:noindex -- <client host>`: noindex before, indexed
    after; the staff host stays noindex.
-10. The error page: the uptime monitor's last checks are green.
+10. The error page: the watcher's page (`docs/watcher.md`) shows every check `ok`.
 
 ## 10. Real phones and browsers
 

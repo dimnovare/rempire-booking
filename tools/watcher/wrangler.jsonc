@@ -1,0 +1,24 @@
+// The outage watcher (docs/watcher.md). Deploy from this folder:
+//   npx wrangler deploy
+// Until the setup copy (29.12.2026) production's health is 503 by design, so
+// the first deploys watch staging instead:
+//   npx wrangler deploy --var BOOKING_URL:https://book-rempire.diipsolutions.eu --var STAFF_URL:https://staff-rempire.diipsolutions.eu
+// The two Secrets are typed by Dim, never written here:
+//   npx wrangler secret put MESSAGGIO_LOGIN
+//   npx wrangler secret put ALERT_TO        (e.g. 3725…,3725…: Dim's number first)
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "rempire-watcher",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  // `npx wrangler kv namespace create rempire-watcher-state` once; its id here
+  "kv_namespaces": [{ "binding": "STATE", "id": "REPLACE_AT_FIRST_DEPLOY" }],
+  "vars": {
+    "BOOKING_URL": "https://booking.rempire.ee",
+    "STAFF_URL": "https://staff.rempire.ee",
+    "MESSAGGIO_SENDER": "REMPIRE"
+  },
+  "observability": { "enabled": true }
+}

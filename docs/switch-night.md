@@ -38,7 +38,7 @@ night, not the other way round.
 | 10 | Altegio (Renat's login, open in the shop's Chrome): **found 21.12**, nothing pressed. Exports come as a link to Dim's e-mail. No single «online booking off» switch: it is each barber's toggle (0:00 below). The session must still be open on 31.12, or Renat's password is needed on the night | Dim, Claude | Altegio opens in the shop's Chrome on 31.12 |
 | 11 | rempire.ee's site (`fops/rempire`): the change of every «book» button to `https://booking.rempire.ee/<lang>?b=<slug>`, ready as a branch, not merged. **Ready 21.12**: branch `booking-buttons` (`src/data/team.json` links, `src/pages/Barbershop.js` adds the page's language; the site says `ee`, booking `et`); preview `booking-buttons.rempire.pages.dev/{en,ee,ru}/barbershop` checked | Claude | the branch's preview opens each barber's column |
 | 12 | Google Business Profile: manager access for the shop's Google account | Renat | the profile opens in that account |
-| 13 | **Made 21.12** (shop account), paused until health is green; the shop's own monitor deleted (Dim). UptimeRobot: two monitors on production (`/api/health`, `/api/health/cron`), paused; alerts to Renat's and the shop's e-mails and Renat's phone | Dim | a test alert arrives |
+| 13 | **Our own watcher** (`docs/watcher.md`, Dim 21.12, in place of UptimeRobot): a Cloudflare Worker, SMS from REMPIRE to Dim and Renat. Built and tested 21.12; watches staging until 29.12, then rempire.ee | Dim, Claude | «включён» arrives on both phones |
 | 14 | Texts ready: the barbers' afternoon note (02.01), the barbers' staff-app message (03.01), Renat's Instagram/Facebook link change (03.01) | Claude | in the tracker |
 
 ## The night
@@ -104,7 +104,7 @@ request» for `booking-buttons` → «Create» → «Merge».
 **1:15 Real test.** Dim books, moves and cancels one visit with his own phone
 and e-mail. *Check:* the letter, the SMS, the barber's push.
 
-**1:30 Watch.** UptimeRobot monitors on. Done.
+**1:30 Watch.** The watcher's page (`docs/watcher.md`) shows `booking`, `staff` and `cron` as `ok`. Done.
 
 ## Sunday 03.01, Renat (5 minutes)
 

@@ -64,7 +64,7 @@ the switch.
 | # | On staging now | At the move | Who | Done |
 |---|---|---|---|---|
 | R1 | The cron `/api/cron/outbox` every 5 minutes (`CRON_SECRET`): reminders, letters after a move or cancel, pushes, birthdays, review requests, retries. Needs Vercel Pro (Hobby: at most every 15 minutes, and not for commercial use) | Same on production. Dim tells Renat about the plan it needs (25.11) | Dim | |
-| R2 | UptimeRobot: Dim registers 25.11; the first monitor on staging's `/api/health` | Change the monitor's URL to production's `/api/health`; add `/api/health/cron` (alerts when the cron stops); decide who gets the alert (Renat's page, `alert`) | Dim | |
+| R2 | ~~UptimeRobot~~ replaced 21.12 by our own watcher (`docs/watcher.md`), watching staging until the setup copy | `npx wrangler deploy` in `tools/watcher` switches it to rempire.ee; Dim adds Renat's number to `ALERT_TO` | Dim, Claude | |
 | R3 | CI deploys staging on every push to `main` (`.github/workflows/ci.yml`) | Production deploys from its own branch or project with production `DOMAIN` (`docs/launch.md`, step 1). Staging keeps deploying from `main` | Dim, Claude | |
 
 ## The shop (rempire-web, live)
