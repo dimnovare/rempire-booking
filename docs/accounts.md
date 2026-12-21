@@ -70,7 +70,7 @@ channels are live, without values.
 | Name | Production | Staging | Note |
 |---|---|---|---|
 | `ALLOW_INDEXING` | `yes`, set **last** | unset | Also ends the test run (`src/lib/test-run.ts`): the mail guard (`TEST_MAIL_TO`, `MAIL_TEST_TO`), the `SMS_TEST_TO` filter, `TEST-` invoice numbers and «Сообщить о проблеме» go (there is no test banner since 17.12.2026). From then on real clients get real SMS and e-mails. Never on staging |
-| `SITE_URL` | yes: `https://book.rempire.ee` | unset (trial: `https://book-rempire.diipsolutions.eu`) | the **client** address: every link a client gets. Unset falls back to the staging URL |
+| `SITE_URL` | yes: `https://booking.rempire.ee` | unset (trial: `https://book-rempire.diipsolutions.eu`) | the **client** address: every link a client gets. Unset falls back to the staging URL |
 | `STAFF_URL` | yes: `https://staff.rempire.ee` | unset (trial: `https://staff-rempire.diipsolutions.eu`) | the **staff** address: staff letters, Google's way back. Unset = `SITE_URL`, one address for both. Set with `SITE_URL` on another host, each host serves its own half (`docs/launch.md`, «Two addresses») |
 | `DATABASE_URL` | yes | yes (Dim) | Railway's public URL |
 | `DATABASE_SSL_CA` | yes | yes | the database's CA, public |
