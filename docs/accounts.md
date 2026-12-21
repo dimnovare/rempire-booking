@@ -112,7 +112,8 @@ Nothing in it serves clients until the switch night.
 | Vercel project | team `rempire` (Pro), `rempire-booking-production`, **no Git connection** | ID `prj_eZFYuoTWUR8AF42Q0lFUFQz9n4S9`, repo variable `VERCEL_PROJECT_ID_LIVE` (set 21.12). Node 26.x and build settings as staging; region from `vercel.json` (`fra1`, next to Amsterdam) |
 | Domains | that project's Production | `booking.rempire.ee`, `staff.rempire.ee` |
 | CI token | Vercel → rempireshop → Account Settings → Tokens | **to create (Dim):** name `rempire-booking-production-ci`, scope the `rempire-booking-production` project only, 1 year; stored as repo secret `VERCEL_TOKEN_LIVE`. Nobody else reads the value |
-| Resend | booking account (free: 3 domains, 100 letters a day, 3 000 a month) | domain `rempire.ee`, Ireland (eu-west-1), no tracking, opportunistic TLS, as staging; receiving **off** |
+| Resend | booking account (free: 3 domains, 100 letters a day, 3 000 a month) | domain `rempire.ee`, Ireland (eu-west-1), no tracking, opportunistic TLS, as staging; receiving **off**; **Verified** 21.12 |
+| Uptime | UptimeRobot (free), signed in as the shop's Google account | `booking.rempire.ee/api/health`, `/api/health/cron`, `staff.rempire.ee/api/health`: created **paused**, resume after the first production deploy; every 5 minutes, e-mail to the shop's address. Also `rempireshop.com` (running) |
 
 DNS added on 21.12.2026 in the `rempire.ee` zone (Renat's Cloudflare
 account, through the shop's membership), all **DNS only**:
