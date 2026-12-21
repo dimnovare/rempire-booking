@@ -84,7 +84,8 @@ describe("the controller", () => {
     }
   });
 
-  it("the card has every label; the e-mail is marked until Renat gives one", () => {
+  it("the card has every label; REMPIRE's e-mail is the shop's mailbox, another company's is marked until it names one", () => {
+    expect(CONTROLLER.email).toBe("info@rempireshop.com");
     for (const l of LOCALES) {
       const k = PRIVACY[l].controller;
       for (const key of ["label", "company", "reg", "address", "phone", "email", "country"] as const) expect(k[key], `${l}.${key}`).toBeTruthy();

@@ -5,6 +5,11 @@
  * (display-mode standalone), and Chrome's own install prompt when it offers
  * one (beforeinstallprompt, Android). Safari has no prompt: the guide shows
  * the Share steps instead.
+ *
+ * installed: Chrome on Android says whether this site's own app is already on
+ * the phone (getInstalledRelatedApps, the manifest's related_applications),
+ * and then never offers its prompt; the client's install line hides
+ * (Dim, 21.12.2026). Elsewhere it stays false: unknown.
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -34,14 +39,31 @@ export function isStandalone(): boolean {
   return window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 }
 
+/** Whether this site's own app is installed, as far as the browser tells (Chrome on Android); false when it does not say. */
+export async function appInstalled(nav: Navigator = navigator): Promise<boolean> {
+  const ask = (nav as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> }).getInstalledRelatedApps;
+  if (typeof ask !== "function") return false;
+  try {
+    const apps = await ask.call(nav);
+    return Array.isArray(apps) && apps.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export function useInstall() {
   const [platform, setPlatform] = useState<Platform>("other");
   const [standalone, setStandalone] = useState(false);
+  const [installed, setInstalled] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   useEffect(() => {
+    let live = true;
     setPlatform(detectPlatform(navigator.userAgent, navigator.maxTouchPoints));
     setStandalone(isStandalone());
     setPrompt(saved);
+    void appInstalled().then((yes) => {
+      if (live && yes) setInstalled(true);
+    });
     const onPrompt = (e: Event) => {
       e.preventDefault();
       saved = e as Prompt;
@@ -55,6 +77,7 @@ export function useInstall() {
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
+      live = false;
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
@@ -66,5 +89,5 @@ export function useInstall() {
     saved = null;
     setPrompt(null);
   }, [prompt]);
-  return { platform, standalone, prompt, install };
+  return { platform, standalone, installed, prompt, install };
 }

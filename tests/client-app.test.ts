@@ -40,6 +40,16 @@ describe("the client app's manifest", () => {
     expect((await manifestOf("de")).status).toBe(404);
   });
 
+  it("names itself in every language it can be added in, so Chrome can tell a page it is installed", async () => {
+    const self = LOCALES.map((l) => ({ platform: "webapp", url: `/${l}/manifest.webmanifest` }));
+    for (const locale of LOCALES) {
+      const m = await (await manifestOf(locale)).json();
+      expect(m.related_applications, locale).toEqual(self);
+      // never «prefer»: Chrome would stop offering this app itself
+      expect(m.prefer_related_applications, locale).toBeUndefined();
+    }
+  });
+
   it("is never the staff app: another id, another name, other icons", async () => {
     const client = await (await manifestOf("ru")).json();
     const staff = await staffManifest().json();

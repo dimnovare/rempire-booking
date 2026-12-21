@@ -50,7 +50,7 @@ staging, and what each becomes at the move: `docs/move-log.md`.*
 - Messaggio (B4): test first with our own connection on staging (`SMS_TEST_TO` = Dim's phone) before touching Altegio's setup; no support message for now. Read 16.12: one project «Rempire-YC» (API type `yclients-acc`, Altegio's), one SMS sender «REMPIRE» (active since 2020), no WhatsApp sender, balance about €35 on the «messaging-offer-yclients» contract.
 - B2: rempire.ee's Cloudflare zone is on Renat's account and Dim can open it (DNS read 16.12: apex and www on Cloudflare Pages, MX Zone.eu, `book.`, `staff.`, `send.` free). Renat has two Cloudflare accounts: ask him whether to keep both or move to one.
 - B7: when booking is down Renat wants a notification on his phone and an e-mail; the address is to be asked.
-- The salon e-mail in letters, `info@rempire.me` (copied from Altegio's letters, migration 050), does not exist: the domain is not registered. Ask Renat which address clients see and where their replies go (our letters set no Reply-To today).
+- The salon e-mail in letters, `info@rempire.me` (copied from Altegio's letters, migration 050), does not exist: the domain is not registered. **Done 21.12.2026 (Dim):** migration 063 clears it; the letters and the visit page offer a chat with the salon's Instagram instead (`ig.me/m/rempire.official`, `src/lib/instagram.ts`); the privacy page names `info@rempireshop.com`.
 
 **Decided 17.12.2026 (Dim):**
 - B7: the down alert (UptimeRobot, `docs/move-log.md` R2) goes to Renat's e-mail and to the salon e-mail, if `info@rempire.ee` turns out to exist (asked of Renat with the salon e-mail question).

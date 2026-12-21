@@ -203,7 +203,7 @@ The booking site itself, installable. No separate pages.
   - Android: Chrome's own prompt behind «Добавить на экран», when Chrome
     offers it; else one line about the browser's menu.
   - iPhone: the two Share steps.
-  - «Не сейчас» hides it on that device for good.
+  - «Не сейчас» hides it on that device for 30 days (for good until 21.12.2026). On Android it is also hidden when Chrome says the app is already installed (`getInstalledRelatedApps`; the manifest lists itself in `related_applications`).
 - **Tests:** `tests/client-app.test.ts`, `e2e/app.spec.ts` (both phones:
   book, the offer, the visit on top, cancel, gone).
 

@@ -707,21 +707,66 @@ describe("round 19: the salon's e-mail in «how to find us»", () => {
   });
 });
 
+describe("21.12.2026: a chat with the salon's Instagram in «how to find us»", () => {
+  const TOKEN = "tok_abcdefghijklmnopqrstuvwx";
+  const o = (locale: "ru" | "et" | "en" = "ru") => ({ business, origin: ORIGIN, token: TOKEN, locale });
+  const withInsta = (instagram: string, email = "") => visit({ location: { name: "REMPIRE", address: "Mardi 1, Tallinn", phone: "+372 5555 0000", email, instagram } });
+
+  it("under the phone, a link to the chat with its own icon; in the text part too; in each language", () => {
+    for (const [locale, label] of [["ru", "Написать нам в Instagram"], ["et", "Kirjuta meile Instagramis"], ["en", "Message us on Instagram"]] as const) {
+      for (const kind of ["confirmation", "reminder", "moved"] as const) {
+        const l = visitLetter(kind, withInsta("https://www.instagram.com/rempire.official/"), { ...o(locale), from: { startsAt: new Date(at("2026-11-16", "12:00")).toISOString(), staffName: "Jevgeni" } });
+        expect(l.html, `${kind} ${locale}`).toMatch(/google\.com\/maps[\s\S]*href="tel:\+37255550000"[\s\S]*href="https:\/\/ig\.me\/m\/rempire\.official"/);
+        expect(l.html).toContain(`>${label}</div>`);
+        expect(l.html).toContain(">@rempire.official</div>");
+        expect(l.html).toContain(`${ORIGIN}/mail/chat.png`);
+        expect(l.text).toContain(`${label}: https://ig.me/m/rempire.official`);
+      }
+    }
+    expect(existsSync("public/mail/chat.png")).toBe(true);
+  });
+
+  it("a real e-mail stays above it; no Instagram, or none that names an account: no row", () => {
+    const both = confirmationLetter(withInsta("@rempire.official", "salon@example.test"), o("en"));
+    expect(both.html).toMatch(/href="mailto:salon@example\.test"[\s\S]*href="https:\/\/ig\.me\/m\/rempire\.official"/);
+    for (const v of [visit(), withInsta(""), withInsta("https://www.instagram.com/p/C0abc/")]) {
+      const l = confirmationLetter(v, o());
+      expect(l.html).not.toContain("ig.me/");
+      expect(l.html).not.toContain("/mail/chat.png");
+      expect(l.text).not.toContain("Instagram");
+    }
+  });
+
+  it("a cancelled visit's letter has none", () => {
+    const l = visitLetter("cancelled", { ...withInsta("rempire.official"), status: "cancelled" }, o());
+    expect(l.html).not.toContain("ig.me/");
+    expect(l.text).not.toContain("ig.me/");
+  });
+});
+
 /* Who is greeted: src/lib/outbox.ts greetingName. The card's name belongs to the phone. */
 describe("round 19: the greeting through the outbox", () => {
   const letterTo = (to: string) => sentToConsole.filter((l) => l.to === to).at(-1)!;
 
   it("a new client is greeted by the name just typed, in the confirmation and in the reminder", async () => {
+    // the salon's Instagram, as REMPIRE's has it (032); the demo seed sets none
+    await query("update locations set instagram = $2 where business_id = $1", [demo.business.id, "https://www.instagram.com/rempire.official/"]);
     const r = await book(query, demo.business, input({ name: "Test Client", locale: "en" }), { now: NOW });
     if (!r.ok) throw new Error(r.code);
     await sendForVisit(query, r.visit.id, NOW, DEV);
+    await query("update locations set instagram = '' where business_id = $1", [demo.business.id]);
     const conf = letterTo("client@example.test");
     expect(conf.subject).toBe("You're booked at REMPIRE: 17.11, 10:00");
     expect(conf.html).toContain(">Hello, Test Client!</p>");
     expect(conf.text.split("\n")[0]).toBe("Hello, Test Client!");
-    // the salon's e-mail from «Контакты» (050; the demo salon's own), under the phone
-    expect(conf.html).toMatch(/href="tel:[^"]+"[\s\S]*href="mailto:info@rempire\.me"/);
-    expect(conf.text).toContain("E-mail: info@rempire.me");
+    // a question: a chat with the salon's Instagram under the phone (Dim, 21.12.2026); no e-mail, the
+    // one from Altegio never existed (063)
+    expect(conf.html).toMatch(/href="tel:[^"]+"[\s\S]*href="https:\/\/ig\.me\/m\/rempire\.official"/);
+    expect(conf.html).toContain(">Message us on Instagram</div>");
+    expect(conf.html).toContain("@rempire.official");
+    expect(conf.html).not.toContain("mailto:");
+    expect(conf.text).toContain("Message us on Instagram: https://ig.me/m/rempire.official");
+    expect(conf.text).not.toContain("E-mail:");
 
     // the reminder, at the visit's own lead: one hour before 10:00
     await query("update appointments set reminder_min = 60 where id = $1", [r.visit.id]);

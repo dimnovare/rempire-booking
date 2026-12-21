@@ -262,6 +262,8 @@ const en = {
     toReviews: "To the reviews",
     map: "Map",
     openMap: "Open in maps",
+    // the visit page's row to the salon's Instagram chat (src/lib/instagram.ts)
+    chat: "Message us on Instagram",
     noMore: "Could not load the reviews. Try again.",
     // «Оцените и напишите отзыв» and its sheet (salon-review.tsx; decision page round 11)
     rate: "Rate us and write a review",
@@ -506,6 +508,7 @@ const ru: Copy = {
     toReviews: "К отзывам",
     map: "Карта",
     openMap: "Открыть на карте",
+    chat: "Написать нам в Instagram",
     noMore: "Не удалось загрузить отзывы. Попробуйте ещё раз.",
     rate: "Оцените и напишите отзыв",
     rateSub: "Расскажите, как всё прошло",
@@ -739,6 +742,7 @@ const et: Copy = {
     toReviews: "Arvustuste juurde",
     map: "Kaart",
     openMap: "Ava kaardil",
+    chat: "Kirjuta meile Instagramis",
     noMore: "Arvustusi ei õnnestunud laadida. Proovi uuesti.",
     rate: "Hinda ja kirjuta arvustus",
     rateSub: "Räägi, kuidas läks",

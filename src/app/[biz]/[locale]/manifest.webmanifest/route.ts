@@ -18,6 +18,12 @@
  * installed sees two icons. REMPIRE keeps "/" for both, so the apps
  * already installed stay as they are.
  *
+ * related_applications names the app itself, in each language it can be
+ * added in: Chrome on Android then tells a page whether it is installed
+ * (getInstalledRelatedApps, src/app/b/use-install.ts), and the install line
+ * hides where it is (Dim, 21.12.2026). prefer_related_applications stays
+ * unset (false): it never stops Chrome from offering this app.
+ *
  * Linked from every client page (src/app/[biz]/[locale]/layout.tsx).
  */
 import { brandOf, rebrand } from "@/lib/brand";
@@ -40,6 +46,9 @@ const OTHER: Record<Locale, (name: string) => { name: string; description: strin
 export function generateStaticParams() {
   return LOCALES.map((locale) => ({ biz: defaultSlug(), locale }));
 }
+
+/** The app's own manifests, one per language: what it may have been installed from. */
+const selfApps = (base: string) => LOCALES.map((l) => ({ platform: "webapp", url: `${base}/${l}/manifest.webmanifest` }));
 
 const json = (manifest: unknown) =>
   new Response(JSON.stringify(manifest), {
@@ -69,6 +78,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/[biz]/[locale]/
       { src: "/icons/app-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/icons/app-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
+    related_applications: selfApps(""),
   });
 }
 
@@ -102,5 +112,6 @@ async function other(slug: string, locale: Locale): Promise<Response> {
       { src: `/${slug}/icon/512`, sizes: "512x512", type: "image/png", purpose: "any" },
       { src: `/${slug}/icon/m512`, sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
+    related_applications: selfApps(`/${slug}`),
   });
 }

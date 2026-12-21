@@ -34,7 +34,9 @@ export type VisitView = {
   services: { serviceId: string; name: L10n; durationMin: number; priceCents: number }[];
   /**
    * website: the salon's site for the letters' last line (locations.website);
-   * email: the salon's e-mail for clients, '' for none (locations.email, 050)
+   * email: the salon's e-mail for clients, '' for none (locations.email, 050);
+   * instagram: the salon's Instagram as typed, '' for none (locations.instagram):
+   * the letters and the visit page offer a chat there (src/lib/instagram.ts)
    */
   location: {
     name: string;
@@ -42,6 +44,7 @@ export type VisitView = {
     phone: string;
     website?: string;
     email?: string;
+    instagram?: string;
     /** the salon's own logo, '' for REMPIRE's mark; the map's pin, null for none: the visit page's foot (round 20) */
     logo?: string;
     pin?: { lat: number; lng: number } | null;
@@ -98,6 +101,7 @@ async function loadVisit(q: Querier, where: string, params: unknown[]): Promise<
     phone: string;
     website: string;
     loc_email: string | null;
+    loc_instagram: string | null;
     loc_logo: string | null;
     lat: number | string | null;
     lng: number | string | null;
@@ -105,7 +109,7 @@ async function loadVisit(q: Querier, where: string, params: unknown[]): Promise<
   }>(
     `select a.id, a.status, a.starts_at, a.ends_at, a.total_cents, a.extra_cents, a.staff_id, s.display_name as staff_name,
             s.photo_url as staff_photo, a.any_staff, c.name as client_name, a.locale, a.reminder_min,
-            l.name as loc_name, l.address, l.phone, l.website, l.email as loc_email,
+            l.name as loc_name, l.address, l.phone, l.website, l.email as loc_email, l.instagram as loc_instagram,
             l.logo as loc_logo, l.lat, l.lng, s.role as staff_role
        from appointments a
        join staff s on s.id = a.staff_id
@@ -142,6 +146,7 @@ async function loadVisit(q: Querier, where: string, params: unknown[]): Promise<
       phone: row.phone,
       website: row.website,
       email: row.loc_email ?? "",
+      instagram: row.loc_instagram ?? "",
       logo: photoOk(row.loc_logo) ? row.loc_logo : "",
       pin: pinOf(row.lat, row.lng),
     },

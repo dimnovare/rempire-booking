@@ -19,7 +19,7 @@
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { AtIcon, GlobeIcon, LogoMark, PhoneIcon, PinIcon, StarIcon } from "@/components/brand";
+import { AtIcon, ChatIcon, GlobeIcon, LogoMark, PhoneIcon, PinIcon, StarIcon } from "@/components/brand";
 import { OsmMap } from "@/components/osm-map";
 import { businessOfVisitToken, defaultBusiness, linkBase } from "@/lib/business";
 import { defaultSlug } from "@/lib/default-slug";
@@ -27,6 +27,7 @@ import { brandOf, initialOf, rebrand } from "@/lib/brand";
 import { clientPushOffered } from "@/lib/client-push";
 import { dbConfigured, dbKind, query } from "@/lib/db";
 import { COPY, eur, INTL, isLocale, pick, type Locale } from "@/lib/i18n";
+import { instagramChat, instagramHandle } from "@/lib/instagram";
 import { pushPublicKey } from "@/lib/push";
 import { staffRatings } from "@/lib/reviews";
 import { SALON_FALLBACK } from "@/lib/salon-fallback";
@@ -123,6 +124,8 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
   const salonName = L.name || business.name;
   const maps = `https://www.google.com/maps/search/?api=1&query=${L.pin ? `${L.pin.lat},${L.pin.lng}` : encodeURIComponent(L.address)}`;
   const site = L.website?.trim() ?? "";
+  // a question: a chat with the salon's Instagram (src/lib/instagram.ts; Dim, 21.12.2026)
+  const insta = instagramHandle(L.instagram);
 
   return (
     <>
@@ -235,7 +238,7 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
         </div>
 
         {/* the salon, as at the foot of Altegio's page: a heading like «Услуги», then one white card */}
-        {(L.pin || L.address || phone || L.email || site) && (
+        {(L.pin || L.address || phone || L.email || insta || site) && (
           <>
             <h2 className="vp-h" id="vp-salon">{salonName}</h2>
             <section className="vp-card vp-salon" aria-labelledby="vp-salon">
@@ -268,6 +271,15 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
                 <a className="vp-row" href={`mailto:${L.email}`}>
                   <AtIcon />
                   <span className="vp-row-txt">{L.email}</span>
+                </a>
+              )}
+              {insta && (
+                <a className="vp-row" href={instagramChat(insta)} target="_blank" rel="noreferrer">
+                  <ChatIcon />
+                  <span className="vp-row-txt">
+                    <span>{c.salon.chat}</span>
+                    <span className="sub">@{insta}</span>
+                  </span>
                 </a>
               )}
               {site && (

@@ -76,6 +76,7 @@ export type IconName =
   | "pin"
   | "phone"
   | "mail"
+  | "chat"
   | "globe"
   | "chevron"
   | "info"

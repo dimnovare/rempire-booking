@@ -101,8 +101,7 @@ export async function seedDemo(db) {
       "update locations set phone = $2, website = $3, schedule = $4::jsonb, about = $5::jsonb, photos = $6::jsonb, lat = $7, lng = $8 where id = $1",
       [loc.id, p.phone, p.website, JSON.stringify(p.schedule), JSON.stringify(p.about), JSON.stringify(p.photos), p.lat, p.lng],
     );
-    // the salon's e-mail for clients (migration 050): the letters show it under the phone
-    await db.query("update locations set email = $2 where id = $1", [loc.id, "info@rempire.me"]);
+    // no e-mail: REMPIRE's from Altegio never existed (migration 063)
   }
   const svc = {};
   for (const [i, s] of DEMO.services.entries()) {

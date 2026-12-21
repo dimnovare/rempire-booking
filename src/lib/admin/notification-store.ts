@@ -320,18 +320,19 @@ export type Sample = {
   staffPhoto?: string | null;
   service: { ru: string; et: string; en: string; cents: number; min: number };
   address: string;
-  /** the salon's number, site and e-mail, as the letters show them */
+  /** the salon's number, site, e-mail and Instagram, as the letters show them */
   phone: string;
   website: string;
   email?: string;
+  instagram?: string;
   day: string;
   startsAt: string;
   tz: string;
 };
 
 export async function loadSample(q: Querier, business: Pick<Business, "id" | "name" | "timezone">, origin: string, now = Date.now()): Promise<Sample> {
-  const [loc] = await q<{ address: string; timezone: string; phone: string; website: string; email: string | null }>(
-    "select address, timezone, phone, website, email from locations where business_id = $1 and active order by sort, name limit 1",
+  const [loc] = await q<{ address: string; timezone: string; phone: string; website: string; email: string | null; instagram: string | null }>(
+    "select address, timezone, phone, website, email, instagram from locations where business_id = $1 and active order by sort, name limit 1",
     [business.id],
   );
   const [st] = await q<{ name: string; photo: string | null }>(
@@ -364,6 +365,7 @@ export async function loadSample(q: Querier, business: Pick<Business, "id" | "na
     phone: loc?.phone ?? "",
     website: loc?.website ?? "",
     email: loc?.email ?? "",
+    instagram: loc?.instagram ?? "",
     day,
     startsAt,
     tz,
@@ -403,7 +405,7 @@ export function previews(type: TypeKey, s: Sample, business: Pick<Business, "nam
       // the salon's own lead: the reminder's title says «через 2 часа» from it
       reminderMin: business.settings.reminder_min,
       services: [{ serviceId: "00000000-0000-4000-8000-000000000002", name: { ru: s.service.ru, et: s.service.et, en: s.service.en }, durationMin: s.service.min, priceCents: s.service.cents }],
-      location: { name: business.name, address: s.address, phone: s.phone, website: s.website, email: s.email ?? "" },
+      location: { name: business.name, address: s.address, phone: s.phone, website: s.website, email: s.email ?? "", instagram: s.instagram ?? "" },
     };
     const extra = EXTRA_MARK;
     // the made-up client is greeted by name, as a client whose address is known is (src/lib/outbox.ts greetingName)

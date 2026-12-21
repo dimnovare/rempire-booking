@@ -40,7 +40,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
  * «The privacy page reads the business's legal name, registry code and
  * address from its invoice issuer»).
  */
-type Who = { slug: string; name: string; base: string; logo: string; initial: string; company: string; regCode: string; address: string | null; businessId: string | null };
+/** email: where a client writes about their data; '' and the card keeps the marker */
+type Who = { slug: string; name: string; base: string; logo: string; initial: string; company: string; regCode: string; address: string | null; email: string; businessId: string | null };
 
 export default async function PrivacyPage({ params }: Params) {
   const { biz, locale } = await params;
@@ -51,7 +52,7 @@ export default async function PrivacyPage({ params }: Params) {
         <OtherPrivacy biz={biz} locale={locale} />
       </Suspense>
     );
-  const who: Who = { slug: biz, name: "REMPIRE", base: "", logo: "", initial: "", company: CONTROLLER.name, regCode: CONTROLLER.regCode, address: null, businessId: null };
+  const who: Who = { slug: biz, name: "REMPIRE", base: "", logo: "", initial: "", company: CONTROLLER.name, regCode: CONTROLLER.regCode, address: null, email: CONTROLLER.email, businessId: null };
   return <PrivacyView locale={locale} p={PRIVACY[locale]} who={who} />;
 }
 
@@ -79,6 +80,8 @@ async function OtherPrivacy({ biz, locale }: { biz: string; locale: Locale }) {
     company: own?.legal_name ?? (def ? CONTROLLER.name : name),
     regCode: own?.reg_code ?? (def ? CONTROLLER.regCode : ""),
     address: own?.address ?? location.address ?? "",
+    // REMPIRE's company («Как у REMPIRE»): REMPIRE's mailbox; a company of its own has to name one
+    email: own ? "" : def ? CONTROLLER.email : "",
     businessId: b.id,
   };
   // its company where REMPIRE's stands; a line about REMPIRE's own shop is not this business's
@@ -208,9 +211,7 @@ function Controller({ p, locale, who }: { p: PrivacyCopy; locale: Locale; who: W
         </div>
         <div>
           <dt>{k.email}</dt>
-          <dd>
-            <Rich text={k.emailTodo} />
-          </dd>
+          <dd>{who.email ? <a href={`mailto:${who.email}`}>{who.email}</a> : <Rich text={k.emailTodo} />}</dd>
         </div>
       </dl>
     </div>

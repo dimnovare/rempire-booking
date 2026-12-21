@@ -24,7 +24,9 @@
  *   - the barber is shown with his portrait where a mail client can load
  *     it (letter-kit photoSrc), with his initial where not;
  *   - «how to find us» has the salon's e-mail under the phone when one is
- *     set (locations.email, 050).
+ *     set (locations.email, 050), and a chat with the salon's Instagram
+ *     when that is set (locations.instagram; src/lib/instagram.ts): where a
+ *     client with a question writes (Dim, 21.12.2026).
  */
 import type { Business, BusinessKind } from "./availability";
 import { brandOf, initialOf, rebrand } from "./brand";
@@ -32,6 +34,7 @@ import { linkBase } from "./business";
 import type { Attachment, LetterBody } from "./email";
 import { COPY, INTL, eur, pick, ruPlural, type Locale } from "./i18n";
 import { visitIcsFor } from "./ics";
+import { instagramChat, instagramHandle } from "./instagram";
 import * as K from "./letter-kit";
 import { addDays, localParts } from "./tz";
 import type { VisitView } from "./visits";
@@ -71,6 +74,8 @@ type LookCopy = {
   findUs: string;
   /** the label of the salon's e-mail in the plain-text part */
   email: string;
+  /** the row to the salon's Instagram chat, and its label in the plain-text part */
+  chat: string;
   openMap: string;
   cancel: string;
   move: string;
@@ -92,6 +97,7 @@ const LOOK: Record<Locale, LookCopy> = {
     services: "Услуги",
     findUs: "Как нас найти",
     email: "E-mail",
+    chat: "Написать нам в Instagram",
     openMap: "открыть карту",
     cancel: "Отменить",
     move: "Перенести",
@@ -105,6 +111,7 @@ const LOOK: Record<Locale, LookCopy> = {
     services: "Teenused",
     findUs: "Kuidas meid leida",
     email: "E-post",
+    chat: "Kirjuta meile Instagramis",
     openMap: "ava kaart",
     cancel: "Tühista",
     move: "Muuda aega",
@@ -118,6 +125,7 @@ const LOOK: Record<Locale, LookCopy> = {
     services: "Services",
     findUs: "How to find us",
     email: "E-mail",
+    chat: "Message us on Instagram",
     openMap: "open map",
     cancel: "Cancel",
     move: "Reschedule",
@@ -365,8 +373,13 @@ function visitParts(v: VisitView, L: Locale, origin: string, tz: string, salon: 
   // the salon's e-mail under the phone; none set, no row
   const mail = mailOf(v.location.email);
   const mailRow = mail ? K.discRow({ origin, disc: { icon: "mail", px: 19 }, title: esc(mail), href: `mailto:${mail}`, chevron: false, bold: false }) : "";
+  // a question: a chat with the salon's Instagram under them; none set, no row
+  const chat = instagramChat(v.location.instagram);
+  const chatRow = chat
+    ? K.discRow({ origin, disc: { icon: "chat", px: 19 }, title: esc(LOOK[L].chat), sub: esc(`@${instagramHandle(v.location.instagram)}`), href: chat, bold: false })
+    : "";
   const foot = K.footLine(salon, v.location.address, v.location.website);
-  return { c, start, s, e, dayLong, phone, place, maps, barber, mapRow, phoneRow, mail, mailRow, foot };
+  return { c, start, s, e, dayLong, phone, place, maps, barber, mapRow, phoneRow, mail, mailRow, chat, chatRow, foot };
 }
 
 /**
@@ -384,7 +397,7 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
   const look = R(LOOK[L]);
   const tz = o.business.timezone;
   const salon = o.business.name || "REMPIRE";
-  const { c, start, s, e, dayLong, phone, place, barber, mapRow, phoneRow, mail, mailRow, foot } = visitParts(v, L, o.origin, tz, salon);
+  const { c, start, s, e, dayLong, phone, place, barber, mapRow, phoneRow, mail, mailRow, chat, chatRow, foot } = visitParts(v, L, o.origin, tz, salon);
   const [, mm, dd] = s.date.split("-").map(Number);
   const short = `${pad2(dd)}.${pad2(mm)}`;
   const when = `${dayLong}, ${s.time}–${e.time}`;
@@ -440,6 +453,7 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
     ...(kind === "cancelled" ? [] : [`${c.total}: ${total}${extraFee ? ` (${extraFee})` : ""}`]),
     `${c.whereK}: ${place}`,
     ...(mail && kind !== "cancelled" ? [`${look.email}: ${mail}`] : []),
+    ...(chat && kind !== "cancelled" ? [`${look.chat}: ${chat}`] : []),
     "",
     ...(kind === "cancelled" ? [`${c.again}: ${again}`] : [`${c.changeCancel}: ${manage}`, ...(kind === "reminder" ? [] : [`${c.addCal}: ${ics}`])]),
     ...(extra ? ["", extra] : []),
@@ -464,7 +478,7 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
       K.block(priceList(8)),
       K.block(K.button({ origin: o.origin, href: manage, label: c.changeCancel, dark: true })),
       K.extraBlock(extra),
-      ...(mapRow || phoneRow || mailRow ? [K.block(K.divider()), K.block(K.stack([mapRow, phoneRow, mailRow], 12))] : []),
+      ...(mapRow || phoneRow || mailRow || chatRow ? [K.block(K.divider()), K.block(K.stack([mapRow, phoneRow, mailRow, chatRow], 12))] : []),
       rulesBlock,
     ];
   } else if (kind === "cancelled") {
@@ -487,7 +501,7 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
       K.block(K.divider()),
       K.block(K.h2(look.details) + K.space(16) + K.stack([barber, timeRow, priceList(), K.note(o.origin, look.priceNote)], 16)),
       K.extraBlock(extra),
-      ...(mapRow || phoneRow || mailRow ? [K.block(K.divider()), K.block(K.h2(look.findUs, 16) + K.stack([mapRow, phoneRow, mailRow], 12))] : []),
+      ...(mapRow || phoneRow || mailRow || chatRow ? [K.block(K.divider()), K.block(K.h2(look.findUs, 16) + K.stack([mapRow, phoneRow, mailRow, chatRow], 12))] : []),
       rulesBlock,
     ];
   }

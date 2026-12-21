@@ -5,7 +5,10 @@
  * the way (Dim, round 20, 14.12.2026). One quiet line, always the last
  * thing on the screen: after booking, and at the foot of the visit page
  * below the salon's contacts. A tap opens it in place; «Не сейчас» hides it
- * on this device for good. Only on a phone, never inside the installed app.
+ * on this device for HIDE_DAYS (it was for good until 21.12.2026: Dim tapped
+ * it away and had no way back). Only on a phone, never inside the installed
+ * app, and not on an Android phone where the app is already installed
+ * (Chrome says so: use-install.ts).
  *
  * Android: Chrome's own prompt behind one button, when Chrome offers it;
  * else one line about the browser's menu. iPhone: Safari has no prompt, so
@@ -18,6 +21,19 @@ import { ChevronIcon } from "@/components/brand";
 import type { Copy } from "@/lib/i18n";
 
 const KEY = "rempire-booking:install-hidden";
+/** «Не сейчас» lasts this long on the device; then the line comes back. */
+export const HIDE_DAYS = 30;
+
+/**
+ * Whether «Не сейчас» still holds: the device keeps when it was tapped
+ * (ms). The old value «1» (hidden for good, until 21.12.2026) and anything
+ * unreadable count as over, so the line comes back.
+ */
+export function stillHidden(stored: string | null, now: number): boolean {
+  const at = Number(stored);
+  if (!stored || !Number.isFinite(at) || at < 1e12) return false;
+  return now - at < HIDE_DAYS * 86_400_000 && at <= now + 86_400_000;
+}
 
 const PhoneMark = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
@@ -27,22 +43,22 @@ const PhoneMark = () => (
 );
 
 export function InstallOffer({ c }: { c: Copy["install"] }) {
-  const { platform, standalone, prompt, install } = useInstall();
+  const { platform, standalone, installed, prompt, install } = useInstall();
   // hidden until this device's own answer is known
   const [hidden, setHidden] = useState(true);
   const [open, setOpen] = useState(false);
   const body = useId();
   useEffect(() => {
     try {
-      setHidden(localStorage.getItem(KEY) === "1");
+      setHidden(stillHidden(localStorage.getItem(KEY), Date.now()));
     } catch {
       setHidden(false); // private mode: offer it
     }
   }, []);
-  if (hidden || standalone || platform === "other") return null;
+  if (hidden || standalone || installed || platform === "other") return null;
   const later = () => {
     try {
-      localStorage.setItem(KEY, "1");
+      localStorage.setItem(KEY, String(Date.now()));
     } catch {
       /* fine */
     }

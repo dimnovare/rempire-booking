@@ -220,14 +220,14 @@ describe("the salon's e-mail", () => {
 
   it("saved, read back and audited; kept when the page sends none; emptied when it is cleared", async () => {
     const stored = async () => (await query<{ email: string }>("select email from locations where business_id = $1", [demo.business.id]))[0].email;
-    // the demo salon has one from the start (050, the seed)
-    expect(await stored()).toBe("info@rempire.me");
-    expect(await loadLocationSettings(query, demo.business.id, owner())).toMatchObject({ email: "info@rempire.me" });
+    // the demo salon has none: REMPIRE's from Altegio never existed (063, the seed)
+    expect(await stored()).toBe("");
+    expect(await loadLocationSettings(query, demo.business.id, owner())).toMatchObject({ email: "" });
 
     expect(await saveContacts(demo.business, contacts({ email: "salon@example.test" }), owner())).toEqual({ ok: true });
     expect(await stored()).toBe("salon@example.test");
     const [a] = await query<{ before: Record<string, unknown>; after: Record<string, unknown> }>("select before, after from audit where entity = 'location'");
-    expect(a.before).toEqual({ email: "info@rempire.me" });
+    expect(a.before).toEqual({ email: "" });
     expect(a.after).toEqual({ email: "salon@example.test" });
     expect(await loadLocationSettings(query, demo.business.id, owner())).toMatchObject({ email: "salon@example.test" });
 
@@ -253,8 +253,8 @@ describe("the salon's e-mail", () => {
   });
 });
 
-describe("migration 050", () => {
-  it("adds the e-mail ('' for none) and fills REMPIRE's own, no other salon's", async () => {
+describe("migrations 050 and 063", () => {
+  it("050 adds the e-mail ('' for none) and fills REMPIRE's own; 063 takes that one away again, nothing else", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "booking-050-"));
     const pg = await newPglite();
     try {
@@ -267,11 +267,19 @@ describe("migration 050", () => {
       await pg.query("delete from locations where business_id = $1", [biz.id]);
       await pg.query("insert into locations (business_id, slug, name, address) values ($1, 'main', 'REMPIRE', 'Mardi 1, Tallinn')", [biz.id]);
       await pg.query("insert into locations (business_id, slug, name, address) values ($1, 'one', 'Test Salon', 'Mardi 1, Tallinn')", [other.id]);
-      expect(await migrate(pg)).toContain("050_location_email.sql");
+      for (const m of migrationFiles()) if (m.name < "051") writeFileSync(path.join(dir, m.name), m.sql);
+      expect(await migrate(pg, { dir })).toEqual(["050_location_email.sql"]);
 
       const rows = (await pg.query<{ business_id: string; email: string }>("select business_id, email from locations")).rows;
       expect(rows.find((r) => r.business_id === biz.id)?.email).toBe("info@rempire.me");
       expect(rows.find((r) => r.business_id === other.id)?.email).toBe("");
+
+      // 063: the address that never existed goes; a real one someone typed stays
+      await pg.query("update locations set email = 'salon@example.test' where business_id = $1", [other.id]);
+      expect(await migrate(pg)).toContain("063_location_email_clear.sql");
+      const after = (await pg.query<{ business_id: string; email: string }>("select business_id, email from locations")).rows;
+      expect(after.find((r) => r.business_id === biz.id)?.email).toBe("");
+      expect(after.find((r) => r.business_id === other.id)?.email).toBe("salon@example.test");
       // a location added later has none until someone types one
       await pg.query("insert into locations (business_id, slug, name, address) values ($1, 'two', 'Test Salon 2', 'Mardi 1, Tallinn')", [other.id]);
       expect((await pg.query<{ email: string }>("select email from locations where slug = 'two'")).rows[0].email).toBe("");

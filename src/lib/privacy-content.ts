@@ -11,7 +11,8 @@
  * clear each one before the launch.
  *
  * The salon's phone is not written here: the page reads it from «Настройки →
- * Контакты» (locations.phones). There is no salon e-mail in the app yet.
+ * Контакты» (locations.phones). The e-mail is REMPIRE's CONTROLLER.email, the
+ * shop's mailbox (21.12.2026).
  *
  * No Next.js here: the page and the tests read the same object.
  */
@@ -24,6 +25,8 @@ export const CONTROLLER = {
   street: "Mardi 1",
   postcode: "10145",
   city: "Tallinn",
+  /** where a client writes about their data: the shop's own mailbox (Dim, 21.12.2026: «use the rempireshop e-mail»), which is read */
+  email: "info@rempireshop.com",
 } as const;
 
 /** The sections, in the page's order. Every language has each of them, and no other. */
@@ -63,7 +66,7 @@ export type PrivacyCopy = {
     country: string;
     /** shown when the salon has no phone in «Контакты», or the database can't be read */
     phoneTodo: string;
-    /** the app has no salon e-mail anywhere yet */
+    /** shown for another business's own company, which has named no e-mail yet */
     emailTodo: string;
   };
   processors: Record<ProcessorId, { name: string; what: string; where: string }>;
