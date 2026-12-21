@@ -3,13 +3,24 @@
  * questions themselves are in src/lib/owner-qa-content.ts.
  */
 import { createHash } from "node:crypto";
-import { jsonbParam, type Querier } from "@/lib/db";
+import { dbKind, jsonbParam, type Querier } from "@/lib/db";
 import type { Value } from "@/lib/owner-qa-content";
 
 export { cleanValue } from "@/lib/owner-qa-content";
 
-// The link: /ru/q/<token>. Only the token's SHA-256 is stored.
-const TOKEN_RE = /^[A-Za-z0-9_-]{4,100}$/;
+// The link: /ru/q/<token>. Only the token's SHA-256 is stored. A real form's
+// token is 22 characters or more (16 random bytes as base64url, at least), so
+// a short guess is turned away before the database is asked.
+const TOKEN_RE = /^[A-Za-z0-9_-]{22,100}$/;
+
+/** The demo form's token, /ru/q/demo (tools/seed-demo.mjs DEMO_QA): only the in-memory database has that form. */
+export const DEMO_TOKEN = "demo";
+
+/** Is this a token worth looking up? `demo` only on the in-memory database (src/lib/db.ts), never on staging's or the live one. */
+export function tokenAccepted(token: string, env: Record<string, string | undefined> = process.env): boolean {
+  if (token === DEMO_TOKEN) return dbKind(env) === "pglite";
+  return TOKEN_RE.test(token);
+}
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -18,7 +29,7 @@ export function hashToken(token: string): string {
 export type Form = { id: string; label: string };
 
 export async function findForm(q: Querier, token: string): Promise<Form | null> {
-  if (!TOKEN_RE.test(token)) return null;
+  if (!tokenAccepted(token)) return null;
   const rows = await q<Form>("select id, label from qa_forms where token_hash = $1", [hashToken(token)]);
   return rows[0] ?? null;
 }

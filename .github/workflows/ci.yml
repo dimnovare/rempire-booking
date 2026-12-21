@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # main deploys staging, live deploys production; both are tested first
+    branches: [main, live]
   pull_request:
   workflow_dispatch:
 
@@ -101,3 +102,78 @@ jobs:
               echo "::warning::https://$host does not answer yet. Add the DNS record (docs/staging-setup.md)."
             fi
           done
+
+  # Production deploy (docs/launch.md, «The move»): a project of its own in
+  # the same Vercel team, deployed from the `live` branch, at
+  # booking.rempire.ee (clients, SITE_URL) and staff.rempire.ee (staff,
+  # STAFF_URL). The same token as staging; the project's ID is the repo
+  # variable VERCEL_PROJECT_ID_LIVE, and until it exists this job only
+  # prints a notice.
+  # No demo data, no busy calendar and no DB_DRIVER: the app runs on the
+  # project's own DATABASE_URL (src/lib/db.ts), and postbuild only migrates
+  # it. A SEED_DEMO set in the project by mistake fails the build
+  # (tools/seed-demo.mjs, demoSeedRefusal), and the live deployment stays.
+  deploy-live:
+    needs: check
+    if: github.ref == 'refs/heads/live' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: deploy-live
+      cancel-in-progress: false
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID_LIVE }}
+      # SITE_URL's host; STAFF_URL's is STAFF_DOMAIN
+      DOMAIN: booking.rempire.ee
+      STAFF_DOMAIN: staff.rempire.ee
+      # "yes" once ALLOW_INDEXING=yes is set in the live project (step 11)
+      LIVE_INDEXING: ${{ vars.LIVE_INDEXING }}
+      VERCEL_CLI: vercel@65.15.0
+    steps:
+      - name: Token and project check
+        id: ready
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::notice::No VERCEL_TOKEN secret, so no production deploy. See docs/staging-setup.md."
+            echo "go=no" >> "$GITHUB_OUTPUT"
+          elif [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::notice::No VERCEL_PROJECT_ID_LIVE repo variable yet, so no production deploy. See docs/launch.md, «The move», step 1."
+            echo "go=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.ready.outputs.go == 'yes'
+        uses: actions/checkout@v4
+      - if: steps.ready.outputs.go == 'yes'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Built by Vercel, as staging is (DATABASE_URL is a Secret there), with
+      # the project's own Production variables and nothing added here.
+      - name: Deploy
+        if: steps.ready.outputs.go == 'yes'
+        run: npx --yes $VERCEL_CLI deploy --prod --token "$VERCEL_TOKEN"
+
+      # Until the switch night both hosts are hidden, as staging is. With
+      # LIVE_INDEXING=yes the check turns round on the client host: its public
+      # pages must be open, its staff pages still noindex, and the staff host
+      # stays hidden as a whole (tools/check-noindex.mjs, --expect-indexed).
+      # Either way round, a variable set on one side only turns this red.
+      - name: noindex on production
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          if [ "$LIVE_INDEXING" = "yes" ]; then
+            npm run check:noindex -- --expect-indexed "https://$DOMAIN" --staff "https://$STAFF_DOMAIN"
+          else
+            for host in $DOMAIN $STAFF_DOMAIN; do
+              if curl -s -o /dev/null --max-time 15 "https://$host/robots.txt"; then
+                npm run check:noindex -- "https://$host"
+              else
+                echo "::warning::https://$host does not answer yet. Add the DNS record and the Vercel domain (docs/launch.md, «The move», step 2)."
+              fi
+            done
+          fi

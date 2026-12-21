@@ -3,7 +3,11 @@
  * 20.11.2026: «Import the issued ones as history»; our numbers go on at
  * 423 after Isolta's last, #422).
  *
- *   DATABASE_URL=… npx tsx scripts/import-isolta-invoices.ts <export.zip | export folder> [--business <slug or id>] [--dry-run]
+ *   DATABASE_URL=… npm run import:isolta -- <export.zip | export folder> [--business <slug or id>] [--dry-run]
+ *
+ * The npm script runs this file with tsx, pinned in package.json's
+ * devDependencies (so `npm ci` brings it; `npx tsx` would fetch whatever
+ * version is newest that day).
  *
  * The export is Isolta's «organization-…-export.zip» as it came, or the
  * folder it unpacks to: invoices.csv, contacts.csv and finvoices/*.xml are
@@ -39,7 +43,7 @@ import { getBusiness, getBusinessById, type Business } from "../src/lib/availabi
 import { applyIsoltaImport, isoltaReport, planIsoltaImport, readIsoltaExport, type IsoltaPlan, type IsoltaResult } from "../src/lib/billing/isolta";
 import { closeDb, query, withTx } from "../src/lib/db";
 
-const USAGE = "Usage: npx tsx scripts/import-isolta-invoices.ts <export.zip | export folder> [--business <slug or id>] [--dry-run]";
+const USAGE = "Usage: npm run import:isolta -- <export.zip | export folder> [--business <slug or id>] [--dry-run]";
 
 /** The files that are read: the CSVs and the Finvoice XMLs, never the PDFs. */
 const WANTED = /\.(csv|xml)$/i;
@@ -135,7 +139,7 @@ export async function run(args: readonly string[], log: (line: string) => void =
   }
 }
 
-// from the command line (npx tsx scripts/import-isolta-invoices.ts …); a test imports run() instead
+// from the command line (npm run import:isolta, tsx running this file); a test imports run() instead
 if (/import-isolta-invoices\.[cm]?[jt]s$/.test(process.argv[1] ?? "")) {
   run(process.argv.slice(2))
     .catch((err: unknown) => {
