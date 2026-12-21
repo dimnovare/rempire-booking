@@ -58,8 +58,17 @@ const en = {
     title: "Keep REMPIRE on your phone",
     lead: "Next time booking opens at once, with your barber and service already chosen.",
     add: "Add to home screen",
-    ios: ["Tap Share: the square with an arrow. On iOS 26 it is under «•••».", "Choose «Add to Home Screen»."],
-    android: "Open the browser's menu and choose «Add to Home screen».",
+    // the steps as the phone names its buttons: each `button` is drawn as a chip (install-offer.tsx; Dim, 21.12.2026)
+    ios: [
+      { verb: "Tap", button: "Share" },
+      { verb: "Choose", button: "Add to Home Screen" },
+      { verb: "Tap", button: "Add" },
+    ],
+    iosMore: "No Share button? Tap\u00a0••• first.",
+    android: [
+      { verb: "Tap", button: "Menu" },
+      { verb: "Choose", button: "Add to Home screen" },
+    ],
     later: "Not now",
   },
   // the reminder as a notification (docs/apps.md, step 4), on the confirmation and the visit page
@@ -316,8 +325,16 @@ const ru: Copy = {
     title: "REMPIRE на экране телефона",
     lead: "В следующий раз запись откроется сразу, с вашим барбером и услугой.",
     add: "Добавить на экран",
-    ios: ["Нажмите «Поделиться»: квадрат со стрелкой. На iOS 26 он под «•••».", "Выберите «На экран „Домой“»."],
-    android: "Откройте меню браузера и выберите «Добавить на главный экран».",
+    ios: [
+      { verb: "Нажмите", button: "Поделиться" },
+      { verb: "Выберите", button: "На экран «Домой»" },
+      { verb: "Нажмите", button: "Добавить" },
+    ],
+    iosMore: "Нет кнопки «Поделиться»? Сначала нажмите\u00a0•••.",
+    android: [
+      { verb: "Нажмите", button: "Меню" },
+      { verb: "Выберите", button: "Добавить на главный экран" },
+    ],
     later: "Не сейчас",
   },
   remind: {
@@ -558,8 +575,16 @@ const et: Copy = {
     title: "REMPIRE sinu telefonis",
     lead: "Järgmine kord avaneb broneerimine kohe, sinu barberi ja teenusega.",
     add: "Lisa avakuvale",
-    ios: ["Puuduta «Jaga»: ruut noolega. iOS 26-s on see «•••» all.", "Vali «Lisa avakuvale»."],
-    android: "Ava brauseri menüü ja vali «Lisa avakuvale».",
+    ios: [
+      { verb: "Puuduta", button: "Jaga" },
+      { verb: "Vali", button: "Lisa avakuvale" },
+      { verb: "Puuduta", button: "Lisa" },
+    ],
+    iosMore: "Pole «Jaga» nuppu? Puuduta enne\u00a0•••.",
+    android: [
+      { verb: "Puuduta", button: "Menüü" },
+      { verb: "Vali", button: "Lisa avakuvale" },
+    ],
     later: "Mitte praegu",
   },
   remind: {

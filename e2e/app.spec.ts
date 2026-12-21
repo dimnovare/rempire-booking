@@ -153,10 +153,11 @@ test.describe("the client app", () => {
     expect(await offer.evaluate((el) => el.nextElementSibling?.className)).toBe("tail");
     const line = offer.getByRole("button", { name: c.install.title });
     await expect(line).toHaveAttribute("aria-expanded", "false");
-    await expect(offer.getByText(info.project.name === "iphone" ? c.install.ios[1] : c.install.android)).toHaveCount(0);
+    const step = info.project.name === "iphone" ? c.install.ios[1].button : c.install.android[1].button;
+    await expect(offer.getByText(step)).toHaveCount(0);
     await line.click();
     await expect(line).toHaveAttribute("aria-expanded", "true");
-    await expect(offer.getByText(info.project.name === "iphone" ? c.install.ios[1] : c.install.android)).toBeVisible();
+    await expect(offer.getByText(step)).toBeVisible();
     await expectNoSideScroll(page);
     await shot(page, "booked");
 

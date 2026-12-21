@@ -11,8 +11,10 @@
  * (Chrome says so: use-install.ts).
  *
  * Android: Chrome's own prompt behind one button, when Chrome offers it;
- * else one line about the browser's menu. iPhone: Safari has no prompt, so
- * the two Share steps. The prompt is caught as soon as the page's code
+ * else the two menu steps. iPhone: Safari has no prompt, so the three Share
+ * steps. Each step names the button to tap as a chip, with the phone's own
+ * sign on it where it has one; no pictures (Dim, 21.12.2026, «three steps,
+ * button chips»). The prompt is caught as soon as the page's code
  * loads (use-install.ts), which also keeps Chrome's own banner away.
  */
 import { useEffect, useId, useState } from "react";
@@ -41,6 +43,60 @@ const PhoneMark = () => (
     <path d="M11 18.5h2" />
   </svg>
 );
+
+const mark = (d: React.ReactNode) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {d}
+  </svg>
+);
+/** Safari's Share: a square with an arrow up */
+const ShareMark = () =>
+  mark(
+    <>
+      <path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16" />
+      <path d="M12 14V3M8.5 6.5 12 3l3.5 3.5" />
+    </>,
+  );
+/** «На экран „Домой“» / «Добавить на главный экран»: a square with a plus */
+const AddMark = () =>
+  mark(
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="4" />
+      <path d="M12 8.5v7M8.5 12h7" />
+    </>,
+  );
+/** Chrome's menu: three dots */
+const MenuMark = () =>
+  mark(
+    <>
+      <circle cx="12" cy="5.5" r=".6" />
+      <circle cx="12" cy="12" r=".6" />
+      <circle cx="12" cy="18.5" r=".6" />
+    </>,
+  );
+
+type Step = { verb: string; button: string };
+
+function Steps({ steps, marks }: { steps: Step[]; marks: (React.ReactNode | null)[] }) {
+  return (
+    <ol className="install-steps">
+      {steps.map((s, i) => (
+        <li key={s.button}>
+          <span className="install-n" aria-hidden="true">
+            {i + 1}
+          </span>
+          <span className="install-step">
+            {s.verb}
+            <span className="install-chip">
+              {marks[i]}
+              {s.button}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export function InstallOffer({ c }: { c: Copy["install"] }) {
   const { platform, standalone, installed, prompt, install } = useInstall();
@@ -82,13 +138,12 @@ export function InstallOffer({ c }: { c: Copy["install"] }) {
               {c.add}
             </button>
           ) : platform === "ios" ? (
-            <ol>
-              {c.ios.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
+            <>
+              <Steps steps={c.ios} marks={[<ShareMark key="s" />, <AddMark key="a" />, null]} />
+              <p className="install-more">{c.iosMore}</p>
+            </>
           ) : (
-            <p>{c.android}</p>
+            <Steps steps={c.android} marks={[<MenuMark key="m" />, <AddMark key="a" />]} />
           )}
           <button type="button" className="install-later" onClick={later}>
             {c.later}

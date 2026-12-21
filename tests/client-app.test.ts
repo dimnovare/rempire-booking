@@ -73,8 +73,14 @@ describe("the client app's manifest", () => {
   it("the install offer has its words in every language", () => {
     for (const locale of LOCALES) {
       const i = COPY[locale].install;
-      for (const text of [i.title, i.lead, i.add, i.android, i.later, ...i.ios]) expect(text.length, locale).toBeGreaterThan(3);
-      expect(i.ios).toHaveLength(2);
+      for (const text of [i.title, i.lead, i.add, i.later, i.iosMore]) expect(text.length, locale).toBeGreaterThan(3);
+      // three Share steps on an iPhone, two menu steps on Android: a verb and the button's own name each
+      expect(i.ios).toHaveLength(3);
+      expect(i.android).toHaveLength(2);
+      for (const s of [...i.ios, ...i.android]) {
+        expect(s.verb.length, locale).toBeGreaterThan(2);
+        expect(s.button.length, locale).toBeGreaterThan(2);
+      }
     }
   });
 });
