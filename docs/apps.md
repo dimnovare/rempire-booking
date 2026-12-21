@@ -282,7 +282,8 @@ built 25.11, below.*
 ## Addresses: two, built 25.11.2026
 
 Decided in round 13 (23.11): **`book.rempire.ee` for clients,
-`staff.rempire.ee` for staff**, one subdomain each. Built 25.11
+`staff.rempire.ee` for staff**, one subdomain each; Dim renamed the
+client one to **`booking.rempire.ee`** on 21.12.2026. Built 25.11
 (`docs/launch.md`, «Two addresses»); off until Vercel has `STAFF_URL`.
 
 - `SITE_URL` is the client address, `STAFF_URL` the staff one

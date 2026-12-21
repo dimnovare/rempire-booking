@@ -11,8 +11,8 @@ Renat is asked before 30.11.*
 
 | Address | What | Runs on | Company |
 |---|---|---|---|
-| `rempire.ee`, `www.rempire.ee` | The salon's website (a React site; its host is not known to us) | as today; its «book» buttons go to `book.rempire.ee` | Rempire OÜ |
-| `book.rempire.ee` | Client booking, the visit pages, the salon page | Vercel team «Rempire», project `rempire-booking` | Rempire OÜ |
+| `rempire.ee`, `www.rempire.ee` | The salon's website (a React site in GitHub `fops/rempire`, built by the Cloudflare Pages project `rempire` in Renat's Cloudflare account from `main`: a merge there is live in minutes) | as today; its «book» buttons go to `booking.rempire.ee` | Rempire OÜ |
+| `booking.rempire.ee` | Client booking, the visit pages, the salon page | Vercel team «Rempire», project `rempire-booking` | Rempire OÜ |
 | `staff.rempire.ee` | Renat's admin and the barbers' app (one installed app) | the same project | Rempire OÜ |
 | `send.rempire.ee` | Booking letters' sending domain (Resend); mail to `@rempire.ee` stays at Zone | Resend | Rempire OÜ |
 | `rempireshop.com` | The shop, its panel, the partner API the booking reads | Vercel project `rempire-web` | Rempire Store OÜ |

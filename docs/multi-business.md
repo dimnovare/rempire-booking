@@ -49,7 +49,7 @@ or barbers see has changed.
 > can start using the booking app - we will find it a name and sell it.»
 
 - **For now, Renat's other businesses live under REMPIRE's own booking
-  address:** `<SITE_URL>/<slug>`, e.g. `book.rempire.ee/naidis-ink-studio`.
+  address:** `<SITE_URL>/<slug>`, e.g. `booking.rempire.ee/naidis-ink-studio`.
   `/<slug>` alone goes to the client's language. REMPIRE's own paths
   (`/ru/…`, `/v/<token>`, icons, manifest, the API) stay exactly as they
   are, and no slug may take a first path part REMPIRE uses
@@ -81,13 +81,13 @@ or barbers see has changed.
   once (M6).
 - **The client's link** works as Altegio's. Every business gets a link the
   moment it is added: `<booking address>/<name>`.
-  - For now that address is REMPIRE's own, `book.rempire.ee/<name>` (Dim,
+  - For now that address is REMPIRE's own, `booking.rempire.ee/<name>` (Dim,
     18.12.2026, above).
   - Later, for the booking app as its own product, a neutral domain that
     carries no business's name (round 16, `address`), as Altegio's links
     sit on Altegio's own domain.
   - Later, a business can get its own domain, `book.<its domain>` (M8).
-  - REMPIRE's link is `book.rempire.ee`, its own domain from the start
+  - REMPIRE's link is `booking.rempire.ee`, its own domain from the start
     (`docs/launch.md` B3).
   - The admin's «Онлайн-запись» page shows the link, with a copy button
     and the snippet for the «Записаться» button on a website.
@@ -179,7 +179,7 @@ expects. Each one has its own test in the task named.
     - **REMPIRE's own two hosts are not rows:** they come from `SITE_URL`
       (client) and `STAFF_URL` (staff), as built for launch blocker B3
       (`src/lib/hosts.ts`, `docs/launch.md` «Two addresses»): at the move
-      `book.rempire.ee` and `staff.rempire.ee`. `business_hosts` rows are
+      `booking.rempire.ee` and `staff.rempire.ee`. `business_hosts` rows are
       for the other businesses' own domains, later (M8).
     - The neutral domain is not a row: it is `PLATFORM_HOST`, and the first
       part of its path names the business.
@@ -348,7 +348,7 @@ REMPIRE works exactly as before. One business is still all there is.
 **Tests**
 - `/ru rewrites to the default business`.
 - `/parnu/ru on the neutral host serves parnu`.
-- `/ru on book.rempire.ee serves rempire, and /parnu/ru there serves
+- `/ru on booking.rempire.ee serves rempire, and /parnu/ru there serves
   parnu; /parnu goes to a language` (Dim, 18.12.2026: Renat's other
   businesses live under REMPIRE's address until the neutral domain).
 - `no slug takes a first path part REMPIRE uses`.
@@ -504,7 +504,7 @@ Not in the wizard, to keep the wizard short. It lives in «Настройки �
 | Card | Changes |
 |---|---|
 | `when` | Start after the Altegio switch (pick) or before it |
-| `address` | **Decided 18.12.2026 by Dim: everything under book.rempire.ee for now**; the neutral domain later, for the booking app as its own product. (Options were: a neutral booking domain for every business, with its own domain later; its own domain from the start; or everything under book.rempire.ee) |
+| `address` | **Decided 18.12.2026 by Dim: everything under booking.rempire.ee for now**; the neutral domain later, for the booking app as its own product. (Options were: a neutral booking domain for every business, with its own domain later; its own domain from the start; or everything under booking.rempire.ee) |
 | `domain-owner` | Who buys the neutral domain and on whose account: Renat (pick, as decision 38) or Dim |
 | `staff-app` | M4: REMPIRE's staff keep «REMPIRE Team», the others get a neutral staff app (pick), or one neutral app for all |
 | `look` | Whether M3/M4 carry a brand colour |
