@@ -9,6 +9,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
+import { addressFrom } from "../address-hash";
 import { getBusinessById, type Business } from "../availability";
 import { query } from "../db";
 import { BIZ_HEADER, SESSION_COOKIE, SESSION_COOKIE_MAX_AGE, VIEW_AS_COOKIE } from "./cookie";
@@ -153,10 +154,9 @@ export async function requireStaffMoney(): Promise<BarberCtx> {
   return ctx;
 }
 
-/** The client's address. Vercel sets x-real-ip and overwrites x-forwarded-for, so neither can be faked there. */
+/** The client's address, read as every limit per address reads it (src/lib/address-hash.ts). */
 export async function clientIp(): Promise<string> {
-  const h = await headers();
-  return (h.get("x-real-ip") || (h.get("x-forwarded-for") ?? "").split(",")[0] || "").trim().slice(0, 64);
+  return addressFrom(await headers());
 }
 
 /** Start a session and set its cookie. Server Actions only. */

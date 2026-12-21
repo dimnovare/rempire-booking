@@ -10,18 +10,26 @@
  * gets a code nobody can type). Tries are counted in auth_attempts:
  *   - password: 8 failures per e-mail or 30 per IP in 15 minutes ⇒ wait;
  *   - code: 5 tries per code, 10 minutes per code;
- *   - sending codes: 3 per e-mail and 10 per IP an hour.
+ *   - sending codes: 3 per e-mail and 10 per IP an hour, 6 per e-mail a
+ *     day, and 30 letters a day for the whole install (LOGIN_CODE_DAILY_CAP).
+ *
+ * The install's day matters because the letters share the provider's plan
+ * with the clients' confirmations (Resend's free plan: 100 a day): without
+ * it one person asking codes all day would leave the clients without their
+ * letters. Only letters that really went out (to a login) count there, so
+ * a stranger typing made-up addresses cannot use the day up.
  */
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { hashPassword, passwordProblem, verifyPassword } from "../../../tools/password.mjs";
 import type { Querier } from "../db";
-import { EmailDisabled, sendEmail } from "../email";
+import { emailTransport, sendEmail } from "../email";
 import { loginCodeLetter } from "../letters";
 import { staffUrl } from "../site";
 import { backfillRights } from "./rights-store";
 import { revokeOtherSessions, type Role } from "./sessions";
 
 const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
 export const LIMITS = {
   passwordPerEmail: 8,
   passwordPerIp: 30,
@@ -31,7 +39,20 @@ export const LIMITS = {
   codeSendsPerEmail: 3,
   codeSendsPerIp: 10,
   codeSendWindowMin: 60,
+  /** per e-mail in 24 hours, on top of the hour's 3 */
+  codeSendsPerEmailDay: 6,
+  /** letters in 24 hours for the whole install, unless LOGIN_CODE_DAILY_CAP says another (staging's testers may need more) */
+  codeLettersPerDay: 30,
 };
+
+type Env = Record<string, string | undefined>;
+
+/** The install's daily letters: LOGIN_CODE_DAILY_CAP when it is a whole number above 0, else LIMITS.codeLettersPerDay. */
+export function loginCodeDailyCap(env: Env = process.env): number {
+  const raw = String(env.LOGIN_CODE_DAILY_CAP ?? "").trim();
+  const n = /^\d{1,6}$/.test(raw) ? Number(raw) : 0;
+  return n > 0 ? n : LIMITS.codeLettersPerDay;
+}
 
 export const normalizeEmail = (s: unknown) => String(s ?? "").trim().toLowerCase();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,22 +88,44 @@ export async function loginWithPassword(q: Querier, emailRaw: string, password: 
 
 const codeHash = (email: string, code: string) => createHash("sha256").update(`${email}:${code}`).digest("hex");
 
-export type CodeSendResult = "sent" | "wait" | "disabled" | "failed";
+/**
+ * «sent» covers a letter the provider refused too: answering otherwise only
+ * for a login's address would tell a stranger which addresses are logins.
+ * «disabled» (no e-mail on this deployment at all) is said to every
+ * address alike.
+ */
+export type CodeSendResult = "sent" | "wait" | "disabled";
 
 /**
  * «Send me a code». Says «sent» for an unknown address too; only a known,
  * active user gets a letter.
  */
-export async function sendLoginCode(q: Querier, emailRaw: string, ip: string, now = Date.now(), send = sendEmail): Promise<CodeSendResult> {
+export async function sendLoginCode(q: Querier, emailRaw: string, ip: string, now = Date.now(), send = sendEmail, env: Env = process.env): Promise<CodeSendResult> {
   const email = normalizeEmail(emailRaw);
   if (!isEmail(email)) return "sent";
-  const since = now - LIMITS.codeSendWindowMin * MIN;
-  const [byEmail] = await q<{ n: number }>("select count(*)::int as n from auth_attempts where kind = 'code_send' and email = $1 and at > $2", [email, new Date(since)]);
-  const [byIp] = ip ? await q<{ n: number }>("select count(*)::int as n from auth_attempts where kind = 'code_send' and ip = $1 and at > $2", [ip, new Date(since)]) : [{ n: 0 }];
-  if (byEmail.n >= LIMITS.codeSendsPerEmail || byIp.n >= LIMITS.codeSendsPerIp) return "wait";
-  await record(q, "code_send", email, ip, true, now);
+  // no letter can go from here, to anyone: asked before the address is looked at
+  if (emailTransport(env) === "disabled") return "disabled";
+  const hour = new Date(now - LIMITS.codeSendWindowMin * MIN);
+  const day = new Date(now - DAY);
+  const [byEmail] = await q<{ hour: number; day: number }>(
+    "select count(*) filter (where at > $2)::int as hour, count(*)::int as day from auth_attempts where kind = 'code_send' and email = $1 and at > $3",
+    [email, hour, day],
+  );
+  const [byIp] = ip ? await q<{ n: number }>("select count(*)::int as n from auth_attempts where kind = 'code_send' and ip = $1 and at > $2", [ip, hour]) : [{ n: 0 }];
+  // the letters that went out (ok: to a login) in 24 hours, whoever asked
+  const [letters] = await q<{ n: number }>("select count(*)::int as n from auth_attempts where kind = 'code_send' and ok and at > $1", [day]);
+  if (
+    byEmail.hour >= LIMITS.codeSendsPerEmail ||
+    byEmail.day >= LIMITS.codeSendsPerEmailDay ||
+    byIp.n >= LIMITS.codeSendsPerIp ||
+    letters.n >= loginCodeDailyCap(env)
+  ) {
+    return "wait";
+  }
   const [u] = await q<UserRow>("select id, password_hash, active from users where email = $1", [email]);
   const known = !!u && u.active;
+  // «ok» on a code_send row means a letter was sent: what the install's day counts
+  await record(q, "code_send", email, ip, known, now);
   // A stranger's address gets a code too, one that is never sent and never
   // six digits: the code form then says «wrong code» and «code expired»
   // to every address alike, and never tells which ones have a login.
@@ -93,13 +136,15 @@ export async function sendLoginCode(q: Querier, emailRaw: string, ip: string, no
   if (!known) return "sent";
   try {
     // a letter to staff: its pictures come from the staff address (src/lib/site.ts)
-    const letter = loginCodeLetter(code, LIMITS.codeTtlMin, staffUrl().origin);
-    await send(email, letter.subject, letter);
+    const letter = loginCodeLetter(code, LIMITS.codeTtlMin, staffUrl(env).origin);
+    await send(email, letter.subject, letter, env);
   } catch (err) {
-    if (err instanceof EmailDisabled) return "disabled";
-    // the provider refused (unverified sender, a bad key, an outage): say so, never the address
+    // The provider refused (unverified sender, a bad key, an outage): the
+    // log says so, never the address. The person is told «sent», as a
+    // stranger's address is, and logs in by password meanwhile. A mail that
+    // is down for everyone fails the clients' letters too, and the uptime
+    // check (src/lib/health.ts) reports that.
     console.error("login code e-mail failed:", err instanceof Error ? err.message : err);
-    return "failed";
   }
   return "sent";
 }

@@ -244,19 +244,23 @@ describe("an online booking's comment and e-mail", () => {
     expect(await cardEmail("+37255550801")).toBe("new.client@example.test");
   });
 
-  it("a card without an e-mail gets the one typed; a card with one keeps it, and that visit's letter goes to the one typed", async () => {
+  it("a card that is there keeps its e-mail, or its none: the address typed serves that visit's letter only (security review, 21.12.2026)", async () => {
     // a walk-in the admin added with no e-mail
     expect((await adminCreateVisit(demo.business, adminVisit({ phone: "+372 5555 0803", time: "15:00" }), "test")).ok).toBe(true);
     expect(await cardEmail("+37255550803")).toBeNull();
 
-    expect((await book(query, demo.business, input({ phone: "+372 5555 0803", email: "first@example.test", time: "10:00" }), { now: NOW })).ok).toBe(true);
-    expect(await cardEmail("+37255550803")).toBe("first@example.test");
+    // a known number books online with no code: whoever typed it may not be him (tests/booking-code.test.ts
+    // has the booking whose code proved the phone, which may fill an empty card)
+    const first = await book(query, demo.business, input({ phone: "+372 5555 0803", email: "first@example.test", time: "10:00" }), { now: NOW });
+    if (!first.ok) throw new Error(first.code);
+    expect(await cardEmail("+37255550803")).toBeNull();
 
     const again = await book(query, demo.business, input({ phone: "+372 5555 0803", email: "second@example.test", time: "12:00" }), { now: NOW });
     if (!again.ok) throw new Error(again.code);
-    expect(await cardEmail("+37255550803")).toBe("first@example.test");
-    const letters = await query<{ recipient: string }>("select recipient from notifications where appointment_id = $1 and kind = 'confirmation'", [again.visit.id]);
-    expect(letters).toEqual([{ recipient: "second@example.test" }]);
+    expect(await cardEmail("+37255550803")).toBeNull();
+    const letter = async (id: string) => query<{ recipient: string }>("select recipient from notifications where appointment_id = $1 and kind = 'confirmation'", [id]);
+    expect(await letter(first.visit.id)).toEqual([{ recipient: "first@example.test" }]);
+    expect(await letter(again.visit.id)).toEqual([{ recipient: "second@example.test" }]);
   });
 });
 

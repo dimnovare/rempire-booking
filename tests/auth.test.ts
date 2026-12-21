@@ -1,5 +1,5 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { changePassword, createUser, deleteUser, LIMITS, listUsers, loginWithCode, loginWithPassword, RESTORE_MINUTES, restoreUser, sendLoginCode, setUserActive, setUserStaff } from "@/lib/auth/login";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { changePassword, createUser, deleteUser, LIMITS, listUsers, loginCodeDailyCap, loginWithCode, loginWithPassword, RESTORE_MINUTES, restoreUser, sendLoginCode, setUserActive, setUserStaff } from "@/lib/auth/login";
 import { canUseAdmin, createSession, readSession, revokeSession, SESSION_IDLE_DAYS } from "@/lib/auth/sessions";
 import { closeDb, query } from "@/lib/db";
 import { EmailDisabled, emailTransport, sendEmail, sentToConsole } from "@/lib/email";
@@ -306,16 +306,76 @@ describe("the 6-digit e-mail code", () => {
     expect(await sendLoginCode(query, "owner@example.test", IP, now)).toBe("wait");
   });
 
-  it("says «not set up» when e-mail is off in production", async () => {
+  it("says «not set up» to every address alike when e-mail is off in production, and sends nothing", async () => {
     await owner();
-    const off = async () => {
-      throw new EmailDisabled();
-    };
-    expect(await sendLoginCode(query, "owner@example.test", IP, Date.now(), off)).toBe("disabled");
+    const off = { NODE_ENV: "production" };
+    const before = sentToConsole.length;
+    expect(await sendLoginCode(query, "owner@example.test", IP, Date.now(), sendEmail, off)).toBe("disabled");
+    expect(await sendLoginCode(query, "nobody@example.test", IP, Date.now(), sendEmail, off)).toBe("disabled");
+    expect(sentToConsole.length).toBe(before);
+    // nothing was counted: the limits are for letters
+    expect(await query("select 1 from auth_attempts where kind = 'code_send'")).toEqual([]);
+  });
+
+  it("a letter the provider refuses answers «sent», as a stranger's address does; the log names no address", async () => {
+    await owner();
     const refused = async () => {
       throw new Error("Resend answered 403");
     };
-    expect(await sendLoginCode(query, "owner@example.test", "198.51.100.77", Date.now(), refused)).toBe("failed");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await sendLoginCode(query, "owner@example.test", "198.51.100.77", Date.now(), refused)).toBe("sent");
+      expect(await sendLoginCode(query, "nobody@example.test", "198.51.100.77", Date.now(), refused)).toBe("sent");
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(log.mock.calls)).toContain("Resend answered 403");
+      expect(JSON.stringify(log.mock.calls)).not.toContain("example.test");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it(`${LIMITS.codeSendsPerEmailDay} letters a day per address, the hours apart`, async () => {
+    await owner();
+    const now = Date.now();
+    const HOUR = 3_600_000;
+    for (let i = 0; i < LIMITS.codeSendsPerEmailDay; i++) expect(await sendLoginCode(query, "owner@example.test", `198.51.100.${i}`, now - (LIMITS.codeSendsPerEmailDay - i) * 2 * HOUR)).toBe("sent");
+    // the hour is free, the day is not: the same answer as the hour's limit
+    expect(await sendLoginCode(query, "owner@example.test", IP, now)).toBe("wait");
+    // a stranger's address is counted the same way: the answer never tells them apart
+    for (let i = 0; i < LIMITS.codeSendsPerEmailDay; i++) expect(await sendLoginCode(query, "nobody@example.test", `198.51.100.${i}`, now - (LIMITS.codeSendsPerEmailDay - i) * 2 * HOUR)).toBe("sent");
+    expect(await sendLoginCode(query, "nobody@example.test", IP, now)).toBe("wait");
+    // 24 hours after the first of the six (12 hours ago), it goes again
+    expect(await sendLoginCode(query, "owner@example.test", IP, now + 12 * HOUR + 1000)).toBe("sent");
+  });
+
+  it(`${LIMITS.codeLettersPerDay} letters a day for the whole install (LOGIN_CODE_DAILY_CAP), counting only letters that went`, async () => {
+    const now = Date.now();
+    const HOUR = 3_600_000;
+    // VITEST: the console transport keeps the codes out of the test's output
+    const env = { VITEST: "true", LOGIN_CODE_DAILY_CAP: "4" };
+    for (let i = 0; i < 4; i++) {
+      const email = `staff${i}@example.test`;
+      await owner(email);
+      expect(await sendLoginCode(query, email, `198.51.100.${i}`, now - HOUR, sendEmail, env)).toBe("sent");
+    }
+    // strangers' addresses use up nothing of the day: they get no letter
+    for (let i = 0; i < 6; i++) expect(await sendLoginCode(query, `nobody${i}@example.test`, `198.51.100.${10 + i}`, now - HOUR, sendEmail, { ...env, LOGIN_CODE_DAILY_CAP: "5" })).toBe("sent");
+    await owner("late@example.test");
+    const before = sentToConsole.length;
+    // the day is used up: every address hears «wait», a login's and a stranger's alike, and no letter goes
+    expect(await sendLoginCode(query, "late@example.test", IP, now, sendEmail, env)).toBe("wait");
+    expect(await sendLoginCode(query, "nobody-else@example.test", IP, now, sendEmail, env)).toBe("wait");
+    expect(sentToConsole.length).toBe(before);
+    // the default without the variable, and a day later the letters go again
+    expect(await sendLoginCode(query, "late@example.test", IP, now, sendEmail, { VITEST: "true" })).toBe("sent");
+    expect(await sendLoginCode(query, "late@example.test", IP, now + 24 * HOUR, sendEmail, env)).toBe("sent");
+  });
+
+  it("LOGIN_CODE_DAILY_CAP: a whole number above 0, else the default", () => {
+    expect(loginCodeDailyCap({})).toBe(LIMITS.codeLettersPerDay);
+    expect(loginCodeDailyCap({ LOGIN_CODE_DAILY_CAP: "90" })).toBe(90);
+    expect(loginCodeDailyCap({ LOGIN_CODE_DAILY_CAP: " 90 " })).toBe(90);
+    for (const bad of ["", "0", "-5", "1.5", "lots", "1e3"]) expect(loginCodeDailyCap({ LOGIN_CODE_DAILY_CAP: bad }), bad).toBe(LIMITS.codeLettersPerDay);
   });
 });
 

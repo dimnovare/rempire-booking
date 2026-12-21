@@ -21,15 +21,14 @@
  */
 import { can, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
+import { emailState, smsState } from "../channels";
 import { withTx, type Querier } from "../db";
-import { emailTransport } from "../email";
 import { LOCALES, type Locale } from "../i18n";
 import { EXTRA_MARK } from "../letter-kit";
 import { birthdayLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter } from "../letters";
 import { clientReminderText } from "../outbox";
 import { pushConfigured } from "../push";
 import { clientPushText, pushText, type PushText } from "../push-kinds";
-import { smsTransport } from "../sms";
 import { testRun } from "../test-run";
 import { addDays, todayIn, zonedToUtc } from "../tz";
 import type { VisitView } from "../visits";
@@ -241,19 +240,21 @@ export type Transport = { ch: NChannel | "whatsapp"; state: "live" | "console" |
  * `from` is what a client sees as the sender; no key is ever shown.
  * WhatsApp says only whether it goes, and for what. `pushPhones`, when
  * given, is how many of the team's phones take push (pushPhones below).
+ * The SMS's and the e-mail's state is the one /api/health reads too
+ * (src/lib/channels.ts).
  */
 export function transports(env: Env = process.env, pushPhones?: number): { list: Transport[]; testRun: boolean } {
-  const sms = smsTransport(env);
-  const email = emailTransport(env);
+  const sms = smsState(env);
+  const email = emailState(env);
   const wa = whatsappKinds(env);
   const push: Transport = { ch: "push", state: pushConfigured(env) ? "live" : "off", from: "" };
   if (pushPhones !== undefined) push.phones = pushPhones;
   return {
     list: [
-      { ch: "sms", state: sms === "messaggio" ? "live" : sms === "console" ? "console" : "off", from: sms === "messaggio" ? String(env.MESSAGGIO_SENDER ?? "").trim() : "" },
+      { ch: "sms", state: sms, from: sms === "live" ? String(env.MESSAGGIO_SENDER ?? "").trim() : "" },
       // printed like the SMS where SMS_TRANSPORT=console (a local run)
       { ch: "whatsapp", state: !wa.length ? "off" : env.SMS_TRANSPORT === "console" ? "console" : "live", from: "", kinds: wa },
-      { ch: "email", state: email === "resend" ? "live" : email === "console" ? "console" : "off", from: email === "resend" ? String(env.EMAIL_FROM ?? "").trim() : "" },
+      { ch: "email", state: email, from: email === "live" ? String(env.EMAIL_FROM ?? "").trim() : "" },
       push,
     ],
     testRun: testRun(env),

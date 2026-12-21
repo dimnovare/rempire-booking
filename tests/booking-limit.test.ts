@@ -10,6 +10,7 @@ vi.mock("next/server", () => ({ connection: async () => {}, after: () => {} }));
 
 import { POST as bookRoute } from "@/app/api/bookings/route";
 import { POST as moveRoute } from "@/app/api/visit/[token]/move/route";
+import { addressFrom, limitExempt, requestAddress } from "@/lib/address-hash";
 import { loadAvailability } from "@/lib/availability";
 import { book } from "@/lib/booking";
 import { BOOKING_LIMITS, releaseBooking, reserveBooking } from "@/lib/booking-limit";
@@ -80,6 +81,18 @@ describe("the count", () => {
     expect(await query("select id from booking_limit")).toHaveLength(1);
   });
 
+  it("on Vercel (VERCEL=1) every request is counted: this machine's address, or none, is a header to distrust there", async () => {
+    const vercel = { VERCEL: "1" };
+    for (const ip of ["", "::1", "127.0.0.1"]) {
+      for (let i = 0; i < BOOKING_LIMITS.bookPerHour; i++) {
+        expect((await reserveBooking(demo.business, "book", ip, { now: NOW + i * MIN, env: vercel })).ok, `${ip} ${i + 1}`).toBe(true);
+      }
+      expect((await reserveBooking(demo.business, "book", ip, { now: NOW + 30 * MIN, env: vercel })).ok, ip).toBe(false);
+      // the same request off Vercel: free, as on a local server
+      expect((await reserveBooking(demo.business, "book", ip, { now: NOW + 30 * MIN, env: {} })).ok, ip).toBe(true);
+    }
+  });
+
   it("keeps only a code of the address, and only two days", async () => {
     await note(1);
     const [row] = await query<{ ip_hash: string; whole: string }>("select ip_hash, row_to_json(b)::text as whole from booking_limit b");
@@ -114,6 +127,29 @@ describe("the count", () => {
     expect(r.ok).toBe(true);
     expect(await within({ idempotencyKey: key })).toBe(true);
     expect(await within({ idempotencyKey: `limit-other-${Math.random()}` })).toBe(false);
+  });
+});
+
+describe("the sender's address (src/lib/address-hash.ts)", () => {
+  it("Vercel's own header first, then x-real-ip, then the first x-forwarded-for entry", () => {
+    const h = (o: Record<string, string>) => new Headers(o);
+    const all = { "x-vercel-forwarded-for": "203.0.113.1", "x-real-ip": "203.0.113.2", "x-forwarded-for": "203.0.113.3, 10.0.0.1" };
+    expect(addressFrom(h(all))).toBe("203.0.113.1");
+    expect(addressFrom(h({ "x-real-ip": all["x-real-ip"], "x-forwarded-for": all["x-forwarded-for"] }))).toBe("203.0.113.2");
+    expect(addressFrom(h({ "x-forwarded-for": " 203.0.113.3 , 10.0.0.1" }))).toBe("203.0.113.3");
+    // one that lists more than one is read as its first, as x-forwarded-for is
+    expect(addressFrom(h({ "x-vercel-forwarded-for": "203.0.113.4, 10.0.0.2" }))).toBe("203.0.113.4");
+    expect(addressFrom(h({}))).toBe("");
+    expect(addressFrom(h({ "x-real-ip": "x".repeat(100) }))).toHaveLength(64);
+    expect(requestAddress(new Request("http://x/", { headers: all }))).toBe("203.0.113.1");
+  });
+
+  it("left out of the limits only on a machine of our own: no address or this machine; never on Vercel", () => {
+    for (const ip of ["", " ", "::1", "127.0.0.1", "::ffff:127.0.0.1", "localhost"]) {
+      expect(limitExempt(ip, {}), ip).toBe(true);
+      expect(limitExempt(ip, { VERCEL: "1" }), ip).toBe(false);
+    }
+    for (const ip of ["203.0.113.7", "127.0.0.1.example", "10.0.0.1"]) expect(limitExempt(ip, {}), ip).toBe(false);
   });
 });
 

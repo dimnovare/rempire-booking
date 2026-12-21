@@ -1,14 +1,28 @@
 /**
  * The sender's address, for the limits per address (reviews, online
- * bookings), and never kept in clear.
+ * bookings, the client's own move, staff logins), and never kept in clear.
  */
 import { createHmac } from "node:crypto";
 import type { Querier } from "./db";
 
-/** The sender's address as the host gives it: Vercel sets x-real-ip and overwrites x-forwarded-for, so neither can be made up there. */
+type Env = Record<string, string | undefined>;
+
+const firstOf = (v: string | null) => (v ?? "").split(",")[0].trim();
+
+/**
+ * The sender's address from a request's headers, the one helper every
+ * limit per address reads it with. Vercel's own x-vercel-forwarded-for
+ * first: Vercel writes it and no client can. Then x-real-ip and the first
+ * x-forwarded-for entry, which Vercel sets too, and which are all a local
+ * server (`next dev`, `next start`, the e2e server) has.
+ */
+export function addressFrom(h: Pick<Headers, "get">): string {
+  return (firstOf(h.get("x-vercel-forwarded-for")) || firstOf(h.get("x-real-ip")) || firstOf(h.get("x-forwarded-for"))).slice(0, 64);
+}
+
+/** A route's sender (addressFrom). */
 export function requestAddress(request: Request): string {
-  const h = request.headers;
-  return (h.get("x-real-ip") || (h.get("x-forwarded-for") ?? "").split(",")[0] || "").trim().slice(0, 64);
+  return addressFrom(request.headers);
 }
 
 /**
@@ -18,6 +32,19 @@ export function requestAddress(request: Request): string {
  */
 export function isLoopback(ip: string): boolean {
   return /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+|localhost)$/i.test(ip.trim());
+}
+
+/**
+ * Is this address left out of the limits per address? Only on a machine
+ * of our own: no address, or this machine (a local server, the e2e run,
+ * the tests). On Vercel (VERCEL=1) never: every request there comes from
+ * outside, so an address that looks like this machine, or none at all, is
+ * a header to distrust, not a reason to let a script through. No address
+ * there is counted as one address of its own.
+ */
+export function limitExempt(ip: string, env: Env = process.env): boolean {
+  if (env.VERCEL === "1") return false;
+  return !ip.trim() || isLoopback(ip);
 }
 
 /**

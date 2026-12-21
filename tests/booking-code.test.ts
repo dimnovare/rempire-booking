@@ -197,6 +197,37 @@ describe("the code", () => {
     expect(await knownPhone(query, demo.business.id, "+37255550411")).toBe(true);
   });
 
+  it("a card that is there takes the e-mail typed only from a booking whose code proved the phone; a new card takes it always", async () => {
+    const cardEmail = async (phone: string) => (await query<{ email: string | null }>("select email from clients where phone_e164 = $1", [phone]))[0]?.email;
+    const letterTo = async (id: string) => (await query<{ recipient: string }>("select recipient from notifications where appointment_id = $1 and kind = 'confirmation'", [id]))[0]?.recipient;
+    // a client of the salon books with no code: his card keeps what it had, here nothing
+    await client({ phone: "+372 5555 0421" });
+    const known = await bookChecked(input({ phone: "+372 5555 0421", email: "typed@example.test" }));
+    if (!known.ok) throw new Error(`not booked: ${JSON.stringify(known)}`);
+    expect(await cardEmail("+37255550421")).toBeNull();
+    expect(await letterTo(known.visit.id)).toBe("typed@example.test");
+
+    // a new number booked while no SMS could go: a new card, with the address typed
+    const prod = { env: { NODE_ENV: "production" } };
+    const fresh = await bookChecked(input({ phone: "+372 5555 0422", email: "first@example.test", time: "10:00" }), prod);
+    if (!fresh.ok) throw new Error("not booked");
+    expect(await cardEmail("+37255550422")).toBe("first@example.test");
+
+    // a card with no e-mail, its number still unproved: a booking without a code leaves it empty
+    const bare = await bookChecked(input({ phone: "+372 5555 0423", time: "17:00" }), prod);
+    if (!bare.ok) throw new Error("not booked");
+    const unproved = await bookChecked(input({ phone: "+372 5555 0423", email: "stranger@example.test", time: "13:00" }), prod);
+    if (!unproved.ok) throw new Error("not booked");
+    expect(await cardEmail("+37255550423")).toBeNull();
+    expect(await letterTo(unproved.visit.id)).toBe("stranger@example.test");
+    // the same number with the code from its own phone: now the card takes it
+    const i = input({ phone: "+372 5555 0423", email: "proved@example.test", time: "15:00" });
+    expect(await bookChecked(i)).toMatchObject({ ok: false, code: "phone_code" });
+    const proved = await bookChecked(i, { code: codeTo("+37255550423") });
+    if (!proved.ok) throw new Error(`not booked: ${JSON.stringify(proved)}`);
+    expect(await cardEmail("+37255550423")).toBe("proved@example.test");
+  });
+
   it("lives ten minutes", async () => {
     const r = req({ phone: "+37255550421" });
     await check(r);
@@ -293,6 +324,12 @@ describe("what it may cost", () => {
     for (const ip of ["", "127.0.0.1"]) {
       expect(await check(req({ phone: `+3725555052${ip ? 1 : 0}` }), { now: NOW + 12_000, ip }), ip).toMatchObject({ answer: { kind: "sent" } });
     }
+    // on Vercel this machine's address is counted like any other (src/lib/address-hash.ts, limitExempt)
+    const vercel = { ...LOCAL, VERCEL: "1" };
+    for (let i = 0; i < BOOKING_CODE.perAddressHour; i++) {
+      expect(await check(req({ phone: `+3725555053${i}` }), { now: NOW + 20_000 + i * 1000, ip: "127.0.0.1", env: vercel })).toMatchObject({ answer: { kind: "sent" } });
+    }
+    expect(await check(req({ phone: "+37255550539" }), { now: NOW + 30_000, ip: "127.0.0.1", env: vercel })).toEqual({ go: false, answer: { kind: "limit" } });
   });
 
   it("5 codes a number a day, the hours apart: the 6th is refused; a day after the first, it goes again", async () => {
