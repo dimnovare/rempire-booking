@@ -67,6 +67,7 @@ night itself, step by step with times: `docs/switch-night.md`.*
 - Web push: production uses **the same VAPID keys** as staging, so nobody re-subscribes.
 - Staff Google login stays in Google's «Testing» mode (barbers' addresses as test users); no publish review.
 - Imported clients: Russian names get Russian, every other name English.
+- Backups: no GitHub backup while this repository is public (a run's artifact can be downloaded by any GitHub user, encrypted or not); production relies on Railway's own backups. `.github/workflows/backup.yml` stays off (no secrets) until the repository is private.
 - rempire.ee is the Cloudflare Pages project `rempire` (Renat's account), built from `fops/rempire` `main`: the barbers' «book» buttons change by one merge on the night.
 
 **Renat's answers on his questions page (set 4.2, read 16.12.2026; the page is in the staging database):** Altegio and Isolta: renew for 1–2 months. Booking on rempire.ee. Google Maps access: yes. Altegio exports: «Сделаю». Accounts' side: «Обсудим» (Dim since decided: the shop's side). Uptime alert: «Да, пусть пишет мне». Privacy (health data, retention): «Не знаю», salon e-mail left empty. Visit payments: only for barbers who want it. Review request after the visit: no. Barbers' invoice payments: seen in the bank, enough. Isolta drafts: not needed. Accountant: takes nothing from Isolta or Altegio. His note on «Уже решено»: he changes prices, services and service times for the barbers (barbers change only their own schedule, holidays and days off).

@@ -22,7 +22,7 @@ night, not the other way round.
 | 7 | Rehearsal on production with a fresh export: `tools/switch-night.ps1 -Rehearsal` (import, compare, undo) | Dim, Claude | counts match; `undo` clean |
 | 8 | The reviews file (Altegio's reviews as JSON, `scripts/import-reviews.ts`), outside the repository | Claude | its `--dry-run` on the rehearsal |
 | 9 | This computer: main checkout at `live`, `npm ci` done (brings `tsx`); a Python with `xlrd` 2 | Claude | `switch-night.ps1` passes its own checks |
-| 10 | Altegio, in Renat's login: where «online booking» is switched off, where its client SMS and e-mails are switched off, and that both exports download here (not only as a link mailed to Renat) | Dim | found and noted; nothing pressed |
+| 10 | Altegio (Renat's login, open in the shop's Chrome): **found 21.12**, nothing pressed. Exports come as a link to Dim's e-mail. No single «online booking off» switch: it is each barber's toggle (0:00 below). The session must still be open on 31.12, or Renat's password is needed on the night | Dim, Claude | Altegio opens in the shop's Chrome on 31.12 |
 | 11 | rempire.ee's site (`fops/rempire`): the change of every «book» button to `https://booking.rempire.ee/<lang>?b=<slug>`, ready as a branch, not merged | Claude | the branch's preview opens each barber's column |
 | 12 | Google Business Profile: manager access for the shop's Google account | Renat | the profile opens in that account |
 | 13 | UptimeRobot: two monitors on production (`/api/health`, `/api/health/cron`), paused; alerts to Renat's and the shop's e-mails and Renat's phone | Dim | a test alert arrives |
@@ -34,10 +34,18 @@ Times are from the salon's closing. Each step names its check; a failed
 check stops the night and «Going back» in `docs/launch.md` applies.
 
 **0:00 Freeze.** Barbers had the afternoon note: no changes in Altegio after
-closing. Dim switches Altegio's online booking off. *Check:* Altegio's
-booking page no longer offers times.
+closing. Altegio's online booking off, in the shop's Chrome (Claude clicks
+on Dim's go-ahead that night, or Dim):
+- `https://app.alteg.io/settings/sidebar/staff/337850/`: in the
+  «Онлайн-запись» column, each of the 5 barbers off. This also stops the
+  Altegio.me app and Altegio's AI booking, which offer the same times.
+- `https://app.alteg.io/appstore/337850/applications/installed`: both
+  «Google Maps» entries, the switch at the top right off, so Google stops
+  sending bookings to Altegio.
 
-**0:05 Exports.** «Клиенты», all clients; «Записи» from 03.01.2027 to the last
+*Check:* `n353848.alteg.io` (Altegio's booking page) offers no times.
+
+**0:05 Exports.** Altegio mails each download link to Dim. «Клиенты», all clients; «Записи» from 03.01.2027 to the last
 booked day. Both into a new folder outside the repository, e.g.
 `Rempire\booking-night-2027-01-02`. *Check:* the visits file's newest day is
 the last booked one, and it has fewer than 5 000 rows.
@@ -55,8 +63,14 @@ unknown barbers and services 0.
 **0:35 By hand.** What the report lists under «enter by hand» and «blocked
 time», in the admin.
 
-**0:45 Messages.** Dim switches Altegio's client SMS and e-mails off. In
-production's «Настройки → Уведомления» every switch is as on staging.
+**0:45 Messages.** Altegio's client messages off (same hands as 0:00):
+`https://app.alteg.io/notifications/337850`, «Типы уведомлений», block
+«Клиент». On 21.12 these were on, all go off: «Создание записи через виджет
+онлайн-записи», «Создание записи через журнал записи», «Уведомление о
+подтверждении записи», «Напоминание о визите», «Отмена записи»,
+«Приглашение на визит недошедших клиентов», «Поздравление с днём рождения».
+The staff block stays as it is. Then production's «Настройки →
+Уведомления»: every switch as on staging.
 
 **0:55 Live.** In the live Vercel project `ALLOW_INDEXING=yes`, and the
 repo variable `LIVE_INDEXING=yes`; then deploy through CI, not Vercel's
