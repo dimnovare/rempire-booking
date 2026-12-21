@@ -33,14 +33,17 @@ export async function passwordLogin(_prev: LoginState, form: FormData): Promise<
   redirect(afterLogin(form.get("next")));
 }
 
-/** «Прислать код». The same answer for a known and an unknown address. */
+/**
+ * «Прислать код». The same answer for a known and an unknown address: a
+ * letter the provider refused is «sent» too (sendLoginCode logs it), or the
+ * answer would tell which addresses are logins.
+ */
 export async function requestCode(_prev: LoginState, form: FormData): Promise<LoginState> {
   const email = String(form.get("email") ?? "").slice(0, 254);
   if (!dbConfigured()) return { error: "noDb", email };
   const r = await sendLoginCode(query, email, await clientIp());
   if (r === "wait") return { error: "waitCode", email };
   if (r === "disabled") return { error: "noEmail", email };
-  if (r === "failed") return { error: "mailFailed", email };
   return { sent: true, email };
 }
 

@@ -13,6 +13,7 @@ import { clientSeen } from "@/lib/admin/client-scope";
 import { requireAdmin } from "@/lib/auth/current";
 import { can } from "@/lib/auth/rights";
 import { dbConfigured, query } from "@/lib/db";
+import { CLIENT_FILE_CSP } from "@/lib/frame-policy";
 
 const NO_STORE = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };
 const NOT_ASCII = /[^\x20-\x7e]|["\\]/g;
@@ -35,8 +36,8 @@ export async function GET(_request: Request, ctx: RouteContext<"/admin/clients/[
       "Content-Length": String(file.bytes.byteLength),
       "Content-Disposition": disposition(file.name),
       "X-Content-Type-Options": "nosniff",
-      // and if a browser shows it all the same: no scripts, no requests of its own
-      "Content-Security-Policy": "default-src 'none'; sandbox",
+      // and if a browser shows it all the same: no scripts, no requests of its own, in no other site's frame
+      "Content-Security-Policy": CLIENT_FILE_CSP,
     },
   });
 }

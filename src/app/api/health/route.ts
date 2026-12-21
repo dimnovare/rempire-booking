@@ -4,6 +4,11 @@
  * (docs/launch.md, B7). The booking page itself may answer 200 even when
  * the database is down (its content streams in after the status is sent),
  * so the monitor asks here. HEAD answers the same status without a body.
+ *
+ * On the live site (ALLOW_INDEXING=yes) it is 503 too when messages cannot
+ * go out (SMS or e-mail not live, SITE_URL or STAFF_URL not on rempire.ee,
+ * an outbox channel failing), the reasons as codes in `problems`. Staging
+ * answers as it always did.
  */
 import { connection } from "next/server";
 import { query } from "@/lib/db";

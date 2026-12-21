@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CLIENT_FILE_CSP } from "@/lib/frame-policy";
 import { indexingAllowed, NOINDEX_HEADER, PREVIEW_BOTS } from "@/lib/indexing";
 
 describe("indexingAllowed", () => {
@@ -44,6 +45,17 @@ const SW_HEADERS = {
 // the client app's worker (public/sw.js): push only, never cached by the browser
 const CLIENT_SW_HEADERS = { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] };
 
+// no other site frames our pages, on staging and on rempire.ee alike; the admin frames its own invoice PDF
+const FRAME_HEADERS = {
+  source: "/:path*",
+  headers: [
+    { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+    { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  ],
+};
+// a client's file keeps its sandbox whichever CSP header a host keeps: the later rule wins on its path
+const CLIENT_FILE_HEADERS = { source: "/admin/clients/:id/files/:fileId", headers: [{ key: "Content-Security-Policy", value: CLIENT_FILE_CSP }] };
+
 describe("signals", () => {
   let saved: string | undefined;
   beforeEach(() => {
@@ -62,6 +74,8 @@ describe("signals", () => {
     expect(headers).toEqual([
       SW_HEADERS,
       CLIENT_SW_HEADERS,
+      FRAME_HEADERS,
+      CLIENT_FILE_HEADERS,
       {
         source: "/:path*",
         headers: [{ key: "X-Robots-Tag", value: NOINDEX_HEADER }],
@@ -82,10 +96,16 @@ describe("signals", () => {
     process.env.ALLOW_INDEXING = "yes";
     const { headers, robots, metadata, redirect } = await load();
 
-    // only the barber app's service-worker header stays
-    expect(headers).toEqual([SW_HEADERS, CLIENT_SW_HEADERS]);
+    // the workers' headers and the framing rule stay; the noindex goes
+    expect(headers).toEqual([SW_HEADERS, CLIENT_SW_HEADERS, FRAME_HEADERS, CLIENT_FILE_HEADERS]);
     expect(robots).toEqual({ rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/b", "/api/", "/v/"] } });
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
     expect(redirect.headers.get("x-robots-tag")).toBeNull();
   });
+});
+
+it("a client's file keeps its sandbox and takes the framing rule", () => {
+  expect(CLIENT_FILE_CSP).toBe("default-src 'none'; sandbox; frame-ancestors 'self'");
+  const route = readFileSync(new URL("../src/app/admin/(app)/clients/[id]/files/[fileId]/route.ts", import.meta.url), "utf8");
+  expect(route).toContain('"Content-Security-Policy": CLIENT_FILE_CSP');
 });

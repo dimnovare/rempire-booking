@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { defaultSlug } from "./src/lib/default-slug";
+import { CLIENT_FILE_CSP, FRAME_ANCESTORS } from "./src/lib/frame-policy";
 import { indexingAllowed, NOINDEX_HEADER } from "./src/lib/indexing";
 
 const nextConfig: NextConfig = {
@@ -61,8 +62,9 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/:locale(ru|et|en)/manifest.webmanifest", destination: `/${defaultSlug()}/:locale/manifest.webmanifest` }];
   },
-  // X-Robots-Tag on every path, files in /public included (headers are
-  // checked before the filesystem). See src/lib/indexing.ts.
+  // X-Robots-Tag and the framing rule on every path, files in /public
+  // included (headers are checked before the filesystem). See
+  // src/lib/indexing.ts.
   async headers() {
     // The barber app's service worker sits in /b/ but runs the app at /b
     // (public/b/sw.js), and every start must see a new one at once.
@@ -75,15 +77,26 @@ const nextConfig: NextConfig = {
     };
     // The client app's worker (public/sw.js, push only): the same rule.
     const clientSw = { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] };
-    if (indexingAllowed()) return [sw, clientSw];
-    return [
-      sw,
-      clientSw,
-      {
-        source: "/:path*",
-        headers: [{ key: "X-Robots-Tag", value: NOINDEX_HEADER }],
-      },
-    ];
+    // No other site may show our pages in a frame (a login or «Book» under
+    // someone else's buttons is how a click is stolen). Our own pages may:
+    // the invoice preview shows its PDF in a frame of the admin
+    // (src/app/admin/(app)/invoices/[id]/draft-view.tsx). The CSP says it to
+    // today's browsers, X-Frame-Options to old ones.
+    const frames = {
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: FRAME_ANCESTORS },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      ],
+    };
+    // A client's file sends a CSP of its own (sandbox: nothing in it runs).
+    // Two CSP headers are both enforced, but a host that keeps only one
+    // (this config's or the route's) must not lose the sandbox: for that
+    // path this config's is the route's own policy too. Of two rules that
+    // set one header on a path, the later wins.
+    const clientFiles = { source: "/admin/clients/:id/files/:fileId", headers: [{ key: "Content-Security-Policy", value: CLIENT_FILE_CSP }] };
+    const robots = indexingAllowed() ? [] : [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: NOINDEX_HEADER }] }];
+    return [sw, clientSw, frames, clientFiles, ...robots];
   },
 };
 

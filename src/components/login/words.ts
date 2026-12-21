@@ -14,7 +14,6 @@ export type LoginError =
   | "wait"
   | "waitCode"
   | "noEmail"
-  | "mailFailed"
   | "noDb"
   | "role"
   | "roleB"
@@ -57,7 +56,6 @@ const ru = {
     wait: "Слишком много попыток. Подождите 15 минут.",
     waitCode: "Слишком много писем. Попробуйте через час.",
     noEmail: "Вход по коду пока не настроен: почта ещё не подключена. Войдите по паролю.",
-    mailFailed: "Письмо не ушло. Попробуйте позже или войдите по паролю.",
     noDb: "База данных не подключена.",
     role: "У этого входа нет доступа к админке.",
     roleB: "У этого входа нет доступа к приложению барбера.",
@@ -104,7 +102,6 @@ const et: LoginWords = {
     wait: "Liiga palju katseid. Oodake 15 minutit.",
     waitCode: "Liiga palju kirju. Proovige tunni aja pärast.",
     noEmail: "Koodiga sisselogimine ei ole veel seadistatud: e-post pole ühendatud. Logige sisse parooliga.",
-    mailFailed: "Kiri ei läinud teele. Proovige hiljem või logige sisse parooliga.",
     noDb: "Andmebaas ei ole ühendatud.",
     role: "Sellel kasutajal ei ole adminni ligipääsu.",
     roleB: "Sellel kasutajal ei ole barberi rakenduse ligipääsu.",
@@ -149,7 +146,6 @@ const en: LoginWords = {
     wait: "Too many tries. Wait 15 minutes.",
     waitCode: "Too many e-mails. Try again in an hour.",
     noEmail: "Login by code is not set up yet: e-mail is not connected. Log in with a password.",
-    mailFailed: "The e-mail did not go out. Try later or log in with a password.",
     noDb: "No database connected.",
     role: "This login has no access to the admin.",
     roleB: "This login has no access to the barber app.",

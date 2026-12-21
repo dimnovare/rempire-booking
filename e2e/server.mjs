@@ -57,6 +57,9 @@ const env = {
   SEED_BUSY: "",
   EMAIL_TRANSPORT: "console",
   SMS_TRANSPORT: "console",
+  // a run logs in by code a few dozen times, both phones and retries: the install's 30 letters a day
+  // (src/lib/auth/login.ts) are for Resend's plan, which a printed letter never touches
+  LOGIN_CODE_DAILY_CAP: "1000",
   // Blank on purpose: `next dev` also reads .env.development.local, and a
   // key set there would win over EMAIL_TRANSPORT=console (src/lib/email.ts)
   // or call the live shop. Next never fills a variable that is already set,
@@ -73,6 +76,9 @@ const env = {
   // deployed). E2E_SERVER says so outright: a production build (E2E_PROD) counts as deployed without it.
   // Never set it anywhere else.
   VERCEL_ENV: "",
+  // and never Vercel: VERCEL=1 (which `vercel env pull` writes into .env.local) puts this machine's own
+  // address under the limits per address (src/lib/address-hash.ts, limitExempt), and the specs book far more
+  VERCEL: "",
   E2E_SERVER: "yes",
   // the console's stand-ins for SMS that fails (src/lib/sms.ts): a provider that is down for the first two
   // numbers, one that refuses the next two (e2e/booking-code.spec.ts, one of each a phone)

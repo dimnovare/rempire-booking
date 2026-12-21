@@ -361,15 +361,24 @@ async function insertVisit(tx: Querier, business: Business, c: Clean, staffId: s
   const endsAt = c.start + quote.durationMin * 60_000;
   const blockedUntil = endsAt + quote.bufferMin * 60_000;
 
+  // A new card takes the e-mail typed. A card that is there already takes
+  // it (when it has none) only from a booking that proved the phone: a
+  // known number books online with no code (src/lib/booking-code.ts), so
+  // anyone who knows a regular's phone could otherwise put their own
+  // address on his card, and the card's letters (birthday, the staff's)
+  // would go to them. The address typed still serves this visit: its
+  // confirmation is queued to it below, and the visit's reminder letters
+  // follow the confirmation's address (src/lib/outbox.ts), not the card's.
+  const cardEmail = c.source !== "online" || mark.codeId !== null;
   const [client] = await tx<{ id: string }>(
     `insert into clients (business_id, name, phone_e164, email, locale, source)
      values ($1, $2, $3, $4, $5, $6)
      on conflict (business_id, phone_e164) do update
-        set email = coalesce(clients.email, excluded.email),
+        set email = case when $7::boolean then coalesce(clients.email, excluded.email) else clients.email end,
             locale = excluded.locale,
             updated_at = now()
      returning id`,
-    [business.id, c.name, c.phone, c.email, c.locale, c.source],
+    [business.id, c.name, c.phone, c.email, c.locale, c.source, cardEmail],
   );
 
   const token = randomBytes(24).toString("base64url");

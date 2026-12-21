@@ -17,11 +17,12 @@
  * Many phones can share one address (a mobile network, an office), so the
  * numbers are loose: they stop a script, not a family booking three
  * haircuts. A request with no address, or from this machine itself (a
- * local server, the e2e run), is never limited. The admin's and the
- * barber's bookings never come here.
+ * local server, the e2e run), is never limited; on Vercel every request is
+ * (limitExempt in src/lib/address-hash.ts). The admin's and the barber's
+ * bookings never come here.
  */
 import type { Business } from "./availability";
-import { addressHash, isLoopback } from "./address-hash";
+import { addressHash, limitExempt } from "./address-hash";
 import { withTx } from "./db";
 import { todayIn } from "./tz";
 
@@ -33,17 +34,15 @@ export type Reservation = { ok: true; id: string | null } | { ok: false };
 const HOUR = 60 * 60 * 1000;
 /** How long a row is kept. */
 const KEEP_MS = 2 * 24 * HOUR;
-/** An address that is counted: not empty, not this machine. */
-const counted = (ip: string) => !!ip.trim() && !isLoopback(ip);
 
 /** May this address book (or move) once more now? If so, its place is taken. */
 export async function reserveBooking(
   business: Pick<Business, "id" | "timezone">,
   kind: LimitKind,
   ip: string,
-  opts: { now?: number; idempotencyKey?: string } = {},
+  opts: { now?: number; idempotencyKey?: string; env?: Record<string, string | undefined> } = {},
 ): Promise<Reservation> {
-  if (!counted(ip)) return { ok: true, id: null };
+  if (limitExempt(ip, opts.env)) return { ok: true, id: null };
   const now = opts.now ?? Date.now();
   return withTx(async (tx) => {
     const hash = await addressHash(tx, ip, todayIn(business.timezone, now));

@@ -69,7 +69,7 @@
  * delivered sends the new code by SMS alone.
  */
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { addressHash, isLoopback } from "./address-hash";
+import { addressHash, limitExempt } from "./address-hash";
 import type { Business } from "./availability";
 import { withTx, type Querier } from "./db";
 import { EmailDisabled, sendEmail } from "./email";
@@ -193,7 +193,7 @@ export type PhoneCheck = { go: true; unconfirmed: boolean; codeId: string | null
 export type CheckOptions = {
   /** what the client typed; absent: «send me a code» */
   code?: string | null;
-  /** the sender's address (requestAddress); none, or this machine, is not counted */
+  /** the sender's address (requestAddress); none, or this machine, is not counted, except on Vercel (limitExempt) */
   ip: string;
   /** the booking page's language: the WhatsApp code's, where it goes first (src/lib/sms.ts) */
   locale?: string;
@@ -240,8 +240,6 @@ const phoneHash = (key: string, phone: string) => hmac(key, `booking-code:phone\
 const requestLine = (r: CodeRequest) => `${r.phone}\n${r.key}\n${r.serviceIds.join(",")}\n${r.staffId ?? "any"}\n${r.start}`;
 const codeHash = (key: string, r: CodeRequest, code: string) => hmac(key, `booking-code:code\n${requestLine(r)}\n${code}`);
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-/** An address that is counted, as booking-limit.ts counts one: not empty, not this machine. */
-const counted = (ip: string) => !!ip.trim() && !isLoopback(ip);
 
 const GO = { go: true, unconfirmed: false, codeId: null } as const;
 const UNCONFIRMED = { go: true, unconfirmed: true, codeId: null } as const;
@@ -269,7 +267,8 @@ export async function checkPhone(
   // an address is kept hashed with the day (address-hash.ts), so its rolling 24 hours span two hashes: today's, which
   // a new row carries, and yesterday's, which the counts take too; else its day's limit would start again at midnight
   const day = todayIn(business.timezone, now);
-  const ip: Addr = counted(o.ip) ? { hash: await addressHash(q, o.ip, day), prev: await addressHash(q, o.ip, addDays(day, -1)) } : null;
+  // counted as booking-limit.ts counts one: not on a machine of our own, always on Vercel
+  const ip: Addr = limitExempt(o.ip, o.env) ? null : { hash: await addressHash(q, o.ip, day), prev: await addressHash(q, o.ip, addDays(day, -1)) };
   const typed = String(o.code ?? "").replace(/\s/g, "");
   if (typed) return verify(q, business.id, key, r, typed, ip, now);
   // no SMS can reach any number from here: booked, marked
