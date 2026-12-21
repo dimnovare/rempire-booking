@@ -6,6 +6,19 @@ salon is closed on 03–04.01 for the staff days; the first working day is
 Tuesday 05.01. Background and the why of each step: `docs/launch.md`. The
 day-by-day plan and who does what: the go-live tracker page.
 
+## Lines (set 21.12)
+
+- **Code: Sunday 27.12** is the last day for new features and updates on
+  staging. Monday 28.12 `main` goes to `live`; that build is rehearsed and
+  switched to. From then to Sunday 10.01 only fixes for what the rehearsal,
+  the staff days and the first week find, each with Dim's OK. New features
+  again from Monday 11.01.
+- **Setup: Tuesday 29.12, morning.** The setup copy (row 6). January's shifts
+  go onto staging first. The import only goes into an empty database, so it
+  is done once; after it, prices, services, hours and shifts change in
+  production only.
+- **Altegio: Saturday 02.01 at closing** (0:00 below).
+
 ## Ready by Thursday 31.12
 
 Each line is checked off before the night; any line not done moves the
@@ -25,7 +38,7 @@ night, not the other way round.
 | 10 | Altegio (Renat's login, open in the shop's Chrome): **found 21.12**, nothing pressed. Exports come as a link to Dim's e-mail. No single «online booking off» switch: it is each barber's toggle (0:00 below). The session must still be open on 31.12, or Renat's password is needed on the night | Dim, Claude | Altegio opens in the shop's Chrome on 31.12 |
 | 11 | rempire.ee's site (`fops/rempire`): the change of every «book» button to `https://booking.rempire.ee/<lang>?b=<slug>`, ready as a branch, not merged | Claude | the branch's preview opens each barber's column |
 | 12 | Google Business Profile: manager access for the shop's Google account | Renat | the profile opens in that account |
-| 13 | UptimeRobot: two monitors on production (`/api/health`, `/api/health/cron`), paused; alerts to Renat's and the shop's e-mails and Renat's phone | Dim | a test alert arrives |
+| 13 | **Made 21.12** (shop account), paused until health is green; the shop's own monitor deleted (Dim). UptimeRobot: two monitors on production (`/api/health`, `/api/health/cron`), paused; alerts to Renat's and the shop's e-mails and Renat's phone | Dim | a test alert arrives |
 | 14 | Texts ready: the barbers' afternoon note (02.01), the barbers' staff-app message (03.01), Renat's Instagram/Facebook link change (03.01) | Claude | in the tracker |
 
 ## The night
