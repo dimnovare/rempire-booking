@@ -107,7 +107,7 @@ Nothing in it serves clients until the switch night.
 
 | What | Where | Value |
 |---|---|---|
-| Database | Railway, «rempireshop's Projects» (Hobby), project `rempire-booking-production` | Postgres 18 (`postgres-ssl:18`), EU West (Amsterdam): Railway's only EU region, the closest to Tallinn. Empty |
+| Database | Railway, «rempireshop's Projects» (Hobby), project `rempire-booking-production` | Postgres 18 (`postgres-ssl:18`), EU West (Amsterdam): Railway's only EU region, the closest to Tallinn. Empty. Public access (TCP proxy, port 5432) turned on 21.12, as staging, which sets `DATABASE_PUBLIC_URL`; its TLS chain checked against `DATABASE_SSL_CA` (OK, without logging in) |
 | Backups | — | **none**: Railway Hobby makes no backups (its Backups tab: «Upgrade to Pro to create new backups»). Dim 21.12: stay on Hobby. See `docs/launch.md` «Backups» |
 | Vercel project | team `rempire` (Pro), `rempire-booking-production`, **no Git connection** | ID `prj_eZFYuoTWUR8AF42Q0lFUFQz9n4S9`, repo variable `VERCEL_PROJECT_ID_LIVE` (set 21.12). Node 26.x and build settings as staging; region from `vercel.json` (`fra1`, next to Amsterdam) |
 | Domains | that project's Production | `booking.rempire.ee`, `staff.rempire.ee` |
