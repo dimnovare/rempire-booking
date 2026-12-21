@@ -74,4 +74,13 @@ its page).
 
 ## Where it runs
 
-Cloudflare account: see `docs/accounts.md`, «Watcher».
+The shop's Cloudflare account (id `d8438477d739fa31c8b912e80acfff03`), Worker
+`rempire-watcher`, KV `rempire-watcher-state`. Status page:
+https://rempire-watcher.rempireshopinfo.workers.dev/
+
+Deploy as Dim's login (a member there: Workers Admin + Workers KV Storage
+Admin), from `tools/watcher` with `CLOUDFLARE_ACCOUNT_ID` set to that id. If
+wrangler says «Authentication error [code: 10000]», its login predates the
+membership: `npx wrangler login` again and tick the shop's account.
+
+First deploy 21.12.2026, watching staging. See also `docs/accounts.md`, «Watcher».

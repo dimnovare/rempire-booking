@@ -1,4 +1,6 @@
-// The outage watcher (docs/watcher.md). Deploy from this folder:
+// The outage watcher (docs/watcher.md). It runs in the shop's Cloudflare
+// account (Dim's login is a member: Workers Admin + Workers KV Storage Admin).
+// Deploy from this folder with CLOUDFLARE_ACCOUNT_ID=d8438477d739fa31c8b912e80acfff03:
 //   npx wrangler deploy
 // Until the setup copy (29.12.2026) production's health is 503 by design, so
 // the first deploys watch staging instead:
@@ -13,8 +15,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "triggers": { "crons": ["*/5 * * * *"] },
-  // `npx wrangler kv namespace create rempire-watcher-state` once; its id here
-  "kv_namespaces": [{ "binding": "STATE", "id": "REPLACE_AT_FIRST_DEPLOY" }],
+  // rempire-watcher-state in the shop's Cloudflare account (created 21.12.2026)
+  "kv_namespaces": [{ "binding": "STATE", "id": "aa6e292eaf664e409bd497a06963a06a" }],
   "vars": {
     "BOOKING_URL": "https://booking.rempire.ee",
     "STAFF_URL": "https://staff.rempire.ee",
