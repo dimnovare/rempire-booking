@@ -36,7 +36,7 @@ night, not the other way round.
 | 8 | The reviews file (Altegio's reviews as JSON, `scripts/import-reviews.ts`), outside the repository | Claude | its `--dry-run` on the rehearsal |
 | 9 | This computer: main checkout at `live`, `npm ci` done (brings `tsx`); a Python with `xlrd` 2 | Claude | `switch-night.ps1` passes its own checks |
 | 10 | Altegio (Renat's login, open in the shop's Chrome): **found 21.12**, nothing pressed. Exports come as a link to Dim's e-mail. No single «online booking off» switch: it is each barber's toggle (0:00 below). The session must still be open on 31.12, or Renat's password is needed on the night | Dim, Claude | Altegio opens in the shop's Chrome on 31.12 |
-| 11 | rempire.ee's site (`fops/rempire`): the change of every «book» button to `https://booking.rempire.ee/<lang>?b=<slug>`, ready as a branch, not merged | Claude | the branch's preview opens each barber's column |
+| 11 | rempire.ee's site (`fops/rempire`): the change of every «book» button to `https://booking.rempire.ee/<lang>?b=<slug>`, ready as a branch, not merged. **Ready 21.12**: branch `booking-buttons` (`src/data/team.json` links, `src/pages/Barbershop.js` adds the page's language; the site says `ee`, booking `et`); preview `booking-buttons.rempire.pages.dev/{en,ee,ru}/barbershop` checked | Claude | the branch's preview opens each barber's column |
 | 12 | Google Business Profile: manager access for the shop's Google account | Renat | the profile opens in that account |
 | 13 | **Made 21.12** (shop account), paused until health is green; the shop's own monitor deleted (Dim). UptimeRobot: two monitors on production (`/api/health`, `/api/health/cron`), paused; alerts to Renat's and the shop's e-mails and Renat's phone | Dim | a test alert arrives |
 | 14 | Texts ready: the barbers' afternoon note (02.01), the barbers' staff-app message (03.01), Renat's Instagram/Facebook link change (03.01) | Claude | in the tracker |
@@ -97,7 +97,9 @@ channels and the two addresses).
 **1:05 Links.** Merge the `fops/rempire` branch (Cloudflare Pages deploys in
 about a minute); the Google profile's booking link to
 `https://booking.rempire.ee`. *Check:* each barber's button on
-`rempire.ee/{en,et,ru}/barbershop` opens his column.
+`rempire.ee/{en,ee,ru}/barbershop` opens his column (the site's Estonian path is
+`/ee/`). Merge as `rempireshop`: github.com/fops/rempire → «Compare & pull
+request» for `booking-buttons` → «Create» → «Merge».
 
 **1:15 Real test.** Dim books, moves and cancels one visit with his own phone
 and e-mail. *Check:* the letter, the SMS, the barber's push.
