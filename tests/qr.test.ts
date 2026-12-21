@@ -30,12 +30,12 @@ function decode(text: string): string {
 }
 
 describe("the plaque's QR code", () => {
-  it.each(["https://rempire-booking.diipsolutions.eu/", "https://book.rempire.ee/", "https://book.rempire.ee/ru?b=renat"])("reads back as %s", (url) => {
+  it.each(["https://rempire-booking.diipsolutions.eu/", "https://booking.rempire.ee/", "https://booking.rempire.ee/ru?b=renat"])("reads back as %s", (url) => {
     expect(decode(url)).toBe(url);
   });
 
   it("keeps the four-module quiet zone inside its box, and the path covers exactly the dark modules", () => {
-    const qr = qrOf("https://book.rempire.ee/");
+    const qr = qrOf("https://booking.rempire.ee/");
     for (let i = 0; i < qr.size; i++)
       for (let q = 0; q < QR_QUIET; q++) {
         expect(qr.dark(q, i) || qr.dark(i, q) || qr.dark(qr.size - 1 - q, i) || qr.dark(i, qr.size - 1 - q)).toBe(false);

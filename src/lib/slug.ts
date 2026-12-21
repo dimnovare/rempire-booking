@@ -1,5 +1,5 @@
 /**
- * A business's link (book.rempire.ee/<slug>) and a barber's page name: the
+ * A business's link (booking.rempire.ee/<slug>) and a barber's page name: the
  * rules both sides need. Nothing here reaches the database, so the browser
  * can use it too («Добавить бизнес» fills the link from the name as it is
  * typed; the server still checks it is free).

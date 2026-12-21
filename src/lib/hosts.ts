@@ -1,6 +1,6 @@
 /**
  * Which half of the app a host serves (docs/launch.md B3). At the move,
- * clients use book.rempire.ee and staff use staff.rempire.ee: on Android one
+ * clients use booking.rempire.ee and staff use staff.rempire.ee: on Android one
  * address installs one app, so a phone could not hold the client booking
  * and the staff app side by side, and the staff side should never show to
  * clients or search engines.

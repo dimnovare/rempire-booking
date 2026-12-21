@@ -22,7 +22,7 @@ import { E2E_HTTPS_URL, E2E_PORT, E2E_URL } from "./e2e/env";
  *                                   the two addresses (docs/launch.md B3):
  *                                   127.0.0.1 the client one, localhost the
  *                                   staff one; every other spec expects one
- *   E2E_PROD=yes E2E_SCREENS=yes E2E_SITE_URL=https://book.rempire.ee \
+ *   E2E_PROD=yes E2E_SCREENS=yes E2E_SITE_URL=https://booking.rempire.ee \
  *     npm run e2e -- e2e/new-business.spec.ts --project=android
  *                                   the screens of «Добавить бизнес» for Dim
  *                                   (e2e/.out/screens): REMPIRE's booking
