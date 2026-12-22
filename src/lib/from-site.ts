@@ -6,8 +6,9 @@
  * address (they open us with `rel="noreferrer"`, so the referrer cannot
  * tell). The page remembers the mark for the tab (sessionStorage, which a
  * tab keeps for itself) and takes it out of the address, so a copied link
- * does not carry it. The done screen then offers «Готово»: it closes the
- * tab where the browser allows it, and otherwise goes back to the website.
+ * does not carry it. Once the visit is booked and the client has been still
+ * for a few seconds, the tab closes by itself where the browser allows it,
+ * and otherwise goes back to the website (no button: Dim 22.12.2026).
  *
  * No React here: the booking page and the tests call the same code.
  */

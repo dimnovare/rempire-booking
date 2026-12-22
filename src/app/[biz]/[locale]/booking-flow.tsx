@@ -161,6 +161,8 @@ const LAST_KEY = "rempire-booking:last";
 const VISIT_KEY = "rempire-booking:visit";
 /** After «Add to calendar»: the goodbye, then the start again by itself (Renat, 19.11.2026). */
 const BYE_MS = 7000;
+// a tab the salon's website opened closes by itself once the visit is booked and the client has been still this long
+const SITE_CLOSE_MS = 15000;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const dateOf = (d: string) => {
   const [y, m, dd] = d.split("-").map(Number);
@@ -348,7 +350,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const reviewsRef = useRef<HTMLElement | null>(null);
   const key = useRef("");
   const byeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // opened from the salon's website (its buttons add from=site, src/lib/from-site.ts): «Готово» closes this tab
+  // opened from the salon's website (its buttons add from=site, src/lib/from-site.ts): the tab closes by itself after booking
   const [fromSite, setFromSite] = useState(false);
   useEffect(() => {
     const { fromSite: marked, rest } = takeFromSite(window.location.href);
@@ -1163,7 +1165,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     setScreen("barber");
   };
 
-  // «Готово» for a tab the website opened: the browser closes it where it lets a page do that (a tab that
+  // the end of a tab the website opened: the browser closes it where it lets a page do that (a tab that
   // moved through no other page); otherwise, a moment later, back to the website, or the start without one
   const finish = () => {
     if (byeTimer.current) clearTimeout(byeTimer.current);
@@ -1182,9 +1184,31 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     if (byeTimer.current) clearTimeout(byeTimer.current);
     byeTimer.current = setTimeout(() => {
       setScreen("bye");
-      byeTimer.current = setTimeout(home, BYE_MS);
+      byeTimer.current = setTimeout(fromSite ? finish : home, BYE_MS);
     }, 700);
   };
+
+  // the visit is booked in a tab the website opened: the tab closes by itself once the client has been still
+  // for SITE_CLOSE_MS; a tap or a key starts the wait again, so it never closes under a hand that is busy
+  const finishRef = useRef(finish);
+  useEffect(() => {
+    finishRef.current = finish;
+  });
+  useEffect(() => {
+    if (screen !== "done" || !fromSite) return;
+    let timer = setTimeout(() => finishRef.current(), SITE_CLOSE_MS);
+    const wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => finishRef.current(), SITE_CLOSE_MS);
+    };
+    window.addEventListener("pointerdown", wait);
+    window.addEventListener("keydown", wait);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointerdown", wait);
+      window.removeEventListener("keydown", wait);
+    };
+  }, [screen, fromSite]);
 
   /* ---------- pieces ---------- */
   const face = (s: CatalogStaff) =>
@@ -1967,15 +1991,11 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
               {c.changeCancel}
             </a>
           )}
-          {fromSite && (
-            <button type="button" className="btn btn-soft" onClick={finish}>
-              {c.finish}
-            </button>
-          )}
           <button type="button" className="btn btn-text" onClick={again}>
             {c.again}
           </button>
           <p className="note">{cutoffHours > 0 ? c.cutoff(cutoffHours) : c.anyTime}</p>
+          {fromSite && <p className="note">{c.closeSoon}</p>}
         </div>
         {pushKey && token && <RemindMe token={token} publicKey={pushKey} c={c.remind} />}
         <InstallOffer c={c.install} />
@@ -1990,10 +2010,10 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       <h1 className="t1">{c.byeTitle(form.name.trim().split(/\s+/)[0] ?? "")}</h1>
       {done && <p>{c.seeYou(dLong(localParts(done.start, tz).date), fmtTime(done.start))}</p>}
       <p className="day">{c.goodDay}</p>
-      <button type="button" className="btn btn-primary" onClick={fromSite ? finish : home}>
-        {fromSite ? c.finish : c.home}
+      <button type="button" className="btn btn-primary" onClick={home}>
+        {c.home}
       </button>
-      <p className="sub">{c.homeSoon}</p>
+      <p className="sub">{fromSite ? c.closeSoon : c.homeSoon}</p>
     </div>
   );
 

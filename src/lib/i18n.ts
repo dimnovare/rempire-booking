@@ -161,8 +161,8 @@ const en = {
   changeCancel: "Change or cancel",
   cutoff: (h: number) => `Free until ${h} hours before the visit.`,
   again: "Book again",
-  /** the done screen, opened from the salon's website: closes the tab, else back to the website */
-  finish: "Done",
+  /** done and goodbye screens of a tab the salon's website opened: it closes by itself */
+  closeSoon: "This tab will close by itself in a few seconds.",
   total: "Total",
   barberK: "Barber",
   dateK: "Date",
@@ -425,7 +425,7 @@ const ru: Copy = {
   changeCancel: "Перенести или отменить",
   cutoff: (h) => `Бесплатно до ${h} часов до визита.`,
   again: "Записаться снова",
-  finish: "Готово",
+  closeSoon: "Через несколько секунд эта вкладка закроется сама.",
   total: "Итого",
   barberK: "Барбер",
   dateK: "Дата",
@@ -676,7 +676,7 @@ const et: Copy = {
   changeCancel: "Muuda või tühista",
   cutoff: (h) => `Tasuta kuni ${h} tundi enne külastust.`,
   again: "Broneeri uuesti",
-  finish: "Valmis",
+  closeSoon: "Mõne sekundi pärast sulgub see vaheleht ise.",
   total: "Kokku",
   barberK: "Meister",
   dateK: "Kuupäev",
