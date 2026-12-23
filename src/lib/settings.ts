@@ -36,15 +36,15 @@ export type BusinessSettings = {
    */
   sms_code_on: boolean;
   /**
-   * The reminder goes this long before the visit, by SMS and by e-mail: the
-   * lead a visit gets when its client picks no other (appointments.reminder_min).
+   * The SMS reminder goes this long before the visit: the lead a visit gets
+   * when its client picks no other (appointments.reminder_min).
    */
   reminder_min: number;
   /**
-   * Not read any more (Dim, decision page round 19, 12.12.2026): the e-mail
-   * reminder had its own lead, 12 hours; it now goes at the visit's own
-   * lead, with the SMS (src/lib/outbox.ts). Kept so a stored value still
-   * validates.
+   * The e-mail reminder's own lead, one for every visit: 12 hours before,
+   * whatever time the client picked for the SMS (Renat, 23.12.2026;
+   * src/lib/outbox.ts). None for a visit with no reminder, nor for one
+   * booked or moved later than that. Its field is on «Уведомления».
    */
   reminder_email_min: number;
   /**
@@ -52,7 +52,7 @@ export type BusinessSettings = {
    * type») for the client messages added 20.11.2026 (Dim: «All three now,
    * as Altegio does»). Each is on until switched off; src/lib/outbox.ts
    * plans none of a type that is off and drops one queued before.
-   *   email_reminder_on  the reminder by e-mail, at the visit's own lead;
+   *   email_reminder_on  the reminder by e-mail, reminder_email_min before;
    *   birthday_on        the greeting at 10:00 on the client's birthday;
    *   no_show_on         «Приглашение недошедших», when a visit is marked
    *                      «Не пришёл».
