@@ -57,6 +57,7 @@ import { cancelVisit, remindNowAction, setVisitStatus, updateVisit, visitWindowA
 import { addCommentAction } from "./clients/actions";
 import { useFrame } from "./frame";
 import { findProductsAction, sellAction, type FrameProduct } from "./frame-actions";
+import { BlackBand, CountChips } from "./client-marks";
 import { euro } from "./journal-bar";
 import { NewTag } from "./new-tag";
 import { newRef } from "./sale-drawer";
@@ -124,15 +125,16 @@ export function VisitPanel(props: PanelProps) {
 
 /**
  * Who cancelled a cancelled visit and when, from its history: «Отменил:
- * Слава (администратор) · 12.12 14:03», «Клиент отменил запись · …». ''
+ * Слава (администратор) · 12.12 14:03», «Клиент отменил запись · … ·
+ * поздно» (src/lib/late.ts). ''
  * while the history is not read yet, and when nobody is named (a cancel by
  * the system, a row from before the audit named logins).
  */
-function cancelledNote(log: readonly WindowLog[] | undefined, lang: Locale, intl: string, tz: string): string {
+function cancelledNote(log: readonly WindowLog[] | undefined, lang: Locale, intl: string, tz: string, late: string): string {
   const r = log?.find((x) => x.action === "cancel");
   if (!r) return "";
   const who = cancelledByText(r.by.kind === "client" ? "client" : r.by.kind === "user" ? { name: r.by.name, role: r.role ?? "" } : null, lang);
-  return who ? `${who} · ${fmt(intl, tz, { day: "2-digit", month: "2-digit" }).format(r.at)} ${timeOf(tz, r.at)}` : "";
+  return who ? `${who} · ${fmt(intl, tz, { day: "2-digit", month: "2-digit" }).format(r.at)} ${timeOf(tz, r.at)}${r.late ? ` · ${late}` : ""}` : "";
 }
 
 type Look = "idle" | "looking" | "nothing" | "shop_down" | "not_configured";
@@ -196,7 +198,7 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
   }, [v.id, again]);
   const x = extras && extras !== "failed" ? extras : null;
   // a cancelled visit says who cancelled it, once its history is read
-  const goneNote = gone ? cancelledNote(x?.log, A.lang, A.intl, tz) : "";
+  const goneNote = gone ? cancelledNote(x?.log, A.lang, A.intl, tz, A.marks.lateWord) : "";
   const client = x?.client ?? null;
   const changed = () => {
     setAgain((n) => n + 1);
@@ -313,7 +315,7 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
   };
   const maker = (by: RecordMaker) => (by.kind === "client" ? A.records.madeByClient : by.kind === "user" ? by.name : by.kind === "import" ? A.records.madeByImport : A.records.madeBySalon);
   const logText = (r: WindowLog) => {
-    if (r.action !== "status") return W.log[r.action] ?? r.action;
+    if (r.action !== "status") return `${W.log[r.action] ?? r.action}${r.late ? ` · ${A.marks.lateWord}` : ""}`;
     const s = r.status ?? "";
     return `${W.log.status}: ${s === "done" ? A.visit.status.done : s === "booked" || s === "pending" ? W.chips[r.confirmed ? "confirmed" : "booked"] : s in CHIP ? W.chips[s as Chip] : (A.visit.status[s] ?? s)}`;
   };
@@ -577,6 +579,7 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
 
       {/* ---------------- right: the client ---------------- */}
       <section className="vw-col vw-right" aria-label={W.cols.client}>
+        {v.blacklist && <BlackBand w={A.marks} intl={A.intl} tz={tz} b={v.blacklist} />}
         <div className="vw-who">
           <span className="vw-ini" aria-hidden="true">
             {initials(shownName(v.clientName, A.clients.anonName))}
@@ -645,6 +648,7 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
           </div>
         )}
 
+        <CountChips w={A.marks} c={v.counts} />
         {client?.awayDays != null && <span className="vw-tag">{W.away(client.awayDays)}</span>}
 
         <div className="vw-pair">
@@ -1005,6 +1009,8 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
       callable={!!phone && may.call && !phone.includes("•")}
       phoneUnconfirmed={v.phoneUnconfirmed}
       card={client?.card ? { href: `/admin/clients/${v.clientId}`, visits: client.stats?.visits ?? null } : null}
+      band={v.blacklist && <BlackBand w={A.marks} intl={A.intl} tz={tz} b={v.blacklist} />}
+      counts={v.counts && <CountChips w={A.marks} c={v.counts} />}
       clientNote={v.clientNote}
       comment={v.comment}
       staffNote={st.staffNote}
@@ -1020,7 +1026,7 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
           : undefined
       }
       gone={gone}
-      goneNote={gone ? cancelledNote(extras?.log, A.lang, A.intl, tz) : ""}
+      goneNote={gone ? cancelledNote(extras?.log, A.lang, A.intl, tz, A.marks.lateWord) : ""}
       chip={chipOf(st.status, st.confirmed)}
       onChip={
         canEdit

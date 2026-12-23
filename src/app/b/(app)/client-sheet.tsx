@@ -3,17 +3,20 @@
 /**
  * The client's card (B6), opened from one of his visits: a tap to call, the
  * one shared note (every barber and Renat see it), his visits with this
- * client ahead and before, and «Записать снова». Only a client who has a
+ * client ahead and before, the salon's blacklist (Renat, 23.12.2026;
+ * client-marks.tsx) between them, and «Записать снова». Only a client who has a
  * visit in his column: the server says so (src/lib/barber/clients.ts).
  */
 import { useEffect, useState } from "react";
 import type { CardVisit, ClientCard } from "@/lib/barber/clients";
+import { INTL } from "@/lib/i18n";
 import { localParts } from "@/lib/tz";
+import { BlacklistCard } from "../../admin/(app)/client-marks";
 import { cap, dateWords, eur, hm, pick3 } from "../copy.shared";
 import { useB } from "../lang";
 import { useMay } from "./may";
 import { BSheet } from "./sheet";
-import { loadClientCard, saveClientNote } from "./visit-actions";
+import { loadClientCard, saveClientNote, setClientBlacklist } from "./visit-actions";
 
 const NOTE_MAX = 1000;
 
@@ -205,6 +208,20 @@ export function ClientSheet({
               </ul>
             </div>
           )}
+          <BlacklistCard
+            w={B.marks}
+            intl={INTL[B.lang]}
+            tz={tz}
+            listed={card.blacklist}
+            mayAdd={may.clientNote}
+            error={B.error}
+            onSet={async (reason) => {
+              if (!(await setClientBlacklist(card.id, reason))) return false;
+              setCard((await loadClientCard(card.id)) ?? card);
+              onSaved(reason === null ? B.marks.removed : B.marks.added);
+              return true;
+            }}
+          />
           <div className="bx-noteblk">
             <small>{C.past}</small>
             {card.past.length === 0 ? (

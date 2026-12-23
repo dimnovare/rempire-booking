@@ -2,6 +2,7 @@
  * The admin's words in Estonian. The same shape as copy.ru.ts, which is the
  * reference: a key added there must be added here (the type says so).
  */
+import { MARK_WORDS } from "@/lib/client-marks-text";
 import type { Locale } from "@/lib/i18n";
 import type { ru } from "./copy.ru";
 import { cap, minsText, pl, type Text3 } from "./copy.shared";
@@ -271,6 +272,9 @@ export const et: typeof ru = {
     saveChanges: "Salvesta muudatused",
     confirmed: "Kinnitas",
   },
+
+  /** the client's marks: the blacklist, and how often he did not come, cancelled or moved (src/lib/client-marks-text.ts) */
+  marks: MARK_WORDS.et,
 
   vs: {
     phone: "Telefon",
@@ -1086,6 +1090,8 @@ export const et: typeof ru = {
       bulk_label: "Kategooria mitmele",
       comment_add: "Kommentaar lisatud",
       anonymise: "Isikustamata kujule muutmine",
+      blacklist_add: "Lisatud musta nimekirja",
+      blacklist_remove: "Eemaldatud mustast nimekirjast",
       comment_delete: "Kommentaar kustutatud",
       file_add: "Fail lisatud",
       file_delete: "Fail kustutatud",
@@ -1128,6 +1134,7 @@ export const et: typeof ru = {
       total_cents: "Summa",
       extra_cents: "Lisatasu",
       forced: "Väljaspool graafikut",
+      late: "Hilja",
       any_staff: "Ükskõik milline meister",
       status: "Olek",
       confirmed: "Klient kinnitas",
@@ -1235,6 +1242,7 @@ export const et: typeof ru = {
       min_notice_min: "Aeg enne visiidi algust, minutit",
       horizon_days: "Broneerimine avatud, päeva",
       cancel_cutoff_min: "Muutmine ja tühistamine veebis, minutit enne visiiti",
+      late_change_min: "Hiline muutmine või tühistamine, minutit enne visiiti",
       any_staff_on: "Ükskõik milline spetsialist",
       sms_code_on: "SMS-kood uutele numbritele",
       schedule_until: "Graafik kuni",

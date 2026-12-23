@@ -2,6 +2,7 @@
  * The admin's words in Russian: Renat's language, and the shape the other
  * two dictionaries must match (copy.et.ts, copy.en.ts). Short and plain.
  */
+import { MARK_WORDS } from "@/lib/client-marks-text";
 import type { Locale } from "@/lib/i18n";
 import { cap, minsText, plural, type Text3 } from "./copy.shared";
 
@@ -294,6 +295,9 @@ export const ru = {
   },
 
   /** A visit on a phone (visit-sheet.tsx): the same words as the barber app's `vs`. */
+  /** the client's marks: the blacklist, and how often he did not come, cancelled or moved (src/lib/client-marks-text.ts) */
+  marks: MARK_WORDS.ru,
+
   vs: {
     phone: "Телефон",
     call: "Позвонить",
@@ -1164,6 +1168,8 @@ export const ru = {
       bulk_label: "Категория для многих",
       comment_add: "Комментарий добавлен",
       anonymise: "Обезличивание",
+      blacklist_add: "Добавлен в чёрный список",
+      blacklist_remove: "Убран из чёрного списка",
       comment_delete: "Комментарий удалён",
       file_add: "Файл добавлен",
       file_delete: "Файл удалён",
@@ -1206,6 +1212,7 @@ export const ru = {
       total_cents: "Сумма",
       extra_cents: "Доплата",
       forced: "Вне графика",
+      late: "Поздно",
       any_staff: "Любой барбер",
       status: "Статус",
       confirmed: "Клиент подтвердил",
@@ -1314,6 +1321,7 @@ export const ru = {
       min_notice_min: "Время до начала визита, минут",
       horizon_days: "Запись открыта на, дней",
       cancel_cutoff_min: "Перенос и отмена онлайн, минут до визита",
+      late_change_min: "Поздний перенос или отмена, минут до визита",
       any_staff_on: "Любой специалист",
       sms_code_on: "Код по SMS для новых номеров",
       schedule_until: "График до",

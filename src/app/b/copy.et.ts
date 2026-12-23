@@ -1,4 +1,5 @@
 /** The barber app's words in Estonian (shape: copy.ru.ts). */
+import { MARK_WORDS } from "@/lib/client-marks-text";
 import type { Copy } from "./copy.ru";
 import { pl } from "./copy.shared";
 
@@ -232,6 +233,9 @@ export const et: Copy = {
     source: { online: "Veebis", admin: "Salong", import: "Altegio" },
     reminderOff: "ilma SMS-meeldetuletuseta",
   },
+
+  /** the client's marks: the blacklist, and how often he did not come, cancelled or moved (src/lib/client-marks-text.ts) */
+  marks: MARK_WORDS.et,
 
   vs: {
     phone: "Telefon",

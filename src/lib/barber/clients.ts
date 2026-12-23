@@ -11,7 +11,9 @@
  */
 import { can, maskPhone, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
+import { mayUnlist } from "../blacklist";
 import type { L10n } from "../catalog";
+import { BLACKLIST_COLS, blacklistOf, type Blacklisted, type BlacklistRow } from "../client-marks";
 import { isUuid } from "../admin/visits";
 import { withTx, type Querier } from "../db";
 import { localParts, todayIn } from "../tz";
@@ -34,6 +36,8 @@ export type ClientCard = {
   /** the phone is whole, so it can be called; false: masked (no right to the card's phone) */
   callable: boolean;
   note: string;
+  /** he is on the salon's blacklist (src/lib/blacklist.ts); `mine`: this login may take him off */
+  blacklist: (Blacklisted & { mine: boolean }) | null;
   /** his visits with this client still to come, soonest first */
   ahead: CardVisit[];
   /** his visits with this client that are over, newest first (at most `PAST_MAX`) */
@@ -51,8 +55,8 @@ const clean = (s: unknown) => String(s ?? "").replace(/\r\n/g, "\n").trim().slic
 export async function clientCard(q: Querier, business: Business, staffId: string, clientId: string, now = Date.now(), who?: Holder): Promise<ClientCard | null> {
   if (who && (!can(who, "visit.client_data") || !columnClientsSeen(who, staffId))) return null;
   if (!isUuid(staffId) || !(await isMyClient(q, business.id, staffId, clientId))) return null;
-  const [c] = await q<{ id: string; name: string; phone_e164: string | null; staff_note: string }>(
-    "select id, name, phone_e164, staff_note from clients where id = $1 and business_id = $2",
+  const [c] = await q<BlacklistRow & { id: string; name: string; phone_e164: string | null; staff_note: string; blacklisted_by: string | null }>(
+    `select c.id, c.name, c.phone_e164, c.staff_note, c.blacklisted_by, ${BLACKLIST_COLS} from clients c where c.id = $1 and c.business_id = $2`,
     [clientId, business.id],
   );
   if (!c) return null;
@@ -71,12 +75,14 @@ export async function clientCard(q: Querier, business: Business, staffId: string
   // the visits that are over are his history with the client: «Просмотр истории посещений клиента»
   const history = !who || can(who, "clients.history");
   const ahead = visits.filter(isAhead).reverse();
+  const listed = blacklistOf(c);
   return {
     id: c.id,
     name: c.name,
     phone: !who || can(who, "clients.card_contacts") ? c.phone_e164 : maskPhone(c.phone_e164),
     callable: !who || can(who, "clients.card_contacts"),
     note: !who || can(who, "clients.note") ? c.staff_note : "",
+    blacklist: listed && { ...listed, mine: !who || mayUnlist(who, c.blacklisted_by) },
     ahead,
     past: history ? visits.filter((v) => !isAhead(v)).slice(0, PAST_MAX) : [],
     count: history ? visits.length : ahead.length,

@@ -371,6 +371,14 @@ REMPIRE on your phone» line. A cancelled visit has a grey band with
   - Code: `src/lib/client-move.ts`, `/api/visit/{token}/slots` and
     `/api/visit/{token}/move`.
 - **«Отменить визит»**: two taps, at any time before the visit.
+- **Less than two hours before** (`late_change_min`, 120; Renat,
+  23.12.2026; `src/lib/late.ts`): either button first asks the client to
+  call the salon and warn his barber: «Позвонить в салон», «Оставить»,
+  and last «Всё равно отменить» / «Всё равно перенести». It is never
+  refused. The barber's notice, the visit's history and the client's
+  counts then say «поздно»; the client is not told so. A letter's link to
+  the move page comes back to the same question (`?ask=move`). A page left
+  open past the line asks at the tap (`cancelByClient` answers `ask`).
 - A salon that sets `cancel_cutoff_min` above 0 closes both inside that
   time, and the page says to call.
 
@@ -386,7 +394,7 @@ REMPIRE on your phone» line. A cancelled visit has a grey band with
 | No check of the number | An SMS code for a number the salon has not seen | Renat, 12.12.2026: fake bookings; regulars never see it |
 | Privacy policy and user agreement links at the tick | Our own privacy policy at the tick (`/{locale}/privacy`, 23.11) | No user agreement: nothing to agree to beyond the booking |
 | The salon's page: an Apple map you can pan | An OpenStreetMap picture, one tap to the maps app | No map keys |
-| Change or cancel until the salon's cutoff | At any time before the visit | Renat, 19.11: no «позвоните в салон». `cancel_cutoff_min` is 0 |
+| Change or cancel until the salon's cutoff | At any time before the visit | Renat, 19.11: no cutoff, `cancel_cutoff_min` is 0. Since 23.12.2026 the last two hours first ask to call the salon |
 
 ## Kept from before
 

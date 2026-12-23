@@ -37,6 +37,7 @@ import type { SalonDay } from "@/lib/barber/salon";
 import { extraText } from "@/lib/slots";
 import { addDays, localParts } from "@/lib/tz";
 import { JournalGrid, minuteAt, PhoneBar, WeekStrip, type GridCol } from "../../admin/(app)/journal-grid";
+import { BlackTag } from "../../admin/(app)/client-marks";
 import { Ava, PlusIcon, StatusMark } from "../../admin/icons";
 import { cap, dateWords, eur, hm, minsText, pick3 } from "../copy.shared";
 import { useB, useTitle } from "../lang";
@@ -296,7 +297,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
             special={special}
             shortMin={SHORT_MIN}
             step={step}
-            visitLabel={(v) => `${hm(v.start, tz)}–${hm(v.end, tz)}, ${v.clientName}, ${services(v, B.lang)}${v.status !== "booked" ? `, ${B.visit.status[v.status] ?? v.status}` : ""}`}
+            visitLabel={(v) => `${hm(v.start, tz)}–${hm(v.end, tz)}, ${v.clientName}, ${v.blacklist ? `${B.marks.listed}, ` : ""}${services(v, B.lang)}${v.status !== "booked" ? `, ${B.visit.status[v.status] ?? v.status}` : ""}`}
             visitBody={(v) => (
               <>
                 <span className="t">
@@ -307,7 +308,10 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
                 </span>
                 <span className="bx-cv">
                   <span className="bx-cv-txt">
-                    <b>{v.clientName}</b>
+                    <span className="bx-nm">
+                      <b>{v.clientName}</b>
+                      {v.blacklist && <BlackTag w={B.marks} wide />}
+                    </span>
                     <span className="s">{services(v, B.lang)}</span>
                   </span>
                   <span className="bx-cv-sum">{eur(v.totalCents)}</span>

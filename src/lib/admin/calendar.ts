@@ -6,9 +6,10 @@
  * The grid maths that needs no database (bounds, snapping, the week) is in
  * src/lib/admin/grid.ts, so the browser uses the same rules.
  */
-import { can, historyFrom, maskEmail, maskPhone, seenStaff, type Holder } from "../auth/rights";
+import { can, historyFrom, maskEmail, maskPhone, seenClients, seenStaff, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { L10n } from "../catalog";
+import { BLACKLIST_COLS, blacklistOf, clientCounts, type Blacklisted, type BlacklistRow, type ClientCounts } from "../client-marks";
 import type { Querier } from "../db";
 import { workWindows, type HoursRow, type Interval } from "../slots";
 import { addDays, startOfDay } from "../tz";
@@ -55,6 +56,10 @@ export type CalVisit = {
   /** his e-mail, cut by the login's rights as the phone is (calendarFor) */
   clientEmail: string | null;
   clientNote: string;
+  /** he is on the salon's blacklist, with the reason and who added him (src/lib/client-marks.ts); null: he is not */
+  blacklist: Blacklisted | null;
+  /** how often he did not come, cancelled or moved, in the whole salon; null: never, or no right to his history */
+  counts: ClientCounts | null;
   comment: string;
   staffNote: string;
   reminder: boolean;
@@ -141,7 +146,7 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
         where s.business_id = $1 and o.day between $2::date and $3::date`,
       [business.id, dates[0], dates[n - 1]],
     ),
-    q<{
+    q<BlacklistRow & {
       id: string;
       staff_id: string;
       starts_at: Date;
@@ -165,7 +170,7 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
       extra_cents: number;
     }>(
       `select a.id, a.staff_id, a.starts_at, a.ends_at, a.blocked_until, a.status, a.confirmed_at is not null as confirmed, a.source, a.any_staff,
-              a.client_id, c.name as client_name, ${FIRST_VISIT_SQL} as first_visit, c.phone_e164, c.email, c.staff_note as client_note,
+              a.client_id, c.name as client_name, ${FIRST_VISIT_SQL} as first_visit, c.phone_e164, c.email, c.staff_note as client_note, ${BLACKLIST_COLS},
               a.client_comment, a.staff_note, a.reminder_min, a.phone_unconfirmed, a.total_cents, a.extra_cents
          from appointments a join clients c on c.id = a.client_id
         where a.business_id = $1 and a.status <> 'cancelled' and a.starts_at < $3 and a.blocked_until > $2
@@ -197,6 +202,8 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
       [business.id, dates[0], dates[n - 1]],
     ),
   ]);
+
+  const counts = await clientCounts(q, business.id, visitRows.map((v) => v.client_id));
 
   const busyStaff = new Set(visitRows.map((v) => v.staff_id));
   const staff = staffRows
@@ -252,6 +259,8 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
       clientPhone: v.phone_e164,
       clientEmail: v.email,
       clientNote: v.client_note,
+      blacklist: blacklistOf(v),
+      counts: counts.get(v.client_id) ?? null,
       comment: v.client_comment,
       staffNote: v.staff_note,
       reminder: v.reminder_min != null,
@@ -280,7 +289,7 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
 export async function loadVisitData(q: Querier, business: Business, id: string): Promise<CalendarData | null> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))) return null;
   const tz = business.timezone;
-  const [v] = await q<{
+  const [v] = await q<BlacklistRow & {
     id: string;
     staff_id: string;
     starts_at: Date;
@@ -305,7 +314,7 @@ export async function loadVisitData(q: Querier, business: Business, id: string):
     day: string;
   }>(
     `select a.id, a.staff_id, a.starts_at, a.ends_at, a.blocked_until, a.status, a.confirmed_at is not null as confirmed, a.source, a.any_staff,
-            a.client_id, c.name as client_name, ${FIRST_VISIT_SQL} as first_visit, c.phone_e164, c.email, c.staff_note as client_note,
+            a.client_id, c.name as client_name, ${FIRST_VISIT_SQL} as first_visit, c.phone_e164, c.email, c.staff_note as client_note, ${BLACKLIST_COLS},
             a.client_comment, a.staff_note, a.reminder_min, a.phone_unconfirmed, a.total_cents, a.extra_cents,
             to_char(a.starts_at at time zone $3::text, 'YYYY-MM-DD') as day
        from appointments a join clients c on c.id = a.client_id
@@ -313,7 +322,8 @@ export async function loadVisitData(q: Querier, business: Business, id: string):
     [id, business.id, tz],
   );
   if (!v) return null;
-  const [staffRows, serviceRows, offerRows, lines] = await Promise.all([
+  const [counts, staffRows, serviceRows, offerRows, lines] = await Promise.all([
+    clientCounts(q, business.id, [v.client_id]),
     q<{ id: string; display_name: string; role: L10n; photo_url: string | null; sort: number; bookable: boolean; active: boolean }>(
       "select id, display_name, role, photo_url, sort, bookable, active from staff where business_id = $1 order by sort, display_name",
       [business.id],
@@ -365,6 +375,8 @@ export async function loadVisitData(q: Querier, business: Business, id: string):
         clientPhone: v.phone_e164,
         clientEmail: v.email,
         clientNote: v.client_note,
+        blacklist: blacklistOf(v),
+        counts: counts.get(v.client_id) ?? null,
         comment: v.client_comment,
         staffNote: v.staff_note,
         reminder: v.reminder_min != null,
@@ -445,7 +457,9 @@ export function calendarMay(who: Holder, today: string): CalMay {
  *   - the online hours only of the barbers it sees, and none before its
  *     history limit;
  *   - the client's note only with the client's data and «Просматривать
- *     примечание».
+ *     примечание»; the blacklist with the client's data; how often he did
+ *     not come, cancelled or moved with «Просмотр истории посещений
+ *     клиента» and for a client the login is shown (clients.show).
  * The data leaves the server already cut: the screen cannot show more.
  */
 export function calendarFor(who: Holder, data: CalendarData, today: string): CalendarData {
@@ -456,6 +470,9 @@ export function calendarFor(who: Holder, data: CalendarData, today: string): Cal
   const clientData = can(who, "visit.client_data");
   const phones = clientData && can(who, "journal.phones");
   const note = clientData && can(who, "clients.note");
+  // his counts: his visit history, of a client who came to a barber whose clients the login is shown
+  const history = clientData && can(who, "clients.history");
+  const clients = seenClients(who);
   const staff = data.staff.filter((s) => sees(s.id));
   const work: CalendarData["work"] = {};
   for (const s of staff) work[s.id] = Object.fromEntries(Object.entries(data.work[s.id] ?? {}).map(([date, w]) => [date, from && date < from ? [] : w]));
@@ -471,6 +488,8 @@ export function calendarFor(who: Holder, data: CalendarData, today: string): Cal
         clientPhone: !clientData ? null : phones ? v.clientPhone : maskPhone(v.clientPhone),
         clientEmail: !clientData ? null : phones ? v.clientEmail : maskEmail(v.clientEmail),
         clientNote: note ? v.clientNote : "",
+        blacklist: clientData ? v.blacklist : null,
+        counts: history && (clients === "all" || clients.includes(v.staffId)) ? v.counts : null,
       })),
     blocks: data.blocks.filter((b) => sees(b.staffId) && (fromMs === null || b.to > fromMs)),
     special: data.special.filter((x) => sees(x.staffId) && (fromMs === null || x.to > fromMs)),

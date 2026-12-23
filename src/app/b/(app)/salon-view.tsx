@@ -27,6 +27,7 @@ import { SALON_COOKIE } from "@/lib/auth/side";
 import { coversDay } from "@/lib/barber/gaps";
 import type { SalonBlock, SalonDay, SalonVisit } from "@/lib/barber/salon";
 import { JournalGrid, type GridCol } from "../../admin/(app)/journal-grid";
+import { BlackTag } from "../../admin/(app)/client-marks";
 import { Ava, StatusMark } from "../../admin/icons";
 import { hm, pick3 } from "../copy.shared";
 import { useB } from "../lang";
@@ -145,7 +146,7 @@ export function SalonGrid({ day, date, tz, today, now, step, onOwn }: { day: Sal
             </div>
           );
         }}
-        visitLabel={(x) => `${hm(x.start, tz)}–${hm(x.end, tz)}, ${x.who}, ${x.v.clientName}, ${services(x.v)}, ${statusWord(x.v)}`}
+        visitLabel={(x) => `${hm(x.start, tz)}–${hm(x.end, tz)}, ${x.who}, ${x.v.clientName}, ${x.v.blacklisted ? `${B.marks.listed}, ` : ""}${services(x.v)}, ${statusWord(x.v)}`}
         visitClass={(x) => (x.v.mine ? "is-mine" : "is-other")}
         visitBody={(x) => (
           <>
@@ -155,7 +156,10 @@ export function SalonGrid({ day, date, tz, today, now, step, onOwn }: { day: Sal
             </span>
             <span className="bx-cv">
               <span className="bx-cv-txt">
-                <b>{x.v.clientName}</b>
+                <span className="bx-nm">
+                  <b>{x.v.clientName}</b>
+                  {x.v.blacklisted && <BlackTag w={B.marks} />}
+                </span>
                 <span className="s">{services(x.v)}</span>
               </span>
             </span>
@@ -187,7 +191,15 @@ export function SalonGrid({ day, date, tz, today, now, step, onOwn }: { day: Sal
           <dl className="bx-ro">
             <div>
               <dt>{B.salon.client}</dt>
-              <dd>{open.v.clientName}</dd>
+              <dd>
+                {open.v.clientName}
+                {open.v.blacklisted && (
+                  <>
+                    {" "}
+                    <BlackTag w={B.marks} wide />
+                  </>
+                )}
+              </dd>
             </div>
             <div>
               <dt>{B.salon.phone}</dt>

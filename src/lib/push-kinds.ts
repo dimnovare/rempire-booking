@@ -89,6 +89,8 @@ export type VisitPayload = {
    * no login; the notice is then the plain «Запись отменена».
    */
   by?: CancelledBy;
+  /** the client cancelled or moved it late (src/lib/late.ts): the notice's title ends with «поздно» */
+  late?: boolean;
 };
 
 export type PlanPayload = {
@@ -122,6 +124,7 @@ const W = {
     online: "Новая онлайн-запись",
     clientMoved: "Клиент перенёс запись",
     clientCancelled: "Клиент отменил запись",
+    late: "поздно",
     barberMoved: (s: string) => `${s}: перенос записи`,
     barberCancelled: (s: string) => `${s}: отмена записи`,
     plan: "План на завтра",
@@ -147,6 +150,7 @@ const W = {
     online: "Uus veebibroneering",
     clientMoved: "Klient muutis aega",
     clientCancelled: "Klient tühistas",
+    late: "hilja",
     barberMoved: (s: string) => `${s} muutis aega`,
     barberCancelled: (s: string) => `${s} tühistas`,
     plan: "Homne päev",
@@ -172,6 +176,7 @@ const W = {
     online: "New online booking",
     clientMoved: "A client moved a visit",
     clientCancelled: "A client cancelled",
+    late: "late",
     barberMoved: (s: string) => `${s}: a visit moved`,
     barberCancelled: (s: string) => `${s}: a visit cancelled`,
     plan: "Tomorrow",
@@ -289,14 +294,16 @@ export function pushText(kind: string, payload: Record<string, unknown>, locale:
   const salon = `/admin?d=${date}`;
   const line = [at, client, services].filter(Boolean).join(" · ");
   const moved = p.fromStart ? `${client}: ${when(p.fromStart, tz, locale)} → ${at}` : line;
+  // «Клиент отменил запись · поздно»
+  const t = (title: string) => (p.late === true ? `${title} · ${w.late}` : title);
   switch (kind) {
     case "visit_new":
       return { title: w.new, body: line, url: mine, tag };
     case "visit_moved":
-      return { title: w.moved, body: moved, url: mine, tag };
+      return { title: t(w.moved), body: moved, url: mine, tag };
     case "visit_cancelled": {
       // who cancelled: the client (the owner's words for it), or the login, named before the visit's line
-      if (p.by === "client") return { title: w.clientCancelled, body: line, url: mine, tag };
+      if (p.by === "client") return { title: t(w.clientCancelled), body: line, url: mine, tag };
       const who = cancelledByText(p.by, locale);
       return { title: w.cancelled, body: who ? `${who} · ${line}` : line, url: mine, tag };
     }
@@ -304,8 +311,8 @@ export function pushText(kind: string, payload: Record<string, unknown>, locale:
       return { title: w.online, body: `${p.staff} · ${line}`, url: salon, tag };
     case "own_client":
       return p.action === "moved"
-        ? { title: w.clientMoved, body: `${p.staff} · ${moved}`, url: salon, tag }
-        : { title: w.clientCancelled, body: `${p.staff} · ${line}`, url: salon, tag };
+        ? { title: t(w.clientMoved), body: `${p.staff} · ${moved}`, url: salon, tag }
+        : { title: t(w.clientCancelled), body: `${p.staff} · ${line}`, url: salon, tag };
     case "own_barber": {
       const why = p.reason ? safeText(p.reason) : "";
       const reason = why ? ` · «${why}»` : "";

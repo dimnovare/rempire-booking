@@ -11,9 +11,10 @@
  * What a login may see of it is its rights (src/lib/auth/rights.ts), cut
  * on the server by barberDaysFor before a page gets the days.
  */
-import { can, historyFrom, maskPhone, type Holder } from "../auth/rights";
+import { can, historyFrom, maskPhone, seenClients, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { L10n } from "../catalog";
+import { BLACKLIST_COLS, blacklistOf, clientCounts, type Blacklisted, type BlacklistRow, type ClientCounts } from "../client-marks";
 import type { Querier } from "../db";
 import { workWindows, type HoursRow, type Interval } from "../slots";
 import { addDays, startOfDay } from "../tz";
@@ -33,6 +34,10 @@ export type BVisit = {
   clientPhone: string | null;
   /** clients.staff_note: one note per client, every barber and Renat see it */
   clientNote: string;
+  /** he is on the salon's blacklist, with the reason and who added him (src/lib/client-marks.ts); null: he is not */
+  blacklist: Blacklisted | null;
+  /** how often he did not come, cancelled or moved, in the whole salon; null: never, or no right to his history */
+  counts: ClientCounts | null;
   /** what the client wrote when booking */
   comment: string;
   /** appointments.staff_note: this visit's own note */
@@ -113,10 +118,17 @@ export function barberMay(who: Holder, staffId: string, today: string): BMay {
   };
 }
 
+/** «Показывать клиентов»: is the login shown the clients of this column? */
+const columnSeen = (who: Holder, staffId: string): boolean => {
+  const seen = seenClients(who);
+  return seen === "all" || seen.includes(staffId);
+};
+
 /**
  * A barber's days as one login may see them: nothing of a column it does
  * not see, nothing before its history limit, phones and the client's note
- * by its rights (as the admin's calendar: src/lib/admin/calendar.ts), and
+ * by its rights (as the admin's calendar: src/lib/admin/calendar.ts), the
+ * blacklist with the client's data, his counts with his visit history, and
  * the day's sum only with «Показывать статистику».
  */
 export function barberDaysFor(who: Holder, staffId: string, days: BDay[], today: string): BDay[] {
@@ -125,12 +137,13 @@ export function barberDaysFor(who: Holder, staffId: string, days: BDay[], today:
   const clientData = can(who, "visit.client_data");
   const phones = clientData && can(who, "journal.phones");
   const note = clientData && can(who, "clients.note");
+  const history = clientData && can(who, "clients.history") && columnSeen(who, staffId);
   const stats = can(who, "journal.stats");
   return days.map((d) => {
     if (!sees || (from !== null && d.date < from)) return { ...d, windows: [], visits: [], blocks: [], special: [], count: 0, totalCents: 0 };
     return {
       ...d,
-      visits: d.visits.map((v) => ({ ...v, clientPhone: !clientData ? null : phones ? v.clientPhone : maskPhone(v.clientPhone), clientNote: note ? v.clientNote : "" })),
+      visits: d.visits.map((v) => ({ ...v, clientPhone: !clientData ? null : phones ? v.clientPhone : maskPhone(v.clientPhone), clientNote: note ? v.clientNote : "", blacklist: clientData ? v.blacklist : null, counts: history ? v.counts : null })),
       totalCents: stats ? d.totalCents : 0,
     };
   });
@@ -159,7 +172,7 @@ export async function loadBarberDays(q: Querier, business: Business, staffId: st
         where o.staff_id = $1 and s.business_id = $2 and o.day between $3::date and $4::date`,
       [staffId, business.id, dates[0], dates[n - 1]],
     ),
-    q<{
+    q<BlacklistRow & {
       id: string;
       starts_at: Date;
       ends_at: Date;
@@ -179,7 +192,7 @@ export async function loadBarberDays(q: Querier, business: Business, staffId: st
       extra_cents: number;
     }>(
       `select a.id, a.starts_at, a.ends_at, a.blocked_until, a.status, a.confirmed_at is not null as confirmed, a.source,
-              a.client_id, c.name as client_name, c.phone_e164, c.staff_note as client_note,
+              a.client_id, c.name as client_name, c.phone_e164, c.staff_note as client_note, ${BLACKLIST_COLS},
               a.client_comment, a.staff_note, a.reminder_min, a.phone_unconfirmed, a.total_cents, a.extra_cents
          from appointments a join clients c on c.id = a.client_id
         where a.staff_id = $1 and a.business_id = $2 and a.status <> 'cancelled'
@@ -211,6 +224,8 @@ export async function loadBarberDays(q: Querier, business: Business, staffId: st
     ),
   ]);
 
+  const counts = await clientCounts(q, business.id, visitRows.map((v) => v.client_id));
+
   const linesBy = new Map<string, BVisit["services"]>();
   for (const l of lines) {
     const list = linesBy.get(l.appointment_id) ?? [];
@@ -229,6 +244,8 @@ export async function loadBarberDays(q: Querier, business: Business, staffId: st
     clientName: v.client_name,
     clientPhone: v.phone_e164,
     clientNote: v.client_note,
+    blacklist: blacklistOf(v),
+    counts: counts.get(v.client_id) ?? null,
     comment: v.client_comment,
     staffNote: v.staff_note,
     reminder: v.reminder_min != null,

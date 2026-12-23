@@ -34,6 +34,8 @@ export type SalonVisit = {
   /** its services' names, in its order */
   services: L10n[];
   clientName: string;
+  /** he is on the salon's blacklist: the mark alone, its reason is in the barber's own visit */
+  blacklisted: boolean;
   status: string;
   /** «Подтвердил»: a waiting visit the client said he will come to */
   confirmed: boolean;
@@ -110,6 +112,7 @@ export function salonDayFor(who: Holder, staffId: string, data: CalendarData, da
             to: v.end,
             services: v.services.map((s) => s.name),
             clientName: v.clientName,
+            blacklisted: !!v.blacklist && can(who, "visit.client_data"),
             status: v.status,
             confirmed: v.confirmed,
             source: v.source,

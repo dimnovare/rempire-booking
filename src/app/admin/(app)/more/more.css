@@ -34,7 +34,7 @@
 :where(.adm) .mo-find input { flex: 1; min-width: 0; min-height: 42px; height: 42px; padding: 0; border: 0; background: none; box-shadow: none; font-size: 15px; }
 :where(.adm) .mo-find input:focus, .mo-find input:focus-visible { outline: none; box-shadow: none; }
 .mo-find input::placeholder { color: var(--dim); }
-.mo-find input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.mo-find input::-webkit-search-change-buttons { -webkit-appearance: none; appearance: none; }
 .mo-find-x { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 16px; background: var(--raise-2); color: var(--fg); }
 .mo-find:focus-within { border-color: var(--sel); }
 .mo-find-n { margin: -8px 2px 0; font: 400 13px/18px var(--body); color: var(--mute); }

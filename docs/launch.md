@@ -56,7 +56,7 @@ night itself, step by step with times: `docs/switch-night.md`.*
 **Decided 17.12.2026 (Dim):**
 - B7: the down alert is our own watcher (`docs/watcher.md`, Dim 21.12): an SMS from REMPIRE to Dim and Renat. UptimeRobot is no longer used.
 - B1: Renat is asked to add Dim as his own Altegio user with «Выгружать список клиентов» and «Выгружать список записей в Excel»: Altegio e-mails an export link to the account that asks, so Dim can export himself, once for the dress rehearsal and again on the switch night.
-- Online move and cancel stay «Без ограничений» (`cancel_cutoff_min` 0) unless Renat sets a limit; with no limit the letters now say «Вопросы — по телефону …» instead of an orphaned «Позже — по телефону …».
+- Online move and cancel stay «Без ограничений» (`cancel_cutoff_min` 0; since 23.12.2026 the last two hours first ask to call the salon, `docs/client-flow.md`) unless Renat sets a limit; with no limit the letters now say «Вопросы — по телефону …» instead of an orphaned «Позже — по телефону …».
 
 **Decided 21.12.2026 (Dim):**
 - The client address is **`booking.rempire.ee`** (not `book.`); staff stays `staff.rempire.ee`. Switch night Sat 02.01 → Sun 03.01.2027; the salon is closed 03–04.01, first working day Tue 05.01.

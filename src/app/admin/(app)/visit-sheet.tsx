@@ -8,7 +8,9 @@
  *
  *   head      the client (in the admin «new» after him on his first visit),
  *             «10:00–11:30 · Вт, 24 ноября», the barber;
- *   phone     «Позвонить», then «Карточка клиента» with his visits;
+ *   band      «В чёрном списке» with the reason, when he is on it;
+ *   phone     «Позвонить», then «Карточка клиента» with his visits, then
+ *             how often he did not come, cancelled or moved (client-marks.tsx);
  *   notes     «Заметка о клиенте» (lime edge), the client's comment;
  *   chips     Ожидание · Пришёл · Не пришёл · Подтвердил: a tap writes at
  *             once. A visit marked «done» before is «Пришёл»;
@@ -111,6 +113,10 @@ export type VisitSheetViewProps = {
   showNoPhone?: boolean;
   /** «Карточка клиента»: a page to go to, or a sheet to open; `visits`: his count, null while not known */
   card?: { href?: string; open?: () => void; visits: number | null } | null;
+  /** on top of the sheet: the blacklist's band (client-marks.tsx) */
+  band?: ReactNode;
+  /** under his phone and card: how often he did not come, cancelled or moved (client-marks.tsx); null: nothing to say */
+  counts?: ReactNode;
   clientNote: string;
   saveClientNote?: (text: string) => Promise<boolean>;
   comment: string;
@@ -292,7 +298,8 @@ export function VisitSheetView(p: VisitSheetViewProps) {
           </header>
 
           <div className="vs-body">
-            {(p.phone || p.showNoPhone || p.card) && (
+            {p.band}
+            {(p.phone || p.showNoPhone || p.card || p.counts) && (
               <div className="vs-box vs-client">
                 {(p.phone || p.showNoPhone) && (
                   <div className="vs-phone">
@@ -312,6 +319,7 @@ export function VisitSheetView(p: VisitSheetViewProps) {
                   </div>
                 )}
                 {p.card && <CardRow w={w} card={p.card} />}
+                {p.counts}
               </div>
             )}
 

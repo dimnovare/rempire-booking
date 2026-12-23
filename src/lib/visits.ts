@@ -9,6 +9,7 @@ import type { Business } from "./availability";
 import { hashToken, queueChangeLetter } from "./booking";
 import { withTx, type Querier } from "./db";
 import { photoOk, type L10n } from "./catalog";
+import { isLate } from "./late";
 import { pushVisitChange } from "./push";
 
 export type VisitView = {
@@ -161,14 +162,21 @@ function pinOf(lat: number | string | null, lng: number | string | null): { lat:
   return Number.isFinite(a) && Number.isFinite(b) ? { lat: a, lng: b } : null;
 }
 
-export type CancelOutcome = "cancelled" | "already" | "too_late" | "not_found";
+/** `ask`: it has become late since his page was opened, and he was not asked to call the salon yet: nothing is cancelled. */
+export type CancelOutcome = "cancelled" | "already" | "too_late" | "not_found" | "ask";
 
 /** May the client still change or cancel it online? */
 export function canChange(v: Pick<VisitView, "status" | "startsAt">, business: Business, now = Date.now()): boolean {
   return (v.status === "booked" || v.status === "pending") && Date.parse(v.startsAt) - now >= business.settings.cancel_cutoff_min * 60_000;
 }
 
-export async function cancelByClient(business: Business, token: string, now = Date.now()): Promise<CancelOutcome> {
+/**
+ * The client cancels by his link. Less than late_change_min before the visit
+ * it is late (src/lib/late.ts): his page asks him to call first, and
+ * `asked` says that it did; the cancel is then marked `late` in the change
+ * log and in the barber's notice.
+ */
+export async function cancelByClient(business: Business, token: string, now = Date.now(), asked = true): Promise<CancelOutcome> {
   if (!TOKEN_RE.test(token)) return "not_found";
   return withTx(async (tx) => {
     const [row] = await tx<{ id: string; status: string; starts_at: Date; staff_id: string }>(
@@ -179,14 +187,16 @@ export async function cancelByClient(business: Business, token: string, now = Da
     if (!row) return "not_found";
     if (row.status === "cancelled") return "already";
     if (!canChange({ status: row.status, startsAt: new Date(row.starts_at).toISOString() }, business, now)) return "too_late";
+    const late = isLate(new Date(row.starts_at).getTime(), business.settings, now);
+    if (late && !asked) return "ask";
     await tx(
       "update appointments set status = 'cancelled', cancelled_at = now(), cancelled_by = 'client', updated_at = now() where id = $1",
       [row.id],
     );
     await tx(
       `insert into audit (actor, entity, entity_id, action, before, after)
-       values ('client', 'appointment', $1, 'cancel', $2::jsonb, '{"status":"cancelled"}'::jsonb)`,
-      [row.id, JSON.stringify({ status: row.status })],
+       values ('client', 'appointment', $1, 'cancel', $2::jsonb, $3::jsonb)`,
+      [row.id, JSON.stringify({ status: row.status }), JSON.stringify(late ? { status: "cancelled", late } : { status: "cancelled" })],
     );
     // the «cancelled» letter, as when the salon cancels (Dim, round 15,
     // 24.11.2026: a record in his inbox); only at the address the
@@ -201,7 +211,7 @@ export async function cancelByClient(business: Business, token: string, now = Da
       kind: "visit_cancelled",
       owners: { kind: "own_client", action: "cancelled" },
       actor: null,
-      extra: { by: "client" },
+      extra: late ? { by: "client", late } : { by: "client" },
       now,
     });
     return "cancelled";

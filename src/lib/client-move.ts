@@ -16,10 +16,15 @@
  * canChange), the notice, the horizon, and the barber's own «График до»
  * (staff.schedule_until): no day after it is offered, and a time after it
  * is «slot_taken» (loadAvailability leaves those days out).
+ *
+ * Less than late_change_min before the visit as it stood, the move is late
+ * (src/lib/late.ts): his page asked him to call the salon first (visit page,
+ * change-buttons.tsx), and the move is marked so for the salon.
  */
 import { adminUpdateVisit } from "./admin/visits";
 import { loadAvailability, type AvailabilityQuery, type Business, type DayAvailability } from "./availability";
 import { query } from "./db";
+import { isLate } from "./late";
 import { localParts } from "./tz";
 import { canChange, findVisit } from "./visits";
 
@@ -84,7 +89,7 @@ export async function moveByClient(business: Business, token: string, input: { s
   if (!slot) return { ok: false, code: "slot_taken" };
   if (typeof input.extraCents === "number" && input.extraCents !== slot.extraCents) return { ok: false, code: "slot_taken" };
 
-  const r = await adminUpdateVisit(business, v.id, { start }, "client");
+  const r = await adminUpdateVisit(business, v.id, { start, late: isLate(Date.parse(v.startsAt), business.settings, now) }, "client");
   if (!r.ok) return { ok: false, code: r.code === "not_found" ? "not_found" : r.code === "cancelled" ? "too_late" : "slot_taken" };
   return { ok: true, startsAt: new Date(r.start).toISOString(), endsAt: new Date(r.end).toISOString(), totalCents: r.totalCents, extraCents: r.extraCents };
 }

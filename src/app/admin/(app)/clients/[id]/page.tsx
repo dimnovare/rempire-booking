@@ -94,6 +94,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/clients/[id]">, "params
       files={files}
       fileRules={{ exts: [...FILE_EXTS], maxBytes: FILE_MAX_BYTES, max: FILES_MAX }}
       anonymisedAt={d.anonymisedAt}
+      blacklist={d.blacklist}
     />
   );
 }

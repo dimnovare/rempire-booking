@@ -13,6 +13,7 @@ import { refresh } from "next/cache";
 import { adminSetStatus, adminUpdateVisit, isUuid, type AdminOutcome } from "@/lib/admin/visits";
 import { requireStaff } from "@/lib/auth/current";
 import { can } from "@/lib/auth/rights";
+import { setBlacklist } from "@/lib/blacklist";
 import { barberBook, barberCancel, barberFreeStarts, barberMove, searchMyClients, type MyClient, type NewVisitInput, type StartsAnswer } from "@/lib/barber/book";
 import { clientCard, setClientNote, setVisitNote, type ClientCard } from "@/lib/barber/clients";
 import { query } from "@/lib/db";
@@ -102,6 +103,14 @@ export async function loadClientCard(clientId: string): Promise<ClientCard | nul
 export async function saveClientNote(clientId: string, note: string): Promise<boolean> {
   const { user, business, staff } = await requireStaff();
   const ok = await setClientNote(business, staff.id, user.id, String(clientId ?? ""), String(note ?? ""), user);
+  if (ok) refresh();
+  return ok;
+}
+
+/** The salon's blacklist (src/lib/blacklist.ts): a client of his put on it with a reason, or taken off (null). */
+export async function setClientBlacklist(clientId: string, reason: string | null): Promise<boolean> {
+  const { user, business, staff } = await requireStaff();
+  const ok = (await setBlacklist(business, user, String(clientId ?? ""), reason === null ? null : String(reason ?? ""), staff.id)) === "ok";
   if (ok) refresh();
   return ok;
 }

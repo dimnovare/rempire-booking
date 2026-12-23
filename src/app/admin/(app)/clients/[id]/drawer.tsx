@@ -32,11 +32,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ClientComment, ClientFile, ClientMessage, ClientReach, ClientStats } from "@/lib/admin/client-card";
 import type { CardMay } from "@/lib/admin/client-scope";
-import type { ClientVisit } from "@/lib/admin/clients";
+import type { ClientDetail, ClientVisit } from "@/lib/admin/clients";
 import { eur } from "../../../copy";
 import { PrevIcon, XIcon } from "../../../icons";
 import { useA } from "../../../lang";
 import { SaveStatus } from "../../autosave";
+import { BlacklistCard } from "../../client-marks";
+import { setBlacklistAction } from "../actions";
 import { isTab, TABS, type CardFields, type NotifyFields, type TabKey } from "../card-fields";
 import { Ask, CardProvider, useFmt, type Card } from "./parts";
 import { CardTab, type CardLimits } from "./tab-card";
@@ -73,6 +75,8 @@ export type DrawerProps = {
   fileRules: FileRules;
   /** when he was anonymised, ms; null: he was not. Then the card has nothing to change and his name is the placeholder */
   anonymisedAt: number | null;
+  /** he is on the salon's blacklist (src/lib/blacklist.ts) */
+  blacklist: ClientDetail["blacklist"];
 };
 
 /** His numbers, which nobody types (src/lib/admin/clients.ts): the tiles under his name. */
@@ -252,7 +256,17 @@ export function ClientDrawer(p: DrawerProps) {
           </div>
         </header>
 
-        {panel("card", <CardTab initial={p.card} used={p.used} limits={p.limits} photoV={p.photoV} comments={p.comments} today={p.today} onSaved={setName} anonymisedAt={p.anonymisedAt} />)}
+        {panel(
+          "card",
+          <>
+            {!anonymised && (
+              <div className="cc-black">
+                <BlacklistCard w={A.marks} intl={A.intl} tz={p.tz} listed={p.blacklist} mayAdd={p.may.note} error={A.error} onSet={(reason) => setBlacklistAction(p.id, reason)} />
+              </div>
+            )}
+            <CardTab initial={p.card} used={p.used} limits={p.limits} photoV={p.photoV} comments={p.comments} today={p.today} onSaved={setName} anonymisedAt={p.anonymisedAt} />
+          </>,
+        )}
         {panel("history", <HistoryTab visits={p.history} capped={p.capped} />)}
         {panel("stats", <StatsTab initial={p.stats} today={p.today} />)}
         {panel("messages", <MessagesTab messages={p.messages} />)}

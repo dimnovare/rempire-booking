@@ -42,6 +42,7 @@ import {
   type SegmentCounts,
 } from "@/lib/admin/clients";
 import { PHOTO_MAX_BYTES } from "@/lib/admin/staff";
+import { setBlacklist } from "@/lib/blacklist";
 import { requireAdmin } from "@/lib/auth/current";
 import { can, canGroup } from "@/lib/auth/rights";
 import { CLIENT_KINDS } from "@/lib/client-notify";
@@ -221,6 +222,15 @@ export async function deleteClientAction(id: string): Promise<ClientDeleted> {
 export async function anonymiseClientAction(id: string): Promise<ClientAnonymised> {
   const { user, business } = await requireAdmin();
   return anonymiseClient(business, str(id), user.id, user);
+}
+
+/** The salon's blacklist (src/lib/blacklist.ts): on it with a reason, or off it (null). */
+export async function setBlacklistAction(id: string, reason: string | null): Promise<boolean> {
+  const { user, business } = await requireAdmin();
+  if (!canGroup(user, "clients")) return false;
+  const ok = (await setBlacklist(business, user, String(id ?? ""), reason === null ? null : String(reason ?? ""))) === "ok";
+  if (ok) refresh();
+  return ok;
 }
 
 export async function addCommentAction(id: string, text: string): Promise<{ ok: true } | { ok: false; field: string }> {

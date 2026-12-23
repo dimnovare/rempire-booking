@@ -52,6 +52,8 @@ export type WindowLog = {
   role: string | null;
   status: string | null;
   confirmed: boolean;
+  /** the client cancelled or moved it himself, late (src/lib/late.ts) */
+  late: boolean;
 };
 
 /** A row of «Уведомления о визите»: what, how, and where it stands. */
@@ -121,7 +123,7 @@ export async function visitExtras(q: Querier, business: Business, who: Holder, i
   if (from && ms(v.starts_at) < startOfDay(from, tz)) return null;
 
   const [log, messages] = await Promise.all([
-    q<{ at: Date; action: string; actor: string; after: { status?: string; confirmed?: boolean } | null; name: string | null; email: string | null; role: string | null }>(
+    q<{ at: Date; action: string; actor: string; after: { status?: string; confirmed?: boolean; late?: boolean } | null; name: string | null; email: string | null; role: string | null }>(
       `select au.at, au.action, au.actor, au.after, coalesce(nullif(u.name, ''), s.display_name) as name, coalesce(u.deleted_was->>'email', u.email) as email, u.role
          from audit au left join member_logins u on u.business_id = $2 and u.id::text = au.actor
          left join staff s on s.id = u.staff_id
@@ -148,6 +150,7 @@ export async function visitExtras(q: Querier, business: Business, who: Holder, i
       role: r.name || r.email ? (r.role ?? null) : null,
       status: r.action === "status" && typeof r.after?.status === "string" ? r.after.status : null,
       confirmed: r.action === "status" && r.after?.confirmed === true,
+      late: r.after?.late === true,
     })),
     messages: messages.map((m) => ({ id: m.id, kind: m.kind, channel: m.channel, status: m.status, at: ms(m.sent_at ?? m.send_at) })),
     client: await clientPart(q, business, who, id, v.client_id, ms(v.starts_at), now),

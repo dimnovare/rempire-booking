@@ -2,6 +2,7 @@
  * The admin's words in English. The same shape as copy.ru.ts, which is the
  * reference: a key added there must be added here (the type says so).
  */
+import { MARK_WORDS } from "@/lib/client-marks-text";
 import type { Locale } from "@/lib/i18n";
 import type { ru } from "./copy.ru";
 import { cap, minsText, pl, type Text3 } from "./copy.shared";
@@ -269,6 +270,9 @@ export const en: typeof ru = {
     saveChanges: "Save changes",
     confirmed: "Confirmed",
   },
+
+  /** the client's marks: the blacklist, and how often he did not come, cancelled or moved (src/lib/client-marks-text.ts) */
+  marks: MARK_WORDS.en,
 
   vs: {
     phone: "Phone",
@@ -1087,6 +1091,8 @@ export const en: typeof ru = {
       bulk_label: "Category for many",
       comment_add: "Comment added",
       anonymise: "Anonymised",
+      blacklist_add: "Added to the blacklist",
+      blacklist_remove: "Taken off the blacklist",
       comment_delete: "Comment deleted",
       file_add: "File added",
       file_delete: "File deleted",
@@ -1129,6 +1135,7 @@ export const en: typeof ru = {
       total_cents: "Total",
       extra_cents: "Extra",
       forced: "Outside the schedule",
+      late: "Late",
       any_staff: "Any barber",
       status: "Status",
       confirmed: "Client confirmed",
@@ -1236,6 +1243,7 @@ export const en: typeof ru = {
       min_notice_min: "Time before the visit starts, minutes",
       horizon_days: "Booking open for, days",
       cancel_cutoff_min: "Moving and cancelling online, minutes before",
+      late_change_min: "A late move or cancel, minutes before",
       any_staff_on: "Any professional",
       sms_code_on: "SMS code for new numbers",
       schedule_until: "Schedule until",

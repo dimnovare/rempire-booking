@@ -13,6 +13,14 @@ export type BusinessSettings = {
   /** A client can change or cancel online until this long before. 0 = at any time before the visit (Renat, 19.11.2026: as in Altegio). */
   cancel_cutoff_min: number;
   /**
+   * A client who cancels or moves later than this before the visit is asked
+   * to call the salon first, and the salon sees the change as «поздно»
+   * (Renat, 23.12.2026: 2 hours; src/lib/late.ts). He can still do it online:
+   * that stops only at cancel_cutoff_min. 0 = never late. Not on a settings
+   * page.
+   */
+  late_change_min: number;
+  /**
    * Altegio's «Любой специалист» (settings/master_step; Dim, round 15): the
    * booking page offers «Любой свободный барбер», every barber's times at
    * once. Off: the client picks a barber first, and /api/slots and the
@@ -94,6 +102,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   horizon_days: 60,
   min_notice_min: 0,
   cancel_cutoff_min: 0,
+  late_change_min: 120,
   any_staff_on: true,
   sms_code_on: true,
   reminder_min: 120,
@@ -113,6 +122,7 @@ export const LIMITS: Record<Exclude<keyof BusinessSettings, "commission_basis" |
   horizon_days: [1, 366],
   min_notice_min: [0, 7 * 24 * 60],
   cancel_cutoff_min: [0, 7 * 24 * 60],
+  late_change_min: [0, 24 * 60],
   reminder_min: [15, 48 * 60],
   reminder_email_min: [15, 48 * 60],
   commission_bp: [0, 5000],

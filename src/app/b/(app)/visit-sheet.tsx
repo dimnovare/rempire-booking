@@ -10,6 +10,8 @@
  *   services   «+ Добавить услугу» from his own services, «Убрать услугу»;
  *   notes      the client's shared note and this visit's own, changed in place;
  *   card       «Карточка клиента» opens his card (client-sheet.tsx);
+ *   marks      the blacklist's band on top, and how often he did not come,
+ *              cancelled or moved under his card (client-marks.tsx);
  *   foot       «Перенести» and «Отменить запись» (with a reason) for a visit
  *              still to come, «Записать снова».
  *
@@ -20,6 +22,7 @@ import { useEffect, useState } from "react";
 import type { Offer } from "@/lib/barber/book";
 import { INTL } from "@/lib/i18n";
 import type { BVisit } from "@/lib/barber/day";
+import { BlackBand, CountChips } from "../../admin/(app)/client-marks";
 import { CAME, CHIP, chipOf } from "../../admin/(app)/visit-kit";
 import { VisitSheetView, type SheetAnswer } from "../../admin/(app)/visit-sheet";
 import { pick3 } from "../copy.shared";
@@ -108,6 +111,8 @@ export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onCancel, 
       phoneUnconfirmed={v.phoneUnconfirmed}
       showNoPhone={may.card}
       card={may.card ? { open: onClient, visits: count } : null}
+      band={v.blacklist && <BlackBand w={B.marks} intl={INTL[B.lang]} tz={tz} b={v.blacklist} />}
+      counts={v.counts && <CountChips w={B.marks} c={v.counts} />}
       clientNote={v.clientNote}
       saveClientNote={may.card && may.clientNote ? (text) => saveClientNote(v.clientId, text) : undefined}
       comment={v.comment}

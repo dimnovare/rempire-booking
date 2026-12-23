@@ -5,7 +5,9 @@
  * the barber and the services stay as booked (docs/client-flow.md).
  *
  * The token is the key, as on the visit page. A visit that is unknown, over
- * or cancelled goes back to its page, which says what can still be done.
+ * or cancelled goes back to its page, which says what can still be done. So
+ * does one that is late (src/lib/late.ts; Renat, 23.12.2026), to be asked to
+ * call the salon first; «Всё равно перенести» comes back with ?asked=1.
  */
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
@@ -15,6 +17,7 @@ import { businessOfVisitToken, linkBase } from "@/lib/business";
 import { loadCatalog } from "@/lib/catalog";
 import { dbConfigured, dbKind, query } from "@/lib/db";
 import { isLocale } from "@/lib/i18n";
+import { isLate } from "@/lib/late";
 import { canChange, findVisit } from "@/lib/visits";
 import { BookingFlow } from "../../../booking-flow";
 
@@ -22,7 +25,7 @@ export const metadata = { title: "REMPIRE · Visit", referrer: "no-referrer" as 
 
 // The token is known only at request time, so nothing here awaits params
 // outside the Suspense boundary.
-export default function MovePage({ params }: PageProps<"/[biz]/[locale]/visit/[token]/move">) {
+export default function MovePage({ params, searchParams }: PageProps<"/[biz]/[locale]/visit/[token]/move">) {
   return (
     <Suspense
       fallback={
@@ -31,14 +34,14 @@ export default function MovePage({ params }: PageProps<"/[biz]/[locale]/visit/[t
         </main>
       }
     >
-      <Move params={params} />
+      <Move params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Move({ params }: { params: PageProps<"/[biz]/[locale]/visit/[token]/move">["params"] }) {
+async function Move({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/visit/[token]/move">, "params" | "searchParams">) {
   await connection();
-  const { locale, token } = await params;
+  const [{ locale, token }, sp] = await Promise.all([params, searchParams]);
   if (!isLocale(locale)) notFound();
   // the visit's own business (docs/multi-business.md, M4)
   const business = dbConfigured() ? await businessOfVisitToken(token) : null;
@@ -47,6 +50,8 @@ async function Move({ params }: { params: PageProps<"/[biz]/[locale]/visit/[toke
   const [v, catalog] = await Promise.all([findVisit(query, business.id, token), loadCatalog(query, business.id)]);
   // his barber must still be bookable online, or there is no time to offer
   if (!v || !canChange(v, business) || !catalog.staff.some((s) => s.id === v.staffId)) redirect(url);
+  // the last two hours: his page asks him to call the salon first (the letters link straight here)
+  if (sp.asked !== "1" && isLate(Date.parse(v.startsAt), business.settings)) redirect(`${url}?ask=move`);
   return (
     <BookingFlow
       locale={locale}

@@ -57,6 +57,8 @@ import { NOTE_MAX } from "../barber/clients";
 import { birthdayText, parseBirthday, type Birthday } from "../birthday";
 import type { L10n } from "../catalog";
 import { ANON_NAME, isAnonName } from "../client-anon";
+import { mayUnlist } from "../blacklist";
+import { BLACKLIST_COLS, blacklistOf, type Blacklisted, type BlacklistRow } from "../client-marks";
 import { CLIENT_KINDS, isClientKind, type ClientKind } from "../client-notify";
 import { query, withTx, type Querier } from "../db";
 import { isLocale, type Locale } from "../i18n";
@@ -371,6 +373,8 @@ export type ClientDetail = ClientRow & {
   photoV: string | null;
   /** when he was anonymised (anonymiseClient), ms; null: he was not. His name is then the mark of src/lib/client-anon.ts */
   anonymisedAt: number | null;
+  /** he is on the salon's blacklist (src/lib/blacklist.ts); `mine`: this login may take him off */
+  blacklist: (Blacklisted & { mine: boolean }) | null;
 };
 
 /**
@@ -382,7 +386,7 @@ export type ClientDetail = ClientRow & {
 export async function clientDetail(q: Querier, business: Business, id: string, now = Date.now(), who?: Holder): Promise<ClientDetail | null> {
   if (!isUuid(id)) return null;
   if (who && !(await clientSeen(q, business.id, who, id))) return null;
-  const d = await readDetail(q, business, id, now);
+  const d = await readDetail(q, business, id, now, who);
   if (!d || !who) return d;
   const contacts = can(who, "clients.card_contacts");
   return {
@@ -392,10 +396,11 @@ export async function clientDetail(q: Querier, business: Business, id: string, n
     email: contacts ? d.email : maskEmail(d.email),
     note: can(who, "clients.note") ? d.note : "",
     history: can(who, "clients.history") ? d.history : [],
+    blacklist: can(who, "visit.client_data") ? d.blacklist : null,
   };
 }
 
-async function readDetail(q: Querier, business: Business, id: string, now: number): Promise<ClientDetail | null> {
+async function readDetail(q: Querier, business: Business, id: string, now: number, who?: Holder): Promise<ClientDetail | null> {
   const [c] = await q<
     {
       id: string;
@@ -423,11 +428,13 @@ async function readDetail(q: Querier, business: Business, id: string, now: numbe
       notify_off: string[] | null;
       photo_v: string | null;
       anonymised_at: Date | null;
-    } & StatsRow
+      blacklisted_by: string | null;
+    } & BlacklistRow &
+      StatsRow
   >(
     `select c.id, c.name, c.phone_e164, c.email, c.labels, c.locale, c.staff_note, c.sms_opt_out, c.email_opt_out, c.source, c.created_at,
             c.phone2_e164, c.birth_day, c.birth_month, c.birth_year, c.gender, c.importance, c.card_no, c.discount_pct,
-            c.no_online, c.marketing_opt_out, c.push_opt_out, c.notify_off, c.anonymised_at,
+            c.no_online, c.marketing_opt_out, c.push_opt_out, c.notify_off, c.anonymised_at, c.blacklisted_by, ${BLACKLIST_COLS},
             (select floor(extract(epoch from p.updated_at))::bigint::text from client_photo p where p.client_id = c.id) as photo_v,
             v.visits, v.first_visit, v.last_visit, v.sold, v.sold_visits, v.no_shows
        from clients c ${STATS.replaceAll("$NOW", "$3")}
@@ -435,6 +442,7 @@ async function readDetail(q: Querier, business: Business, id: string, now: numbe
     [id, business.id, new Date(now)],
   );
   if (!c) return null;
+  const listed = blacklistOf(c);
   const rows = await q<{ id: string; starts_at: Date; ends_at: Date; staff_id: string; staff_name: string; staff_photo: string | null; status: string; total_cents: number; services: L10n[] | null }>(
     `select a.id, a.starts_at, a.ends_at, a.staff_id, s.display_name as staff_name, s.photo_url as staff_photo, a.status, a.total_cents,
             (select json_agg(l.name order by l.position) from appointment_services l where l.appointment_id = a.id) as services
@@ -490,6 +498,7 @@ async function readDetail(q: Querier, business: Business, id: string, now: numbe
     notifyOff: (c.notify_off ?? []).filter(isClientKind),
     photoV: c.photo_v,
     anonymisedAt: c.anonymised_at ? ms(c.anonymised_at) : null,
+    blacklist: listed && { ...listed, mine: !who || mayUnlist(who, c.blacklisted_by) },
   };
 }
 
@@ -890,7 +899,8 @@ export type ClientAnonymised = { ok: true } | { ok: false; code: "not_found" | "
  *          of the outbox (when, which kind, the status, the cost);
  *   goes   his name (it becomes the mark of src/lib/client-anon.ts), both
  *          phones, the e-mail, the birthday, gender, class, card number,
- *          discount, categories, the note, the old tool's key; his photo,
+ *          discount, categories, the note, the blacklist's mark and reason,
+ *          the old tool's key; his photo,
  *          files and the comments about him; what he and the staff wrote
  *          on his visits, the links to them and the phones turned on for
  *          their notifications; every message not sent yet (cancelled);
@@ -932,6 +942,7 @@ export async function anonymiseClient(business: Business, id: string, actor: str
     await tx(
       `update clients set name = $2, phone_e164 = null, phone2_e164 = null, email = null, staff_note = '', labels = '{}',
               birth_day = null, birth_month = null, birth_year = null, gender = null, importance = null, card_no = '', discount_pct = 0,
+              blacklisted_at = null, blacklisted_by = null, blacklisted_by_name = '', blacklist_reason = '',
               no_online = false, sms_opt_out = true, email_opt_out = true, push_opt_out = true, marketing_opt_out = true,
               notify_off = $3::text[], altegio_id = null, anonymised_at = $4, updated_at = $4
         where id = any($1::uuid[])`,

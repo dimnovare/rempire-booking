@@ -1,8 +1,10 @@
 /**
  * The client's own link from the confirmation: see the visit, add it to the
  * calendar, move it to another time, or cancel it. A client moves or cancels
- * at any time before the visit, as in Altegio (Renat, 19.11.2026); a salon
- * that sets a cutoff still gets «call the salon» inside it.
+ * at any time before the visit, as in Altegio (Renat, 19.11.2026). In the
+ * last two hours he is asked to call the salon and warn his barber first, and
+ * may still do it here (Renat, 23.12.2026; change-buttons.tsx, src/lib/late.ts);
+ * a salon that sets a cutoff still gets «call the salon» inside it.
  *
  * In Altegio's layout (Dim, 12.12, built in round 20, boards 8 and 9): the
  * date and time on a dark band, the barber's photo over its edge with his
@@ -28,12 +30,13 @@ import { clientPushOffered } from "@/lib/client-push";
 import { dbConfigured, dbKind, query } from "@/lib/db";
 import { COPY, eur, INTL, isLocale, pick, type Locale } from "@/lib/i18n";
 import { instagramChat, instagramHandle } from "@/lib/instagram";
+import { isLate } from "@/lib/late";
 import { pushPublicKey } from "@/lib/push";
 import { staffRatings } from "@/lib/reviews";
 import { SALON_FALLBACK } from "@/lib/salon-fallback";
 import { canChange, findVisit } from "@/lib/visits";
 import { cancelVisit } from "./actions";
-import { CancelButton } from "./cancel-button";
+import { ChangeButtons } from "./change-buttons";
 import { VisitLang } from "./visit-lang";
 import { InstallOffer } from "../../install-offer";
 import { RemindMe } from "../../remind-me";
@@ -113,6 +116,10 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
   const past = end < Date.now();
   const changeable = canChange(v, business);
   const hours = Math.round(business.settings.cancel_cutoff_min / 60);
+  // the last two hours: his page asks him to call first; `ask` sent him back here to be asked
+  const late = changeable && isLate(start, business.settings);
+  const ask = late && (sp.ask === "move" || sp.ask === "cancel") ? sp.ask : null;
+  const lateHours = Math.max(1, Math.round(business.settings.late_change_min / 60));
   const L = v.location;
   const phone = L.phone.replace(/[^\d+]/g, "");
   // straight after a move from this link (?moved=1): say so
@@ -195,11 +202,29 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
               </a>
               {changeable ? (
                 <>
-                  <a className="btn btn-soft" href={`${base}/${locale}/visit/${encodeURIComponent(token)}/move`}>
-                    {c.moveBtn}
-                  </a>
-                  <CancelButton action={cancelVisit.bind(null, locale, token)} label={c.cancel} sure={c.cancelSure} yes={c.cancelYes} keep={c.keep} />
-                  <p className="note">{hours > 0 ? c.cutoff(hours) : c.anyTime}</p>
+                  <ChangeButtons
+                    // the panel he was sent back for opens even when the page is already here
+                    key={ask ?? ""}
+                    cancel={cancelVisit.bind(null, locale, token, late)}
+                    moveHref={`${base}/${locale}/visit/${encodeURIComponent(token)}/move`}
+                    late={late}
+                    phone={phone}
+                    ask={ask}
+                    w={{
+                      move: c.moveBtn,
+                      cancel: c.cancel,
+                      sure: c.cancelSure,
+                      yes: c.cancelYes,
+                      keep: c.keep,
+                      call: c.callSalon,
+                      lateTitle: c.lateTitle(lateHours),
+                      lateMove: c.lateMove,
+                      lateCancel: c.lateCancel,
+                      moveAnyway: c.moveAnyway,
+                      cancelAnyway: c.cancelAnyway,
+                    }}
+                  />
+                  {!late && <p className="note">{hours > 0 ? c.cutoff(hours) : c.anyTime}</p>}
                 </>
               ) : (
                 <>

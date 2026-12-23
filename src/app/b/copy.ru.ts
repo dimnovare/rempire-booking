@@ -2,6 +2,7 @@
  * The barber app's words in Russian: the reference shape for copy.et.ts and
  * copy.en.ts. Short and plain; a barber reads them between two clients.
  */
+import { MARK_WORDS } from "@/lib/client-marks-text";
 import type { Locale } from "@/lib/i18n";
 import { plural } from "./copy.shared";
 
@@ -275,6 +276,9 @@ export const ru = {
   },
 
   /** A visit's sheet (visit-sheet.tsx, over the admin's visit-sheet view): the same words as the admin's `vs`. */
+  /** the client's marks: the blacklist, and how often he did not come, cancelled or moved (src/lib/client-marks-text.ts) */
+  marks: MARK_WORDS.ru,
+
   vs: {
     phone: "Телефон",
     call: "Позвонить",

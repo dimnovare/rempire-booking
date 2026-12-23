@@ -354,6 +354,8 @@ export type VisitPatch = {
   staffNote?: string | null;
   comment?: string | null;
   force?: boolean;
+  /** the client moved it himself, less than late_change_min before it was to start (src/lib/late.ts) */
+  late?: boolean;
 };
 
 /** Move a visit (time, barber) or change its services or notes, in one step. */
@@ -428,7 +430,7 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
         id,
         moved ? "move" : "edit",
         { staff_id: cur.staff_id, starts_at: new Date(cur.starts_at).toISOString(), total_cents: cur.total_cents },
-        { staff_id: staffId, starts_at: new Date(start).toISOString(), total_cents: total, forced: !!patch.force },
+        { staff_id: staffId, starts_at: new Date(start).toISOString(), total_cents: total, forced: !!patch.force, ...(patch.late && moved ? { late: true } : {}) },
       );
       // a new time or barber for a visit still ahead: the client hears of it
       // (only at the address its confirmation went to; src/lib/booking.ts)
@@ -446,7 +448,7 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
           // src/lib/client-move.ts), as «Уведомления» says
           owners: scope.onlyStaffId ? { kind: "own_barber", action: "moved" } : actor === "client" ? { kind: "own_client", action: "moved" } : null,
           actor,
-          extra: { fromStart: new Date(cur.starts_at).toISOString() },
+          extra: { fromStart: new Date(cur.starts_at).toISOString(), ...(patch.late ? { late: true } : {}) },
           now,
         });
       }

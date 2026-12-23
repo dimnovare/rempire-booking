@@ -137,8 +137,9 @@ describe("«Весь салон»: what a colleague's visit carries", () => {
     const day = salonDayFor(valentin("all"), demo.staff.valentin, await week(), TUE, TUE);
     const col = day.columns.find((c) => c.staffId === demo.staff.jevgeni)!;
     const v = col.visits[0];
-    expect(Object.keys(v).sort()).toEqual(["clientName", "confirmed", "from", "id", "mine", "services", "source", "status", "to"]);
-    expect(v).toMatchObject({ id: jev.id, from: jev.start, to: jev.end, clientName: "Salon Client jevgeni", status: "booked", confirmed: false, source: "admin", mine: false });
+    // «blacklisted»: the mark alone, as every barber is to see it (Renat, 23.12.2026)
+    expect(Object.keys(v).sort()).toEqual(["blacklisted", "clientName", "confirmed", "from", "id", "mine", "services", "source", "status", "to"]);
+    expect(v).toMatchObject({ id: jev.id, from: jev.start, to: jev.end, clientName: "Salon Client jevgeni", blacklisted: false, status: "booked", confirmed: false, source: "admin", mine: false });
     expect(v.services).toEqual([expect.objectContaining({ ru: expect.any(String), et: expect.any(String), en: expect.any(String) })]);
     // no phone, no notes, no comment, no money anywhere in what leaves
     const text = JSON.stringify(day);
