@@ -349,7 +349,7 @@ Built as `db/migrations/010_sales_invoices.sql`, after the outline in
   barber's company must invoice it (or a self-billing agreement is needed).
 - **A month below zero.** When the shares come to more than the rent and
   what he took for himself, REMPIRE owes him. Such a draft is made and can be
-  read, but it cannot be issued (`issueInvoice`, `below_zero`): a sale's line
+  read, but it cannot be issued (`issueInvoice`, `nothing_due`): a sale's line
   taken off it goes on the next invoice. How REMPIRE pays the rest out, and
   on which document, is open.
 - **VAT per receiver** (decision 13): on a domestic invoice VAT follows the
