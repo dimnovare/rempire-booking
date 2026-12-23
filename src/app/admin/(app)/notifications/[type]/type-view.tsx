@@ -16,7 +16,8 @@
  *     shows it. The evening plans' hour is the one thing more to set;
  *   - the client's types: the type's switch (and its hour or delay) on top,
  *     then a card per channel side by side, each with its own switch and
- *     when it goes: the reminder's lead on the SMS's card, its «SMS, push or
+ *     when it goes: the reminder's leads on the SMS's and the e-mail's
+ *     cards, its «SMS, push or
  *     both» on the push's, the SMS text with its variables and length on
  *     the SMS's, the letter's own text on the e-mail's. Under them the line
  *     on messages already planned, then the preview from a made-up visit.
@@ -47,8 +48,8 @@ type Draft = {
   on: boolean;
   /** the channels with a switch of their own: a type with more than one, but never the reminder's push (its «SMS, push or both») */
   channels: Partial<Record<NChannel, boolean>>;
-  /** the reminder's lead: the SMS's, and the letter goes with it */
-  lead: { sms: number } | null;
+  /** the reminder's leads: the SMS's and the letter's */
+  lead: { sms: number; email: number } | null;
   at: string | null;
   delay: number | null;
   mode: string | null;
@@ -64,7 +65,7 @@ function draftOf(d: TypeDetail): Draft {
   return {
     on: d.on,
     channels: Object.fromEntries(d.channels.filter((c) => switchable(d, c.ch)).map((c) => [c.ch, c.on])),
-    lead: d.lead ? { sms: d.lead.sms } : null,
+    lead: d.lead ? { sms: d.lead.sms, email: d.lead.email } : null,
     at: d.at?.value ?? null,
     delay: d.delay?.value ?? null,
     mode: d.mode ?? null,
@@ -78,7 +79,7 @@ function changeOf(was: Draft, now: Draft): TypeChange {
   const c: TypeChange = {};
   if (now.on !== was.on) c.on = now.on;
   for (const ch of ["sms", "email", "push"] as const) if (now.channels[ch] !== undefined && now.channels[ch] !== was.channels[ch]) (c.channels ??= {})[ch] = now.channels[ch];
-  if (now.lead && was.lead && now.lead.sms !== was.lead.sms) c.lead = { sms: now.lead.sms };
+  if (now.lead && was.lead) for (const ch of ["sms", "email"] as const) if (now.lead[ch] !== was.lead[ch]) (c.lead ??= {})[ch] = now.lead[ch];
   if (now.at !== null && now.at !== was.at) c.at = now.at;
   if (now.delay !== null && now.delay !== was.delay) c.delay = now.delay;
   if (now.mode !== null && now.mode !== was.mode) c.mode = now.mode as TypeChange["mode"];
@@ -144,8 +145,7 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
   /** When a channel goes, from what is on the page now. */
   const timingOf = (ch: NChannel): Timing => {
     const now = d.channels.find((c) => c.ch === ch)!.timing;
-    // the letter goes with the SMS: one lead for both
-    if (d.key === "reminder" && draft.lead) return ch === "push" ? now : { kind: "lead", min: draft.lead.sms };
+    if (d.key === "reminder" && draft.lead) return ch === "push" ? now : { kind: "lead", min: draft.lead[ch] };
     if (draft.at && now.kind === "at") return { kind: "at", time: draft.at };
     if (draft.at && now.kind === "fallback") return { ...now, time: draft.at };
     if (draft.delay !== null && now.kind === "delay") return { kind: "delay", min: draft.delay };
@@ -272,12 +272,12 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
                         />
                       )}
                     </div>
-                    {/* one lead, on the SMS's card; the letter has no field of its own (Dim, round 19): it goes with the SMS */}
-                    {d.key === "reminder" && ch === "sms" && draft.lead && d.lead ? (
+                    {/* the SMS's lead and the letter's, each on its own card (Renat, 23.12.2026: 2 and 12 hours) */}
+                    {d.key === "reminder" && ch !== "push" && draft.lead && d.lead ? (
                       <label className="ntf-ch-row">
                         <span>{N.one.when}</span>
-                        <select className="ntf-sel" value={String(draft.lead.sms)} disabled={!d.rights.sms} onChange={(e) => set({ lead: { sms: Number(e.target.value) } })}>
-                          {d.lead.options.map((m) => (
+                        <select className="ntf-sel" value={String(draft.lead[ch])} disabled={!d.rights[ch]} onChange={(e) => set({ lead: { ...draft.lead!, [ch]: Number(e.target.value) } })}>
+                          {(ch === "sms" ? d.lead.options : d.lead.emailOptions).map((m) => (
                             <option key={m} value={m}>
                               {N.lead(N.dur(m))}
                             </option>
@@ -290,7 +290,7 @@ export function TypeView({ detail: d, sample, previews }: { detail: TypeDetail; 
                         <span className="ntf-ch-when">{timingText(N, timingOf(ch), true)}</span>
                       </p>
                     )}
-                    {d.key === "reminder" && ch === "email" && <p className="adm-meta">{N.emailWithSms}</p>}
+                    {d.key === "reminder" && ch === "email" && <p className="adm-meta">{N.emailOwnTime}</p>}
                     {!d.confirmationSends && d.channels.some((c) => c.ch === ch && c.needsConfirmation) && <p className="adm-meta ntf-held">{cap(N.held)}</p>}
                     {d.key === "reminder" && ch === "push" && draft.mode && (
                       <>

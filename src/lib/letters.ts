@@ -171,8 +171,8 @@ const SOON: Record<Locale, SoonCopy> = {
 };
 
 /**
- * «How soon» for the reminder, from the visit's own lead in minutes
- * (appointments.reminder_min): 60 «через 1 час», 120 «через 2 часа», 180
+ * «How soon» for the reminder, from the letter's lead in minutes
+ * (settings.reminder_email_min, 12 hours: «через 12 часов»): 60 «через 1 час», 120 «через 2 часа», 180
  * «in 3 hours», 1440 «завтра» / «homme» / «tomorrow». Any other lead the
  * salon set reads sensibly too: minutes under an hour, whole hours, whole
  * days above a day, else hours and minutes. No lead (or not a positive
@@ -422,11 +422,13 @@ export function visitLetter(kind: VisitLetterKind, v: VisitView, o: VisitLetterO
 
   const copy = kind === "moved" ? R(MOVED[L]) : kind === "cancelled" ? R(CANCELLED[L]) : kind === "reminder" ? R(REMINDER[L]) : R(CONFIRM[L]);
   const subject = copy.subject(short, s.time);
-  // The reminder says how soon, from the visit's own lead. A letter that goes
+  // The reminder says how soon, from the salon's lead for the letter
+  // (reminder_email_min, 12 hours); a visit booked with no reminder has the
+  // plain title. A letter that goes
   // much later than planned (the provider was down, retries) keeps the plain
   // title: «через 2 часа» half an hour before the visit would be wrong, and
   // so would «завтра» once the visit's day has begun on the salon's clock.
-  const leadMin = kind === "reminder" ? (v.reminderMin ?? null) : null;
+  const leadMin = kind === "reminder" && v.reminderMin ? o.business.settings.reminder_email_min : null;
   const onTime = leadMin === null || o.now === undefined || start - o.now >= (leadMin * 60_000) / 2;
   const dayBefore = leadMin !== 1440 || o.now === undefined || addDays(localParts(o.now, tz).date, 1) === s.date;
   const soon = onTime && dayBefore ? howSoon(leadMin, L) : "";

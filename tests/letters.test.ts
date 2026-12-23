@@ -63,7 +63,7 @@ const visit = (o: Partial<VisitView> = {}): VisitView => ({
   location: { name: "REMPIRE", address: "Mardi 1, Tallinn", phone: "+372 5555 0000" },
   ...o,
 });
-const business = { name: "REMPIRE", timezone: TZ, settings: { cancel_cutoff_min: 24 * 60 } } as Parameters<typeof confirmationLetter>[1]["business"];
+const business = { name: "REMPIRE", timezone: TZ, settings: { cancel_cutoff_min: 24 * 60, reminder_email_min: 720 } } as Parameters<typeof confirmationLetter>[1]["business"];
 
 describe("letters", () => {
   it("login code: the code in the subject, the text and the HTML, the logo from the app", () => {
@@ -582,44 +582,46 @@ describe("round 19: how soon the visit is", () => {
     for (const bad of [null, undefined, 0, -60, Number.NaN, Number.POSITIVE_INFINITY, "120" as unknown as number]) expect(howSoon(bad, "ru")).toBe("");
   });
 
-  it("the reminder's title says it, from the visit's own lead; the subject and the date stay", () => {
+  it("the reminder's title says it, from the salon's lead for the letter; the subject and the date stay", () => {
     const TOKEN = "tok_abcdefghijklmnopqrstuvwx";
-    const letter = (locale: "ru" | "et" | "en", reminderMin: number | null) => visitLetter("reminder", visit({ reminderMin }), { business, origin: ORIGIN, token: TOKEN, locale });
-    expect(letter("ru", 120).html).toContain("Ваш визит в\u00a0REMPIRE через 2 часа</h1>");
-    expect(letter("ru", 60).html).toContain("Ваш визит в\u00a0REMPIRE через 1 час</h1>");
+    // the lead the client picked for the SMS (reminderMin) says only that there is a reminder
+    const letter = (locale: "ru" | "et" | "en", min = 720, reminderMin: number | null = 120) =>
+      visitLetter("reminder", visit({ reminderMin }), { business: { ...business, settings: { ...business.settings, reminder_email_min: min } }, origin: ORIGIN, token: TOKEN, locale });
+    expect(visitLetter("reminder", visit({ reminderMin: 60 }), { business, origin: ORIGIN, token: TOKEN, locale: "ru" }).html).toContain("Ваш визит в\u00a0REMPIRE через 12 часов</h1>");
+    expect(letter("ru").html).toContain("Ваш визит в\u00a0REMPIRE через 12 часов</h1>");
     expect(letter("ru", 1440).html).toContain("Ваш визит в\u00a0REMPIRE завтра</h1>");
-    expect(letter("et", 180).html).toContain("Näeme REMPIRE&#39;is 3 tunni pärast</h1>");
+    expect(letter("et").html).toContain("Näeme REMPIRE&#39;is 12 tunni pärast</h1>");
     expect(letter("et", 1440).html).toContain("Näeme REMPIRE&#39;is homme</h1>");
     expect(letter("en", 60).html).toContain("Your visit to REMPIRE is in 1 hour</h1>");
     expect(letter("en", 1440).html).toContain("Your visit to REMPIRE is tomorrow</h1>");
-    expect(letter("en", 120).text).toContain("Your visit to REMPIRE is in 2 hours");
+    expect(letter("en").text).toContain("Your visit to REMPIRE is in 12 hours");
     // our date style and the subject are untouched
-    expect(letter("ru", 120).subject).toBe("Напоминание о записи в REMPIRE: 17.11, 14:00");
-    expect(letter("et", 120).subject).toBe("Meeldetuletus: REMPIRE 17.11 kell 14:00");
-    expect(letter("en", 120).subject).toBe("Reminder: your REMPIRE visit on 17.11 at 14:00");
-    expect(letter("ru", 120).html).toContain("Вторник, 17 ноября");
-    // a visit with no lead of its own: the plain title of before
-    expect(letter("ru", null).html).toContain("Скоро ваш визит в\u00a0REMPIRE</h1>");
-    expect(letter("en", null).html).toContain("Your visit to REMPIRE is coming up</h1>");
+    expect(letter("ru").subject).toBe("Напоминание о записи в REMPIRE: 17.11, 14:00");
+    expect(letter("et").subject).toBe("Meeldetuletus: REMPIRE 17.11 kell 14:00");
+    expect(letter("en").subject).toBe("Reminder: your REMPIRE visit on 17.11 at 14:00");
+    expect(letter("ru").html).toContain("Вторник, 17 ноября");
+    // a visit booked with no reminder: the plain title of before
+    expect(letter("ru", 720, null).html).toContain("Скоро ваш визит в\u00a0REMPIRE</h1>");
+    expect(letter("en", 720, null).html).toContain("Your visit to REMPIRE is coming up</h1>");
   });
 
   it("a reminder that goes out much later than planned keeps the plain title; the other kinds never say it", () => {
     const TOKEN = "tok_abcdefghijklmnopqrstuvwx";
-    const o = (now: number) => ({ business, origin: ORIGIN, token: TOKEN, locale: "en" as const, now });
+    const o = (now: number, min = 720) => ({ business: { ...business, settings: { ...business.settings, reminder_email_min: min } }, origin: ORIGIN, token: TOKEN, locale: "en" as const, now });
     const v = visit({ reminderMin: 120 });
-    // on time, and a little late: «in 2 hours»
-    expect(visitLetter("reminder", v, o(at(TUE, "12:00"))).html).toContain("is in 2 hours</h1>");
-    expect(visitLetter("reminder", v, o(at(TUE, "12:40"))).html).toContain("is in 2 hours</h1>");
-    // 40 minutes before the visit: not «in 2 hours» any more
-    expect(visitLetter("reminder", v, o(at(TUE, "13:20"))).html).toContain("is coming up</h1>");
-    expect(visitLetter("confirmation", v, o(at(TUE, "12:00"))).html).not.toContain("in 2 hours");
+    // the visit is at 14:00. On time, and a little late: «in 12 hours»
+    expect(visitLetter("reminder", v, o(at(TUE, "02:00"))).html).toContain("is in 12 hours</h1>");
+    expect(visitLetter("reminder", v, o(at(TUE, "03:00"))).html).toContain("is in 12 hours</h1>");
+    // five hours before the visit: not «in 12 hours» any more
+    expect(visitLetter("reminder", v, o(at(TUE, "09:00"))).html).toContain("is coming up</h1>");
+    expect(visitLetter("confirmation", v, o(at(TUE, "02:00"))).html).not.toContain("in 12 hours");
 
     // «tomorrow» only while the visit's day is the next one on the salon's clock
-    const late = visit({ reminderMin: 1440, startsAt: new Date(at(TUE, "23:00")).toISOString(), endsAt: new Date(at(TUE, "23:30")).toISOString() });
-    expect(visitLetter("reminder", late, o(at("2026-11-16", "23:00"))).html).toContain("is tomorrow</h1>");
-    expect(visitLetter("reminder", late, o(at("2026-11-16", "23:50"))).html).toContain("is tomorrow</h1>");
+    const late = visit({ reminderMin: 120, startsAt: new Date(at(TUE, "23:00")).toISOString(), endsAt: new Date(at(TUE, "23:30")).toISOString() });
+    expect(visitLetter("reminder", late, o(at("2026-11-16", "23:00"), 1440)).html).toContain("is tomorrow</h1>");
+    expect(visitLetter("reminder", late, o(at("2026-11-16", "23:50"), 1440)).html).toContain("is tomorrow</h1>");
     // an hour and a half late: it is the visit's own day already
-    expect(visitLetter("reminder", late, o(at(TUE, "00:30"))).html).toContain("is coming up</h1>");
+    expect(visitLetter("reminder", late, o(at(TUE, "00:30"), 1440)).html).toContain("is coming up</h1>");
   });
 });
 
@@ -768,15 +770,15 @@ describe("round 19: the greeting through the outbox", () => {
     expect(conf.text).toContain("Message us on Instagram: https://ig.me/m/rempire.official");
     expect(conf.text).not.toContain("E-mail:");
 
-    // the reminder, at the visit's own lead: one hour before 10:00
+    // the reminder letter, 12 hours before 10:00, with the SMS an hour before
     await query("update appointments set reminder_min = 60 where id = $1", [r.visit.id]);
     expect(await planEmailReminders(query, NOW)).toEqual({ added: 1, cancelled: 0 });
     sentToConsole.length = 0;
-    await runOutbox(query, at(TUE, "09:00"), DEV);
+    await runOutbox(query, at("2026-11-16", "22:00"), DEV);
     const rem = letterTo("client@example.test");
     expect(rem.subject).toBe("Reminder: your REMPIRE visit on 17.11 at 10:00");
     expect(rem.html).toContain(">Hello, Test Client!</p>");
-    expect(rem.html).toContain("Your visit to REMPIRE is in 1 hour</h1>");
+    expect(rem.html).toContain("Your visit to REMPIRE is in 12 hours</h1>");
   });
 
   it("a stranger who books with someone's phone is never told whose number it is", async () => {

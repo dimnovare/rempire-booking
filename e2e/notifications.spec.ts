@@ -64,8 +64,8 @@ test.describe("«Уведомления» on a phone", () => {
     const reminder = row(page, "reminder");
     await expect(reminder.locator(".ntf-chip")).toHaveText([N.ch.sms, N.ch.email, N.ch.push]);
     await expect(reminder.locator(".ntf-name small")).toContainText(`${N.chLow.sms} ${N.lead(N.dur(120))}`);
-    // the letter goes when the SMS does (Dim, round 19): the visit's own lead, the salon's two hours here
-    await expect(reminder.locator(".ntf-name small")).toContainText(`${N.chLow.email} ${N.lead(N.dur(120))}`);
+    // the letter at its own time, 12 hours before (Renat, 23.12.2026)
+    await expect(reminder.locator(".ntf-name small")).toContainText(`${N.chLow.email} ${N.lead(N.dur(720))}`);
     await expect(row(page, "birthday").locator(".ntf-name small")).toHaveText(N.sub.birthday("10:00"));
     await expect(row(page, "confirmation").locator(".ntf-name small")).toHaveText(N.sub.confirmation);
     await expect(row(page, "day_plan").locator(".ntf-name small")).toHaveText(N.sub.plan("20:00"));
@@ -107,11 +107,10 @@ test.describe("«Уведомления» on a phone", () => {
     await expect(card(page, "sms").getByRole("switch", { name: `${N.send}: ${N.ch.sms}` })).toBeChecked();
     await expect(card(page, "email").getByRole("switch", { name: `${N.send}: ${N.ch.email}` })).toBeChecked();
     await expect(card(page, "push").getByRole("switch")).toHaveCount(0);
-    // one lead, on the SMS's card; the letter's card has no field of its own and says it goes with the SMS
+    // the SMS's lead and the letter's, each on its own card, and the line that the client picks only the SMS's
     await expect(card(page, "sms").getByLabel(N.one.when)).toHaveValue("120");
-    await expect(card(page, "email").getByRole("combobox")).toHaveCount(0);
-    await expect(card(page, "email").locator(".ntf-ch-when")).toHaveText(N.leadLong(N.dur(120)));
-    await expect(card(page, "email").getByText(N.emailWithSms)).toBeVisible();
+    await expect(card(page, "email").getByLabel(N.one.when)).toHaveValue("720");
+    await expect(card(page, "email").getByText(N.emailOwnTime)).toBeVisible();
     await expect(card(page, "push").locator(".ntf-ch-when")).toHaveText(N.sub.withSms);
     await expect(card(page, "push").getByRole("group", { name: N.mode }).getByRole("button")).toHaveText([N.modeBy.sms, N.modeBy.push, N.modeBy.both]);
     // the one line on messages already planned, under the cards

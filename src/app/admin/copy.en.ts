@@ -1205,7 +1205,7 @@ export const en: typeof ru = {
       channel_email: "E-mail",
       channel_push: "Push",
       reminder_min: "Reminder (SMS and e-mail), minutes before",
-      reminder_email_min: "E-mail reminder, minutes before (no longer used)",
+      reminder_email_min: "E-mail reminder, minutes before",
       at: "Sending time",
       delay: "Delay, minutes",
       sms_text: "SMS text",
@@ -1510,7 +1510,7 @@ export const en: typeof ru = {
     lead: (d: string) => `${d} before`,
     leadLong: (d: string) => `${d} before the visit`,
     /** under the reminder's e-mail card: it has no time of its own */
-    emailWithSms: "The letter goes at the same time as the SMS. If the client picked another reminder time when booking, both go at the time they picked.",
+    emailOwnTime: "The letter goes at one time for everyone: when booking, the client picks only the SMS time. Whoever picked «Don't remind me», or booked later than that, gets no letter.",
     sub: {
       now: "at once",
       withSms: "with the SMS, for those with notifications on",

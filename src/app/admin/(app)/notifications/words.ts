@@ -1,6 +1,6 @@
 /**
  * The words of a type's timing, for the list's line under its name and the
- * type page's cards: «SMS за 2 часа, e-mail за 2 часа», «в 10:00 в день
+ * type page's cards: «SMS за 2 часа, e-mail за 12 часов», «в 10:00 в день
  * рождения». From what is in force (src/lib/admin/notifications.ts,
  * `timing`); no hooks, the dictionary is handed in.
  */

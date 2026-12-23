@@ -1282,7 +1282,7 @@ export const ru = {
       channel_email: "E-mail",
       channel_push: "Push",
       reminder_min: "Напоминание (SMS и e-mail), минут до визита",
-      reminder_email_min: "Напоминание по e-mail, минут до визита (больше не используется)",
+      reminder_email_min: "Напоминание по e-mail, минут до визита",
       at: "Время отправки",
       delay: "Задержка, минут",
       sms_text: "Текст SMS",
@@ -1598,7 +1598,7 @@ export const ru = {
     lead: (d: string) => `за ${d}`,
     leadLong: (d: string) => `за ${d} до визита`,
     /** under the reminder's e-mail card: it has no time of its own */
-    emailWithSms: "Письмо уходит в то же время, что и SMS. Если клиент при записи выбрал другое время напоминания, оба уйдут в выбранное им.",
+    emailOwnTime: "Время письма одно для всех: при записи клиент выбирает только время SMS. Кто выбрал «Не напоминать» или записался позже этого времени, письма не получит.",
     sub: {
       now: "сразу",
       withSms: "вместе с SMS, у кого включены уведомления",

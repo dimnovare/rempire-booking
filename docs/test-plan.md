@@ -258,7 +258,7 @@ it; the client's own opt-out stops it.
 |---|---|---|---|
 | Confirmation | client | e-mail | at once |
 | Moved, cancelled | client | e-mail | at once |
-| Reminder | client | e-mail | at the visit's own lead, the same moment as the SMS (round 19; until then 12 h before); none for a visit booked without a reminder |
+| Reminder | client | e-mail | 12 h before (`reminder_email_min`), whatever the SMS's lead; none for a visit booked without a reminder, or booked or moved less than 12 h ahead |
 | Reminder | client | SMS and/or push | 2 h before |
 | Birthday | client | e-mail, push, SMS fallback | on the day |
 | No-show | client | e-mail / SMS | after «Не пришёл» |

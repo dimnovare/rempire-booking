@@ -63,15 +63,15 @@
  * three now, as Altegio does»; docs/altegio-pages.md, «Уведомления, per
  * type»; 022_client_messages.sql). Each has the business's on / off switch
  * (src/lib/settings.ts) and the client's own kind (src/lib/client-notify.ts):
- *   - «reminder_email»: the reminder by e-mail, at the visit's own lead
- *     (appointments.reminder_min: the same moment as the SMS; Dim, decision
- *     page round 19, 12.12.2026), planned and re-planned from the visits as
- *     the SMS is, to the address this visit's confirmation went to and in
- *     its language, only once that letter went. A visit booked without a
- *     reminder (reminder_min null) gets none, and neither does one booked
- *     after its time: its confirmation has just told it. Until round 19 it
- *     went the business's settings.reminder_email_min (12 h) before; that
- *     stored value is read by nothing now.
+ *   - «reminder_email»: the reminder by e-mail, the salon's
+ *     settings.reminder_email_min (12 h) before, as Altegio sends it
+ *     (Renat, 23.12.2026: the letter 12 hours before, the SMS 2; between
+ *     round 19, 12.12.2026, and then it went with the SMS), planned and
+ *     re-planned from the visits as the SMS is, to the address this visit's
+ *     confirmation went to and in its language, only once that letter went.
+ *     A visit booked without a reminder (reminder_min null) gets none, and
+ *     neither does one booked or moved after its time: the letter about
+ *     that has just told it.
  *   - «birthday»: at 10:00 on the salon's clock on the client's birthday
  *     (29 February in another year: the 28th), once per client and day. The
  *     letter and the notification go at once; the SMS is planned
@@ -117,11 +117,11 @@
  *     the planners above cancel the reminders it had queued;
  *   - when it goes (compose): one queued before it was switched off is
  *     skipped («switched off»), whoever queued it.
- * A changed lead is written into the visits still to come
- * (appointments.reminder_min), which the SMS, the letter and the
- * notification are all planned from: it moves every reminder not sent yet
- * at the next run (the planners compare each queued row's planned time,
- * payload.dueAt, with the one in force).
+ * A changed SMS lead is written into the visits still to come
+ * (appointments.reminder_min), which the SMS and the notification are
+ * planned from; the letter's lead is the business's. Either moves every
+ * reminder not sent yet at the next run (the planners compare each queued
+ * row's planned time, payload.dueAt, with the one in force).
  * A changed hour (birthday, the evening plan) or delay (the
  * invitation) applies to what is planned from then on; rows already queued
  * keep their time. A changed SMS text applies to every SMS not sent yet:
@@ -222,9 +222,9 @@ export async function enqueue(q: Querier, m: NewMessage, now = Date.now()): Prom
 }
 
 /**
- * The reminder's time, by SMS and by e-mail alike: the visit's start less
- * its own lead (appointments.reminder_min: the one the client picked on
- * the booking page, or the business's when it was booked). A new lead on
+ * The SMS reminder's time: the visit's start less its own lead
+ * (appointments.reminder_min: the one the client picked on the booking
+ * page, or the business's when it was booked). A new lead on
  * «Уведомления» is written into the visits still to come
  * (src/lib/admin/notification-store.ts), so their queued reminders move at
  * the next run. A visit booked without the reminder has no reminder_min.
@@ -347,21 +347,28 @@ export async function planReminders(q: Querier, now = Date.now(), only: string |
   return { added, cancelled };
 }
 
+/** The e-mail reminder's time: the business's lead before the visit; `p` is the parameter with its minutes. */
+const emailReminderAt = (p: number) => `(a.starts_at - make_interval(mins => $${p}::int))`;
+
 /**
  * The reminder by e-mail, per business: planned, moved and dropped with
- * the visits exactly as the SMS is, and for the same moment, the visit's
- * own lead before its start (REMINDER_AT; Dim, round 19). A visit with no
- * reminder_min gets none. It goes to the address the visit's confirmation
- * went to, in that letter's language, and only after that letter went: no
- * address learns of a visit it was not told about (as src/lib/booking.ts
- * queueChangeLetter).
+ * the visits exactly as the SMS is, but at the salon's own time for it,
+ * reminder_email_min (12 hours) before the visit, whatever time the client
+ * picked for the SMS (Renat, 23.12.2026). A visit with no reminder_min
+ * («no reminder») gets none, nor does one whose time for it has passed
+ * when it is planned: booked or moved that late, a letter has just told
+ * the client. One planned in time and held up still goes. It goes to the
+ * address the visit's confirmation went to, in that letter's language, and
+ * only after that letter went: no address learns of a visit it was not told
+ * about (as src/lib/booking.ts queueChangeLetter).
  */
 export async function planEmailReminders(q: Querier, now = Date.now(), only: string | null = null): Promise<{ added: number; cancelled: number }> {
   let added = 0;
   let cancelled = 0;
   const w = planWindow(now, only);
   for (const b of await businessesWithNotify(q)) {
-    // the type and its e-mail channel (email_reminder_on); the lead is each visit's own
+    // the type and its e-mail channel (email_reminder_on), and the salon's lead for the letter
+    const lead = b.ns.base.reminder_email_min;
     const on = sends(b.ns, "reminder", "email");
     const gone = await q<{ id: string }>(
       `update notifications n set status = 'cancelled', locked_until = null
@@ -369,17 +376,17 @@ export async function planEmailReminders(q: Querier, now = Date.now(), only: str
         where n.appointment_id = a.id and c.id = a.client_id and a.business_id = $1
           and n.kind = 'reminder_email' and n.status = 'queued'
           and ($3::uuid is null or a.id = $3::uuid)
-          and (not $2::boolean or a.status not in ('booked', 'pending') or a.reminder_min is null or ${PLANNED_AT} is distinct from ${REMINDER_AT}
+          and (not $2::boolean or a.status not in ('booked', 'pending') or a.reminder_min is null or ${PLANNED_AT} is distinct from ${emailReminderAt(4)}
                or ${refusesSql("c", "email", "reminder")})
         returning n.id`,
-      [b.id, on, only],
+      [b.id, on, only, lead],
     );
     cancelled += gone.length;
     if (!on) continue;
     const rows = await q<{ id: string }>(
       `insert into notifications (business_id, appointment_id, client_id, channel, kind, recipient, locale, payload, send_at)
        select a.business_id, a.id, a.client_id, 'email', 'reminder_email', conf.recipient, conf.locale,
-              jsonb_build_object('dueAt', ${REMINDER_AT}), ${REMINDER_AT}
+              jsonb_build_object('startsAt', a.starts_at, 'dueAt', ${emailReminderAt(5)}), ${emailReminderAt(5)}
          from appointments a
          join clients c on c.id = a.client_id
          cross join lateral (select n.recipient, n.locale, n.created_at from notifications n
@@ -388,16 +395,18 @@ export async function planEmailReminders(q: Querier, now = Date.now(), only: str
         where a.business_id = $1 and a.status in ('booked', 'pending') and a.reminder_min is not null
           and ${takesSql("c", "email", "reminder")}
           and a.starts_at > $2
-          and ($3::timestamptz is null or ${REMINDER_AT} < $3)
+          and ($3::timestamptz is null or ${emailReminderAt(5)} < $3)
           and ($4::uuid is null or a.id = $4::uuid)
-          -- booked after its time: the confirmation (queued with the booking) has just told; the test button
+          -- booked or moved after its time: the letter about that has just told; the test button
           -- (only, src/lib/remind-now.ts) sends it anyway, as it is asked to
-          and ($4::uuid is not null or conf.created_at < ${REMINDER_AT})
+          and ($4::uuid is not null or ${emailReminderAt(5)} >= $6::timestamptz)
           and not exists (select 1 from notifications n
                            where n.appointment_id = a.id and n.kind = 'reminder_email'
-                             and n.status <> 'cancelled' and ${PLANNED_AT} = ${REMINDER_AT})
+                             and n.status <> 'cancelled'
+                             -- one letter per time of the visit, whatever the lead was when it went
+                             and ((n.payload->>'startsAt')::timestamptz = a.starts_at or ${PLANNED_AT} = ${emailReminderAt(5)}))
        returning id`,
-      [b.id, w.from, w.to, only],
+      [b.id, w.from, w.to, only, lead, new Date(now)],
     );
     added += rows.length;
   }

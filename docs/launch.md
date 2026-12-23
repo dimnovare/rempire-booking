@@ -323,8 +323,8 @@ without it the report is counts, barbers, starts and row numbers of the file.
   e-mail to the address in its row («Клиент → Email»). The import writes
   that confirmation down as one outbox row, already sent, provider
   `altegio`, dated «Создал → Дата»: the row our letters look for, so the
-  visit gets the e-mail reminder (at the visit's own lead, the same moment
-  as its SMS) and the «moved», «cancelled», no-show and review-request
+  visit gets the e-mail reminder (12 hours before, as Altegio sent it)
+  and the «moved», «cancelled», no-show and review-request
   letters at that address; once the client has come to such a visit, a
   visit the desk books for him later is confirmed there too. Since the
   visit is on the card that owns the phone, the address counts only when
@@ -351,9 +351,9 @@ without it the report is counts, barbers, starts and row numbers of the file.
   letter has no name until a visit took place.
 - **Import and go-live in one evening.** The real import (step 8) and the
   redeploy with `ALLOW_INDEXING=yes` (step 11) go in the same evening, with
-  no imported visit starting within the salon's reminder lead in between
-  (2 hours unless «Уведомления» says otherwise; the e-mail reminder and
-  the SMS go at the same moment): a reminder that comes due before that
+  no imported visit's reminder coming due in between (the letter 12 hours
+  before the visit, the SMS 2, unless «Уведомления» says otherwise): a
+  reminder that comes due before that
   redeploy goes to the shop inbox (e-mail) or into the server log (SMS),
   counts as sent, and is not sent to the client again.
 - The visit's window shows «Импорт из Altegio» in its history. The same

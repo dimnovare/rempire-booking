@@ -114,9 +114,9 @@ describe("nothing stored is today's behaviour", () => {
     expect(OFF_BY_DEFAULT).toEqual(["review_request"]);
     for (const ch of ["email", "push", "sms"] as const) expect(sends(ns, "review_request", ch), ch).toBe(false);
     expect(timing(ns, "reminder", "sms")).toEqual({ kind: "lead", min: 120 });
-    // the letter at the SMS's lead since round 19 (it was 12 hours of its own)
-    expect(timing(ns, "reminder", "email")).toEqual({ kind: "lead", min: 120 });
-    expect(timing(readNotify({ reminder_min: 60, reminder_email_min: 600 }), "reminder", "email")).toEqual({ kind: "lead", min: 60 });
+    // the letter at its own lead, 12 hours, as at Altegio (Renat, 23.12.2026)
+    expect(timing(ns, "reminder", "email")).toEqual({ kind: "lead", min: 720 });
+    expect(timing(readNotify({ reminder_min: 60, reminder_email_min: 600 }), "reminder", "email")).toEqual({ kind: "lead", min: 600 });
     expect(timing(ns, "reminder", "push")).toEqual({ kind: "withSms", min: 120 });
     expect(timing(ns, "birthday", "email")).toEqual({ kind: "at", time: "10:00" });
     expect(timing(ns, "birthday", "sms")).toEqual({ kind: "fallback", time: "10:00", min: 40 });
@@ -585,10 +585,11 @@ describe("what the pages show", () => {
   it("a type's page: its options, its text, and previews made from a made-up visit", async () => {
     const may = notifyMay(await me());
     const d = typeDetail(readNotify({}), may, "reminder");
-    // one lead, the SMS's and the letter's: the page has no field for the letter's own any more
-    expect(d.lead).toMatchObject({ sms: 120 });
-    expect(Object.keys(d.lead ?? {}).sort()).toEqual(["options", "sms"]);
+    // two leads, the SMS's and the letter's, each with what its card offers
+    expect(d.lead).toMatchObject({ sms: 120, email: 720 });
     expect(d.lead?.options).toContain(120);
+    expect(d.lead?.emailOptions).toContain(720);
+    expect(typeDetail(readNotify({ reminder_email_min: 600 }), may, "reminder").lead?.emailOptions).toContain(600);
     expect(d.sms).toMatchObject({ template: null, standard: DEFAULT_SMS.reminder });
     expect(typeDetail(readNotify({}), may, "birthday").at).toMatchObject({ value: "10:00" });
     expect(typeDetail(readNotify({ notifications: { delay: { no_show: 45 } } }), may, "no_show").delay?.options).toContain(45);
@@ -603,11 +604,11 @@ describe("what the pages show", () => {
     const p = previews("reminder", sample, b, ORIGIN);
     expect(Object.keys(p.email)).toEqual(["ru", "et", "en"]);
     expect(p.email.ru?.html).toContain("<html");
-    // the preview greets the made-up client and says how soon, from the salon's lead (round 19)
+    // the preview greets the made-up client and says how soon, from the salon's lead for the letter
     expect(p.email.ru?.html).toContain("Здравствуйте, Demo client!");
-    expect(p.email.ru?.html).toContain("через 2 часа</h1>");
+    expect(p.email.ru?.html).toContain("через 12 часов</h1>");
     expect(p.email.en?.html).toContain("Hello, Demo client!");
-    expect(p.email.et?.html).toContain("2 tunni pärast</h1>");
+    expect(p.email.et?.html).toContain("12 tunni pärast</h1>");
     expect(p.push.en?.body).toMatch(/^Reminder: your visit on 17\.11 at 14:30/);
     expect(previews("visit_new", sample, b, ORIGIN).push.ru).toMatchObject({ title: "Новая запись" });
     expect(previews("own_request", sample, b, ORIGIN).push.ru?.title).toBeTruthy();

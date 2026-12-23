@@ -1204,7 +1204,7 @@ export const et: typeof ru = {
       channel_email: "E-kiri",
       channel_push: "Push",
       reminder_min: "Meeldetuletus (SMS ja e-kiri), minutit enne",
-      reminder_email_min: "E-kirja meeldetuletus, minutit enne (enam ei kasutata)",
+      reminder_email_min: "E-kirja meeldetuletus, minutit enne",
       at: "Saatmise aeg",
       delay: "Viivitus, minutit",
       sms_text: "SMS-i tekst",
@@ -1509,7 +1509,7 @@ export const et: typeof ru = {
     lead: (d: string) => `${d} enne`,
     leadLong: (d: string) => `${d} enne külastust`,
     /** under the reminder's e-mail card: it has no time of its own */
-    emailWithSms: "Kiri läheb samal ajal kui SMS. Kui klient valis broneerides teise meeldetuletuse aja, lähevad mõlemad tema valitud ajal.",
+    emailOwnTime: "Kirja aeg on kõigil sama: broneerides valib klient ainult SMS-i aja. Kes valis «Ära tuleta meelde» või broneeris hiljem, see kirja ei saa.",
     sub: {
       now: "kohe",
       withSms: "koos SMS-iga, kellel teavitused on sees",

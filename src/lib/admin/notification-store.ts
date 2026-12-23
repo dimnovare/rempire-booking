@@ -129,10 +129,10 @@ function auditValue(ns: NotifySettings, type: TypeKey, what: string): unknown {
  * make it or a value is not of its kind (by the field's name); a change
  * that changes nothing writes nothing.
  *
- * A new lead is the business's for new bookings (reminder_min) and is
+ * A new SMS lead is the business's for new bookings (reminder_min) and is
  * written into the visits still to come that had the old one, so their
- * reminders not sent yet (the SMS and the letter) move at the outbox's
- * next run. A visit whose client picked another lead on the booking page
+ * SMS reminders not sent yet move at the outbox's next run (the letter's
+ * lead is the business's, read there for every visit). A visit whose client picked another lead on the booking page
  * (Dim, round 19) keeps it: only a lead equal to the salon's old one is
  * the salon's to change. A visit with no reminder stays without, and so
  * does one whose reminder has gone already or whose new reminder time has
@@ -274,8 +274,8 @@ export async function pushPhones(q: Querier, businessId: string): Promise<number
 
 export type TypeDetail = TypeRow & {
   rights: NotifyMay;
-  /** the reminder's lead (the SMS's and the letter's, one) and what the page offers */
-  lead?: { sms: number; options: number[] };
+  /** the reminder's leads, the SMS's and the letter's, and what the page offers for each */
+  lead?: { sms: number; email: number; options: number[]; emailOptions: number[] };
   at?: { value: string; options: string[] };
   delay?: { value: number; options: number[] };
   mode?: string;
@@ -290,7 +290,8 @@ export function typeDetail(ns: NotifySettings, may: NotifyMay, key: TypeKey): Ty
   const out: TypeDetail = { ...row, rights: may };
   if (key === "reminder") {
     const sms = ns.base.reminder_min;
-    out.lead = { sms, options: optionsWith([...LEAD_OPTIONS], sms) };
+    const email = ns.base.reminder_email_min;
+    out.lead = { sms, email, options: optionsWith([...LEAD_OPTIONS], sms), emailOptions: optionsWith([...LEAD_OPTIONS], email) };
     out.mode = ns.base.client_reminder;
   }
   if ((AT_TYPES as readonly string[]).includes(key)) {
@@ -403,7 +404,7 @@ export function previews(type: TypeKey, s: Sample, business: Pick<Business, "nam
       clientName: "Demo client",
       locale,
       reminder: true,
-      // the salon's own lead: the reminder's title says «через 2 часа» from it
+      // booked with a reminder: the letter's title then says how soon, from the salon's lead for it
       reminderMin: business.settings.reminder_min,
       services: [{ serviceId: "00000000-0000-4000-8000-000000000002", name: { ru: s.service.ru, et: s.service.et, en: s.service.en }, durationMin: s.service.min, priceCents: s.service.cents }],
       location: { name: business.name, address: s.address, phone: s.phone, website: s.website, email: s.email ?? "", instagram: s.instagram ?? "" },

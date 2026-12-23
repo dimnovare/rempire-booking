@@ -1032,27 +1032,26 @@ describe("messages about an imported visit", () => {
     expect(await query("select status, attempts from notifications where provider = 'altegio'")).toEqual([{ status: "sent", attempts: 0 }]);
   });
 
-  it("with an address: the e-mail reminder and the SMS at the visit's lead, the salon's; without one: the SMS only", async () => {
+  it("with an address: the e-mail reminder 12 hours before and the SMS at the salon's lead; without one: the SMS only", async () => {
     await imp(twoClients(), file());
     const { mart, ivan } = await both();
     // an imported visit's lead is the salon's own, the one a client who picks no other gets
     expect(readSettings(demo.business.settings).reminder_min).toBe(120);
     expect(await query("select distinct reminder_min from appointments where source = 'import'")).toEqual([{ reminder_min: 120 }]);
-    // the day before: planned for the same moment as the SMS, nothing due
+    // the day before: planned for midnight, 12 hours before the visit, nothing due
     await runOutbox(query, at(MON, "12:00"), LIVE);
     expect(sentSms).toHaveLength(0);
     expect(sentToConsole).toHaveLength(0);
     expect(await query("select appointment_id, recipient, locale, status, send_at from notifications where kind = 'reminder_email'")).toEqual([
-      { appointment_id: mart.id, recipient: MART_MAIL, locale: "en", status: "queued", send_at: new Date(at(TUE, "10:00")) },
+      { appointment_id: mart.id, recipient: MART_MAIL, locale: "en", status: "queued", send_at: new Date(at(TUE, "00:00")) },
     ]);
-    // the old lead of the letter alone (12 hours) is read by nothing: at midnight nothing goes
+    // 12 hours before 12:00: the letter, to the address Altegio wrote to, in the client's language
     await runOutbox(query, at(TUE, "00:01"), LIVE);
-    expect(sentToConsole).toHaveLength(0);
-    expect(sentSms).toHaveLength(0);
-
-    // 2 hours before 12:00: the letter, to the address Altegio wrote to, in the client's language, and the SMS, as for a visit booked here
-    await runOutbox(query, at(TUE, "10:01"), LIVE);
     expect(sentToConsole.map((l) => l.to)).toEqual([MART_MAIL]);
+    expect(sentSms).toHaveLength(0);
+    // 2 hours before: the SMS, as for a visit booked here
+    await runOutbox(query, at(TUE, "10:01"), LIVE);
+    expect(sentToConsole).toHaveLength(1);
     expect(sentToConsole[0].subject).toContain("05.01");
     expect(sentToConsole[0].html).toContain("https://broneeri.rempire.ee/en/visit/");
     // by name (round 19): the card and its address came together, from Altegio's card, in the run that brought the visit
@@ -1163,8 +1162,8 @@ describe("messages about an imported visit", () => {
     expect(text).not.toContain("@");
   });
 
-  it("booked in Altegio after the reminder's time: no late letter, as for a booking made here", async () => {
-    // the reminder's time is 10:00, two hours before the visits. Altegio booked and confirmed Mart's at 10:30, Ivan's at 09:30
+  it("brought in after the letter's time: no late letter, whenever Altegio booked it, as for a booking made here; the SMS goes", async () => {
+    // the letter's time was midnight, 12 hours before the visits: whoever booked before it had Altegio's own
     const now = at(TUE, "10:40");
     await imp(
       twoClients(),
@@ -1175,9 +1174,8 @@ describe("messages about an imported visit", () => {
       { now },
     );
     await runOutbox(query, at(TUE, "10:45"), LIVE);
-    // Mart's confirmation has just told him; Ivan's was before the reminder's time, so his letter goes, with his SMS
-    expect(await query("select recipient from notifications where kind = 'reminder_email'")).toEqual([{ recipient: "ivan.testov@example.test" }]);
-    expect(sentToConsole.map((l) => l.to)).toEqual(["ivan.testov@example.test"]);
+    expect(await query("select recipient from notifications where kind = 'reminder_email'")).toEqual([]);
+    expect(sentToConsole).toHaveLength(0);
     // the SMS has no such rule: both are planned, as for any visit more than a quarter of an hour away
     expect(await count("notifications", "kind = 'reminder' and channel = 'sms'")).toBe(2);
   });
