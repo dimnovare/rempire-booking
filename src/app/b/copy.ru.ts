@@ -486,6 +486,8 @@ export const ru = {
     sellFor: (sum: string) => `Продать за ${sum}`,
     takeFor: (sum: string) => `Взять себе за ${sum}`,
     sold: "Продано",
+    // under «Продано», after a sale to a client: his own terminal is for haircuts, a product's money is REMPIRE's (Renat and Dim, 23.12.2026)
+    payAt: "Оплату проведите на терминале REMPIRE.",
     taken: "Взято себе",
     priceChanged: (sum: string) => `Цена изменилась: теперь ${sum}. Проверьте и нажмите ещё раз.`,
     today: "Сегодня",
@@ -519,7 +521,10 @@ export const ru = {
     /** the month after «за»: «за ноябрь» */
     monthsFor: ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"],
     owedFor: (m: string) => `К оплате REMPIRE за ${m}`,
-    client: (n: number) => `Продажи клиентам · ${n} шт.`,
+    /** instead of owedFor when his share comes to more than the rent and what he took */
+    owesYou: (m: string) => `REMPIRE должен вам за ${m}`,
+    // under the sum, not in it: the clients paid on REMPIRE's terminal (23.12.2026)
+    client: (n: number) => `Продажи клиентам · ${n} шт., деньги у REMPIRE`,
     // his share, said as his (round 22, board 17); green on purpose: it is in his favour (money/page.tsx)
     commission: (pct: string) => `Ваши ${pct} с продаж`,
     self: (n: number) => `Товары себе · ${n} шт.`,

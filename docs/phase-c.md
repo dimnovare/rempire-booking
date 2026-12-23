@@ -21,7 +21,7 @@ is a setting, not code.
 | Question | Answer |
 |---|---|
 | Start now | **Yes**, on demo data. Only C5's first real invoice waits for Isolta and the accountant |
-| Who takes the client's money | **The barber.** REMPIRE sells him the product at the shop price, and his 17 % comes off the same invoice as a minus line. So no Renat question is needed |
+| Who takes the client's money | **REMPIRE** (Renat and Dim, 23.12.2026): the client pays for a product on REMPIRE's terminal, so REMPIRE has the money already. The sale only takes the barber's 17 % off what he owes: a 20 € product is −3.40 €, a minus line on his invoice. Until then the build had the barber take the money and billed him the price minus 17 % |
 | Purchase prices | **In the shop**, an admin-only field on the variant |
 | Shop side now | **Yes, on a branch**, then merged with Dim's OK on 25.11.2026 (below, «The shop's sales half») |
 | The 17 % basis | **The regular price with VAT** (Renat Q1, 18.11), also after a discount: `gross-list`. Until his answer it was Dim's pick, the price paid without VAT; migration 029 moves a business still on that pick. A switch in «Счета» → «Компания» (net paid, gross paid, list price) |
@@ -107,6 +107,9 @@ Everything below runs on staging with demo barbers, demo companies
   - All amounts are gross (VAT inside), in cents.
   - The 17 % is stored on each sale when it is made, so a later change of
     the basis or the share never rewrites old sales.
+  - «Клиенту» = the client pays on REMPIRE's terminal, so the price is no
+    debt of the barber's: the sale only takes his 17 % off the month
+    (23.12.2026). What he owes = rent + «себе» − the 17 %.
   - «Себе» = the shop's purchase price (without VAT) × 1.24, no
     commission. A product with no purchase price can't be taken «себе».
 - **«Счета» in the admin** (the fifth tab; since 20.11.2026 in Isolta's
@@ -136,8 +139,8 @@ Everything below runs on staging with demo barbers, demo companies
     `export.ts`). «Новый счёт» asks for the receiver and opens his draft:
     the one he has, the month being invoiced, or an empty free invoice
     (`invoices.free`, 015).
-  - **Отчёты → месяц:** per barber: sold, 17 %, self, rent, billed, paid,
-    open. «Собрать черновики», the month's invoices, and two CSVs for the
+  - **Отчёты → месяц:** per barber: rent, self, 17 % off and the total,
+    what he sold to clients beside it (in no sum), billed, paid, open. «Собрать черновики», the month's invoices, and two CSVs for the
     accountant (invoices, lines). It opens on the month before.
   - **Счёт:**
     - A draft's lines save as you type. A line's name is picked from the
@@ -335,16 +338,20 @@ Built as `db/migrations/010_sales_invoices.sql`, after the outline in
 - No hard deletes. A wrong sale is reversed by a minus row, and an issued
   invoice is corrected by a credit invoice.
 
-## Two points for the accountant (before C5 issues a real invoice)
+## Points for the accountant (before C5 issues a real invoice)
 
-- **Who takes the client's money for a product** decides how the 17 % is
-  booked (decisions page). Both cases end in one net invoice; the
-  bookkeeping differs.
-  - **The barber takes it:** REMPIRE sells him the product at the shop
-    price minus 17 %. That is one line with a discount, on REMPIRE's VAT.
-  - **REMPIRE's till takes it:** the 17 % is the barber's own service to
-    REMPIRE. If his company is VAT-registered, it carries his VAT and may
-    need a self-billing agreement.
+- **The 17 % is a minus line on REMPIRE's invoice.** REMPIRE's terminal
+  takes the client's money (23.12.2026), so the 17 % is the barber's own
+  service to REMPIRE. The build nets it on the invoice that bills the rent:
+  one line per sale, «Vahendustasu 17 %: …», with a minus price, at the VAT
+  rate the product was sold at (none when the invoice carries no VAT). To
+  confirm: whether it may be netted there, at which VAT, or whether the
+  barber's company must invoice it (or a self-billing agreement is needed).
+- **A month below zero.** When the shares come to more than the rent and
+  what he took for himself, REMPIRE owes him. Such a draft is made and can be
+  read, but it cannot be issued (`issueInvoice`, `below_zero`): a sale's line
+  taken off it goes on the next invoice. How REMPIRE pays the rest out, and
+  on which document, is open.
 - **VAT per receiver** (decision 13): on a domestic invoice VAT follows the
   issuer. If REMPIRE has two companies, the model already holds both
   (`docs/data-model.md`).
@@ -385,6 +392,6 @@ Check the current Raamatupidamise seadus wording before the move.
 |---|---|
 | Isolta access: issuer, VAT, rents, receivers, layout, last number | C1 real data, C5 |
 | Renat Q1: the 17 % basis | C4 setting |
-| The accountant: the two points above | C5's first real invoice |
+| The accountant: the points above | C5's first real invoice |
 | Dim's OK to push the shop branch, and the API secret pair | C2 live, C3 real stock |
 | Renat's purchase prices in the shop | «for himself» sales |

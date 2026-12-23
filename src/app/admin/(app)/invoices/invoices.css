@@ -115,6 +115,10 @@
 .mv-table tfoot td.mv-inv small { margin: 0; font-weight: 400; }
 .mv-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .mv-table td.mv-act { width: 1%; }
+/* what he sold to clients: beside the sum, in no sum (REMPIRE has that money), so in the muted colour */
+.mv-table :is(td, tfoot td).mv-info { color: var(--iv-mute); font-weight: 400; }
+/* its two words stand one under the other: on one line they push «Сделать» out of the table at 1280 px */
+.mv-table th.mv-info { white-space: normal; }
 /* «Нет счёта»: the pill's shape, dashed, in the warning's colour */
 .inv-st.st-none { border-style: dashed; border-color: color-mix(in srgb, var(--warn) 55%, transparent); color: var(--warn); }
 /* who has no receiver, so no draft: a note under the table */

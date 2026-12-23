@@ -161,7 +161,7 @@ export function Totals({ netCents, vatCents, grossCents }: { netCents: number; v
   );
 }
 
-/** A line's unit, from what the line is: a month of rent, a piece of a product; a typed line has none. */
+/** A line's unit, from what the line is: a month of rent, a piece of a product he took; his share of a client sale (`product`) and a typed line have none. */
 export function unitOf(A: ReturnType<typeof useA>, kind: string): string {
-  return kind === "rent" ? A.inv.units.month : kind === "product" || kind === "self" ? A.inv.units.piece : "";
+  return kind === "rent" ? A.inv.units.month : kind === "self" ? A.inv.units.piece : "";
 }

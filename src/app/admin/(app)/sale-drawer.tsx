@@ -394,6 +394,7 @@ function SaleFields({ form, onClose, onSaved }: { form: SaleForm; onClose: () =>
             <small>{S.share(bpText(bp), euroText(share))}</small>
           </div>
         )}
+        {lines.length > 0 && <p className="adm-meta">{S.payAt}</p>}
         {err && (
           <p className="adm-err" role="alert">
             {err}

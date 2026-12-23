@@ -439,6 +439,7 @@ export const et: Copy = {
     sellFor: (sum: string) => `Müü ${sum} eest`,
     takeFor: (sum: string) => `Võta endale ${sum} eest`,
     sold: "Müüdud",
+    payAt: "Makse võta vastu REMPIRE terminalis.",
     taken: "Võetud endale",
     priceChanged: (sum: string) => `Hind muutus: nüüd ${sum}. Kontrolli ja vajuta uuesti.`,
     today: "Täna",
@@ -469,7 +470,8 @@ export const et: Copy = {
     // the genitive, before «eest»: «novembri eest»
     monthsFor: ["jaanuari", "veebruari", "märtsi", "aprilli", "mai", "juuni", "juuli", "augusti", "septembri", "oktoobri", "novembri", "detsembri"],
     owedFor: (m: string) => `REMPIRE-le tasuda ${m} eest`,
-    client: (n: number) => `Müük klientidele · ${n} tk`,
+    owesYou: (m: string) => `REMPIRE võlgneb sulle ${m} eest`,
+    client: (n: number) => `Müük klientidele · ${n} tk, raha on REMPIRE-l`,
     commission: (pct: string) => `Sinu ${pct} müükidelt`,
     self: (n: number) => `Tooted endale · ${n} tk`,
     rent: "Töökoha üür",

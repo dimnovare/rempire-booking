@@ -39,6 +39,12 @@ test.describe("«Ещё»", () => {
     const line = page.locator(".bx-dl dt.is-ok");
     await expect(line).toHaveText(new RegExp(`^${B.money.commission("PCT").replace("PCT", "[\\d,. /]+%")}$`));
     await expect(page.locator(".bx-dl dd.is-ok")).toBeVisible();
+    // the rows add up to the total: what the clients paid went to REMPIRE's terminal and is under the sum (23.12.2026)
+    const cents = (t: string) => Number(t.replace(/[^\d,−-]/g, "").replace("−", "-").replace(",", ""));
+    const rows = (await page.locator(".bx-dl dd").allInnerTexts()).map(cents);
+    expect(rows).toHaveLength(4);
+    expect(rows[0] + rows[1] + rows[2]).toBe(rows[3]);
+    await expect(page.locator(".bx-owe-more > div").first()).toContainText(B.money.client(0).split(" · ")[0]);
   });
 
   test("Eesti, then Русский again: the whole app follows his login", async ({ page }) => {

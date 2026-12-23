@@ -2103,6 +2103,8 @@ export const ru = {
     sellHint: "клиенту или себе",
     money: "Мои расчёты",
     moneyHint: (month: string, sum: string) => `${month}: ${sum} к оплате`,
+    /** his share of his sales came to more than he owes */
+    moneyBack: (month: string, sum: string) => `${month}: REMPIRE должен вам ${sum}`,
     teamHint: "список, график работы",
     // the tile «Уведомления» (round 22, board 17: the sidebar's name), whose words under it say whom they reach
     notifySalonHint: "письма и SMS клиентам",
@@ -2241,6 +2243,8 @@ export const ru = {
     total: "Итого",
     /** `pct` comes with its sign: «17 %». */
     share: (pct: string, sum: string) => `Барберу ${pct}: ${sum}`,
+    /** under the sum: a product's money is REMPIRE's, not the barber's own terminal's (23.12.2026) */
+    payAt: "Оплату проведите на терминале REMPIRE.",
     saved: (what: string) => `Продажа записана: ${what}`,
     demo: "Магазин не подключён: это демо-товары.",
     test: "Тестовая продажа: в магазин не уходит, склад не меняется.",
@@ -2560,7 +2564,8 @@ export const ru = {
     problem: (who: string) => `${who}: не получилось`,
     noIssuer: "Сначала заполните «Настройки» → «Моя компания»: от неё выставляются счета.",
     autoDrafts: (day: number) => `Черновики за прошлый месяц делаются сами ${day}-го числа.`,
-    cols: { barber: "Барбер", client: "Клиентам", commission: "Комиссия", self: "Себе", rent: "Аренда", owed: "Итого", invoiced: "Выставлено", paid: "Оплачено", open: "Открыто" },
+    // «Продано клиентам» stands after «Итого», outside the sum: the clients paid on REMPIRE's terminal (23.12.2026)
+    cols: { barber: "Барбер", client: "Продано клиентам", commission: "Комиссия", self: "Себе", rent: "Аренда", owed: "Итого", invoiced: "Выставлено", paid: "Оплачено", open: "Открыто" },
     noRows: "В этом месяце нет продаж, аренды и счетов.",
     // round 22 (board 16): «Месяц по барберам», each barber's invoice in his row
     mv: {
@@ -2708,7 +2713,8 @@ export const ru = {
     unitLong: "Цена за единицу",
     unitCol: "Ед.",
     units: { piece: "шт.", month: "мес." },
-    kind: { rent: "аренда", product: "товар", self: "себе", other: "другое" } as Record<string, string>,
+    // `product`: a client sale's line, which is only the barber's share of it (shareLine, src/lib/billing/invoices.ts)
+    kind: { rent: "аренда", product: "комиссия барбера", self: "себе", other: "другое" } as Record<string, string>,
     text: "Название строки",
     qty: "Кол-во",
     unit: "Цена",
@@ -2777,6 +2783,8 @@ export const ru = {
     fail: {
       not_draft: "Счёт уже выставлен.",
       empty: "В счёте нет строк.",
+      // the barber's shares come to more than the rent and what he took: REMPIRE owes him (23.12.2026)
+      nothing_due: "Итог счёта не больше нуля: платить по нему нечего. Уберите строки с минусом: эти продажи войдут в следующий счёт.",
       no_email: "У получателя нет e-mail.",
       no_issuer: "Сначала заполните «Настройки» → «Моя компания».",
       issuer_off: "Эта компания выключена. Выберите в «От кого» другую.",
@@ -2809,7 +2817,10 @@ export const ru = {
       rentMonth: (sum: string) => `аренда места ${sum} в месяц`,
       noReceiver: "получателя счёта нет",
       owedFor: (m: string) => `К оплате REMPIRE за ${m}`,
-      client: (n: number) => `Продажи клиентам · ${n} шт.`,
+      /** instead of owedFor when his share comes to more than the rent and what he took */
+      owesHim: (m: string) => `REMPIRE должен барберу за ${m}`,
+      // under the sum, not in it: the clients paid on REMPIRE's terminal (23.12.2026)
+      client: (n: number) => `Продажи клиентам · ${n} шт., деньги у REMPIRE`,
       commission: (pct: string) => `Минус ${pct} барбера`,
       self: (n: number) => `Товары себе · ${n} шт.`,
       rent: "Аренда места",

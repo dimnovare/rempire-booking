@@ -114,8 +114,8 @@ describe("the statement's fields for the page", () => {
     const oct = await monthStatement(query, biz, demo.staff.valentin, "2026-10");
     expect(oct).toMatchObject({ clientCount: 1, selfCount: 2, selfCents: 2 * 1426, monthInvoice: null, openCents: 0, openMonths: [] });
     expect(oct.unbilledMonths).toEqual([
-      { month: "2026-10", cents: 2490 - 341 + 2 * 1426 },
-      { month: "2026-11", cents: 2490 - 341 },
+      { month: "2026-10", cents: 2 * 1426 - 341 },
+      { month: "2026-11", cents: -341 },
     ]);
     expect(oct.unbilledCents).toBe(oct.unbilledMonths.reduce((n, r) => n + r.cents, 0));
     // a sale and its minus row in no invoice come to nothing: the month is not named

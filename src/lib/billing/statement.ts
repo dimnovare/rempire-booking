@@ -3,9 +3,12 @@
  * barbers with a CSV for the accountant (docs/phase-c.md). Read only; built
  * from product_sales, chair_rents and invoices, so it is never out of step.
  *
- * Signs: what the barber owes REMPIRE is positive. A client sale adds the
- * shop price and takes off his 17 %; a product for himself adds its price;
- * the month's rent adds; a minus row takes its sale back.
+ * Signs: what the barber owes REMPIRE is positive. The month's rent adds,
+ * and a product for himself adds its price. The client pays for a product
+ * on REMPIRE's terminal (Renat and Dim, 23.12.2026), so a client sale only
+ * takes his 17 % off: a 20 € product is −3,40 €. What the clients paid
+ * (clientCents) is shown beside it and is in no sum. A minus row takes its
+ * sale back. Below zero, REMPIRE owes him.
  */
 import type { Business } from "../availability";
 import type { Querier } from "../db";
@@ -15,13 +18,15 @@ import { rentOn } from "./parties";
 
 export type MonthSums = {
   clientCount: number;
+  /** what his clients paid REMPIRE for products: information only, never in owedCents */
   clientCents: number;
+  /** his 17 % of it */
   commissionCents: number;
   /** products he took for himself, by quantity (done ones, as clientCount) */
   selfCount: number;
   selfCents: number;
   rentCents: number;
-  /** clientCents − commissionCents + selfCents + rentCents */
+  /** rentCents + selfCents − commissionCents; below zero REMPIRE owes him */
   owedCents: number;
 };
 
@@ -30,7 +35,7 @@ export type Statement = MonthSums & {
   invoices: Invoice[];
   /** issued and not paid, credits included (a credit for a paid invoice is money back) */
   openCents: number;
-  /** sales of any month that no live invoice holds yet, net of the 17 % */
+  /** sales of any month that no live invoice holds yet: what he took for himself less his 17 % of the clients' */
   unbilledCents: number;
   /**
    * The month's own invoice (a month's invoice, not a credit): a live one
@@ -62,6 +67,9 @@ async function sums(q: Querier, staffId: string, from: Date, to: Date): Promise<
   );
   return { clientCount: r.client_n, clientCents: r.client, commissionCents: r.commission, selfCount: r.self_n, selfCents: r.self };
 }
+
+/** What he owes for a month: the rent and what he took, less his share of the clients' products. */
+const owed = (s: Pick<MonthSums, "selfCents" | "commissionCents">, rentCents: number) => rentCents + s.selfCents - s.commissionCents;
 
 /**
  * Which of a barber's invoices is «the month's»: a month's invoice (not a
@@ -99,7 +107,7 @@ export async function monthStatement(q: Querier, business: Business, staffId: st
   );
   // in no live invoice, by the salon's month the sale was made in
   const unbilled = await q<MonthCents>(
-    `select to_char(p.created_at at time zone $2::text, 'YYYY-MM') as month, coalesce(sum(p.total_cents - p.commission_cents), 0)::int as cents
+    `select to_char(p.created_at at time zone $2::text, 'YYYY-MM') as month, coalesce(sum(case when p.mode = 'self' then p.total_cents else 0 end - p.commission_cents), 0)::int as cents
        from product_sales p
       where p.staff_id = $1 and p.status = 'done'
         and not exists (select 1 from invoice_lines l join invoices i on i.id = l.invoice_id
@@ -111,7 +119,7 @@ export async function monthStatement(q: Querier, business: Business, staffId: st
     month,
     ...s,
     rentCents: rent,
-    owedCents: s.clientCents - s.commissionCents + s.selfCents + rent,
+    owedCents: owed(s, rent),
     invoices,
     openCents: total(open),
     unbilledCents: total(unbilled),
@@ -164,7 +172,7 @@ export async function monthOverview(q: Querier, business: Business, month: strin
       receiverName: st.receiver,
       ...s,
       rentCents: rent,
-      owedCents: s.clientCents - s.commissionCents + s.selfCents + rent,
+      owedCents: owed(s, rent),
       draftCents: i?.draft ?? 0,
       invoicedCents: i?.invoiced ?? 0,
       paidCents: i?.paid ?? 0,
@@ -172,8 +180,9 @@ export async function monthOverview(q: Querier, business: Business, month: strin
       failedSales: byFail.get(st.id) ?? 0,
     };
     // a barber with nothing this month and no company is left out
-    if (!st.active && !row.owedCents && !row.invoicedCents && !row.draftCents) continue;
-    if (!st.receiver && !row.owedCents && !row.invoicedCents && !row.draftCents && !row.failedSales) continue;
+    const nothing = !row.owedCents && !row.clientCents && !row.invoicedCents && !row.draftCents;
+    if (nothing && !st.active) continue;
+    if (nothing && !st.receiver && !row.failedSales) continue;
     rows.push(row);
   }
   return rows;
@@ -238,7 +247,7 @@ export async function monthCsv(q: Querier, business: Business, month: string, wh
     ]);
   }
   const rows: (string | number)[][] = [["Arve nr", "Rida", "Liik", "Kirjeldus", "Kogus", "Hind km-ga", "Allahindlus", "KM %", "Summa km-ta", "Käibemaks", "Kokku"]];
-  const KIND: Record<string, string> = { rent: "üür", product: "toode", self: "enda tarbeks", other: "muu" };
+  const KIND: Record<string, string> = { rent: "üür", product: "vahendustasu", self: "enda tarbeks", other: "muu" };
   for (const i of invoices) {
     const lines = await q<{ position: number; kind: string; text: string; qty: number; unit_cents: number; discount_cents: number; vat_bp: number; net_cents: number; vat_cents: number; gross_cents: number }>(
       "select position, kind, text, qty, unit_cents, discount_cents, vat_bp, net_cents, vat_cents, gross_cents from invoice_lines where invoice_id = $1 and not dropped order by position",

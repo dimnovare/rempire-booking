@@ -409,8 +409,9 @@ gets it → send.
      (`no_bank`, `no_address`); each receiver has a phone (044); «Отправить
      снова» goes to the receiver's current e-mail.
    - **Ours, not theirs:** the lines have no drag handle (they are not
-     reordered) and their discount is a sum, not a per cent (it is the
-     barber's 17 %); «№ товара» is the sold product's barcode, on a sale's
+     reordered) and their discount is a sum, not a per cent (the barber's
+     17 % is not one: since 23.12.2026 it is a line of its own with a minus
+     price); «№ товара» is the sold product's barcode, on a sale's
      line only; the note holds 300 characters (Isolta's 4000).
    - **Not built:** reminders and part payments; attachments; saved
      products and contact groups (decided against, 19.11.2026); our and

@@ -112,7 +112,7 @@ describe("test sales (SHOP_SALES off)", () => {
     const d = await buildDraft(biz, recv.id, OCT, owner);
     if (!d.ok || !d.id) throw new Error("no draft");
     const lines = await invoiceLines(query, d.id);
-    expect(lines.some((l) => l.kind === "product" && l.text === paste.brand + " " + paste.name + " " + paste.variantLabel)).toBe(true);
+    expect(lines.some((l) => l.kind === "product" && l.text.includes(paste.brand + " " + paste.name + " " + paste.variantLabel))).toBe(true);
     const zero = lines.find((l) => l.kind === "self" && l.unitCents === 0)!;
     expect(zero.text).toContain("ostuhind puudub");
   });

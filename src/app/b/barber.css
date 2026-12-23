@@ -287,6 +287,8 @@ html:has(.bx-cal) { overscroll-behavior-y: contain; }
 .bx-sell-q .adm-btn { flex: none; width: auto; padding: 0 14px; }
 .bx-sell-tip { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
 .bx-sell-msg { padding: 10px 12px; border: 1px solid currentColor; border-radius: 8px; }
+/* where the client's money goes: said once, quietly, under «Продано» */
+.bx-sell-pay { display: block; margin-top: 2px; color: var(--mute); font-size: 13px; line-height: 18px; }
 .bx-sell-msg.is-wait { border-color: transparent; background: var(--amber-bg); color: var(--amber); }
 .bx-thumb { flex: none; width: 48px; height: 48px; object-fit: contain; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; }
 .bx-thumb-none { display: grid; place-items: center; background: var(--raise-2); border-color: transparent; color: var(--dim); }

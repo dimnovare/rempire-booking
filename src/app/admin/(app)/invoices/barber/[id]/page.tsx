@@ -2,7 +2,8 @@
  * /admin/invoices/barber/<staffId>?m=2026-10: one barber's month (C4 in the
  * admin; the design board «Расчёт барбера», Dim 26.11.2026). It reads as
  * the barber's own «Мои расчёты» (src/app/b/(app)/money): what he owes
- * REMPIRE for the month and that sum line by line, then where the money
+ * REMPIRE for the month and that sum line by line, then what his clients
+ * paid REMPIRE for products (in no sum, 23.12.2026) and where the money
  * stands (the month's invoice, what is issued and not paid, sales in no
  * invoice and of which months); the month's invoice; his sales day by day,
  * each with «⋯» → «Сторно» for one that was wrong (sales-view.tsx). In the
@@ -83,7 +84,7 @@ async function Loaded({ params, searchParams }: { params: P["params"]; searchPar
   const draftDay = `${next}-${String(business.settings.billing_day).padStart(2, "0")}`;
   const draftComing = !inv && !!receiver && today < draftDay && (st.rentCents > 0 || st.unbilledMonths.length > 0);
   const sub = [receiver?.legalName ?? M.noReceiver, st.rentCents ? M.rentMonth(euroText(st.rentCents)) : ""].filter(Boolean).join(" · ");
-  const minus = (c: number) => (c > 0 ? `−${euroText(c)}` : euroText(-c));
+  const signed = (c: number) => (c < 0 ? `−${euroText(-c)}` : euroText(c));
   const days = salesByDay(sales, tz).map((d) => ({ date: d.date, head: M.day(d.date), sum: M.dayHead(d.count, euroText(d.cents)), rows: d.sales.map((s) => saleRow(A, s)) }));
 
   return (
@@ -121,36 +122,38 @@ async function Loaded({ params, searchParams }: { params: P["params"]; searchPar
         <div className="iv-bm-grid">
           <section className="iv-card iv-bm-owe" aria-labelledby="iv-bm-owe">
             <div className="iv-bm-owe-head">
-              <h2 id="iv-bm-owe">{M.owedFor(forM)}</h2>
-              <p>{euroText(st.owedCents)}</p>
+              <h2 id="iv-bm-owe">{(st.owedCents < 0 ? M.owesHim : M.owedFor)(forM)}</h2>
+              <p>{euroText(Math.abs(st.owedCents))}</p>
             </div>
             <dl className="iv-bm-dl">
-              <dt>{M.client(st.clientCount)}</dt>
-              <dd>{euroText(st.clientCents)}</dd>
-              <dt className="is-ok">{M.commission(rates.map(bpText).join(" / "))}</dt>
-              <dd className="is-ok">{minus(st.commissionCents)}</dd>
-              <dt>{M.self(st.selfCount)}</dt>
-              <dd>{euroText(st.selfCents)}</dd>
               <dt>{M.rent}</dt>
               <dd>{euroText(st.rentCents)}</dd>
+              <dt>{M.self(st.selfCount)}</dt>
+              <dd>{signed(st.selfCents)}</dd>
+              <dt className="is-ok">{M.commission(rates.map(bpText).join(" / "))}</dt>
+              <dd className="is-ok">{signed(0 - st.commissionCents)}</dd>
               <dt className="tot">{M.total}</dt>
-              <dd className="tot">{euroText(st.owedCents)}</dd>
+              <dd className="tot">{signed(st.owedCents)}</dd>
             </dl>
-            {/* where that money stands: the month's invoice, then the barber's whole account */}
+            {/* not in the sum: what the clients paid REMPIRE; where the sum stands: the month's invoice, then the barber's whole account */}
             <dl className="iv-bm-where">
+              <div>
+                <dt>{M.client(st.clientCount)}</dt>
+                <dd>{signed(st.clientCents)}</dd>
+              </div>
               {inv && LIVE.has(inv.status) && (
                 <div>
                   <dt>{M.inInvoice(forM, A.inv.status[invStatus] ?? invStatus)}</dt>
-                  <dd>{euroText(inv.grossCents)}</dd>
+                  <dd>{signed(inv.grossCents)}</dd>
                 </div>
               )}
               <div>
                 <dt>{M.open(monthWords(st.openMonths.map((r) => r.month), M.months, year))}</dt>
-                <dd>{euroText(st.openCents)}</dd>
+                <dd>{signed(st.openCents)}</dd>
               </div>
               <div>
                 <dt>{M.unbilled(monthWords(st.unbilledMonths.map((r) => r.month), M.months, year))}</dt>
-                <dd>{euroText(st.unbilledCents)}</dd>
+                <dd>{signed(st.unbilledCents)}</dd>
               </div>
             </dl>
           </section>

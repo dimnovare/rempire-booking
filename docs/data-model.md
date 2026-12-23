@@ -202,7 +202,7 @@ and `reverses_id` (a minus row); `invoices` has `kind`
 | `invoice_receivers` | `kind` (`person`/`fie`/`ou`), `legal_name`, `reg_code`, `vat_number`, `address`, `email`, `phone`, `staff_id`, `vat_mode`, `terms_days`, `active` | The CRUD from decision 7. `phone` (044; round 15) as Isolta's contacts have one; never printed on the invoice. |
 | `chair_rents` | `staff_id`, `receiver_id`, `amount_cents`, `period` (`month`/`week`), `valid_from`, `valid_to` | **[open]** Renat Q3. |
 | `invoices` | `issuer_id`, `receiver_id`, `number` unique per issuer, `issued_on`, `due_on`, `period_from`, `period_to`, `status`, `net_cents`, `vat_cents`, `gross_cents`, `pdf_key`, `sent_at`, `paid_at`, `credit_of`, `note` | Never edited once issued; a correction is a credit invoice, refused like an invoice while the issuer has no IBAN or address. `note` is «Заметка к счёту», the staff's own words, never printed: up to 4000 characters as Isolta's (045; round 15, was 300), also what the Isolta import keeps of its free text. The issuer's printed foot text (`invoice_issuers.note`) stays at 300. |
-| `invoice_lines` | `invoice_id`, `position`, `kind` (`rent`/`product`/`commission`/`other`), `text`, `qty`, `unit_cents`, `vat_bp`, `net_cents`, `vat_cents`, `sale_id` | |
+| `invoice_lines` | `invoice_id`, `position`, `kind` (`rent`/`product`/`self`/`other`), `text`, `qty`, `unit_cents`, `discount_cents`, `vat_bp`, `net_cents`, `vat_cents`, `sale_id` | `product` is a client sale: only the barber's share of it, as a minus price (23.12.2026). `self` is a product he took, at the purchase price. |
 | `invoice_counters` | PK (`issuer_id`, `year`), `last` | The shop's `141_invoices.sql` pattern. One `insert … on conflict do update … returning` hands out the next number with no gaps or twins. |
 
 ### Two invoice points to clear before building
@@ -214,13 +214,15 @@ and `reverses_id` (a minus row); `invoices` has `kind`
   - The model keeps both: `vat_number` on the issuer, `vat_mode` on the
     receiver.
   - Renat Q1 and his accountant settle it.
-- **Netting the 17 %.** The commission is money REMPIRE owes the barber.
-  - Putting it on REMPIRE's invoice as a minus line nets the two.
+- **Netting the 17 %.** The commission is money REMPIRE owes the barber:
+  the client pays for the product on REMPIRE's terminal (23.12.2026).
+  - Built so: it is a minus line on REMPIRE's invoice, which nets the two. A
+    client sale bills nothing else.
   - If a barber's company is VAT-registered, the commission is their sale to
     REMPIRE, with their VAT. That may need its own document, such as
     self-billing.
-  - Ask the accountant before building the netting. Renat Q4 shows how
-    Isolta does it today.
+  - The accountant has still to confirm it (`docs/phase-c.md`, «Points for
+    the accountant»), and how a month below zero is paid out.
 
 ## Altegio import
 

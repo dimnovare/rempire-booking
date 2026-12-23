@@ -11,8 +11,10 @@
  *   net-paid    the price paid, VAT taken out (the recommended start);
  *   gross-paid  the price paid, VAT inside;
  *   gross-list  the shop's price, VAT inside, whatever was paid.
- * A barber taking a product for himself pays the purchase price and earns
- * nothing on it.
+ * A client pays for a product on REMPIRE's terminal, so the 17 % is all a
+ * client sale changes in what the barber owes (statement.ts). A barber
+ * taking a product for himself pays the purchase price and earns nothing
+ * on it.
  */
 
 export type Basis = "net-paid" | "gross-paid" | "gross-list";

@@ -421,6 +421,7 @@ test.describe("the frame", () => {
       await expect(drawer.locator(".dw-total b")).toHaveText("49,80 €");
       // the barber's 17 % of the regular price with VAT (Renat, 18.11)
       await expect(drawer.locator(".dw-total small")).toHaveText(S.share("17 %", "8,47 €"));
+      await expect(drawer.getByText(S.payAt, { exact: true })).toBeVisible();
 
       // the client: found by his name, or left empty
       await drawer.getByPlaceholder(A.visit.searchHint).fill("Demo client 2");

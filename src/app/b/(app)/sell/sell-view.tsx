@@ -12,6 +12,9 @@
  * whole sale, and the one button sells all of it; «Отменить» takes it all
  * back. Scanning, the search and the photo stay on screen for the next one.
  *
+ * Under «Продано» of a sale to a client one quiet line says where its money
+ * goes: REMPIRE's terminal, not his own (Renat and Dim, 23.12.2026).
+ *
  * A sale never goes twice and is never lost on a bad connection: its `ref`
  * is made here first and kept on this phone until the server has it, and
  * the server treats the same ref as the same sale. A sale that could not be
@@ -35,7 +38,7 @@ type Pending = { ref: string; mode: Mode; lines: PendingLine[]; totalCents: numb
 /** A product in the sale being made, and how many. */
 type Line = { p: SellProduct; qty: number };
 type Look = "idle" | "looking" | "photo" | "shop_down" | "empty" | "photo_none" | "not_found" | "photo_pick";
-type Msg = { kind: "ok" | "bad" | "wait"; text: string };
+type Msg = { kind: "ok" | "bad" | "wait"; text: string; /** a sale to a client: where its money goes */ pay?: boolean };
 
 const keyOf = (staffId: string) => `rempire.sell.pending.${staffId}`;
 /** How often the undo buttons look at the clock: one goes within seconds of its end. */
@@ -272,13 +275,13 @@ export function SellView({
     // one product as before: «Продано: Matte Paste × 2»; several: «Продано: 3 товара · 71,70 €»
     const what = sold.length === 1 ? lineText({ name: sold[0].p.title, qty: sold[0].qty }) : `${S.items(count)} · ${euroText(total)}`;
     if (r === "ok") {
-      setMsg({ kind: "ok", text: `${mode === "client" ? S.sold : S.taken}: ${what}` });
+      setMsg({ kind: "ok", text: `${mode === "client" ? S.sold : S.taken}: ${what}`, pay: mode === "client" });
       setLines([]);
       return;
     }
     if (r === "keep") {
       // not an error: it is kept here and goes by itself
-      setMsg({ kind: "wait", text: `${what}: ${S.waiting}` });
+      setMsg({ kind: "wait", text: `${what}: ${S.waiting}`, pay: mode === "client" });
       setLines([]);
       return;
     }
@@ -325,6 +328,7 @@ export function SellView({
       {msg && (
         <p className={msg.kind === "ok" ? "adm-ok bx-sell-msg" : msg.kind === "wait" ? "bx-sell-msg is-wait" : "adm-err bx-sell-msg"} role="status">
           {msg.text}
+          {msg.pay && <span className="bx-sell-pay">{S.payAt}</span>}
         </p>
       )}
 

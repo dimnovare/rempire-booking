@@ -22,6 +22,7 @@ import {
   openDraft,
   planInvoiceDrafts,
   setPaid,
+  shareLine,
   shiftMonth,
   updateDraftLine,
 } from "@/lib/billing/invoices";
@@ -356,7 +357,7 @@ describe("receivers, issuer, rent (C1)", () => {
 });
 
 describe("invoices (C5)", () => {
-  it("drafts rent and unbilled sales with the 17 % as the discount", async () => {
+  it("drafts the rent, what he took, and a client sale only as his 17 % off", async () => {
     await sell("valentin", paste, "client", 2, at("2026-10-10", "12:00"));
     await sell("valentin", paste, "self", 1, at("2026-10-11", "12:00"));
     // November's sale is not October's
@@ -368,11 +369,12 @@ describe("invoices (C5)", () => {
     const lines = await invoiceLines(query, d.id);
     expect(lines.map((l) => [l.kind, l.qty, l.unitCents, l.discountCents, l.grossCents])).toEqual([
       ["rent", 1, 40000, 0, 40000],
-      ["product", 2, 2490, 683, 4297],
+      ["product", 1, -683, 0, -683],
       ["self", 1, 1426, 0, 1426],
     ]);
+    expect(lines[1].text).toBe(`Vahendustasu 17 %: ${paste.brand} ${paste.name} ${paste.variantLabel}, 2 × 24,90 € / Commission`);
     const inv = (await invoiceById(query, biz.id, d.id))!;
-    expect(inv).toMatchObject({ status: "draft", number: null, grossCents: 45723 });
+    expect(inv).toMatchObject({ status: "draft", number: null, grossCents: 40000 - 683 + 1426 });
     // one live draft per receiver and month
     expect(await buildDraft(biz, recv.id, OCT, owner)).toEqual({ ok: true, id: null, reason: "exists" });
   });
@@ -385,7 +387,7 @@ describe("invoices (C5)", () => {
     const lines = await invoiceLines(query, d.id);
     expect(lines.every((l) => l.vatBp === 0 && l.vatCents === 0)).toBe(true);
     // the same total, all of it net
-    expect(lines.find((l) => l.kind === "product")).toMatchObject({ grossCents: 2149, netCents: 2149 });
+    expect(lines.find((l) => l.kind === "product")).toMatchObject({ grossCents: -341, netCents: -341 });
   });
   it("edits, adds and drops draft lines, then issues with the next number and queues the letter", async () => {
     await sell("valentin", paste, "client", 1, at("2026-10-10", "12:00"));
@@ -503,13 +505,119 @@ describe("invoices (C5)", () => {
   });
 });
 
+/** Renat and Dim, 23.12.2026: the client pays on REMPIRE's terminal, so a client sale only takes the barber's share off. */
+describe("a product sold on REMPIRE's terminal", () => {
+  /** A done sale of a product at `price`, the share as Renat's own setting counts it (17 % of the price with VAT). */
+  const sold = async (staff: string, price: number, day: string, qty = 1) => {
+    const [r] = await query<{ id: string }>(
+      `insert into product_sales (business_id, ref, staff_id, mode, shop_product_id, shop_variant, name, qty, unit_cents, list_cents, vat_bp, commission_bp, commission_basis, commission_cents, total_cents, sync_status, created_at)
+       values ($1, $2, $3, 'client', 'demo-x', 'one', 'Demo Pomade', $4, $5, $5, 2400, 1700, 'gross-list', $6, $7, 'test', $8) returning id`,
+      [biz.id, newRef(), demo.staff[staff], qty, price, Math.round(qty * price * 0.17), qty * price, new Date(at(day, "12:00"))],
+    );
+    return r.id;
+  };
+  const draftFor = async (staff: string, month = OCT) => {
+    const recv = (await receiverForStaff(query, demo.staff[staff]))!;
+    const d = await buildDraft(biz, recv.id, month, owner);
+    if (!d.ok || !d.id) throw new Error("no draft");
+    return d.id;
+  };
+
+  it("a 20 € product takes 3,40 € off, and never adds 16,60 €", async () => {
+    await sold("valentin", 2000, "2026-10-10");
+    const st = await monthStatement(query, biz, demo.staff.valentin, OCT);
+    expect(st).toMatchObject({ clientCents: 2000, commissionCents: 340, selfCents: 0, rentCents: 40000, owedCents: 40000 - 340, unbilledCents: -340 });
+    const id = await draftFor("valentin");
+    const [, line] = await invoiceLines(query, id);
+    expect(line).toMatchObject({ kind: "product", text: "Vahendustasu 17 %: Demo Pomade, 1 × 20,00 € / Commission", qty: 1, unitCents: -340, discountCents: 0, vatBp: 2400, grossCents: -340, netCents: -274, vatCents: -66 });
+    expect((await invoiceById(query, biz.id, id))!.grossCents).toBe(39660);
+  });
+
+  it("a mixed month: the rent, plus what he took, less his share; the statement, the overview and the invoice agree", async () => {
+    await sold("valentin", 2000, "2026-10-10");
+    await sold("valentin", 3000, "2026-10-12", 2);
+    await sell("valentin", paste, "self", 1, at("2026-10-11", "12:00"));
+    const want = 40000 + 1426 - 340 - 1020;
+    expect(await monthStatement(query, biz, demo.staff.valentin, OCT)).toMatchObject({ clientCount: 3, clientCents: 8000, commissionCents: 1360, owedCents: want, unbilledCents: 1426 - 1360 });
+    expect((await monthOverview(query, biz, OCT)).find((r) => r.staffId === demo.staff.valentin)).toMatchObject({ clientCents: 8000, commissionCents: 1360, selfCents: 1426, rentCents: 40000, owedCents: want });
+    const id = await draftFor("valentin");
+    expect((await invoiceById(query, biz.id, id))!.grossCents).toBe(want);
+    expect(await issueInvoice(biz, id, owner, at("2026-11-01", "10:00"))).toMatchObject({ ok: true });
+    // all of it is on the invoice now, and that is what he pays
+    expect(await monthStatement(query, biz, demo.staff.valentin, OCT)).toMatchObject({ owedCents: want, unbilledCents: 0, openCents: want });
+    // the credit note mirrors it, his share included, and the sales are free again
+    const c = await creditInvoice(biz, id, owner, at("2026-11-02", "10:00"));
+    if (!c.ok) throw new Error(c.code);
+    expect((await invoiceById(query, biz.id, c.id))!.grossCents).toBe(-want);
+    expect((await invoiceLines(query, c.id)).filter((l) => l.kind === "product").map((l) => [l.qty, l.unitCents, l.grossCents])).toEqual([
+      [-1, -340, 340],
+      [-1, -1020, 1020],
+    ]);
+    expect((await monthStatement(query, biz, demo.staff.valentin, OCT)).unbilledCents).toBe(1426 - 1360);
+  });
+
+  it("«Сторно» gives his share back on the next invoice", async () => {
+    const sale = await sold("valentin", 2000, "2026-10-10");
+    const oct = await draftFor("valentin");
+    expect(await issueInvoice(biz, oct, owner, at("2026-11-01", "10:00"))).toMatchObject({ ok: true });
+    const minus = await reverseSale(biz, sale, owner);
+    if (!minus.ok) throw new Error(minus.code);
+    await query("update product_sales set created_at = $2 where id = $1", [minus.id, new Date(at("2026-11-03", "10:00"))]);
+    expect(await monthStatement(query, biz, demo.staff.valentin, "2026-11")).toMatchObject({ clientCents: -2000, commissionCents: -340, owedCents: 40000 + 340, unbilledCents: 340 });
+    const nov = await draftFor("valentin", "2026-11");
+    expect((await invoiceLines(query, nov))[1]).toMatchObject({ kind: "product", text: "Vahendustasu 17 %: Demo Pomade, 1 × 20,00 € (tagastus) / Commission (return)", qty: -1, unitCents: -340, grossCents: 340 });
+    expect((await invoiceById(query, biz.id, nov))!.grossCents).toBe(40340);
+  });
+
+  it("a month below zero: the draft is made, it can't be issued, and a share taken off goes on the next invoice", async () => {
+    // 100 € of rent, 17 % of 1 000 € sold: REMPIRE owes him 70 €
+    await setRent(biz, demo.staff.valentin, 10000, "2026-10-01", owner);
+    await sold("valentin", 50000, "2026-10-10");
+    await sold("valentin", 50000, "2026-10-11");
+    expect(await monthStatement(query, biz, demo.staff.valentin, OCT)).toMatchObject({ owedCents: -7000, unbilledCents: -17000 });
+    const id = await draftFor("valentin");
+    expect((await invoiceById(query, biz.id, id))!.grossCents).toBe(-7000);
+    expect(await issueInvoice(biz, id, owner, at("2026-11-01", "10:00"))).toEqual({ ok: false, code: "nothing_due" });
+    // no number was taken, no letter went
+    expect(await query("select 1 from invoice_counters where last > 0")).toEqual([]);
+    expect(await query("select 1 from notifications where kind = 'invoice'")).toEqual([]);
+    expect(await invoiceById(query, biz.id, id)).toMatchObject({ status: "draft", number: null });
+    // one share off: 15 € to pay, and it goes out
+    const [, first] = await invoiceLines(query, id);
+    expect(await dropDraftLine(biz, first.id, owner)).toEqual({ ok: true });
+    expect(await issueInvoice(biz, id, owner, at("2026-11-01", "10:05"))).toMatchObject({ ok: true });
+    expect((await invoiceById(query, biz.id, id))!.grossCents).toBe(1500);
+    // the one taken off is on November's
+    const nov = await draftFor("valentin", "2026-11");
+    expect((await invoiceLines(query, nov)).map((l) => [l.kind, l.grossCents])).toEqual([
+      ["rent", 10000],
+      ["product", -8500],
+    ]);
+  });
+
+  it("exactly zero is nothing to pay either", async () => {
+    await setRent(biz, demo.staff.valentin, 340, "2026-10-01", owner);
+    await sold("valentin", 2000, "2026-10-10");
+    expect(await issueInvoice(biz, await draftFor("valentin"), owner, at("2026-11-01", "10:00"))).toEqual({ ok: false, code: "nothing_due" });
+  });
+
+  it("a long product name is cut, never its price", async () => {
+    const l = shareLine({ name: "N".repeat(300), qty: 2, unitCents: 2490, listCents: 2990, basis: "gross-list", bp: 1700, shareCents: 1017 });
+    expect(l.text.length).toBeLessThanOrEqual(190);
+    expect(l.text).toMatch(/^Vahendustasu 17 %: N+, 2 × 29,90 € \/ Commission$/);
+    // on the price paid, that price
+    expect(shareLine({ name: "Demo", qty: 1, unitCents: 2490, listCents: 2990, basis: "gross-paid", bp: 1250, shareCents: 311 }).text).toBe("Vahendustasu 12,5 %: Demo, 1 × 24,90 € / Commission");
+  });
+});
+
 describe("statement and overview (C4, C6)", () => {
   it("sums a barber's month and what is not billed yet", async () => {
     await sell("valentin", paste, "client", 2, at("2026-10-10", "12:00"));
     await sell("valentin", paste, "self", 1, at("2026-10-11", "12:00"));
     const st = await monthStatement(query, biz, demo.staff.valentin, OCT);
-    expect(st).toMatchObject({ clientCount: 2, clientCents: 4980, commissionCents: 683, selfCents: 1426, rentCents: 40000, owedCents: 4980 - 683 + 1426 + 40000, openCents: 0 });
-    expect(st.unbilledCents).toBe(4980 - 683 + 1426);
+    expect(st).toMatchObject({ clientCount: 2, clientCents: 4980, commissionCents: 683, selfCents: 1426, rentCents: 40000, owedCents: 40000 + 1426 - 683, openCents: 0 });
+    // what the clients paid is REMPIRE's already: in no sum
+    expect(st.unbilledCents).toBe(1426 - 683);
   });
   it("shows Renat's month and exports the accountant's CSV", async () => {
     await sell("valentin", paste, "client", 1, at("2026-10-10", "12:00"));
@@ -518,16 +626,18 @@ describe("statement and overview (C4, C6)", () => {
     await issueInvoice(biz, val.id, owner, at("2026-10-31", "18:00"));
     const rows = await monthOverview(query, biz, OCT);
     const v = rows.find((r) => r.staffId === demo.staff.valentin)!;
-    expect(v).toMatchObject({ clientCents: 2490, commissionCents: 341, rentCents: 40000, invoicedCents: 42149, paidCents: 0, openCents: 42149 });
+    expect(v).toMatchObject({ clientCents: 2490, commissionCents: 341, rentCents: 40000, owedCents: 39659, invoicedCents: 39659, paidCents: 0, openCents: 39659 });
     expect(rows.find((r) => r.staffId === demo.staff.jevgeni)).toMatchObject({ draftCents: 40000, invoicedCents: 0 });
     const csv = await monthCsv(query, biz, OCT);
     const lines = csv.replace(/^﻿/, "").trim().split("\r\n");
     expect(lines[0].split(";")[0]).toBe("Arve nr");
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain("DEMO-2026-0001;arve;31.10.2026");
-    expect(lines[1]).toContain("421,49");
+    expect(lines[1]).toContain("396,59");
     const csvLines = await monthCsv(query, biz, OCT, "lines");
     expect(csvLines.trim().split("\r\n")).toHaveLength(3);
+    // his share: its own kind, a minus price and no discount
+    expect(csvLines.trim().split("\r\n")[2]).toMatch(/;vahendustasu;Vahendustasu 17 %: .+;1;-3,41;0,00;24;-2,75;-0,66;-3,41$/);
     expect(monthRange("2026-02")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
   });

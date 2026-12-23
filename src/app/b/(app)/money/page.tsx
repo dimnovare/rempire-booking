@@ -1,8 +1,10 @@
 /**
  * /b/money?m=2026-11 «Мои расчёты» (Phase C, C4; the design board «Мои
  * расчёты», 25.11): the barber's own month. One big «К оплате REMPIRE» and
- * the sum line by line (sales, his 17 %, products for himself, the rent),
- * REMPIRE's invoices to him with the reference number to pay each with,
+ * the sum line by line (the rent, products for himself, his 17 % off). What
+ * the clients paid is under it as information: that money went to REMPIRE's
+ * terminal and is in no sum (23.12.2026). A month below zero says «REMPIRE
+ * должен вам». Then REMPIRE's invoices to him with the reference number to pay each with,
  * and his sales day by day. He sees only his own (requireStaff).
  * Without `m` it is this month, still running.
  */
@@ -43,6 +45,8 @@ const dmy = (iso: string | null) => {
   const x = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
   return x ? `${x[3]}.${x[2]}.${x[1]}` : "";
 };
+/** An amount that may be below zero, with the page's own minus. */
+const signed = (cents: number) => (cents < 0 ? `−${euroText(-cents)}` : euroText(cents));
 const monthIx = (m: string) => Number(m.slice(5, 7)) - 1;
 /** «2026 0112 7»: the bank's reference number in groups, easier to read; copied without the spaces. */
 const grouped = (ref: string) => ref.replace(/(\d{4})(?=\d)/g, "$1 ");
@@ -108,29 +112,31 @@ async function Money({ searchParams }: { searchParams: PageProps<"/b/money">["se
       </nav>
 
       <section className="adm-card">
-        <span className="bx-owe-l">{M.owedFor(M.monthsFor[monthIx(m)])}</span>
-        <p className="bx-owe-n">{euroText(st.owedCents)}</p>
+        <span className="bx-owe-l">{(st.owedCents < 0 ? M.owesYou : M.owedFor)(M.monthsFor[monthIx(m)])}</span>
+        <p className="bx-owe-n">{euroText(Math.abs(st.owedCents))}</p>
         <dl className="bx-dl">
-          <dt>{M.client(st.clientCount)}</dt>
-          <dd>{euroText(st.clientCents)}</dd>
-          {/* «Ваши 17 % с продаж» in green on purpose: it is in his favour (round 22, board 17) */}
-          <dt className="is-ok">{M.commission(pct)}</dt>
-          <dd className="is-ok">{st.commissionCents ? `−${euroText(st.commissionCents)}` : euroText(0)}</dd>
-          <dt>{M.self(selfCount)}</dt>
-          <dd>{euroText(st.selfCents)}</dd>
           <dt>{M.rent}</dt>
           <dd>{euroText(st.rentCents)}</dd>
+          <dt>{M.self(selfCount)}</dt>
+          <dd>{signed(st.selfCents)}</dd>
+          {/* «Ваши 17 % с продаж» in green on purpose: it is in his favour (round 22, board 17) */}
+          <dt className="is-ok">{M.commission(pct)}</dt>
+          <dd className="is-ok">{signed(0 - st.commissionCents)}</dd>
           <dt className="tot">{M.owed}</dt>
-          <dd className="tot">{euroText(st.owedCents)}</dd>
+          <dd className="tot">{signed(st.owedCents)}</dd>
         </dl>
         <div className="bx-owe-more">
           <div>
+            <span>{M.client(st.clientCount)}</span>
+            <span>{signed(st.clientCents)}</span>
+          </div>
+          <div>
             <span>{M.open}</span>
-            <span>{euroText(st.openCents)}</span>
+            <span>{signed(st.openCents)}</span>
           </div>
           <div>
             <span>{M.unbilled}</span>
-            <span>{euroText(st.unbilledCents)}</span>
+            <span>{signed(st.unbilledCents)}</span>
           </div>
         </div>
       </section>

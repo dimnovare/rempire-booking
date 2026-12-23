@@ -79,7 +79,7 @@ async function Loaded() {
   let money = month;
   if (user.staffId && rows.mine.includes("money")) {
     const st = await monthStatement(query, business, user.staffId, todayIn(business.timezone).slice(0, 7));
-    money = M.moneyHint(month, euroText(st.owedCents));
+    money = (st.owedCents < 0 ? M.moneyBack : M.moneyHint)(month, euroText(Math.abs(st.owedCents)));
   }
   const mineWords: Record<MineRow, [string, string]> = { time: [M.time, M.timeHint], sell: [M.sell, M.sellHint], money: [M.money, money] };
   /** A section's tile: its icon, its name, a few words under it. */

@@ -589,6 +589,8 @@ test.describe("today's sales", () => {
     await page.locator(".bx-sell-find .bx-row", { hasText: "Pocket Comb" }).click();
     await page.getByRole("button", { name: new RegExp(`^${B.sell.sellFor("").trim()}`) }).click();
     await expect(page.locator(".bx-sell-msg")).toContainText(B.sell.sold);
+    // where the client pays for it: REMPIRE's terminal, not the barber's own (23.12.2026)
+    await expect(page.locator(".bx-sell-msg .bx-sell-pay")).toHaveText(B.sell.payAt);
     const row = page.locator(".bx-sale", { hasText: "Pocket Comb × 1" }).first();
     await expect(row.locator("small").first()).toHaveText(new RegExp(`^\\d\\d:\\d\\d · ${B.money.mode.client}`));
     await expect(page.locator(".bx-sell-foot > span").first()).toHaveText(new RegExp(`^\\d+ [а-я]+ · \\d+,\\d\\d €$`));

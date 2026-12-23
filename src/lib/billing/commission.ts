@@ -200,13 +200,13 @@ export async function setCommission(business: Business, staffId: string, bp: num
       const cents = commissionFor({ qty: s.qty, unitCents: s.unit_cents, listCents: s.list_cents, vatBp: s.vat_bp, basis, bp: rate });
       if (rate === s.commission_bp && cents === s.commission_cents) continue;
       await tx("update product_sales set commission_bp = $2, commission_basis = $3, commission_cents = $4 where id = $1", [s.id, rate, basis, cents]);
-      changes.push({ saleId: s.id, before: s.commission_cents, after: cents });
+      changes.push({ saleId: s.id, before: s.commission_cents, after: cents, bpBefore: s.commission_bp, bpAfter: rate });
       recounted++;
       // its minus row is the exact mirror of it
       const minus = await tx<{ id: string; commission_cents: number }>("select id, commission_cents from product_sales where reverses_id = $1 for update", [s.id]);
       for (const m of minus) {
         await tx("update product_sales set commission_bp = $2, commission_basis = $3, commission_cents = $4 where id = $1", [m.id, rate, basis, -cents]);
-        changes.push({ saleId: m.id, before: m.commission_cents, after: -cents });
+        changes.push({ saleId: m.id, before: m.commission_cents, after: -cents, bpBefore: s.commission_bp, bpAfter: rate });
       }
     }
     await followSaleShares(tx, changes, actor, { staffId, validFrom });

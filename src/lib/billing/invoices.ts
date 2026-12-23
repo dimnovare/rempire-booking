@@ -5,8 +5,9 @@
  *   draft      made on the billing day for the month before (planInvoiceDrafts,
  *              from the cron), or by Renat's «Собрать черновики». One per
  *              receiver and month: the chair rent, every sale not billed yet
- *              (a client sale with the 17 % as its discount, a product taken
- *              for himself at the purchase price, Renat's minus rows).
+ *              (a client sale only as his 17 % taken off: the client paid
+ *              on REMPIRE's terminal, 23.12.2026; a product taken for
+ *              himself at the purchase price; Renat's minus rows).
  *              Renat changes, adds or takes off lines. It starts on the
  *              receiver's company, else the default one; «От кого» moves
  *              it to another (changeDraftIssuer, round 20).
@@ -14,7 +15,8 @@
  *              invoice_counters in the same transaction (no gaps, no twins),
  *              both parties frozen as printed, the PDF letter queued in the
  *              outbox. Never edited again. Refused, as Isolta refuses to
- *              send, while the issuer has no IBAN or no address.
+ *              send, while the issuer has no IBAN or no address, and while
+ *              its total is not above zero (nothing_due).
  *   paid       «Оплачен» when the money is in.
  *   credited   a credit invoice (its own number, every line negated) took it
  *              back. Its sales and its month are free again for a new draft.
@@ -32,7 +34,7 @@
  */
 import { getBusinessById, type Business } from "../availability";
 import { query, withTx, type Querier } from "../db";
-import { lineAmounts } from "../money";
+import { amountText, bpText, isBasis, lineAmounts } from "../money";
 import { addDays, localParts, startOfDay, todayIn, zonedToUtc } from "../tz";
 import { TEST_NUMBER_PREFIX, testRun } from "../test-run";
 import { counterYear, formatNumber, issuerById, listReceivers, receiverById, rentOn, type Issuer, type Receiver } from "./parties";
@@ -40,6 +42,7 @@ import { counterYear, formatNumber, issuerById, listReceivers, receiverById, ren
 type Env = Record<string, string | undefined>;
 
 export type InvoiceStatus = "draft" | "issued" | "paid" | "credited" | "discarded";
+/** `product`: a client sale, which bills only the barber's share of it, as a minus (shareLine); `self`: a product he took. */
 export type LineKind = "rent" | "product" | "self" | "other";
 
 export type Party = { name: string; regCode: string; vatNumber: string; address: string; email: string; phone?: string; iban?: string; bankName?: string; note?: string };
@@ -293,6 +296,24 @@ const SELF_TEXT = (name: string) => `${name} (enda tarbeks / for own use)`.slice
 /** the test run: the shop had no purchase price, so the line is 0 € and says so */
 const SELF_NO_PURCHASE_TEXT = (name: string) => `${name} (enda tarbeks, ostuhind puudub / for own use, no purchase price)`.slice(0, 200);
 
+/**
+ * A client sale on his invoice (23.12.2026). The client paid REMPIRE's
+ * terminal, so the price is no debt of his: the line is only his share, as a
+ * minus price (a 20 € product: 1 × −3,40). A minus row (qty −1) gives it
+ * back. The text names the share, the product and the price it is counted
+ * from. A long product name is cut, never the price after it.
+ */
+const SHARE_HEAD = (bp: number) => `Vahendustasu ${bpText(bp)}: `;
+export function shareLine(s: { name: string; qty: number; unitCents: number; listCents: number; basis: string | null; bp: number; shareCents: number }): Pick<NewLine, "kind" | "text" | "qty" | "unitCents" | "discountCents"> {
+  const back = s.qty < 0;
+  const price = isBasis(s.basis) && s.basis === "gross-list" ? s.listCents : s.unitCents;
+  const tail = `, ${Math.abs(s.qty)} × ${amountText(price)} €${back ? " (tagastus)" : ""} / Commission${back ? " (return)" : ""}`;
+  const head = SHARE_HEAD(s.bp);
+  // ten characters spare: another % may be a longer one (followSaleShares)
+  const text = `${head}${s.name.slice(0, 190 - head.length - tail.length)}${tail}`;
+  return { kind: "product", text, qty: back ? -1 : 1, unitCents: -Math.abs(s.shareCents), discountCents: 0 };
+}
+
 type NewLine = { kind: LineKind; text: string; qty: number; unitCents: number; discountCents: number; vatBp: number; saleId?: string | null; rentMonth?: string | null };
 
 async function insertLines(tx: Querier, invoiceId: string, lines: NewLine[], start = 0) {
@@ -317,33 +338,38 @@ async function retotal(tx: Querier, invoiceId: string) {
   );
 }
 
-/** A sale whose barber's share was counted again: its old and new commission_cents (signed like its qty). */
-export type ShareChange = { saleId: string; before: number; after: number };
+/** A sale whose barber's share was counted again: its old and new commission_cents (signed like its qty) and %. */
+export type ShareChange = { saleId: string; before: number; after: number; bpBefore: number; bpAfter: number };
 
 /**
  * Round 20: a barber's % changed from a day on and his sales since were
  * counted again (setCommission, src/lib/billing/commission.ts). A draft
- * that bills one of them follows it: the line's discount becomes the sale's
- * new share, the line's amounts are split again at its own rate, and the
- * draft's totals are the sum of its lines again (retotal), with one audit
- * row per draft. Only a line whose discount is still the sale's old share:
- * one Renat typed himself stays as he wrote it. A dropped line is not
- * counted anyway, and an issued invoice is never touched (the caller has
- * refused before anything on one could change). Returns the lines changed.
+ * that bills one of them follows it: the line's minus price becomes the
+ * sale's new share (its text the new %), the line's amounts are split again
+ * at its own rate, and the draft's totals are the sum of its lines again
+ * (retotal), with one audit row per draft. Only a line that is still the
+ * sale's old share (shareLine): one Renat typed himself stays as he wrote
+ * it. A dropped line is not counted anyway, and an issued invoice is never
+ * touched (the caller has refused before anything on one could change).
+ * Returns the lines changed.
  */
 export async function followSaleShares(tx: Querier, changes: readonly ShareChange[], actor: string, after: Record<string, unknown> = {}): Promise<number> {
   const drafts = new Map<string, number>();
   for (const c of changes) {
-    if (c.before === c.after) continue;
-    const lines = await tx<{ id: string; invoice_id: string; qty: number; unit_cents: number; vat_bp: number }>(
-      `select l.id, l.invoice_id, l.qty, l.unit_cents, l.vat_bp from invoice_lines l join invoices i on i.id = l.invoice_id
-        where l.sale_id = $1 and not l.dropped and i.status = 'draft' and l.discount_cents = $2
+    if (c.before === c.after && c.bpBefore === c.bpAfter) continue;
+    const lines = await tx<{ id: string; invoice_id: string; text: string; qty: number; vat_bp: number }>(
+      `select l.id, l.invoice_id, l.text, l.qty, l.vat_bp from invoice_lines l join invoices i on i.id = l.invoice_id
+        where l.sale_id = $1 and l.kind = 'product' and not l.dropped and i.status = 'draft'
+          and abs(l.qty) = 1 and l.discount_cents = 0 and l.unit_cents = $2
         for update`,
-      [c.saleId, c.before],
+      [c.saleId, -Math.abs(c.before)],
     );
     for (const l of lines) {
-      const a = lineAmounts({ qty: l.qty, unitCents: l.unit_cents, discountCents: c.after, vatBp: l.vat_bp });
-      await tx("update invoice_lines set discount_cents = $2, gross_cents = $3, net_cents = $4, vat_cents = $5 where id = $1", [l.id, c.after, a.gross, a.net, a.vat]);
+      const unitCents = -Math.abs(c.after);
+      const head = SHARE_HEAD(c.bpBefore);
+      const text = l.text.startsWith(head) ? `${SHARE_HEAD(c.bpAfter)}${l.text.slice(head.length)}`.slice(0, 200) : l.text;
+      const a = lineAmounts({ qty: l.qty, unitCents, discountCents: 0, vatBp: l.vat_bp });
+      await tx("update invoice_lines set text = $2, unit_cents = $3, gross_cents = $4, net_cents = $5, vat_cents = $6 where id = $1", [l.id, text, unitCents, a.gross, a.net, a.vat]);
       drafts.set(l.invoice_id, (drafts.get(l.invoice_id) ?? 0) + 1);
     }
   }
@@ -392,8 +418,8 @@ export async function buildDraft(business: Business, receiverId: string, month: 
         lines.push({ kind: "rent", text: RENT_TEXT(range.from), qty: 1, unitCents: rent.amountCents, discountCents: 0, vatBp: vatFor(issuer, receiver), rentMonth: range.from });
       }
       const end = new Date(startOfDay(addDays(range.to, 1), business.timezone));
-      const sales = await tx<{ id: string; mode: "client" | "self"; name: string; qty: number; unit_cents: number; vat_bp: number; commission_cents: number; purchase_cents: number | null }>(
-        `select p.id, p.mode, p.name, p.qty, p.unit_cents, p.vat_bp, p.commission_cents, p.purchase_cents from product_sales p
+      const sales = await tx<{ id: string; mode: "client" | "self"; name: string; qty: number; unit_cents: number; list_cents: number; vat_bp: number; commission_bp: number; commission_basis: string | null; commission_cents: number; purchase_cents: number | null }>(
+        `select p.id, p.mode, p.name, p.qty, p.unit_cents, p.list_cents, p.vat_bp, p.commission_bp, p.commission_basis, p.commission_cents, p.purchase_cents from product_sales p
           where p.staff_id = $1 and p.status = 'done' and p.created_at < $2
             and not exists (select 1 from invoice_lines l join invoices i on i.id = l.invoice_id
                              where l.sale_id = p.id and not l.dropped and i.status in ${LIVE})
@@ -401,15 +427,11 @@ export async function buildDraft(business: Business, receiverId: string, month: 
         [receiver.staffId, end],
       );
       for (const s of sales) {
-        lines.push({
-          kind: s.mode === "self" ? "self" : "product",
-          text: s.mode === "self" ? (s.purchase_cents == null ? SELF_NO_PURCHASE_TEXT(s.name) : SELF_TEXT(s.name)) : s.name,
-          qty: s.qty,
-          unitCents: s.unit_cents,
-          discountCents: s.commission_cents,
-          vatBp: vatFor(issuer, receiver, s.vat_bp),
-          saleId: s.id,
-        });
+        const line =
+          s.mode === "self"
+            ? { kind: "self" as const, text: s.purchase_cents == null ? SELF_NO_PURCHASE_TEXT(s.name) : SELF_TEXT(s.name), qty: s.qty, unitCents: s.unit_cents, discountCents: 0 }
+            : shareLine({ name: s.name, qty: s.qty, unitCents: s.unit_cents, listCents: s.list_cents, basis: s.commission_basis, bp: s.commission_bp, shareCents: s.commission_cents });
+        lines.push({ ...line, vatBp: vatFor(issuer, receiver, s.vat_bp), saleId: s.id });
       }
     }
     if (!lines.length) return { ok: true as const, id: null, reason: "nothing" as const };
@@ -834,16 +856,24 @@ export function issueBlock(issuer: Pick<Issuer, "iban" | "address">): "no_bank" 
   return null;
 }
 
-export type IssueResult = { ok: true; number: string } | Fail<"not_draft" | "empty" | "no_email" | "no_issuer" | "issuer_off" | "no_bank" | "no_address">;
+export type IssueResult = { ok: true; number: string } | Fail<"not_draft" | "empty" | "nothing_due" | "no_email" | "no_issuer" | "issuer_off" | "no_bank" | "no_address">;
 
-/** «Выставить»: number, frozen parties, due date, the letter queued. Refused, before a number is taken, without the issuer's IBAN and address (issueBlock). */
+/**
+ * «Выставить»: number, frozen parties, due date, the letter queued. Refused,
+ * before a number is taken, without the issuer's IBAN and address
+ * (issueBlock), and when the total is not above zero (nothing_due): since
+ * 23.12.2026 a month's shares can come to more than the rent and what he
+ * took. Then REMPIRE owes him, and an invoice to him is not the paper for
+ * it. A sale's line taken off goes on his next invoice (dropDraftLine).
+ */
 export async function issueInvoice(business: Business, invoiceId: string, actor: string, now = Date.now()): Promise<IssueResult> {
   return withTx(async (tx) => {
     const inv = await lockDraft(tx, business.id, invoiceId);
     if (!inv) return { ok: false as const, code: "not_draft" as const };
     await retotal(tx, invoiceId);
     const [t] = await tx<{ n: number; gross: number }>("select count(*)::int as n, coalesce(sum(gross_cents), 0)::int as gross from invoice_lines where invoice_id = $1 and not dropped", [invoiceId]);
-    if (!t.n || t.gross === 0) return { ok: false as const, code: "empty" as const };
+    if (!t.n) return { ok: false as const, code: "empty" as const };
+    if (t.gross <= 0) return { ok: false as const, code: "nothing_due" as const };
     const issuer = await issuerById(tx, business.id, inv.issuer_id);
     const receiver = await receiverById(tx, business.id, inv.receiver_id);
     if (!issuer || !receiver) return { ok: false as const, code: "no_issuer" as const };

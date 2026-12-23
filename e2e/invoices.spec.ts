@@ -331,10 +331,15 @@ test.describe("invoices", () => {
     const owe = main.locator(".iv-bm-owe");
     await expect(owe.getByRole("heading", { level: 2 })).toHaveText(BM.owedFor(BM.monthsFor[mi]));
     const dts = owe.locator(".iv-bm-dl dt");
-    await expect(dts).toHaveCount(5);
-    await expect(dts.first()).toHaveText(BM.client(2));
-    await expect(dts.nth(1)).toHaveClass(/is-ok/);
+    // the rent, what he took, his share off, the total; what the clients paid is REMPIRE's already, so it is under the sum
+    await expect(dts).toHaveCount(4);
+    await expect(dts.first()).toHaveText(BM.rent);
+    await expect(dts.nth(2)).toHaveClass(/is-ok/);
     await expect(dts.last()).toHaveText(BM.total);
+    await expect(owe.locator(".iv-bm-where dt").first()).toHaveText(BM.client(2));
+    const cents = (t: string) => Number(t.replace(/[^\d,−-]/g, "").replace("−", "-").replace(",", ""));
+    const rows = (await owe.locator(".iv-bm-dl dd").allInnerTexts()).map(cents);
+    expect(rows[0] + rows[1] + rows[2]).toBe(rows[3]);
     await expect(owe.locator(".iv-bm-dl dd.tot")).toHaveText((await owe.locator(".iv-bm-owe-head p").innerText()).trim());
     await expect(owe.locator(".iv-bm-where dt", { hasText: BM.open("") })).toHaveCount(1);
     await expect(owe.locator(".iv-bm-where dt", { hasText: BM.unbilled("") })).toHaveCount(1);
@@ -599,7 +604,7 @@ test.describe("invoices", () => {
       // invoiced, paid and is open under the state, the month's three in the foot; how far the month is beside it
       const mt = page.locator(".adm-inv-table:visible");
       const C = I.cols;
-      await expect(mt.locator("thead th")).toHaveText([C.barber, C.client, C.commission, C.self, C.rent, C.owed, I.mv.col, I.mv.open]);
+      await expect(mt.locator("thead th")).toHaveText([C.barber, C.rent, C.self, C.commission, C.owed, C.client, I.mv.col, I.mv.open]);
       for (const tr of await mt.locator("tbody tr").all()) {
         await expect(tr.locator(".mv-inv .inv-st").first()).toBeVisible();
       }

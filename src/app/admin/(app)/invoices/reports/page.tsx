@@ -1,8 +1,9 @@
 /**
  * /admin/invoices/reports?m=2026-10 «Отчёты» → «Месяц по барберам» (Phase
  * C, C5 and C6; it was the tab «Месяц» at /admin/invoices/month, which
- * leads here now): the month per barber (sold, commission, rent, invoiced,
- * paid, open), «Сделать черновики», the month's invoices and drafts, the
+ * leads here now): the month per barber (rent, own use, commission and
+ * their total; what he sold to clients beside it, in no sum: the clients
+ * paid on REMPIRE's terminal, 23.12.2026; invoiced, paid, open), «Сделать черновики», the month's invoices and drafts, the
  * CSV for the accountant, and the sales the shop did not take. Without `m`
  * it is last month: the one being invoiced.
  *
@@ -55,7 +56,7 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoic
   for (const i of live) if (i.staffId) byStaff.set(i.staffId, [...(byStaff.get(i.staffId) ?? []), i]);
   const C = A.inv.cols;
   const total = (k: "clientCents" | "commissionCents" | "selfCents" | "rentCents" | "owedCents" | "invoicedCents" | "paidCents" | "openCents") => rows.reduce((s, r) => s + r[k], 0);
-  const minus = (c: number) => (c ? `−${euroText(c)}` : euroText(0));
+  const signed = (c: number) => (c < 0 ? `−${euroText(-c)}` : euroText(c));
   const status = (i: (typeof live)[number]) => listStatus(i, today) ?? i.status;
   const M = A.inv.mv;
   // each barber's receiver (the active one), for «Сделать»
@@ -102,11 +103,11 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoic
                 <thead>
                   <tr>
                     <th>{C.barber}</th>
-                    <th>{C.client}</th>
-                    <th>{C.commission}</th>
-                    <th>{C.self}</th>
                     <th>{C.rent}</th>
+                    <th>{C.self}</th>
+                    <th>{C.commission}</th>
                     <th>{C.owed}</th>
+                    <th className="mv-info">{C.client}</th>
                     <th className="mv-inv">{M.col}</th>
                     <th>
                       <span className="sr">{M.open}</span>
@@ -127,11 +128,11 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoic
                           </Link>
                           <small>{r.receiverName ?? <span className="adm-tag warn">{A.inv.noReceiver}</span>}</small>
                         </td>
-                        <td>{euroText(r.clientCents)}</td>
-                        <td>{minus(r.commissionCents)}</td>
-                        <td>{euroText(r.selfCents)}</td>
                         <td>{euroText(r.rentCents)}</td>
-                        <td className="b">{euroText(r.owedCents)}</td>
+                        <td>{signed(r.selfCents)}</td>
+                        <td>{signed(0 - r.commissionCents)}</td>
+                        <td className="b">{signed(r.owedCents)}</td>
+                        <td className="mv-info">{signed(r.clientCents)}</td>
                         <td className="mv-inv">
                           <span className="mv-tags">{own.length ? own.map((i) => <StatusTag key={i.id} A={A} status={status(i)} />) : <span className="inv-st st-none">{M.none}</span>}</span>
                           {(r.invoicedCents > 0 || r.paidCents > 0 || r.openCents > 0) && (
@@ -156,11 +157,11 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoic
                 <tfoot>
                   <tr>
                     <td>{M.total}</td>
-                    <td>{euroText(total("clientCents"))}</td>
-                    <td>{minus(total("commissionCents"))}</td>
-                    <td>{euroText(total("selfCents"))}</td>
                     <td>{euroText(total("rentCents"))}</td>
-                    <td>{euroText(total("owedCents"))}</td>
+                    <td>{signed(total("selfCents"))}</td>
+                    <td>{signed(0 - total("commissionCents"))}</td>
+                    <td>{signed(total("owedCents"))}</td>
+                    <td className="mv-info">{signed(total("clientCents"))}</td>
                     <td className="mv-inv">
                       <small>
                         {C.invoiced} {euroText(total("invoicedCents"))} · {C.paid} {euroText(total("paidCents"))} · {C.open} {euroText(total("openCents"))}
@@ -178,9 +179,14 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoic
                     <span className="txt">
                       <b>{r.staffName}</b>
                       <small>
-                        {C.client} {euroText(r.clientCents)} · {C.commission} {minus(r.commissionCents)} · {C.rent} {euroText(r.rentCents)}
-                        {r.selfCents ? ` · ${C.self} ${euroText(r.selfCents)}` : ""}
+                        {C.rent} {euroText(r.rentCents)}
+                        {r.selfCents ? ` · ${C.self} ${signed(r.selfCents)}` : ""} · {C.commission} {signed(0 - r.commissionCents)}
                       </small>
+                      {r.clientCents !== 0 && (
+                        <small>
+                          {C.client} {signed(r.clientCents)}
+                        </small>
+                      )}
                       <span className="tags">
                         {!r.receiverName && <span className="adm-tag warn">{A.inv.noReceiver}</span>}
                         {(byStaff.get(r.staffId) ?? []).map((i) => (
@@ -190,7 +196,7 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoic
                         {r.failedSales > 0 && <span className="adm-tag warn">{A.inv.failed}</span>}
                       </span>
                     </span>
-                    <span className="end">{euroText(r.owedCents)}</span>
+                    <span className="end">{signed(r.owedCents)}</span>
                   </Link>
                 </li>
               ))}

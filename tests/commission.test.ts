@@ -213,10 +213,14 @@ describe("setting a % and the recount (C2)", () => {
     // the draft's lines follow their sales, and its totals are the lines'
     const lines = await invoiceLines(query, inv);
     const line = (saleId: string) => lines.find((l) => l.saleId === saleId)!;
-    expect(line(febSale.sale.id)).toMatchObject({ qty: 1, unitCents: 2490, discountCents: 423, grossCents: 2067 });
-    expect(line(two.sale.id)).toMatchObject({ qty: 2, unitCents: 2490, discountCents: 996, grossCents: 3984 });
-    expect(line(wrong.sale.id)).toMatchObject({ qty: 1, discountCents: 498, grossCents: 1992 });
-    expect(line(minus.id)).toMatchObject({ qty: -1, discountCents: -498, grossCents: -1992 });
+    expect(line(febSale.sale.id)).toMatchObject({ qty: 1, unitCents: -423, discountCents: 0, grossCents: -423 });
+    expect(line(two.sale.id)).toMatchObject({ qty: 1, unitCents: -996, discountCents: 0, grossCents: -996 });
+    expect(line(wrong.sale.id)).toMatchObject({ qty: 1, unitCents: -498, grossCents: -498 });
+    expect(line(minus.id)).toMatchObject({ qty: -1, unitCents: -498, grossCents: 498 });
+    // and their words name the % they are counted with
+    expect(line(febSale.sale.id).text).toMatch(/^Vahendustasu 17 %: /);
+    expect(line(two.sale.id).text).toMatch(/^Vahendustasu 20 %: .+, 2 × 24,90 € \/ Commission$/);
+    expect(line(minus.id).text).toMatch(/^Vahendustasu 20 %: .+ \(return\)$/);
     for (const l of lines) expect(l.netCents + l.vatCents).toBe(l.grossCents);
     const total = (await invoiceById(query, biz.id, inv))!;
     expect(total.grossCents).toBe(lines.reduce((n, l) => n + l.grossCents, 0));
@@ -232,15 +236,15 @@ describe("setting a % and the recount (C2)", () => {
     ]);
   });
 
-  it("keeps a discount Renat typed into a draft line himself", async () => {
+  it("keeps a share Renat typed into a draft line himself", async () => {
     const r = await sell("valentin", at("2027-03-02", "12:00"));
     if (!r.ok) throw new Error("not sold");
     const inv = await draftOf("valentin", "2027-03");
     const typed = (await invoiceLines(query, inv)).find((l) => l.saleId === r.sale.id)!;
-    expect(await updateDraftLine(biz, typed.id, { text: typed.text, qty: 1, unitCents: 2490, discountCents: 500 }, owner)).toEqual({ ok: true });
+    expect(await updateDraftLine(biz, typed.id, { text: typed.text, qty: 1, unitCents: -500, discountCents: 0 }, owner)).toEqual({ ok: true });
     expect(await setCommission(biz, demo.staff.valentin, 2000, "2027-03-01", owner, NOW)).toEqual({ ok: true, recounted: 1 });
     expect((await sales())[0]).toMatchObject({ commission_bp: 2000, commission_cents: 498 });
-    expect((await invoiceLines(query, inv)).find((l) => l.saleId === r.sale.id)).toMatchObject({ discountCents: 500, grossCents: 1990 });
+    expect((await invoiceLines(query, inv)).find((l) => l.saleId === r.sale.id)).toMatchObject({ text: typed.text, unitCents: -500, grossCents: -500 });
   });
 
   it("keeps the history from–to; the same day again replaces that day's %", async () => {
