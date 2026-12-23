@@ -330,8 +330,11 @@ test.describe("the booking form, round 19", () => {
   test("the details' pencil on the barber: who does these services, each at his price; who is not free then is grey; «Продолжить» comes back with him", async ({ page }, info) => {
     const phone = `+372 5555 04${info.project.name === "iphone" ? "74" : "73"}`;
     const milena = nameOf("milena");
-    // «any», a cut, on a day Milena is off
-    const day = dayWhere(tallinnDate(14), ["renat", "slava"], ["milena"]);
+    // «any», a cut, on a day Milena is off and Valentin does not open an hour before the others (his Wednesdays):
+    // the first free time is then another barber's too
+    const opens = (slug: string, d: string) => demoHours(slug, d)[0]?.[0];
+    let day = dayWhere(tallinnDate(14), ["renat", "slava"], ["milena"]);
+    for (let i = 0; i < 5 && opens("valentin", day) < opens("renat", day); i++) day = dayWhere(addDays(day, 1), ["renat", "slava"], ["milena"]);
     await toDetails(page, { services: [CLIP], date: day });
     await fillForm(page, phone);
     const first = (await who(page).innerText()).replace(` (${c.firstFree})`, "");

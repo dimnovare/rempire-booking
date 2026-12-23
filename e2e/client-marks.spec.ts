@@ -49,7 +49,7 @@ test.describe("the blacklist", () => {
     await hydrated(page);
     await expect(tile(page).locator(".cm-tag")).toBeVisible();
     await tile(page).click();
-    await expect(page.locator(".vs-body .cm-band, .cm-band").first()).toContainText(REASON);
+    await expect(page.locator(".cm-band:visible")).toContainText(REASON);
 
     const owner = await phoneOf(browser, info, "owner");
     try {
@@ -63,7 +63,12 @@ test.describe("the blacklist", () => {
       await owner.getByRole("button", { name: W.remove }).click();
       await owner.getByRole("button", { name: W.removeYes }).click();
       await expect(owner.getByRole("button", { name: W.add })).toBeVisible();
-      await expect(owner.locator(".cm-band")).toHaveCount(0);
+      await expect(owner.locator(".cm-band:visible")).toHaveCount(0);
+      // back in the journal nothing of it is left either
+      await owner.goBack();
+      await expect(tile(owner)).toBeVisible();
+      await expect(tile(owner).locator(".cm-tag")).toHaveCount(0);
+      await expect(owner.locator(".cm-band:visible")).toHaveCount(0);
     } finally {
       await owner.context().close();
     }
@@ -74,7 +79,9 @@ test.describe("the blacklist", () => {
     await expect(tile(page).locator(".cm-tag")).toHaveCount(0);
     await tile(page).click();
     await page.getByRole("button", { name: B.vs.cancelVisit }).click();
-    await page.getByRole("button", { name: B.vs.cancelYes }).click();
+    const ask = page.getByRole("dialog", { name: B.book.cancelTitle });
+    await ask.getByRole("button", { name: B.book.reasons[2] }).click();
+    await ask.getByRole("button", { name: B.book.cancelGo }).click();
     await expect(tile(page)).toHaveCount(0);
   });
 });
