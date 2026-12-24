@@ -79,7 +79,9 @@ Not blocking the launch (they can follow):
   with sales shut; at the move the write key, then `SHOP_SALES=on`
   (`docs/move-log.md`, S1). Renat fills «Закупка без НДС» in the shop's
   «Склад» before then, for «Себе» sales.
-- Isolta's invoice history (the import is built; needs Isolta's export).
+- Isolta's invoice history and all its contacts (`npm run import:isolta`,
+  built; needs Isolta's export, and REMPIRE's company in «Счета →
+  Настройки» first; then «Последний номер» is set to Isolta's last).
 - A cleanup job for what the privacy page promises: the message log after
   12 months, client cards 3 years after the last visit (deleted or
   anonymised), and retired push subscriptions older than 12 months. Due before January 2028.

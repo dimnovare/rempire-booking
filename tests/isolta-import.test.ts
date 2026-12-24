@@ -188,7 +188,7 @@ const DOCS: Record<string, { csv: string; doc: FakeDoc | null }> = {
     csv: `1001,NotModified,1,101,2026-10-01,2026-10-06,,${JEVGENI.name},350.0000,350.0000,0.0000,EUR,`,
     doc: { number: "1", date: "2026-10-01", due: "2026-10-06", buyer: JEVGENI, rows: [{ name: "teenused", unit: "350,00", amount: "350,00" }], total: "350,00" },
   },
-  // a company we do not have: made, switched off. Its text went into the item-number column
+  // a company we do not have: made. Its text went into the item-number column
   "1002": {
     csv: `1002,IsModified,2,102,2024-02-01,2024-02-15,,${NEW_FIE.name},120.0000,120.0000,0.0000,EUR,`,
     doc: { number: "2", date: "2024-02-01", due: "2024-02-15", buyer: NEW_FIE, rows: [{ id: "teenused veebruar", unit: "120,00", amount: "120,00" }], total: "120,00" },
@@ -376,7 +376,7 @@ describe("the import", () => {
     expect(text).toContain("2024: 2 invoices, 0,00 €");
     expect(text).toContain("2025: 1 invoice, 25,00 €");
     expect(text).toContain("in our list: 2 «просрочен» (issued, past due, no payment in Isolta), 0 not due yet, 1 paid, 1 credited, 1 credit invoices.");
-    expect(text).toContain("Receivers: 4; 1 ours by registry code, 1 ours by name, 2 to make (switched off).");
+    expect(text).toContain("Receivers: 4; 1 ours by registry code, 1 ours by name, 2 to make.");
     expect(text).toContain("Drafts, not imported: 2 (1 never numbered, 1 marked «Draft»)");
     expect(text).toContain("they DISAGREE");
     expect(text).toContain("Isolta id 1008, number 6: no Finvoice file in the export");
@@ -384,7 +384,7 @@ describe("the import", () => {
     for (const secret of [JEVGENI.name, NEW_FIE.name, NEW_FIE.reg, NEW_FIE.dept, PERSON.name, PERSON.email, "Proovi", "EE000000000000000001", "Habeme piiramine"]) expect(text).not.toContain(secret);
   });
 
-  it("writes issued invoices as history, a credit linked, receivers made switched off, and a second run changes nothing", async () => {
+  it("writes issued invoices as history, a credit linked, receivers made ready for a new invoice, and a second run changes nothing", async () => {
     const before = await counts();
     const exp = readIsoltaExport(exportFiles());
     const plan = await planIsoltaImport(query, demo.business, exp, NOW);
@@ -410,12 +410,13 @@ describe("the import", () => {
     expect(rows[4].locale).toBe("ru");
 
     const made = await query<{ kind: string; legal_name: string; reg_code: string; active: boolean; vat_mode: string; terms_days: number; locale: string; email: string; phone: string }>(
-      "select kind, legal_name, reg_code, active, vat_mode, terms_days, locale, email, phone from invoice_receivers where not active order by legal_name",
+      "select kind, legal_name, reg_code, active, vat_mode, terms_days, locale, email, phone from invoice_receivers where legal_name = any($1) order by legal_name",
+      [[NEW_FIE.name, PERSON.name]],
     );
     // the phone is Isolta's contact's (044); the company's contact has none
     expect(made).toEqual([
-      { kind: "fie", legal_name: NEW_FIE.name, reg_code: NEW_FIE.reg, active: false, vat_mode: "none", terms_days: 5, locale: "et", email: NEW_FIE.email, phone: "" },
-      { kind: "person", legal_name: PERSON.name, reg_code: "", active: false, vat_mode: "none", terms_days: 14, locale: "ru", email: PERSON.email, phone: "+37200000000" },
+      { kind: "fie", legal_name: NEW_FIE.name, reg_code: NEW_FIE.reg, active: true, vat_mode: "vat", terms_days: 5, locale: "et", email: NEW_FIE.email, phone: "" },
+      { kind: "person", legal_name: PERSON.name, reg_code: "", active: true, vat_mode: "vat", terms_days: 14, locale: "ru", email: PERSON.email, phone: "+37200000000" },
     ]);
 
     // the lines as printed: the item-number column's text, a quantity that was not whole
@@ -442,6 +443,79 @@ describe("the import", () => {
     expect(await applyIsoltaImport(query, again)).toEqual({ receiversCreated: 0, phonesFilled: 0, invoices: 0, credits: 0, lines: 0, raced: 0 });
     expect(await counts()).toEqual(after);
     expect(isoltaReport(again, null).join("\n")).toContain("Already in the database (same Isolta id), left as they are: 5.");
+  });
+
+  /** the export with more contacts: columns by name, the rest empty */
+  const withContacts = (...more: Record<string, string>[]) => {
+    const files = exportFiles();
+    const header = CONTACTS_CSV.split("\n")[0].split(",");
+    const rows = more.map((c) => header.map((h) => c[h] ?? "").join(","));
+    files.set("contacts.csv", new TextEncoder().encode([CONTACTS_CSV, ...rows].join("\n")));
+    return readIsoltaExport(files);
+  };
+  const company = (id: string, name: string, more: Record<string, string> = {}) => ({ id, name, contactType: "1", languageCode: "et", nInvoices: "0", archived: "0", ...more });
+
+  it("brings the contacts that have no invoice too, once each, ready to be picked", async () => {
+    const exp = withContacts(
+      company("2010", "Uus Klient OÜ", { businessId: "20000001", email: "Uus@Example.test", phoneNumber: "+372 5000 0010", "billingAddress.streetAddress": "Proovi 1", "billingAddress.zipCode": "10113", "billingAddress.city": "Tallinn", languageCode: "ru" }),
+      // the same company typed in twice: by its registry code, and by its name
+      company("2011", "Uus Klient", { businessId: "2000 0001" }),
+      company("2012", "UUS KLIENT OU"),
+      // ours already, by registry code and by name
+      company("2013", "Another Name OÜ", { businessId: JEVGENI.reg }),
+      company("2014", SLAVA_NO_REG.name),
+      // no name: nothing to make
+      company("2015", ""),
+      // put away in Isolta: made, but switched off
+      company("2016", "Vana Klient OÜ", { archived: "1", email: "not an address" }),
+      // the same name with another registry code is another company
+      company("2017", "Uus Klient OÜ", { businessId: "20000002" }),
+      { ...company("2018", "Peeter Proov"), contactType: "2" },
+    );
+    const before = await counts();
+    const plan = await planIsoltaImport(query, demo.business, exp, NOW);
+    expect(await counts()).toEqual(before);
+    const bare = plan.receivers.filter((r) => r.invoices === 0);
+    expect(bare.map((r) => [r.how, r.create?.legalName, r.create?.regCode, r.create?.active])).toEqual([
+      ["new", "Uus Klient OÜ", "20000001", true],
+      ["new", "Vana Klient OÜ", "", false],
+      ["new", "Uus Klient OÜ", "20000002", true],
+      ["new", "Peeter Proov", "", true],
+    ]);
+
+    const text = isoltaReport(plan, null).join("\n");
+    expect(text).toContain("Receivers: 8; 1 ours by registry code, 1 ours by name, 6 to make (4 from contacts with no invoice, 1 archived in Isolta: switched off).");
+    expect(text).toContain("3 of those to make have no e-mail: type it in before their first invoice.");
+    for (const secret of ["Uus Klient", "UUS KLIENT", "Vana Klient", "Peeter", "20000001", "uus@example.test", "5000"]) expect(text).not.toContain(secret);
+
+    const result = await applyIsoltaImport(query, plan);
+    expect(result).toMatchObject({ receiversCreated: 6, invoices: 5 });
+    expect((await counts()).rcv - before.rcv).toBe(6);
+    const [uus] = await query("select kind, legal_name, address, email, phone, vat_mode, terms_days, locale, active, staff_id from invoice_receivers where reg_code = '20000001'");
+    expect(uus).toEqual({ kind: "ou", legal_name: "Uus Klient OÜ", address: "Proovi 1, 10113 Tallinn", email: "uus@example.test", phone: "+372 5000 0010", vat_mode: "vat", terms_days: 14, locale: "ru", active: true, staff_id: null });
+    expect(await query("select kind, email, active from invoice_receivers where legal_name = 'Vana Klient OÜ'")).toEqual([{ kind: "ou", email: "", active: false }]);
+    expect(await query("select kind from invoice_receivers where legal_name = 'Peeter Proov'")).toEqual([{ kind: "person" }]);
+
+    // again: all of them are ours now
+    const after = await counts();
+    const again = await planIsoltaImport(query, demo.business, exp, NOW);
+    expect(again.receivers).toEqual([]);
+    expect(await applyIsoltaImport(query, again)).toMatchObject({ receiversCreated: 0, phonesFilled: 0 });
+    expect(await counts()).toEqual(after);
+
+    // nobody made here belongs to a barber, so the 1st of the month drafts nothing for them
+    await planInvoiceDrafts(query, NOW);
+    const [d] = await query<{ n: number }>("select count(*)::int as n from invoices i join invoice_receivers r on r.id = i.receiver_id where i.status = 'draft' and r.legal_name in ('Uus Klient OÜ', 'Peeter Proov')");
+    expect(d.n).toBe(0);
+  });
+
+  it("a receiver goes without VAT only when a VAT-registered seller charged none", async () => {
+    const files = exportFiles();
+    const withVat = finvoice(DOCS["1002"].doc!).replace("<SellerPostalAddressDetails>", "<SellerOrganisationTaxCode>EE100000001</SellerOrganisationTaxCode>\n<SellerPostalAddressDetails>");
+    files.set("finvoices/invoice-1002.xml", latin9(withVat));
+    const plan = await planIsoltaImport(query, demo.business, readIsoltaExport(files), NOW);
+    const mode = (name: string) => plan.receivers.find((r) => r.create?.legalName === name)?.create?.vatMode;
+    expect([mode(NEW_FIE.name), mode(PERSON.name)]).toEqual(["none", "vat"]);
   });
 
   it("puts Isolta's phone on ours only where it has none, and never prints it", async () => {

@@ -18,7 +18,9 @@
  *     no payment was ever recorded there, so the list shows the old ones
  *     «просрочен» past their due day, as Isolta did;
  *   - the receiver is ours by registry code, else by name; otherwise one is
- *     made, switched off, and listed in the report;
+ *     made, ready to be picked in «Новый счёт», and listed in the report;
+ *   - every other contact of Isolta's becomes a receiver too, once each
+ *     (one archived there is made switched off);
  *   - the phone of Isolta's contact goes on a receiver made, and on ours
  *     only where it has none (the report counts them, never prints them);
  *   - idempotent: each invoice keeps Isolta's id (source_ref), so a second

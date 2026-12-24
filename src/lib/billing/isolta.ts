@@ -26,10 +26,15 @@
  * free, its period its own day, staff_id null, source 'isolta' with Isolta's
  * id. A credit invoice (INV02 / 381) is imported as ours are, linked to the
  * invoice it credits, which turns 'credited'. The receiver is ours when the
- * registry code, or else the name, matches; otherwise one is made, switched
- * off. The phone (044) is the contact's in contacts.csv, else the Finvoice
- * buyer's: on a receiver made, and on ours only if it has none. The issuer
- * is ours with the seller's registry code, else the default.
+ * registry code, or else the name, matches; otherwise one is made. The
+ * phone (044) is the contact's in contacts.csv, else the Finvoice buyer's:
+ * on a receiver made, and on ours only if it has none. The issuer is ours
+ * with the seller's registry code, else the default.
+ *
+ * The contacts with no invoice come too (Dim, 24.12.2026: «at least all of
+ * the contacts»), once each. A receiver made is switched on, so «Новый счёт»
+ * offers it, unless the contact is archived in Isolta. It has no barber, so
+ * the month's drafts (makeDrafts) pass it by.
  * The number series (invoice_counters) is never touched.
  *
  * Two steps, so a dry run writes nothing at all: planIsoltaImport() only
@@ -432,7 +437,7 @@ export type IsoltaRow = {
 };
 
 /** `phone`: contacts.csv «phoneNumber», as Isolta has it (not checked here) */
-export type IsoltaContact = { id: string; name: string; person: boolean; regCode: string; vatNumber: string; email: string; phone: string; address: string; locale: string };
+export type IsoltaContact = { id: string; name: string; person: boolean; regCode: string; vatNumber: string; email: string; phone: string; address: string; locale: string; archived: boolean };
 
 export type IsoltaExport = {
   rows: IsoltaRow[];
@@ -501,6 +506,7 @@ export function readIsoltaExport(files: Map<string, Uint8Array>): IsoltaExport {
         phone: clean(r.phoneNumber),
         address: billing || addressOf(clean(r["addresses.0.streetAddress"]), clean(r["addresses.0.zipCode"]), clean(r["addresses.0.city"]), clean(r["addresses.0.countryCode"]).toUpperCase()),
         locale: clean(r.languageCode).toLowerCase(),
+        archived: /^(1|true)$/i.test(clean(r.archived)),
       });
     }
   }
@@ -571,12 +577,14 @@ export type PlannedInvoice = {
 
 export type PlannedReceiver = {
   key: string;
-  /** reg: our receiver with the registry code; name: with the name; new: one to make, switched off */
+  /** reg: our receiver with the registry code; name: with the name; new: one to make */
   how: "reg" | "name" | "new";
   id: string | null;
+  /** 0: a contact with no invoice */
   invoices: number;
   numbers: string[];
-  create: { kind: ReceiverKind; legalName: string; regCode: string; vatNumber: string; address: string; email: string; phone: string; vatMode: "vat" | "none"; termsDays: number; locale: "ru" | "et" | "en" } | null;
+  /** active: false only for a contact archived in Isolta */
+  create: { kind: ReceiverKind; legalName: string; regCode: string; vatNumber: string; address: string; email: string; phone: string; vatMode: "vat" | "none"; termsDays: number; locale: "ru" | "et" | "en"; active: boolean } | null;
   /** ours with no phone yet, and Isolta's contact has one: it is written there (044); null: nothing to fill */
   fillPhone: string | null;
 };
@@ -618,6 +626,10 @@ type OurReceiver = { id: string; legal_name: string; reg_code: string; active: b
 const KNOWN_STATES = new Set(["NotModified", "IsModified", "Open"]);
 const LOCALES = ["ru", "et", "en"] as const;
 const localeOf = (s: string): "ru" | "et" | "en" => LOCALES.find((l) => l === s.toLowerCase()) ?? "et";
+/** Isolta's default term, for a contact that never had an invoice */
+const TERMS_DAYS = 14;
+/** an address a letter can go to, else none: issuing asks for it («no_email») */
+const emailOf = (...from: (string | undefined)[]) => (from.map((e) => (e ?? "").trim().toLowerCase()).find((e) => e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) ?? "");
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 const numeric = (n: string) => (/^\d{1,9}$/.test(n) ? Number(n) : null);
 
@@ -909,11 +921,45 @@ export async function planIsoltaImport(q: Querier, business: { id: string; timez
         regCode: lb.regCode.slice(0, 20),
         vatNumber: (lb.vatNumber || contact?.vatNumber || "").replace(/\s/g, "").toUpperCase().slice(0, 20),
         address: cut(lb.address || contact?.address || "", 300),
-        email: (lb.email || contact?.email || "").toLowerCase().slice(0, 254),
+        email: emailOf(lb.email, contact?.email),
         phone,
-        vatMode: docs.every((d) => d.inv.vatCents === 0) ? "none" : "vat",
+        // whether VAT is due is the company's: one with no VAT number charges none anyway (vatFor)
+        vatMode: docs.some((d) => d.inv.seller.vatNumber) && docs.every((d) => d.inv.vatCents === 0) ? "none" : "vat",
         termsDays: Math.min(120, Math.max(0, daysBetween(last.inv.issuedOn, last.inv.dueOn))),
         locale: localeOf(last.doc.language || contact?.locale || "et"),
+        active: !contact?.archived,
+      },
+      fillPhone: null,
+    });
+  }
+
+  // the contacts with no invoice here: made too, unless ours or this plan has them already
+  const known = ours.map((o) => ({ reg: regKey(o.reg_code), names: new Set([nameKey(o.legal_name)]) }));
+  for (const g of groups.values()) if (g.docs.length) known.push({ reg: g.regDigits, names: g.names });
+  for (const c of exp.contacts) {
+    const reg = regKey(c.regCode);
+    const name = nameKey(c.name);
+    // two registry codes settle it; with one or none, the name does
+    if (!name || known.some((k) => (reg && k.reg ? k.reg === reg : k.names.has(name)))) continue;
+    known.push({ reg, names: new Set([name]) });
+    plan.receivers.push({
+      key: `contact:${c.id || name}`,
+      how: "new",
+      id: null,
+      invoices: 0,
+      numbers: [],
+      create: {
+        kind: receiverKindOf(c.name, c.regCode, c.person),
+        legalName: cut(c.name, 160),
+        regCode: c.regCode.slice(0, 20),
+        vatNumber: c.vatNumber.replace(/\s/g, "").toUpperCase().slice(0, 20),
+        address: cut(c.address, 300),
+        email: emailOf(c.email),
+        phone: cleanPhone(c.phone) || "",
+        vatMode: "vat",
+        termsDays: TERMS_DAYS,
+        locale: localeOf(c.locale),
+        active: !c.archived,
       },
       fillPhone: null,
     });
@@ -973,12 +1019,12 @@ export async function applyIsoltaImport(tx: Querier, plan: IsoltaPlan, actor = A
     const c = r.create!;
     const [row] = await tx<{ id: string }>(
       `insert into invoice_receivers (business_id, kind, legal_name, reg_code, vat_number, address, email, phone, vat_mode, terms_days, locale, active)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, false) returning id`,
-      [plan.businessId, c.kind, c.legalName, c.regCode, c.vatNumber, c.address, c.email, c.phone, c.vatMode, c.termsDays, c.locale],
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
+      [plan.businessId, c.kind, c.legalName, c.regCode, c.vatNumber, c.address, c.email, c.phone, c.vatMode, c.termsDays, c.locale, c.active],
     );
     receiverId.set(r.key, row.id);
     out.receiversCreated++;
-    await tx(`insert into audit (actor, entity, entity_id, action, after) values ($1, 'invoice_receiver', $2, 'create', $3::jsonb)`, [actor, row.id, JSON.stringify({ source: "isolta", kind: c.kind, active: false, invoices: r.invoices })]);
+    await tx(`insert into audit (actor, entity, entity_id, action, after) values ($1, 'invoice_receiver', $2, 'create', $3::jsonb)`, [actor, row.id, JSON.stringify({ source: "isolta", kind: c.kind, active: c.active, invoices: r.invoices })]);
   }
 
   const idByRef = new Map<string, string>();
@@ -1118,11 +1164,17 @@ export function isoltaReport(plan: IsoltaPlan, result: IsoltaResult | null): str
   out.push(`  in our list: ${overdue} «просрочен» (issued, past due, no payment in Isolta), ${notDue} not due yet, ${paid} paid, ${credited} credited, ${credits.length} credit invoices.`);
 
   const by = (how: PlannedReceiver["how"]) => plan.receivers.filter((r) => r.how === how);
-  out.push(`Receivers: ${plan.receivers.length}; ${by("reg").length} ours by registry code, ${by("name").length} ours by name, ${by("new").length} ${result ? "made" : "to make"} (switched off).`);
+  const made = by("new");
+  const bare = made.filter((r) => !r.invoices).length;
+  const archived = made.filter((r) => !r.create!.active).length;
+  const noMail = made.filter((r) => !r.create!.email).length;
+  const detail = [bare ? `${bare} from contacts with no invoice` : "", archived ? `${archived} archived in Isolta: switched off` : ""].filter(Boolean).join(", ");
+  out.push(`Receivers: ${plan.receivers.length}; ${by("reg").length} ours by registry code, ${by("name").length} ours by name, ${made.length} ${result ? "made" : "to make"}${detail ? ` (${detail})` : ""}.`);
+  if (noMail) out.push(`  ${noMail} of those ${result ? "made" : "to make"} have no e-mail: type it in before their first invoice.`);
   for (const r of plan.receivers) {
     const kind = r.create ? { person: "private person", fie: "FIE", ou: "company" }[r.create.kind] : "";
     const what = r.create ? `new ${kind}${r.create.regCode ? " with a registry code" : ", no registry code"}` : `ours, by ${r.how === "reg" ? "registry code" : "name"}`;
-    out.push(`  ${what}: ${invoices(r.invoices)}, Isolta numbers ${numberRanges(r.numbers)}`);
+    out.push(`  ${what}: ${r.invoices ? `${invoices(r.invoices)}, Isolta numbers ${numberRanges(r.numbers)}` : "no invoice"}`);
   }
   // how many, never the numbers themselves
   const phones = plan.receivers.filter((r) => r.create?.phone).length;
