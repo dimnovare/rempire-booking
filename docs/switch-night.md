@@ -31,7 +31,7 @@ night, not the other way round.
 | 3 | **Added 21.12** (no `_vercel` TXT was needed; Resend's `MX @` deliberately left out). rempire.ee's Cloudflare zone: `booking` and `staff` CNAMEs (**DNS only**), Vercel's `_vercel` TXT, Resend's three records | Claude with Dim's OK | Vercel and Resend show «Valid» / «Verified» |
 | 4 | **Verified 21.12**; production's `EMAIL_FROM` set (`booking@rempire.ee`); left: webhook (optional). Resend (booking account): rempire.ee verified, region Ireland; `EMAIL_FROM` on rempire.ee on staging and production; webhook to `staff.rempire.ee` | Dim | a staging login code arrives from rempire.ee |
 | 5 | **Redirect URI added 21.12.** Google Cloud: staff.rempire.ee's redirect URI; the barbers' Google addresses as test users | Dim | «Войти через Google» on staff.rempire.ee |
-| 6 | Setup copy from staging (`docs/launch.md` «Setup copy»); owner logins work; each barber's login in «Доступ»; **January's shifts and time off entered** (Altegio's exports carry no schedules) | Dim, Claude | each barber's column shows January's hours |
+| 6 | Setup copy from staging (`docs/launch.md` «Setup copy»); owner logins work; each barber's login in «Доступ»; **January's shifts and time off entered** (Altegio's exports carry no schedules). January is on staging since 24.12 and comes with the copy; left to do right after it: the few days staging's demo visits blocked (list in Dim's private `january-2027-schedule.md`), and «График до» 31.01.2027 on every barber's card, or February opens on the sample weekly hours | Dim, Claude | each barber's column shows January's hours |
 | 7 | Rehearsal on production with a fresh export: `tools/switch-night.ps1 -Rehearsal` (import, compare, undo) | Dim, Claude | counts match; `undo` clean |
 | 8 | The reviews file (Altegio's reviews as JSON, `scripts/import-reviews.ts`), outside the repository | Claude | its `--dry-run` on the rehearsal |
 | 9 | This computer: main checkout at `live`, `npm ci` done (brings `tsx`); a Python with `xlrd` 2 | Claude | `switch-night.ps1` passes its own checks |
@@ -40,6 +40,8 @@ night, not the other way round.
 | 12 | Google Business Profile: manager access for the shop's Google account | Renat | the profile opens in that account |
 | 13 | **Our own watcher** (`docs/watcher.md`, Dim 21.12, in place of UptimeRobot): a Cloudflare Worker, SMS from REMPIRE to Dim and Renat. Built and tested 21.12; watches staging until 29.12, then rempire.ee | Dim, Claude | «включён» arrives on both phones |
 | 14 | Texts ready: the barbers' afternoon note (02.01), the barbers' staff-app message (03.01), Renat's Instagram/Facebook link change (03.01) | Claude | in the tracker |
+| 15 | **Invoices** (after the copy): both companies in «Счета → Настройки» (Dim or Renat types the bank account), the one that invoices the barbers as the default, no prefix, 0 digits, not yearly; then `npm run import:isolta`, «Последний номер» = Isolta's last, each barber's company linked and the monthly rent entered | Dim, Claude | the number on a draft's page is Isolta's last + 1 |
+| 16 | **Shop sales**: the write key, made by Dim, the same value in the shop's `BOOKING_API_WRITE_SECRET` and booking production's `SHOP_API_WRITE_SECRET`; redeploy the shop. `SHOP_SALES` stays off until the night | Dim | both variables are set |
 
 ## The night
 
@@ -85,7 +87,9 @@ time», in the admin.
 The staff block stays as it is. Then production's «Настройки →
 Уведомления»: every switch as on staging.
 
-**0:55 Live.** In the live Vercel project `ALLOW_INDEXING=yes`, and the
+**0:55 Live.** In the live Vercel project `ALLOW_INDEXING=yes` and
+`SHOP_SALES=on` (row 16; it must be on before the first working day, or what the
+barbers sell is invoiced but never leaves the shop's stock), and the
 repo variable `LIVE_INDEXING=yes`; then deploy through CI, not Vercel's
 «Redeploy» button, so the check below runs too:
 `git commit --allow-empty -m "Go live" && git push origin live`. *Check*
