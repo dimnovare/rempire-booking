@@ -4,7 +4,7 @@ Online booking for REMPIRE (Mardi 1, Tallinn). It replaces Altegio for
 booking and Isolta for invoices to barbers.
 
 - Client booking, Renat's admin, a PWA for each barber.
-- Barbers sell rempireshop.com products, with a 17 % commission.
+- Barbers sell rempireshop.com products, with a commission.
 - Invoices to the barbers' companies.
 - E-mail and SMS reminders.
 - RU, ET, EN.

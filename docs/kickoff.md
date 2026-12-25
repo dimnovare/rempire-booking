@@ -30,7 +30,7 @@ moved to rempire.ee.
 | 13 | Barber companies | Each barber has an FIE or OÜ. VAT applies or not depending on the invoice receiver, so each receiver needs its own setup. |
 | 14 | Languages | RU, ET, EN. |
 | 15 | Deposits / prepayment | **None for now** (Dim, 17.11): REMPIRE takes none today, so neither do we. |
-| 16 | 17 % commission | **From the regular price with VAT** (Renat, Q&A page, 18.11: «От цены с НДС», «От обычной цены», «17 % при продаже от конечной цены с НДС»): basis `gross-list`, also when the product had a discount. The default and staging (migration 029). A barber buying for himself pays the purchase price with VAT, no commission. |
+| 16 | 15 % commission (17 % until 25.12.2026) | **15 % instead of 17 %** (Renat, 25.12.2026: about half of the shop's average margin). It is the salon's setting («Счета → Процент с продаж → Для новых барберов»), not a change in the code: the code's own default stays 1700. **From the regular price with VAT** (Renat, Q&A page, 18.11: «От цены с НДС», «От обычной цены», «17 % при продаже от конечной цены с НДС»): basis `gross-list`, also when the product had a discount. The default and staging (migration 029). A barber buying for himself pays the purchase price with VAT, no commission. |
 | 17 | Confirmations | **None** (Dim, 17.11): a booking is confirmed at once. Hours a barber opens are his promise to work them. He can still cancel a visit in an emergency. |
 | 18 | Altegio data | **Move everything we can** (Dim, 17.11): clients and phone numbers, visit history, reviews. |
 | 19 | Invoice format | **PDF by e-mail** is enough (Dim, 17.11). |

@@ -27,7 +27,7 @@ A booking system for rempire.ee to replace **Altegio**, with these parts:
 - client booking;
 - an admin for Renat (barbers, services, schedules, calendar);
 - a PWA for each barber (their day, confirmations, vacations, notifications);
-- a way for barbers to sell rempireshop products (with a 17 % commission);
+- a way for barbers to sell rempireshop products (with a commission: 15 % since 25.12.2026, before that 17 %);
 - invoices to barbers, replacing **Isolta**;
 - e-mail and SMS reminders.
 

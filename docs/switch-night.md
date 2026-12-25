@@ -3,7 +3,8 @@
 Dim and Claude, about 90 minutes, after the salon closes. **Renat is not
 needed at night**: everything he holds is handed over before (below). The
 salon is closed on 03–04.01 for the staff days; the first working day is
-Tuesday 05.01. Background and the why of each step: `docs/launch.md`. The
+Tuesday 05.01. One exception (Renat, 25.12): Valentin works on Monday 04.01
+from 10:00, so his login and his column are checked first, on Sunday. Background and the why of each step: `docs/launch.md`. The
 day-by-day plan and who does what: the go-live tracker page.
 
 ## Lines (set 21.12)
@@ -40,8 +41,9 @@ night, not the other way round.
 | 12 | Google Business Profile: manager access for the shop's Google account | Renat | the profile opens in that account |
 | 13 | **Our own watcher** (`docs/watcher.md`, Dim 21.12, in place of UptimeRobot): a Cloudflare Worker, SMS from REMPIRE to Dim and Renat. Built and tested 21.12; watches staging until 29.12, then rempire.ee | Dim, Claude | «включён» arrives on both phones |
 | 14 | Texts ready: the barbers' afternoon note (02.01), the barbers' staff-app message (03.01), Renat's Instagram/Facebook link change (03.01) | Claude | in the tracker |
-| 15 | **Invoices** (after the copy): both companies in «Счета → Настройки» (Dim or Renat types the bank account), the one that invoices the barbers as the default, no prefix, 0 digits, not yearly; then `npm run import:isolta`, «Последний номер» = Isolta's last, each barber's company linked and the monthly rent entered | Dim, Claude | the number on a draft's page is Isolta's last + 1 |
-| 16 | **Shop sales**: the write key, made by Dim, the same value in the shop's `BOOKING_API_WRITE_SECRET` and booking production's `SHOP_API_WRITE_SECRET`; redeploy the shop. `SHOP_SALES` stays off until the night | Dim | both variables are set |
+| 15 | **Invoices** (after the copy): both companies in «Счета → Настройки» (Dim or Renat types the bank account), the one that invoices the barbers as the default, no prefix, 0 digits, not yearly; then `npm run import:isolta`, «Последний номер» = Isolta's last, each barber's company linked and the monthly rent entered in two rows: from 01.01.2027, and the new amount from 01.02.2027 (figures in Dim's private notes; nothing earlier than 01.01, or the 1 January drafts bill December again) | Dim, Claude | the number on a draft's page is Isolta's last + 1 |
+| 16 | **The barbers' percent is 15 %** (Renat, 25.12): set on staging in «Счета → Процент с продаж → Для новых барберов», it comes with the copy | Claude | «Процент с продаж» in production shows 15 % for all five |
+| 17 | **Shop sales**: the write key, made by Dim, the same value in the shop's `BOOKING_API_WRITE_SECRET` and booking production's `SHOP_API_WRITE_SECRET`; redeploy the shop. `SHOP_SALES` stays off until the night | Dim | both variables are set |
 
 ## The night
 
@@ -88,7 +90,7 @@ The staff block stays as it is. Then production's «Настройки →
 Уведомления»: every switch as on staging.
 
 **0:55 Live.** In the live Vercel project `ALLOW_INDEXING=yes` and
-`SHOP_SALES=on` (row 16; it must be on before the first working day, or what the
+`SHOP_SALES=on` (row 17; it must be on before the first working day, or what the
 barbers sell is invoiced but never leaves the shop's stock), and the
 repo variable `LIVE_INDEXING=yes`; then deploy through CI, not Vercel's
 «Redeploy» button, so the check below runs too:
@@ -117,4 +119,5 @@ and e-mail. *Check:* the letter, the SMS, the barber's push.
 - Changes the Instagram and Facebook booking link, if it points to Altegio.
 
 Staff days 03–04.01: barbers install the app and look at their January.
-Claude watches errors, the outbox and the cron from day one (05.01).
+Valentin first: he works on Monday 04.01 from 10:00. Claude watches errors,
+the outbox and the cron from that morning on.

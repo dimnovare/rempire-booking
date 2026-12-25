@@ -463,7 +463,7 @@ export const et: Copy = {
 
   money: {
     title: "Minu arveldus",
-    lead: "Mida müüsid ja endale võtsid, sinu 17 %, üür ja REMPIRE arved.",
+    lead: "Mida müüsid ja endale võtsid, sinu osa müügist, üür ja REMPIRE arved.",
     prev: "Eelmine kuu",
     next: "Järgmine kuu",
     months: ["jaanuar", "veebruar", "märts", "aprill", "mai", "juuni", "juuli", "august", "september", "oktoober", "november", "detsember"],

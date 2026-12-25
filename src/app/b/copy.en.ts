@@ -463,7 +463,7 @@ export const en: Copy = {
 
   money: {
     title: "My statement",
-    lead: "What you sold and took for yourself, your 17 %, rent and REMPIRE's invoices.",
+    lead: "What you sold and took for yourself, your share of the sales, rent and REMPIRE's invoices.",
     prev: "Previous month",
     next: "Next month",
     months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
