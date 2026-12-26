@@ -790,7 +790,7 @@ test.describe("a visit booked from the salon's website", () => {
     await page.addInitScript(() => {
       window.close = () => void ((window as unknown as { __closed?: number }).__closed = ((window as unknown as { __closed?: number }).__closed ?? 0) + 1);
     });
-    const phone = test.info().project.name === "iphone" ? "5555 0797" : "5555 0796";
+    const phone = test.info().project.name === "iphone" ? "+372 5555 0797" : "+372 5555 0796";
     await page.goto("/ru?from=site");
     await expect(page).toHaveURL(/\/ru$/);
     await toDetails(page, { services: [KID], date: nextWorkday("milena", 6) });
