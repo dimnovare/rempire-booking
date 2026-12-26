@@ -751,9 +751,11 @@ export type CopyResult = { ok: true; id: string } | Fail<"not_found" | "no_recei
 
 /**
  * «Сделать копию счёта»: a new free draft dated today for the same
- * receiver, with the same lines as typed ones. A sale or a month's rent is
- * billed once, so the copy's lines point at neither; their VAT is counted
- * anew by today's rules, and the number comes only when the copy is issued.
+ * receiver, with the rent and the typed lines as typed ones. A sale is
+ * billed once, on the invoice it stands on, so its line is left out: copied,
+ * it would give the barber the same share twice, or charge him twice for
+ * what he took. The lines point at no month; their VAT is counted anew by
+ * today's rules, and the number comes only when the copy is issued.
  */
 export async function copyInvoice(business: Business, invoiceId: string, actor: string, now = Date.now()): Promise<CopyResult> {
   if (!/^[0-9a-f-]{36}$/i.test(invoiceId)) return { ok: false, code: "not_found" };
@@ -770,7 +772,7 @@ export async function copyInvoice(business: Business, invoiceId: string, actor: 
        values ($1, $2, $3, $4, $5::date, $5::date, $6, $7, $8, true) returning id`,
       [business.id, issuer.id, receiver.id, receiver.staffId, today, receiver.locale, src.note, /^[0-9a-f-]{36}$/i.test(actor) ? actor : null],
     );
-    const lines = await invoiceLines(tx, invoiceId);
+    const lines = (await invoiceLines(tx, invoiceId)).filter((l) => !l.saleId);
     await insertLines(
       tx,
       inv.id,

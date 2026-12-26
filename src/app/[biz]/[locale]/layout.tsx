@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { hostKind } from "@/lib/hosts";
 import type { CSSProperties } from "react";
 import { brandOf, rebrand } from "@/lib/brand";
 import { defaultSlug } from "@/lib/default-slug";
@@ -101,13 +99,10 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[bi
   let style: CSSProperties | undefined;
   if (biz !== defaultSlug()) {
     const b = await publicBusiness(biz);
-    // no such business: on any host but the neutral booking domain this was REMPIRE's mistyped address
-    // («/no-such-page» → «/no-such-page/ru»), so it goes back to REMPIRE's own «Такой страницы нет», as before
-    if (!b) {
-      const h = await headers();
-      if (hostKind(h.get("x-forwarded-host") ?? h.get("host")) !== "platform") redirect(`/${locale}/${biz}`);
-      notFound();
-    }
+    // no such business: this was REMPIRE's mistyped address («/no-such-page» → «/no-such-page/ru»), so it goes
+    // back to REMPIRE's own «Такой страницы нет»; on the neutral booking domain the proxy answers /ru/… with
+    // its plain 404. The host is not asked here: headers() in a root layout fails the whole page (500, 26.12.2026)
+    if (!b) redirect(`/${locale}/${biz}`);
     // its one main colour (round 16, «look»), on the main buttons; REMPIRE's own as it is
     if (b.brand_colour) style = { "--primary": b.brand_colour, "--on-primary": onColour(b.brand_colour) } as CSSProperties;
   }

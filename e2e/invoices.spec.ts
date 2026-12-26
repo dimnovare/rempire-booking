@@ -199,6 +199,17 @@ test.describe("invoices", () => {
     await expect(lines(page).first()).toBeVisible();
     const before = { lines: await lines(page).count(), total: await total(page).innerText() };
 
+    // his share of a sale is a minus; retyped on a phone's number pad, which has no minus key, it stays one
+    const share = lines(page).filter({ hasText: I.kind.product }).first().getByLabel(I.unit, { exact: true });
+    const was = await share.inputValue();
+    expect(was).toMatch(/^-\d/);
+    await share.fill("");
+    await share.pressSequentially("3,00");
+    await expect(share).toHaveValue("-3,00");
+    await share.fill(was);
+    await share.blur();
+    await expect(total(page)).toHaveText(before.total);
+
     // one more line, typed
     await typeLine(page, "Lisatöö", "25");
     await expect(lines(page)).toHaveCount(before.lines + 1);

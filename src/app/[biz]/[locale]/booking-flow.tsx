@@ -1201,12 +1201,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       clearTimeout(timer);
       timer = setTimeout(() => finishRef.current(), SITE_CLOSE_MS);
     };
-    window.addEventListener("pointerdown", wait);
-    window.addEventListener("keydown", wait);
+    // a mouse wheel and a trackpad press nothing: only the page's own scroll says that somebody is reading
+    const signs = ["pointerdown", "keydown", "wheel", "scroll"] as const;
+    for (const s of signs) window.addEventListener(s, wait, { capture: true, passive: true });
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("pointerdown", wait);
-      window.removeEventListener("keydown", wait);
+      for (const s of signs) window.removeEventListener(s, wait, { capture: true });
     };
   }, [screen, fromSite]);
 

@@ -360,7 +360,9 @@ const emailReminderAt = (p: number) => `(a.starts_at - make_interval(mins => $${
  * the client. One planned in time and held up still goes. It goes to the
  * address the visit's confirmation went to, in that letter's language, and
  * only after that letter went: no address learns of a visit it was not told
- * about (as src/lib/booking.ts queueChangeLetter).
+ * about (as src/lib/booking.ts queueChangeLetter). When the salon raises
+ * the lead and the new time has already passed, the letter queued for the
+ * old one stays: without it the client would get none.
  */
 export async function planEmailReminders(q: Querier, now = Date.now(), only: string | null = null): Promise<{ added: number; cancelled: number }> {
   let added = 0;
@@ -376,10 +378,12 @@ export async function planEmailReminders(q: Querier, now = Date.now(), only: str
         where n.appointment_id = a.id and c.id = a.client_id and a.business_id = $1
           and n.kind = 'reminder_email' and n.status = 'queued'
           and ($3::uuid is null or a.id = $3::uuid)
-          and (not $2::boolean or a.status not in ('booked', 'pending') or a.reminder_min is null or ${PLANNED_AT} is distinct from ${emailReminderAt(4)}
+          and (not $2::boolean or a.status not in ('booked', 'pending') or a.reminder_min is null
+               or (${PLANNED_AT} is distinct from ${emailReminderAt(4)}
+                   and not ((n.payload->>'startsAt')::timestamptz is not distinct from a.starts_at and ${emailReminderAt(4)} < $5::timestamptz))
                or ${refusesSql("c", "email", "reminder")})
         returning n.id`,
-      [b.id, on, only, lead],
+      [b.id, on, only, lead, new Date(now)],
     );
     cancelled += gone.length;
     if (!on) continue;

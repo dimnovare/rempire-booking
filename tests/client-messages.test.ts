@@ -230,6 +230,26 @@ describe("e-mail reminder (type 1: 12 hours before, apart from the SMS)", () => 
     await setting({ reminder_email_min: 360 });
     expect(await planEmailReminders(query, at(TUE, "03:00"))).toEqual({ added: 0, cancelled: 0 });
   });
+
+  it("a longer lead whose time has already passed leaves the letter queued for the old one; a move still drops it", async () => {
+    const id = await booked();
+    await lead(id, 120);
+    expect(await planEmailReminders(query, NOW)).toEqual({ added: 1, cancelled: 0 });
+    // the day before at 15:00 the salon picks 24 hours: that was today at 12:00
+    const eve = at("2026-11-16", "15:00");
+    await setting({ reminder_email_min: 1440 });
+    expect(await planEmailReminders(query, eve)).toEqual({ added: 0, cancelled: 0 });
+    const queued = async () => (await rows("reminder_email")).filter((r) => r.status === "queued").map((r) => r.send_at.getTime());
+    expect(await queued()).toEqual([at(TUE, "00:00")]);
+    // back to a time still ahead: moved there
+    await setting({ reminder_email_min: 600 });
+    expect(await planEmailReminders(query, eve)).toEqual({ added: 1, cancelled: 1 });
+    expect(await queued()).toEqual([at(TUE, "02:00")]);
+    // and a moved visit's letter does not stay for the old hour
+    await setting({ reminder_email_min: 1440 });
+    expect((await adminUpdateVisit(demo.business, id, { start: at(TUE, "14:00") }, "test")).ok).toBe(true);
+    expect(await planEmailReminders(query, eve)).toEqual({ added: 0, cancelled: 1 });
+  });
 });
 
 describe("birthday greeting (type 3: 10:00 on the day)", () => {

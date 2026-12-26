@@ -4,7 +4,7 @@ import { COPY } from "../src/lib/i18n";
 import { localParts, zonedToUtc } from "../src/lib/tz";
 import { addDays, DEMO, demoHours } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, logMark, passBookingCode, savedNow, tallinnDate, test, toast, TZ } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, logMark, nextWorkday, passBookingCode, savedNow, tallinnDate, test, toast, TZ } from "./helpers";
 
 /**
  * The booking form after Dim's round 19 (12.12.2026, docs/client-flow.md):
@@ -779,5 +779,37 @@ test.describe("the details step, board 19, on a computer", () => {
     // «Записаться» sends 60
     const body = await sentBooking(page);
     expect(body.reminderMin).toBe(60);
+  });
+});
+
+test.describe("a visit booked from the salon's website", () => {
+  test("the tab goes away 15 seconds after the client was last busy: a mouse wheel counts as a tap does", async ({ page }) => {
+    // the website the tab goes back to when the browser does not let it close, answered here
+    await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.fulfill({ contentType: "text/html", body: "<title>website</title>" }));
+    const left = () => page.evaluate(() => (window as unknown as { __closed?: number }).__closed ?? 0);
+    await page.addInitScript(() => {
+      window.close = () => void ((window as unknown as { __closed?: number }).__closed = ((window as unknown as { __closed?: number }).__closed ?? 0) + 1);
+    });
+    const phone = test.info().project.name === "iphone" ? "5555 0797" : "5555 0796";
+    await page.goto("/ru?from=site");
+    await expect(page).toHaveURL(/\/ru$/);
+    await toDetails(page, { services: [KID], date: nextWorkday("milena", 6) });
+    await fillForm(page, phone);
+    const from = logMark();
+    await page.getByRole("button", { name: c.book, exact: true }).click();
+    await page.clock.install();
+    await passBookingCode(page, phone, from, c);
+    await expect(page.getByRole("heading", { level: 1, name: c.booked })).toBeVisible();
+    // still reading: a wheel turned at the tenth second starts the wait again
+    await page.clock.runFor(10_000);
+    await page.evaluate(() => window.dispatchEvent(new WheelEvent("wheel", { deltaY: 120 })));
+    await page.clock.runFor(10_000);
+    expect(await left()).toBe(0);
+    // the page's own scroll, a trackpad's or a finger's
+    await page.evaluate(() => document.dispatchEvent(new Event("scroll")));
+    await page.clock.runFor(10_000);
+    expect(await left()).toBe(0);
+    await page.clock.runFor(5_300);
+    expect(await left()).toBe(1);
   });
 });

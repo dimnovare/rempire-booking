@@ -39,6 +39,7 @@ import { findLineItems, pickedVat, serviceItems } from "@/lib/billing/picker";
 import { draftPdf, invoicePdf } from "@/lib/billing/send";
 import { closeDb, query } from "@/lib/db";
 import { runOutbox } from "@/lib/outbox";
+import { newRef, recordSale } from "@/lib/sales";
 import { FAKE_PRODUCTS } from "@/lib/shop";
 import { zonedToUtc } from "@/lib/tz";
 import { readXlsx } from "@/lib/xlsx";
@@ -49,6 +50,7 @@ const TODAY = "2026-11-19";
 // the month being invoiced is the one before: October 2026
 const NOW = zonedToUtc(TODAY, "10:00", TZ);
 const DEV = { NODE_ENV: "development", VITEST: "true", ALLOW_INDEXING: "yes" } as Record<string, string>;
+const DEV_SALES = { ...DEV, NODE_ENV: "test", SHOP_SALES: "on" };
 
 const row = (o: Partial<ListRow> & { id: string }): ListRow => ({ status: "issued", receiverId: o.receiver ?? "r", receiver: "A", person: false, sub: "", number: "", reference: referenceNumber(o.number), date: "", due: "", netCents: 0, vatCents: 0, grossCents: 0, ...o });
 
@@ -543,6 +545,26 @@ describe("a draft's receiver, and a copy", () => {
     const credit = await creditInvoice(biz, month.id, owner, NOW);
     if (!credit.ok) throw new Error("credit");
     expect(await copyInvoice(biz, credit.id, owner, NOW)).toEqual({ ok: false, code: "not_found" });
+  });
+
+  it("a copy leaves out what the barber sold and took: those sales are billed on the first invoice", async () => {
+    const v = (await receiverForStaff(query, demo.staff.valentin))!;
+    const paste = FAKE_PRODUCTS.find((p) => p.purchaseCents != null)!;
+    for (const mode of ["client", "self"] as const) {
+      const r = await recordSale(biz, demo.staff.valentin, null, { ref: newRef(), productId: paste.productId, variant: paste.variant, mode, qty: 1 }, zonedToUtc("2026-10-10", "12:00", TZ), DEV_SALES);
+      expect(r.ok).toBe(true);
+    }
+    const month = await openDraft(biz, v.id, owner, NOW);
+    if (!month.ok) throw new Error("draft");
+    await addDraftLine(biz, month.id, typed("Lisatöö", 2500), owner);
+    const src = await invoiceLines(query, month.id);
+    expect(src.map((l) => l.kind)).toEqual(expect.arrayContaining(["product", "self", "other"]));
+    const copy = await copyInvoice(biz, month.id, owner, NOW);
+    if (!copy.ok) throw new Error("copy");
+    const lines = await invoiceLines(query, copy.id);
+    expect(lines.map((l) => l.text)).toEqual(src.filter((l) => !l.saleId).map((l) => l.text));
+    expect(lines.every((l) => l.unitCents > 0)).toBe(true);
+    expect((await invoiceById(query, biz.id, copy.id))!.grossCents).toBe(src.filter((l) => !l.saleId).reduce((n, l) => n + l.grossCents, 0));
   });
 });
 

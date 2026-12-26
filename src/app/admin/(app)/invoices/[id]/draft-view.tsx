@@ -424,6 +424,13 @@ function parsedLine(d: LineDraft): { text: string; qty: number; unitCents: numbe
   return { text: d.text, qty, unitCents, discountCents };
 }
 
+/**
+ * A price typed on a line that gives the barber money (his share of a sale):
+ * the minus stays by itself. An iPhone's number pad has no minus key, so
+ * without this a retyped «-3,40» would be saved as a charge.
+ */
+const keepMinus = (v: string): string => (v.trim() && !v.trim().startsWith("-") ? `-${v.trim()}` : v);
+
 /** One line of a draft: a row of the table when the sheet is wide, a small form when it is not. */
 function DraftLine({ line }: { line: ViewLine }) {
   const A = useA();
@@ -433,6 +440,7 @@ function DraftLine({ line }: { line: ViewLine }) {
   const p = parsedLine(d);
   // a sale's or the rent's own line keeps what it bills: only a typed line is picked from the lists
   const typed = line.kind === "other";
+  const minus = line.kind === "product" && line.unitCents < 0;
   if (gone) return null;
   return (
     <li className="inv-row inv-edit" onBlur={auto.flush}>
@@ -448,7 +456,7 @@ function DraftLine({ line }: { line: ViewLine }) {
       </label>
       <label className="n">
         <span>{A.inv.unitLong}</span>
-        <input inputMode="decimal" aria-label={A.inv.unit} value={d.unit} onChange={(e) => setD({ ...d, unit: e.target.value })} />
+        <input inputMode="decimal" aria-label={A.inv.unit} value={d.unit} onChange={(e) => setD({ ...d, unit: minus ? keepMinus(e.target.value) : e.target.value })} />
         <small>{line.vatBp ? A.inv.vatOf(bpText(line.vatBp)) : A.inv.noVat}</small>
       </label>
       <label className="n">
