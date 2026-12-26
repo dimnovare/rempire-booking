@@ -18,12 +18,12 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { devices, expect, test, type Browser, type Page } from "@playwright/test";
-import { authFile, E2E_URL, OUT } from "./env";
+import { authFile, E2E_HTTPS_URL, E2E_URL, OUT } from "./env";
 
 test.skip(process.env.E2E_CRAWL !== "yes", "the crawl runs only with E2E_CRAWL=yes");
 
-/** Buttons never pressed: they change or send something for real, or leave the page's login. */
-const SKIP = /выйти|удал|отключ|включ|сделать основн|обезлич|отправ|выстав|кредит|отменить (визит|выбранн|запис)|аннулир|списа|сбросить|google|скан|камер|фото|войти|получить код|сменить пароль|записаться|сообщить о проблеме/i;
+/** Buttons never pressed: they change or send something for real, or leave the page's login. The language too: in another one these words no longer guard anything. */
+const SKIP = /выйти|log out|logi välja|^(русский|eesti|english)$|удал|отключ|включ|сделать основн|обезлич|отправ|выстав|кредит|отменить (визит|выбранн|запис)|аннулир|списа|сбросить|google|скан|камер|фото|войти|получить код|сменить пароль|записаться|сообщить о проблеме/i;
 /** Links never followed: they leave the app, end the session or download a file (those are fetched instead). */
 const NO_FOLLOW = /logout|signout|\/api\/|\.(csv|xlsx|pdf|ics|vcf)(\?|$)|mailto:|tel:|^https?:\/\/(?!localhost)/i;
 const MAX_PAGES = 90;
@@ -125,9 +125,13 @@ async function steady<T>(page: Page, read: () => Promise<T>): Promise<T> {
 }
 
 async function crawl(browser: Browser, login: Login, size: (typeof SIZES)[number]) {
+  // the iPad on the production build goes through the https front, as the iPhone's specs do: WebKit keeps no Secure
+  // login cookie over http, and the crawl would press the login page's buttons on every page (26.12)
+  const base = process.env.E2E_PROD === "yes" && size.engine === "iphone" ? E2E_HTTPS_URL : E2E_URL;
   const ctx = await browser.newContext({
     ...size.use,
-    baseURL: E2E_URL,
+    baseURL: base,
+    ignoreHTTPSErrors: base !== E2E_URL,
     locale: "ru-RU",
     timezoneId: "Europe/Tallinn",
     ...(login.who ? { storageState: authFile(login.who) } : {}),
@@ -150,8 +154,8 @@ async function crawl(browser: Browser, login: Login, size: (typeof SIZES)[number
   let leftAt = 0;
   const leave = (to: string) => ((leftAt = Date.now()), page.goto(to));
   const cancelled = (text: string) =>
-    (text.includes("due to access control checks") && text.includes(new URL(E2E_URL).host)) ||
-    (Date.now() - leftAt < 2_000 && /^Failed to fetch RSC payload for http:\/\/localhost:\d+\/[\s\S]*TypeError: Load failed/.test(text));
+    (text.includes("due to access control checks") && text.includes(new URL(base).host)) ||
+    (Date.now() - leftAt < 2_000 && /^Failed to fetch RSC payload for https?:\/\/localhost:\d+\/[\s\S]*TypeError: Load failed/.test(text));
   page.on("pageerror", (e) => {
     if (cancelled(e.message)) return;
     note(`script error: ${e.message.slice(0, 200)}`);
@@ -183,6 +187,7 @@ async function crawl(browser: Browser, login: Login, size: (typeof SIZES)[number
     const status = res?.status() ?? 0;
     await settle(page);
     const landed = new URL(page.url()).pathname + new URL(page.url()).search;
+    if (login.who && login.within.test(target) && /\/login$/.test(new URL(page.url()).pathname)) note("sent to the login page");
     if (status >= 400) note(`answers ${status}`);
     // the admin's and the barber app's 404 page streams inside the frame, so it answers 200: read its mark
     else if (await page.locator("main[data-not-found]:visible").count()) note("answers 404 (its page, status 200)");
@@ -200,7 +205,7 @@ async function crawl(browser: Browser, login: Login, size: (typeof SIZES)[number
     for (const { h, file } of links) {
       if (!h || h.startsWith("#")) continue;
       const u = new URL(h, page.url());
-      if (u.origin !== new URL(E2E_URL).origin) continue;
+      if (u.origin !== new URL(base).origin) continue;
       const p = u.pathname + u.search;
       if (file || /\/api\/|\.(csv|xlsx|pdf|ics)(\?|$)/i.test(p)) {
         if (fetched.has(pattern(p)) || /logout|signout/i.test(p)) continue;
