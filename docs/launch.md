@@ -271,7 +271,9 @@ without it the report is counts, barbers, starts and row numbers of the file.
 - **Phones:** nothing is guessed in silence. A number is taken as written
   when it has its country code (the real exports have it). 7 or 8 digits
   with no «+» or «00» are an Estonian number: 372 goes in front, and the
-  report counts them. A cell that looks like two numbers (a «/», «,» or «;»
+  report counts them. «372» with anything but 7 or 8 digits after it is no
+  phone (Dim, 26.12): the client is left out and counted, unless a visit to
+  come has the number. A cell that looks like two numbers (a «/», «,» or «;»
   between two groups of digits, two local numbers side by side, more than
   15 digits) is not read: the client row is skipped, the visit is listed to
   enter by hand, both counted. The report lists every number that is not

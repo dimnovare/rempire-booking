@@ -326,7 +326,7 @@ describe("phones", () => {
     expect(oddNumber("+79161234567")).toBe(false);
   });
 
-  it("what passes here passes the database's own check: odd numbers are imported, and counted", async () => {
+  it("an odd number is no phone (Dim, 26.12): left out and counted, whatever passes the database's own check", async () => {
     const r = await imp(
       clientsFile(
         clientRow({ name: "Nine Digits", phone: 372555000011.0 }),
@@ -339,13 +339,38 @@ describe("phones", () => {
       null,
     );
     expect(r.clients.read).toBe(6);
-    expect(r.clients.imported).toBe(4);
+    expect(r.clients.imported).toBe(1);
     expect(r.clients.odd.map((x: { row: number }) => x.row)).toEqual([2, 3, 4]);
+    expect(r.clients.oddKept).toEqual([]);
     // 16 digits is no phone: more likely two in one cell
     expect(r.clients.twoPhones.map((x: { row: number }) => x.row)).toEqual([6]);
     expect(r.clients.badPhone.map((x: { row: number }) => x.row)).toEqual([7]);
     const phones = await query<{ phone_e164: string }>("select phone_e164 from clients where source = 'import' order by phone_e164");
-    expect(phones.map((p) => p.phone_e164)).toEqual(["+37255500001111", "+3725550000111", "+372555000011", "+37255500009"].sort());
+    expect(phones.map((p) => p.phone_e164)).toEqual(["+37255500009"]);
+    const text = formatImport(r).join("\n");
+    expect(text).toMatch(/odd numbers \(372 and not 7–8 digits\): left out\s+3 \(file rows 2, 3, 4\)/);
+    expect(text).not.toContain("odd numbers, kept");
+  });
+
+  it("an odd number with a visit to come keeps its card: the desk has to see who is coming", async () => {
+    const r = await imp(
+      clientsFile(
+        // row 2: the visit to come has his odd number; row 3: it has his second phone; row 4: his only one was deleted
+        clientRow({ name: "Odd Coming", phone: 372555000011.0 }),
+        clientRow({ name: "Odd Second Phone", phone: 372555000012.0, phone2: 37255500092.0 }),
+        clientRow({ name: "Odd Deleted", phone: 372555000013.0 }),
+      ),
+      visitsFile(
+        visitRow({ staff: "Renat Gayanov", client: "Odd Coming", phone: 372555000011.0, start: `${MON} 10:00`, service: CUT, price: 35.0 }),
+        visitRow({ staff: "Slava Krasytel", client: "Odd Second Phone", phone: 37255500092.0, start: `${MON} 10:00`, service: CUT, price: 35.0 }),
+        visitRow({ staff: "Jevgeni Hair", client: "Odd Deleted", phone: 372555000013.0, start: `${MON} 10:00`, service: CUT, price: 35.0, deleted: true }),
+      ),
+    );
+    expect(r.clients.odd.map((x: { row: number }) => x.row)).toEqual([4]);
+    expect(r.clients.oddKept.map((x: { row: number }) => x.row)).toEqual([2, 3]);
+    expect(r.clients.imported).toBe(2);
+    expect(r.visits.imported).toBe(2);
+    expect(formatImport(r).join("\n")).toMatch(/odd numbers, kept: a visit to come has his phone\s+2 \(file rows 2, 3\)/);
   });
 });
 
@@ -1941,10 +1966,10 @@ describe("the report", () => {
   const clients = () =>
     clientsFile(
       clientRow({ name: MART.name, phone: MART.phone, email: "mart.tamm@example.test", note: "Аллергия на лак", phone2: "bad 5550" }),
-      clientRow({ name: IVAN.name, phone: IVAN.phone, email: "not-an-address 5550" }),
+      clientRow({ name: IVAN.name, phone: IVAN.phone, email: "not-an-address 5550", mailings: "Да" }),
       clientRow({ name: "kontakt@example.test", phone: 37255500003.0, birthday: "31.02.1990" }),
       clientRow({ name: "Dup Licate", phone: MART.phone }),
-      clientRow({ name: "Guest Odd", phone: 372555000041.0, mailings: "Да" }),
+      clientRow({ name: "Guest Odd", phone: 372555000041.0 }),
       clientRow({ name: "Guest Short", phone: 5550.0 }),
       clientRow({ name: "Nameless Phone", phone: "" }),
     );
@@ -1973,14 +1998,14 @@ describe("the report", () => {
     const line = (label: string) => new RegExp(`${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+(\\d+)`).exec(text)?.[1];
     expect(text.split("\n").slice(0, 2)).toEqual(["DRY RUN: everything was done and rolled back. Nothing was written.", "Business «rempire», Europe/Tallinn; visits from 2027-01-04 00:00."]);
     expect(line("rows read")).toBe("7");
-    expect(line("  imported")).toBe("4");
+    expect(line("  imported")).toBe("3");
     expect(line("already in the database (left as they are)")).toBe("0");
     expect(line("  skipped")).toBe("3");
     expect(line("phone not valid")).toBe("1");
     expect(line("no phone")).toBe("1");
     expect(line("the same phone again in the file")).toBe("1");
-    expect(line("odd numbers (372 and not 7–8 digits), imported")).toBe("1");
-    expect(line("without an e-mail")).toBe("2");
+    expect(line("odd numbers (372 and not 7–8 digits): left out")).toBe("1");
+    expect(line("without an e-mail")).toBe("1");
     expect(line("e-mail not valid, left empty")).toBe("1");
     expect(line("no name: the phone stands in")).toBe("1");
     expect(line("second phone not valid, left empty")).toBe("1");
@@ -2005,7 +2030,7 @@ describe("the report", () => {
     expect(line("unknown services")).toBe("1");
     expect(text).toContain("first imported start: 2027-01-04 10:00");
     expect(text).toContain("last imported start:  2027-01-04 12:00");
-    expect(text).toContain("language of the imported: ru 1, et 0, en 3");
+    expect(text).toContain("language of the imported: ru 1, et 0, en 2");
     // the lists name the barber and the start, and the file's row for a client
     expect(text).toContain("Slava Krasytel · 2027-01-04 18:00 · has a comment (shown with --details)");
     expect(text).toContain("Slava Krasytel · 2027-01-04 15:00 · the client has no phone");

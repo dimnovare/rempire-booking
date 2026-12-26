@@ -5,15 +5,18 @@
 // Until the setup copy (29.12.2026) production's health is 503 by design, so
 // the first deploys watch staging instead:
 //   npx wrangler deploy --var BOOKING_URL:https://book-rempire.diipsolutions.eu --var STAFF_URL:https://staff-rempire.diipsolutions.eu
-// The two Secrets are typed by Dim, never written here:
-//   npx wrangler secret put MESSAGGIO_LOGIN
-//   npx wrangler secret put ALERT_TO        (e.g. 3725…,3725…: Dim's number first)
+// MESSAGGIO_LOGIN and ALERT_TO (the numbers, split by commas) are typed in
+// Cloudflare's dashboard, never written here.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "rempire-watcher",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  // MESSAGGIO_LOGIN and ALERT_TO were typed in Cloudflare's dashboard as plain
+  // values, not Secrets: without this line a deploy deletes them, and with
+  // them every alert
+  "keep_vars": true,
   "triggers": { "crons": ["*/5 * * * *"] },
   // rempire-watcher-state in the shop's Cloudflare account (created 21.12.2026)
   "kv_namespaces": [{ "binding": "STATE", "id": "aa6e292eaf664e409bd497a06963a06a" }],

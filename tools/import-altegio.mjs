@@ -29,6 +29,10 @@
  *   digits) is refused and counted; every number that is not Estonian is
  *   counted by its country code, so a dry run shows a +55 that should not
  *   be there.
+ * - An odd number, Estonia's 372 with anything but 7 or 8 digits after it,
+ *   is no phone anybody answers (Dim, 26.12.2026): its client is left out
+ *   and counted. Unless a visit to come has that number or his second
+ *   phone: the desk has to see who is coming.
  * - Clients whose last visit («Последний визит») is more than KEEP_YEARS
  *   (3) years before the run's own day on the salon's clock are left out
  *   and counted: the privacy page keeps a client's card 3 years after his
@@ -262,7 +266,7 @@ const countriesText = (counts) =>
     .map(([code, n]) => `+${code}${CODE_NAMES[code] ? ` ${CODE_NAMES[code]}` : ""} ${n}`)
     .join(", ");
 
-/** Estonia's code with anything but 7 or 8 digits after it: imported as it is, and counted. */
+/** Estonia's code with anything but 7 or 8 digits after it: no such phone. Its client comes over only with a visit to come. */
 export const oddNumber = (phone) => phone.startsWith("+372") && !/^\+372\d{7,8}$/.test(phone);
 
 const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -539,6 +543,7 @@ const shown = (...parts) => parts.map(text).filter(Boolean).join(", ");
  * A client whose last visit is more than KEEP_YEARS before the salon's day
  * (`timezone`'s clock at `now`) is left out, unless `coming` (the phones of
  * the visits to come, comingPhones) has his phone or his second phone.
+ * So is a client whose number is odd (oddNumber), unless `coming` has it.
  * `left`: the phone and address of each one left out, so that an address
  * many clients share is still counted as theirs (PLACEHOLDER_FROM).
  * @param {unknown[][]} rows
@@ -558,7 +563,7 @@ export function readClients(rows, opts = {}) {
   const left = [];
   const seen = new Set();
   const n = {
-    read: 0, noPhone: [], badPhone: [], twoPhones: [], twice: [], odd: [], assumed: [], assumed2: [], countries: {}, noEmail: 0, badEmail: [], noName: [], badPhone2: [], badBirthday: [], mailings: [], noteCut: 0,
+    read: 0, noPhone: [], badPhone: [], twoPhones: [], twice: [], odd: [], oddKept: [], assumed: [], assumed2: [], countries: {}, noEmail: 0, badEmail: [], noName: [], badPhone2: [], badBirthday: [], mailings: [], noteCut: 0,
     // the 3-year rule: left out, kept for a visit to come, and a last visit that is no date (imported)
     old: [], oldKept: [], badLastVisit: [], keepFrom,
     // Altegio cuts an export at 5 000 rows
@@ -580,17 +585,20 @@ export function readClients(rows, opts = {}) {
       n.twice.push(who);
       continue;
     }
-    // the privacy page's promise. A row left out here does not take its phone: a later row with it may still come in
+    // a row left out below does not take its phone: a later row with it may still come in
     const last = lastVisitOf(r[C.lastVisit]);
+    const odd = oddNumber(phone);
+    // the privacy page's promise
     const old = last.day !== null && last.day < keepFrom;
-    if (old) {
+    if (odd || old) {
       const phone2 = readPhone(r[C.phone2]).phone;
       if (!coming.has(phone) && !(phone2 && coming.has(phone2))) {
-        n.old.push(who);
+        (odd ? n.odd : n.old).push(who);
         left.push({ phone, email: emailOf(r[C.email]).email });
         continue;
       }
-      n.oldKept.push(who);
+      if (odd) n.oddKept.push(who);
+      if (old) n.oldKept.push(who);
     }
     if (last.bad) n.badLastVisit.push({ row, pd: shown(r[C.lastVisit]) });
     seen.add(phone);
@@ -609,7 +617,6 @@ export function readClients(rows, opts = {}) {
     if (Array.from(note).length > NOTE_MAX) n.noteCut++;
     const p = personOf({ name: r[C.name], phone, email: mail.email, note: cut(note, NOTE_MAX), phone2: phone2 === phone ? null : phone2, birthday: born.value }, defaultLocale);
     if (!p.named) n.noName.push({ row, pd: shown(r[C.name], phone) });
-    if (oddNumber(phone)) n.odd.push(who);
     if (fold(r[C.mailings]) === "да") n.mailings.push(who);
     list.push({ ...p, row });
   }
@@ -1012,7 +1019,7 @@ async function importVisits(q, biz, booked, people, o, report, fresh) {
   const owns = (email, phone) => {
     if (email && phone) owners.set(email, (owners.get(email) ?? new Set()).add(known.get(phone)?.id ?? phone));
   };
-  // the clients the 3-year rule left out still count: they are in the file, and an address they share is no one's own
+  // the clients left out (the 3-year rule, an odd number) still count: they are in the file, and an address they share is no one's own
   for (const c of [...(people?.list ?? []), ...(people?.left ?? [])]) owns(c.email, c.phone);
   booked.visits.forEach((v, i) => owns(emailOf(v.email).email, rowPhones[i]));
   const shared = new Set([...owners].filter(([, set]) => set.size >= PLACEHOLDER_FROM).map(([email]) => email));
@@ -1324,7 +1331,8 @@ export function formatImport(r, opts = {}) {
     some(`last visit over ${KEEP_YEARS} years ago (privacy: left out)`, c.old, ` · before ${c.keepFrom}`);
     if (c.oldKept.length) some(`  over ${KEEP_YEARS} years, kept: a visit to come has his phone`, c.oldKept);
     if (c.badLastVisit.length) some("last visit is no date: imported", c.badLastVisit);
-    some("odd numbers (372 and not 7–8 digits), imported", c.odd);
+    some("odd numbers (372 and not 7–8 digits): left out", c.odd);
+    if (c.oddKept.length) some("  odd numbers, kept: a visit to come has his phone", c.oddKept);
     some("no country code (7–8 digits): read as +372", c.assumed);
     if (c.assumed2.length) some("  the same for a second phone", c.assumed2);
     out.push(`  not Estonian, by country code: ${countriesText(c.countries) || "none"}`);

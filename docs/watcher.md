@@ -55,12 +55,15 @@ reports it (`problems`), but the alert cannot reach anyone.
 | `BOOKING_URL` | variable | `https://booking.rempire.ee` |
 | `STAFF_URL` | variable | `https://staff.rempire.ee` |
 | `MESSAGGIO_SENDER` | variable | `REMPIRE` |
-| `MESSAGGIO_LOGIN` | **Secret** | Messaggio's project login, the one in Vercel's `MESSAGGIO_LOGIN`. Dim types it |
-| `ALERT_TO` | **Secret** | the numbers, split by commas, Dim's first. Dim types them |
+| `MESSAGGIO_LOGIN` | typed in the dashboard | Messaggio's project login, the one in Vercel's `MESSAGGIO_LOGIN` |
+| `ALERT_TO` | typed in the dashboard | the numbers, split by commas, Dim's first |
 | `STATE` | KV binding | the namespace `rempire-watcher-state` |
 
+Both were typed as plain values, not Secrets (found 26.12). A deploy deletes
+such values unless `keep_vars` is on, so `wrangler.jsonc` has it on: leave it.
+
 Without `MESSAGGIO_LOGIN` or `ALERT_TO` it only watches (`armed: false` on
-its page).
+its page). Look at `armed` after every deploy.
 
 ## Steps
 
@@ -68,8 +71,9 @@ its page).
    staging hosts (the command is at the top of `wrangler.jsonc`), then Dim
    types the two Secrets. «включён» arrives on Dim's phone.
 2. **29.12, after the setup copy**, when production's `/api/health` answers
-   200: a plain `npx wrangler deploy` switches to rempire.ee. Dim adds
-   Renat's number to `ALERT_TO`. «включён» arrives on both phones.
+   200: a plain `npx wrangler deploy` switches to rempire.ee, and Claude adds
+   Renat's number to `ALERT_TO` (Dim gave it 21.12). «включён» arrives on
+   both phones, and the page says `armed: true`.
 3. **Switch night, 1:30:** the watcher's page shows all three `ok`.
 
 ## Where it runs
