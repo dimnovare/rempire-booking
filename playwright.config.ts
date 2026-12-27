@@ -18,6 +18,12 @@ import { E2E_HTTPS_URL, E2E_PORT, E2E_URL } from "./e2e/env";
  *                                   login cookie is __Host- (Secure), and
  *                                   WebKit keeps no Secure cookie over plain
  *                                   http. Needs openssl on PATH
+ *   E2E_CHANNEL=chrome npm run e2e -- --project=android
+ *                                   the Chrome installed on this computer
+ *                                   instead of Playwright's own, which is
+ *                                   months older than a phone's: 158 names
+ *                                   «flex-end» differently, and only the
+ *                                   real one showed it (27.12.2026)
  *   E2E_SPLIT=yes npm run e2e -- e2e/hosts.spec.ts --project=android
  *                                   the two addresses (docs/launch.md B3):
  *                                   127.0.0.1 the client one, localhost the
@@ -56,7 +62,7 @@ export default defineConfig({
     { name: "setup", testMatch: /auth\.setup\.ts/ },
     {
       name: "android",
-      use: { ...devices["Pixel 7"] },
+      use: { ...devices["Pixel 7"], ...(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {}) },
       metadata: { barber: "valentin" },
       dependencies: ["setup"],
     },

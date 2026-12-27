@@ -31,8 +31,9 @@ export function usePull<T extends HTMLElement>(onClose: () => void) {
       // a finger or a pen; a mouse on a computer selects the title as before
       if (at.current || e.pointerType === "mouse" || (e.target as HTMLElement).closest("button, a, input, label")) return;
       const el = box.current;
-      // only a sheet that stands at the bottom (the wrap's own rule for a phone)
-      if (!el?.parentElement || getComputedStyle(el.parentElement).alignItems !== "flex-end") return;
+      // only a sheet that stands at the bottom (the wrap's own rule for a phone).
+      // Chrome 158 answers «flow-end» where older ones and Safari answer «flex-end»
+      if (!el?.parentElement || !getComputedStyle(el.parentElement).alignItems.endsWith("end")) return;
       at.current = { id: e.pointerId, y: e.clientY, dy: 0, t: e.timeStamp };
       el.style.transition = "none";
       try {
