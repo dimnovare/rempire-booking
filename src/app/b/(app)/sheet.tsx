@@ -2,14 +2,17 @@
 
 /**
  * The barber app's sheet: from the bottom, as the admin's on a phone (the
- * same classes from admin.css), with the barber app's words.
+ * same classes from admin.css, the same pull down to close), with the barber
+ * app's words.
  */
 import { useEffect } from "react";
+import { usePull } from "../../admin/(app)/use-pull";
 import { XIcon } from "../../admin/icons";
 import { useB } from "../lang";
 
 export function BSheet({ title, onClose, bar, children }: { title: string; onClose: () => void; bar?: React.ReactNode; children: React.ReactNode }) {
   const B = useB();
+  const { box, pull } = usePull<HTMLDivElement>(onClose);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -24,9 +27,9 @@ export function BSheet({ title, onClose, bar, children }: { title: string; onClo
   }, [onClose]);
   return (
     <div className="adm-sheet-wrap bx-sheet-wrap" onClick={onClose}>
-      <div className="adm-sheet bx-sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <div className="adm-grab" aria-hidden="true" />
-        <div className="adm-sheet-head">
+      <div ref={box} className="adm-sheet bx-sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="adm-grab" aria-hidden="true" {...pull} />
+        <div className="adm-sheet-head" {...pull}>
           <h2>{title}</h2>
           <button type="button" className="adm-ibtn" aria-label={B.close} onClick={onClose}>
             <XIcon />

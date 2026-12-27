@@ -262,8 +262,6 @@ export const ru = {
   visit: {
     status: { booked: "Записан", arrived: "Пришёл", done: "Пришёл", no_show: "Не пришёл", pending: "Ждёт", cancelled: "Отменена" } as Record<string, string>,
     setStatus: "Статус",
-    call: "Позвонить",
-    noPhone: "Без телефона",
     services: "Услуги",
     total: "Итого",
     extra: "особое время",
@@ -304,9 +302,6 @@ export const ru = {
     lineOf: (name: string) => `Услуга: ${name}`,
     special: "Особое время",
     total: "Итого",
-    cash: "Наличные",
-    payCard: "Карта",
-    payLater: "Оплата — после согласования",
     move: "Перенести",
     cancelVisit: "Отменить запись",
     cancelSure: "Отменить эту запись?",

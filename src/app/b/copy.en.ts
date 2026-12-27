@@ -221,8 +221,6 @@ export const en: Copy = {
   visit: {
     status: { booked: "Booked", arrived: "Arrived", done: "Arrived", no_show: "No-show", pending: "Waiting", cancelled: "Cancelled" },
     setStatus: "Status",
-    call: "Call",
-    noPhone: "No phone",
     services: "Services",
     total: "Total",
     extra: "special time",
@@ -262,9 +260,6 @@ export const en: Copy = {
     lineOf: (name: string) => `Service: ${name}`,
     special: "Special time",
     total: "Total",
-    cash: "Cash",
-    payCard: "Card",
-    payLater: "Payment comes after approval",
     move: "Move",
     cancelVisit: "Cancel booking",
     cancelSure: "Cancel this booking?",

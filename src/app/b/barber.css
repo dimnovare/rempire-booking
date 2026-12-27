@@ -228,7 +228,8 @@ html:has(.bx-cal) { overscroll-behavior-y: contain; }
 
 /* ---------- the client's card (B6) ---------- */
 .bx-card-link { align-self: flex-start; min-height: 40px; }
-.bx-note-edit { align-self: flex-start; min-height: 36px; font-size: 14px; }
+/* the client's note, «Добавить заметку» or «Изменить»: underlined, as the same button in the visit (.vs-link) */
+.bx-note-edit { align-self: flex-start; min-height: 36px; font-size: 14px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--lime-line); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .bx-noteblk textarea { width: 100%; min-height: 84px; resize: vertical; }
 .bx-cvs { border-top: 0; }
 .bx-cv { display: flex; align-items: center; gap: 12px; padding: 10px 0; }

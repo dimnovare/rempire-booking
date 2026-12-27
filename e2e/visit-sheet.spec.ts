@@ -45,7 +45,7 @@ async function openIn(page: Page, who: string) {
 test.describe("the visit sheet", () => {
   test.use(asBarber);
 
-  test("the barber's: chips write at a tap, no «Готово», payment greyed, «+» only with the right", async ({ page, browser, barber }, info) => {
+  test("the barber's: chips write at a tap, no «Готово», no payment, «+» only with the right", async ({ page, browser, barber }, info) => {
     const date = day(barber.slug, info.project.name);
     const who = `Sheet ${info.project.name} ${barber.name}`;
     await book(page, date, who);
@@ -55,10 +55,8 @@ test.describe("the visit sheet", () => {
     await expect(chips.getByRole("button")).toHaveText([B.vs.chips.booked, B.vs.chips.arrived, B.vs.chips.no_show, B.vs.chips.confirmed]);
     await expect(chips.getByRole("button", { name: B.vs.chips.booked })).toHaveAttribute("aria-pressed", "true");
     await expect(s.getByRole("button", { name: "Готово" })).toHaveCount(0);
-    // cash and card wait for Renat's answer
-    await expect(s.getByRole("button", { name: B.vs.cash })).toBeDisabled();
-    await expect(s.getByRole("button", { name: B.vs.payCard })).toBeDisabled();
-    await expect(s.getByText(B.vs.payLater)).toBeVisible();
+    // no payment: Renat wants it only for the barbers who ask for it (16.12.2026)
+    await expect(s.getByRole("button", { name: "Наличные" })).toHaveCount(0);
     // a barber starts without «Изменять состав услуг»
     await expect(s.getByRole("button", { name: B.vs.add })).toHaveCount(0);
     await expectNoSideScroll(page);
@@ -136,8 +134,7 @@ test.describe("the visit sheet", () => {
       const chip = (name: string) => s.getByRole("group", { name: A.vs.status }).getByRole("button", { name, exact: true });
       await expect(s.getByRole("group", { name: A.vs.status }).getByRole("button")).toHaveText([A.vs.chips.booked, A.vs.chips.arrived, A.vs.chips.no_show, A.vs.chips.confirmed]);
       await expect(s.getByRole("button", { name: "Готово" })).toHaveCount(0);
-      await expect(s.getByRole("button", { name: A.vs.cash })).toBeDisabled();
-      await expect(s.getByRole("button", { name: A.vs.payCard })).toBeDisabled();
+      await expect(s.getByRole("button", { name: "Наличные" })).toHaveCount(0);
       await expectNoSideScroll(owner);
       expect(await smallTargets(owner)).toEqual([]);
       await shot(owner, "admin");

@@ -17,7 +17,7 @@ test.describe("a client", () => {
     await sheet(page).getByRole("button", { name: B.client.card }).click();
     const s = sheet(page);
     await expect(s.getByRole("heading", { name: client })).toBeVisible();
-    await expect(s.getByRole("link", { name: new RegExp(B.visit.call) })).toHaveAttribute("href", /^tel:\+/);
+    await expect(s.getByRole("link", { name: B.vs.call, exact: true })).toHaveAttribute("href", /^tel:\+/);
     await expect(s.getByText(/визит(а|ов)? у вас/)).toBeVisible();
     await expect(s.getByText(B.client.ahead, { exact: true })).toBeVisible();
     await expectNoSideScroll(page);

@@ -18,9 +18,13 @@
  *             lime «+ Добавить услугу», which opens a second sheet with
  *             the barber's own services, prices and times;
  *   «Итого»   the sum and the length;
- *   payment   «Наличные» and «Карта», greyed: payments wait for Renat's
- *             answer on finance;
  *   foot      «Перенести», «Отменить запись», «Записать снова».
+ *
+ * No payment here: Renat wants it only for the barbers who ask for it
+ * (16.12.2026), and a greyed «Наличные» and «Карта» read as something broken
+ * (Dim, 27.12.2026).
+ *
+ * On a phone the sheet is pulled down by its head to close it (use-pull.ts).
  *
  * It reads and writes nothing itself: each side hands it the visit as it
  * has it, its own words and handlers, and a handler left out is a control
@@ -31,6 +35,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { eur, minsText } from "../copy.shared";
 import { XIcon } from "../icons";
+import { usePull } from "./use-pull";
 import { cap, CHIPS, fmt, MIN, timeOf, type Chip } from "./visit-kit";
 import "./visit-sheet.css";
 
@@ -66,9 +71,6 @@ export type SheetWords = {
   lineOf: (name: string) => string;
   special: string;
   total: string;
-  cash: string;
-  payCard: string;
-  payLater: string;
   move: string;
   cancelVisit: string;
   cancelSure: string;
@@ -180,6 +182,30 @@ function ChipMark({ c, on }: { c: Chip; on: boolean }) {
   );
 }
 
+/**
+ * The client's number and the round «Позвонить» beside it: in the visit, and
+ * on his card in the barber app (client-sheet.tsx).
+ */
+export function PhoneRow({ w, phone, callable, unconfirmed }: { w: Pick<SheetWords, "phone" | "call" | "noPhone" | "phoneUnconfirmed">; phone: string | null; callable: boolean; unconfirmed?: boolean }) {
+  return (
+    <div className="vs-phone">
+      <span className="txt">
+        <small>{w.phone}</small>
+        <b>{phone ?? w.noPhone}</b>
+        {phone && unconfirmed && <span className="vs-unconf">{w.phoneUnconfirmed}</span>}
+      </span>
+      {phone && callable && (
+        <a className="vs-call" href={`tel:${phone}`}>
+          <svg {...svg(18, "#1cb58e", 2)}>
+            <path d="M5 4h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.1 6.1l1.4-2.3L20 15.5V19a2 2 0 0 1-2 2C10.3 21 3 13.7 3 6a2 2 0 0 1 2-2z" />
+          </svg>
+          {w.call}
+        </a>
+      )}
+    </div>
+  );
+}
+
 export function VisitSheetView(p: VisitSheetViewProps) {
   const { w, tz } = p;
   const mins = (n: number) => minsText(n, w.h, w.min);
@@ -197,6 +223,7 @@ export function VisitSheetView(p: VisitSheetViewProps) {
 
   // Escape closes the sheet on top; the page under the sheets stays put
   const { onClose } = p;
+  const { box, pull } = usePull<HTMLDivElement>(onClose);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -274,8 +301,8 @@ export function VisitSheetView(p: VisitSheetViewProps) {
   return (
     <>
       <div className="vs-wrap" onClick={p.onClose}>
-        <div className="vs-sheet" role="dialog" aria-label={p.clientName} onClick={(e) => e.stopPropagation()}>
-          <header className="vs-head">
+        <div ref={box} className="vs-sheet" role="dialog" aria-label={p.clientName} onClick={(e) => e.stopPropagation()}>
+          <header className="vs-head" {...pull}>
             <div className="vs-grab" aria-hidden="true" />
             <div className="vs-title">
               <h2>{p.clientName}</h2>
@@ -301,23 +328,7 @@ export function VisitSheetView(p: VisitSheetViewProps) {
             {p.band}
             {(p.phone || p.showNoPhone || p.card || p.counts) && (
               <div className="vs-box vs-client">
-                {(p.phone || p.showNoPhone) && (
-                  <div className="vs-phone">
-                    <span className="txt">
-                      <small>{w.phone}</small>
-                      <b>{p.phone ?? w.noPhone}</b>
-                      {p.phone && p.phoneUnconfirmed && <span className="vs-unconf">{w.phoneUnconfirmed}</span>}
-                    </span>
-                    {p.phone && p.callable && (
-                      <a className="vs-call" href={`tel:${p.phone}`}>
-                        <svg {...svg(18, "#1cb58e", 2)}>
-                          <path d="M5 4h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.1 6.1l1.4-2.3L20 15.5V19a2 2 0 0 1-2 2C10.3 21 3 13.7 3 6a2 2 0 0 1 2-2z" />
-                        </svg>
-                        {w.call}
-                      </a>
-                    )}
-                  </div>
-                )}
+                {(p.phone || p.showNoPhone) && <PhoneRow w={w} phone={p.phone} callable={p.callable} unconfirmed={p.phoneUnconfirmed} />}
                 {p.card && <CardRow w={w} card={p.card} />}
                 {p.counts}
               </div>
@@ -408,29 +419,6 @@ export function VisitSheetView(p: VisitSheetViewProps) {
             </div>
 
             <Note w={w} kind="visit" label={w.staffNote} text={p.staffNote} save={p.saveStaffNote} say={p.say} />
-
-            {!p.gone && (
-              <div className="vs-pay">
-                <div className="vs-pay-row">
-                  <button type="button" disabled>
-                    <svg {...svg(20)}>
-                      <rect x="2.5" y="6" width="19" height="12" rx="2" />
-                      <circle cx="12" cy="12" r="2.5" />
-                      <path d="M6 9.5v5M18 9.5v5" />
-                    </svg>
-                    {w.cash}
-                  </button>
-                  <button type="button" disabled>
-                    <svg {...svg(20)}>
-                      <rect x="2.5" y="5" width="19" height="14" rx="2" />
-                      <path d="M2.5 10h19M6.5 15h4" />
-                    </svg>
-                    {w.payCard}
-                  </button>
-                </div>
-                <p>{w.payLater}</p>
-              </div>
-            )}
 
             {asking ? (
               <div className="vs-ask" role="alert">
@@ -612,6 +600,7 @@ function AddSheet({
   const [picked, setPicked] = useState<string[]>([]);
   const [warn, setWarn] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { box, pull } = usePull<HTMLDivElement>(onClose);
   const q = find.trim().toLocaleLowerCase();
   const list = q ? offers.filter((o) => o.name.toLocaleLowerCase().includes(q)) : offers;
   const extra = picked.map((id) => offers.find((o) => o.id === id)).filter((o): o is SheetLine => !!o);
@@ -632,8 +621,8 @@ function AddSheet({
   };
   return (
     <div className="vs-wrap vs-wrap-add" onClick={onClose}>
-      <div className="vs-sheet vs-add-sheet" role="dialog" aria-label={w.addTitle} onClick={(e) => e.stopPropagation()}>
-        <header className="vs-head">
+      <div ref={box} className="vs-sheet vs-add-sheet" role="dialog" aria-label={w.addTitle} onClick={(e) => e.stopPropagation()}>
+        <header className="vs-head" {...pull}>
           <div className="vs-grab" aria-hidden="true" />
           <div className="vs-title">
             <h2>{w.addTitle}</h2>

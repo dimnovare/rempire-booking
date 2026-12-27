@@ -55,7 +55,7 @@ export function GroupTile({ id, icon, label, hint, pages }: { id: string; icon: 
         <TileFace icon={icon} label={label} hint={hint} />
       </button>
       {open && (
-        <Sheet title={label} onClose={close} swipe>
+        <Sheet title={label} onClose={close}>
           <ul className="mo-list mo-sheet-list">
             {pages.map((p) => (
               <li key={p.href}>

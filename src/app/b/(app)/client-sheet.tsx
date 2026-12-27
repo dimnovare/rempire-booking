@@ -12,6 +12,7 @@ import type { CardVisit, ClientCard } from "@/lib/barber/clients";
 import { INTL } from "@/lib/i18n";
 import { localParts } from "@/lib/tz";
 import { BlacklistCard } from "../../admin/(app)/client-marks";
+import { PhoneRow } from "../../admin/(app)/visit-sheet";
 import { cap, dateWords, eur, hm, pick3 } from "../copy.shared";
 import { useB } from "../lang";
 import { useMay } from "./may";
@@ -169,17 +170,9 @@ export function ClientSheet({
         <p className="adm-meta">{C.gone}</p>
       ) : (
         <>
-          {card.phone ? (
-            card.callable ? (
-              <a className="adm-phone" href={`tel:${card.phone}`}>
-                {card.phone} · {B.visit.call}
-              </a>
-            ) : (
-              <span className="adm-phone">{card.phone}</span>
-            )
-          ) : (
-            <p className="adm-meta">{B.visit.noPhone}</p>
-          )}
+          <div className="vs-box">
+            <PhoneRow w={B.vs} phone={card.phone} callable={card.callable} />
+          </div>
           <p className="adm-meta">
             {C.withYou(card.count)}
             {card.noShows > 0 && ` · ${C.noShows(card.noShows)}`}

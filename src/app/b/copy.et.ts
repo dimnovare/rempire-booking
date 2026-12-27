@@ -221,8 +221,6 @@ export const et: Copy = {
   visit: {
     status: { booked: "Broneeritud", arrived: "Saabus", done: "Saabus", no_show: "Ei tulnud", pending: "Ootab", cancelled: "Tühistatud" },
     setStatus: "Olek",
-    call: "Helista",
-    noPhone: "Telefonita",
     services: "Teenused",
     total: "Kokku",
     extra: "eriaeg",
@@ -262,9 +260,6 @@ export const et: Copy = {
     lineOf: (name: string) => `Teenus: ${name}`,
     special: "Eriaeg",
     total: "Kokku",
-    cash: "Sularaha",
-    payCard: "Kaart",
-    payLater: "Maksmine — pärast kinnitamist",
     move: "Muuda aega",
     cancelVisit: "Tühista broneering",
     cancelSure: "Kas tühistada see broneering?",
