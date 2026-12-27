@@ -7,12 +7,17 @@ const T = B.time;
 /** round 20: several days, the whole day, «Изменить», the month on top */
 const S = B.special;
 
+/** Everything ahead shown: past six rows the rest wait under «Показать всё». */
+async function showAll(page: Page) {
+  const all = page.getByRole("button", { name: /^Показать всё/ });
+  if (await all.count()) await all.click();
+}
+
 /** Open /b/time with everything ahead shown. */
 async function openTime(page: Page) {
   await page.goto("/b/time");
   await hydrated(page);
-  const all = page.getByRole("button", { name: /^Показать всё/ });
-  if (await all.count()) await all.click();
+  await showAll(page);
 }
 
 /** «История запросов · 30 дней»: his requests open in a sheet. */
@@ -195,7 +200,11 @@ test.describe("his time", () => {
       await s.getByLabel(T.note).fill(note);
       await s.getByRole("button", { name: T.send }).click();
       await expect(toast(page)).toHaveText(T.sent);
-      await expect(page.locator(".bx-rows li", { hasText: note }).getByText(T.waiting, { exact: true })).toBeVisible();
+      // with six rows ahead before it, this one is the seventh and folds (the demo's days ahead depend on the date)
+      const mine = page.locator(".bx-rows li", { hasText: note });
+      await expect(mine.or(page.getByRole("button", { name: /^Показать всё/ })).first()).toBeVisible();
+      await showAll(page);
+      await expect(mine.getByText(T.waiting, { exact: true })).toBeVisible();
 
       await owner.goto("/admin/requests");
       await hydrated(owner);
