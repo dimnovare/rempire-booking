@@ -86,6 +86,17 @@ export async function barcodeAction(code: string): Promise<Found> {
   }
 }
 
+/**
+ * The photo camera is open: the shop wakes up while the barber aims. After a
+ * quiet spell its first answer took two seconds more than the next
+ * (staging, 27.12.2026). Its answer is not used, and a failure is nobody's news.
+ */
+export async function wakeShopAction(): Promise<void> {
+  const { user } = await requireStaff();
+  if (!can(user, "visit.sell")) return;
+  await searchProducts("rempire", 1).catch(() => null);
+}
+
 /** C7: a photo or a screenshot, downscaled on the phone, matched by the shop's AI. */
 export async function photoAction(dataUrl: string): Promise<Found> {
   const { user, business, staff } = await requireStaff();
@@ -94,6 +105,8 @@ export async function photoAction(dataUrl: string): Promise<Found> {
     const [items, bp] = await Promise.all([identifyPhoto(String(dataUrl ?? "")), myRate(business, staff.id)]);
     return { ok: true, items: items.slice(0, 3).map((p) => view(business, p, bp)) };
   } catch (e) {
+    // in Vercel's log: the barber sees only that the shop does not answer
+    console.error("[sell] photo:", e instanceof Error ? e.message : "failed");
     return failed(e);
   }
 }

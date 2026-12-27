@@ -519,7 +519,8 @@ test.describe("the reminder as a notification", () => {
 test.describe("a product by photo", () => {
   test.use(asBarber);
 
-  test("«Фото» asks for the camera, «Выбрать из галереи» for a picture", async ({ page }) => {
+  // no camera for the app here (e2e/photo-camera.spec.ts has one): the phone's own is one tap away
+  test("«Фото» without the app's camera offers the phone's, «Выбрать из галереи» a picture", async ({ page }) => {
     await page.goto("/b/sell");
     await hydrated(page);
     await expect(page.getByRole("button", { name: B.sell.photo, exact: true })).toBeVisible();
@@ -529,8 +530,13 @@ test.describe("a product by photo", () => {
     await expect(inputs.nth(0)).toHaveAttribute("capture", "environment");
     expect(await inputs.nth(1).getAttribute("capture")).toBeNull();
     // each button opens its own chooser
-    const [camera] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: B.sell.photo, exact: true }).click()]);
+    await page.getByRole("button", { name: B.sell.photo, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: B.sell.photoAim });
+    await expect(sheet.getByRole("alert")).toHaveText(B.sell.photoNoCamera);
+    expect(await smallTargets(page)).toEqual([]);
+    const [camera] = await Promise.all([page.waitForEvent("filechooser"), sheet.getByRole("button", { name: B.sell.photoPhoneCam }).click()]);
     expect(await camera.element().getAttribute("capture")).toBe("environment");
+    await expect(sheet).toBeHidden();
     const [picture] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: B.sell.gallery }).click()]);
     expect(await picture.element().getAttribute("capture")).toBeNull();
     await expectNoSideScroll(page);

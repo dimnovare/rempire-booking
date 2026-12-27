@@ -365,7 +365,7 @@ html:has(.bx-cal) { overscroll-behavior-y: contain; }
 .bx-scan-frame { position: absolute; left: 12%; right: 12%; top: 50%; aspect-ratio: 2 / 1; transform: translateY(-50%); border: 2px solid var(--lime); pointer-events: none; }
 .bx-scan-zoom { position: absolute; top: calc(16px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 4px 10px; background: rgba(0, 0, 0, .6); font-size: 15px; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* × top left, as in a phone's own camera; the torch top right, only on a lens that has one */
-.bx-scan-close, .bx-scan-torch { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); width: 48px; height: 48px; display: grid; place-items: center; background: rgba(0, 0, 0, .55); border: 1px solid var(--line-2); }
+.bx-scan-close, .bx-scan-torch { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); width: 48px; height: 48px; display: grid; place-items: center; background: rgba(0, 0, 0, .55); border: 1px solid var(--line-2); color: #fff; }
 .bx-scan-close { left: max(12px, env(safe-area-inset-left, 0px)); }
 .bx-scan-torch { right: max(12px, env(safe-area-inset-right, 0px)); }
 .bx-scan-torch[aria-pressed="true"] { background: var(--lime); border-color: var(--sel); color: var(--on-lime); }
@@ -375,6 +375,19 @@ html:has(.bx-cal) { overscroll-behavior-y: contain; }
 .bx-scan-manual { display: flex; align-items: center; gap: 8px; }
 .bx-scan-manual input { flex: 1; }
 .bx-scan-manual .adm-btn { flex: none; }
+/* the photo camera (photo-camera.tsx): one round button, as on a phone's own camera */
+.bx-cam-bar { align-items: center; text-align: center; }
+.bx-shutter { width: 72px; height: 72px; padding: 0; background: var(--lime); border: 4px solid var(--raise); border-radius: 50%; box-shadow: 0 0 0 3px var(--fg); }
+.bx-shutter:active { transform: scale(.94); }
+.bx-shutter:disabled { opacity: .4; }
+/* the photo while the shop looks at it, and what came of it: the picture, one line, one button */
+.bx-shot { display: flex; align-items: center; gap: 12px; padding: 10px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; }
+.bx-shot > p { flex: 1; min-width: 0; margin: 0; font-size: 15px; line-height: 20px; }
+.bx-shot-pic { position: relative; flex: none; width: 72px; height: 72px; background: var(--raise-2); border-radius: 8px; overflow: hidden; }
+.bx-shot-pic:not(:has(*)) { display: none; }
+.bx-shot-pic img { width: 100%; height: 100%; object-fit: cover; }
+.bx-shot-spin { position: absolute; inset: 0; margin: auto; width: 34px; height: 34px; border: 4px solid var(--lime); border-right-color: transparent; border-radius: 50%; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .7)); animation: adm-savest-spin .8s linear infinite; }
+.bx-shot-act { flex: none; width: auto; padding: 0 14px; }
 /* five sections in the bottom bar */
 .bx-nav:not(.one-nav):has(a:nth-child(5)) a { font-size: 10px; }
 

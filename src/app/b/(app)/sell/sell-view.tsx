@@ -26,8 +26,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { euroText } from "@/lib/money";
 import { hm } from "../../copy.shared";
 import { useB } from "../../lang";
-import { barcodeAction, photoAction, searchAction, sellAction, undoAction, type Found, type SellProduct } from "./actions";
+import { barcodeAction, photoAction, searchAction, sellAction, undoAction, wakeShopAction, type Found, type SellProduct } from "./actions";
 import { Ic } from "./icons";
+import { PhotoCamera } from "./photo-camera";
 import { Scanner, shrinkPhoto } from "./scanner";
 
 type Mode = "client" | "self";
@@ -37,8 +38,21 @@ type PendingLine = { productId: string; variant: string; qty: number; expectCent
 type Pending = { ref: string; mode: Mode; lines: PendingLine[]; totalCents: number; at: number; shareCents?: number };
 /** A product in the sale being made, and how many. */
 type Line = { p: SellProduct; qty: number };
-type Look = "idle" | "looking" | "photo" | "shop_down" | "empty" | "photo_none" | "not_found" | "photo_pick";
+type Look = "idle" | "looking" | "photo" | "shop_down" | "empty" | "photo_none" | "not_found" | "photo_pick" | "photo_lost";
 type Msg = { kind: "ok" | "bad" | "wait"; text: string; /** a sale to a client: where its money goes */ pay?: boolean };
+
+/** The phone's own camera (or gallery) is open, since then: still here on a fresh page = the phone dropped the page under it. */
+const AWAY_KEY = "rempire.sell.photo";
+const AWAY_MS = 10 * 60_000;
+
+function setAway(on: boolean) {
+  try {
+    if (on) window.sessionStorage.setItem(AWAY_KEY, String(Date.now()));
+    else window.sessionStorage.removeItem(AWAY_KEY);
+  } catch {
+    /* private mode: no note */
+  }
+}
 
 const keyOf = (staffId: string) => `rempire.sell.pending.${staffId}`;
 /** How often the undo buttons look at the clock: one goes within seconds of its end. */
@@ -108,6 +122,9 @@ export function SellView({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg | null>(null);
   const [scan, setScan] = useState(false);
+  const [cam, setCam] = useState(false);
+  /** the photo being looked at, as it went to the shop: on screen until its products are */
+  const [shot, setShot] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
   const [clock, setClock] = useState(now);
   const seq = useRef(0);
@@ -205,6 +222,7 @@ export function SellView({
     seq.current++;
     setQ("");
     setFound([]);
+    setShot(null);
     setLook("idle");
   };
   const setQtyOf = (p: SellProduct, qty: number) => setLines((ls) => ls.map((l) => (sameProduct(l.p, p) ? { ...l, qty: Math.max(1, Math.min(maxQty, qty)) } : l)));
@@ -212,6 +230,7 @@ export function SellView({
 
   const onCode = async (code: string) => {
     setScan(false);
+    setShot(null);
     setQ("");
     const n = ++seq.current;
     setLook("looking");
@@ -228,25 +247,75 @@ export function SellView({
     choose(r.items[0]);
   };
 
-  const onPhoto = async (f: File | undefined) => {
-    if (!f) return;
+  // the phone's own camera or gallery was open and this is a new page: it was dropped, and the picture with it
+  useEffect(() => {
+    try {
+      const at = Number(window.sessionStorage.getItem(AWAY_KEY));
+      if (at && Date.now() - at < AWAY_MS) setLook("photo_lost");
+    } catch {
+      /* private mode */
+    }
+    setAway(false);
+    const back = () => {
+      if (!document.hidden) setAway(false);
+    };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, []);
+
+  /** A photo starts: what the screen showed before goes, and the wait is on it at once. */
+  const startPhoto = () => {
+    setCam(false);
     setQ("");
     // the last photo's (or search's) products go: under «По фото не нашлось» they could be sold by mistake (e2e/app.spec.ts, 18.12.2026)
     setFound([]);
-    const n = ++seq.current;
+    setShot(null);
     setLook("photo");
-    try {
-      const r: Found = await photoAction(await shrinkPhoto(f));
-      if (n !== seq.current) return;
-      if (!r.ok) return setLook("shop_down");
-      setFound(r.items);
-      setLook(r.items.length ? "photo_pick" : "photo_none");
-    } catch {
-      if (n === seq.current) setLook("photo_none");
-    }
+    return ++seq.current;
+  };
+
+  const askPhoto = async (dataUrl: string, n = startPhoto()) => {
+    setShot(dataUrl);
+    const r: Found = await photoAction(dataUrl).catch(() => ({ ok: false, code: "shop_down" }) as const);
+    if (n !== seq.current) return;
+    if (!r.ok) return setLook("shop_down");
+    setFound(r.items);
+    setLook(r.items.length ? "photo_pick" : "photo_none");
+  };
+
+  const onFile = async (f: File | undefined) => {
+    setAway(false);
+    if (!f) return;
+    const n = startPhoto();
+    const small = await shrinkPhoto(f).catch(() => null);
+    if (n !== seq.current) return;
+    if (!small) return setLook("photo_none");
+    await askPhoto(small, n);
+  };
+
+  const openCamera = () => {
+    setCam(true);
+    void wakeShopAction().catch(() => {});
+  };
+  const pickFile = (input: HTMLInputElement | null) => {
+    setAway(true);
+    input?.click();
+  };
+  const dropPhoto = () => {
+    seq.current++;
+    setShot(null);
+    setFound([]);
+    setLook("idle");
   };
 
   /* ---------- the sale ---------- */
+
+  /** the line under the search is about a photo: its picture and its button stand with it */
+  const ofPhoto = look === "photo" || look === "photo_pick" || look === "photo_none" || look === "photo_lost" || (look === "shop_down" && shot !== null);
 
   const units = lines.map((l) => unitOf(l.p, mode));
   const ready = lines.length > 0 && units.every((u) => u != null);
@@ -397,6 +466,7 @@ export function SellView({
                 value={q}
                 onChange={(e) => {
                   setQ(e.target.value);
+                  setShot(null);
                   if (e.target.value.trim().length < 2) {
                     seq.current++;
                     setFound([]);
@@ -405,31 +475,56 @@ export function SellView({
                 }}
               />
             </label>
-            <button type="button" className="adm-btn adm-btn-line" onClick={() => file.current?.click()}>
+            <button type="button" className="adm-btn adm-btn-line" onClick={openCamera}>
               <Ic name="cam" size={18} />
               {S.photo}
             </button>
           </div>
-          {/* capture: the phone opens its back camera at once, not the gallery (Dim, 18.11) */}
-          <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onPhoto(e.target.files?.[0]).finally(() => (e.target.value = ""))} />
+          {/* the phone's own camera, for when the app's (photo-camera.tsx) is not allowed. capture: the back camera at once, not the gallery (Dim, 18.11) */}
+          <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e.target.files?.[0]).finally(() => (e.target.value = ""))} />
           <p className="bx-tip bx-sell-tip">
             <span>{S.photoHint}</span>
             {/* a picture taken before, or a screenshot of the product */}
-            <button type="button" className="bx-lnk sm" onClick={() => gallery.current?.click()}>
+            <button type="button" className="bx-lnk sm" onClick={() => pickFile(gallery.current)}>
               {S.gallery}
             </button>
           </p>
-          <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => void onPhoto(e.target.files?.[0]).finally(() => (e.target.value = ""))} />
+          <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => void onFile(e.target.files?.[0]).finally(() => (e.target.value = ""))} />
           {look !== "idle" && (
-            <p className={look === "shop_down" || look === "not_found" || look === "photo_none" ? "adm-err" : "adm-meta"} role="status">
-              {look === "looking" && S.looking}
-              {look === "photo" && S.photoLooking}
-              {look === "photo_pick" && S.photoPick}
-              {look === "empty" && S.nothing}
-              {look === "not_found" && S.notFound}
-              {look === "photo_none" && S.photoNone}
-              {look === "shop_down" && S.shopDown}
-            </p>
+            <div className={ofPhoto ? "bx-shot" : undefined} aria-busy={look === "photo"}>
+              {ofPhoto && (
+                <span className="bx-shot-pic">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {shot && <img src={shot} alt="" />}
+                  {look === "photo" && <i className="bx-shot-spin" />}
+                </span>
+              )}
+              <p className={look === "shop_down" || look === "not_found" || look === "photo_none" || look === "photo_lost" ? "adm-err" : "adm-meta"} role="status">
+                {look === "looking" && S.looking}
+                {look === "photo" && S.photoLooking}
+                {look === "photo_pick" && S.photoPick}
+                {look === "empty" && S.nothing}
+                {look === "not_found" && S.notFound}
+                {look === "photo_none" && S.photoNone}
+                {look === "photo_lost" && S.photoLost}
+                {look === "shop_down" && S.shopDown}
+              </p>
+              {look === "photo" && (
+                <button type="button" className="adm-btn adm-btn-line bx-shot-act" onClick={dropPhoto}>
+                  {B.cancel}
+                </button>
+              )}
+              {(look === "photo_none" || look === "photo_lost") && (
+                <button type="button" className="adm-btn adm-btn-line bx-shot-act" onClick={openCamera}>
+                  {S.photoAgain}
+                </button>
+              )}
+              {look === "shop_down" && shot && (
+                <button type="button" className="adm-btn adm-btn-line bx-shot-act" onClick={() => void askPhoto(shot)}>
+                  {S.photoRetry}
+                </button>
+              )}
+            </div>
           )}
           {found.length > 0 && (
             <ul className="bx-box bx-rows">
@@ -546,6 +641,20 @@ export function SellView({
       )}
 
       {scan && <Scanner onCode={(c) => void onCode(c)} onClose={() => setScan(false)} />}
+      {cam && (
+        <PhotoCamera
+          onShot={(d) => void askPhoto(d)}
+          onPhoneCamera={() => {
+            setCam(false);
+            pickFile(file.current);
+          }}
+          onGallery={() => {
+            setCam(false);
+            pickFile(gallery.current);
+          }}
+          onClose={() => setCam(false)}
+        />
+      )}
     </main>
   );
 }

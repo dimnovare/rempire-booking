@@ -300,9 +300,11 @@ export class ScanEngine {
   private torchTimers: number[] = [];
   private state: ScanState = { engine: "", torchOk: false, torchOn: false, error: null };
 
+  /** `decode: false`: the camera alone, for a photo (photo-camera.tsx) — no decoders, no zoom of its own. */
   constructor(
     private readonly video: HTMLVideoElement,
     private readonly hooks: Hooks,
+    private readonly opts: { decode: boolean } = { decode: true },
   ) {}
 
   private set(patch: Partial<ScanState>) {
@@ -326,8 +328,8 @@ export class ScanEngine {
     this.set({ error: null });
     // zxing from the first second: a mute native detector hands over with nothing to wait for
     if (this.zxingFailed) this.zxingFailed = false;
-    loadZxing().catch(noop);
-    const Native = (globalThis as { BarcodeDetector?: DetectorCtor }).BarcodeDetector;
+    if (this.opts.decode) loadZxing().catch(noop);
+    const Native = this.opts.decode ? (globalThis as { BarcodeDetector?: DetectorCtor }).BarcodeDetector : undefined;
     // Chrome answers an empty list on a phone whose Play Services lack the barcode module
     const formatsP: Promise<string[]> = Native
       ? Native.getSupportedFormats
@@ -343,6 +345,7 @@ export class ScanEngine {
         const track = this.track();
         this.tune(track);
         track?.addEventListener("ended", this.onEnded);
+        if (!this.opts.decode) return;
         const formats = NATIVE_FORMATS.filter((f) => supported.includes(f));
         if (Native && formats.length) this.nativeLoop(Native, formats);
         else this.nativeGaveUp(Native ? "error" : "absent");
@@ -444,7 +447,8 @@ export class ScanEngine {
     }
     if (caps.focusMode?.includes?.("continuous")) apply(track, { focusMode: "continuous" });
     this.zoomCaps = caps.zoom && typeof caps.zoom.max === "number" && caps.zoom.max > 1 ? { min: Number(caps.zoom.min) || 1, max: Number(caps.zoom.max) } : null;
-    if (this.zoomCaps) this.setZoom(Number(store.get(ZOOM_KEY)) || ZOOM_START, false);
+    // a photo wants the whole bottle: the lens as wide as it is, whatever the scanner was left at
+    if (this.zoomCaps) this.setZoom(this.opts.decode ? Number(store.get(ZOOM_KEY)) || ZOOM_START : 1, false);
     this.checkTorch(track);
     this.torchTimers = [500, 1500].map((ms) => window.setTimeout(() => this.checkTorch(track), ms));
   }
@@ -547,6 +551,20 @@ export class ScanEngine {
     }
     c.getContext("2d", { willReadFrequently: true })?.drawImage(v, 0, 0, w, h);
     return c;
+  }
+
+  /** What the lens sees now, as a JPEG at most `max` px long (the size shrinkPhoto sends), or null before the first frame. */
+  snap(max = 1024): string | null {
+    const v = this.video;
+    if (v.readyState < 2 || !v.videoWidth || !v.videoHeight) return null;
+    const k = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(v.videoWidth * k));
+    c.height = Math.max(1, Math.round(v.videoHeight * k));
+    const ctx = c.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(v, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.8);
   }
 
   private view(tick: number): HTMLCanvasElement | null {

@@ -18,7 +18,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useB } from "../../lang";
 import { ScanEngine, WedgeBuffer, zoomLabel, type ScanState } from "./scan-engine";
 
-const TORCH = (
+export const TORCH = (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
     <path d="M8 3h8l-1 6H9zM9 9h6v12H9zM12 13v3" />
   </svg>
@@ -228,11 +228,16 @@ export function Scanner({ onCode, onClose }: { onCode: (code: string) => void; o
   );
 }
 
+/** How long the phone gets to open a picture: past it, it is «no picture», not a wait without an end. */
+const OPEN_MS = 15_000;
+
 /** A photo or a screenshot, made small on the phone (1024 px, JPEG) before it goes anywhere. */
 export async function shrinkPhoto(file: File, max = 1024): Promise<string> {
   const url = URL.createObjectURL(file);
+  let late = 0;
   try {
     const img = await new Promise<HTMLImageElement>((ok, no) => {
+      late = window.setTimeout(() => no(new Error("too slow")), OPEN_MS);
       const i = new Image();
       i.onload = () => ok(i);
       i.onerror = () => no(new Error("not an image"));
@@ -247,6 +252,7 @@ export async function shrinkPhoto(file: File, max = 1024): Promise<string> {
     canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
     return canvas.toDataURL("image/jpeg", 0.8);
   } finally {
+    window.clearTimeout(late);
     URL.revokeObjectURL(url);
   }
 }
