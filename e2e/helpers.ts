@@ -331,6 +331,37 @@ export async function expectNoSideScroll(page: Page): Promise<void> {
 }
 
 /**
+ * Words that do not fit: a line of text wider than the box it stands in, so
+ * it is cut or runs under its neighbour (Dim, 28.12.2026: «Длительнос» beside
+ * the − on a 360px phone). A text that ends in «…» on purpose is left out,
+ * and so are the visits' cards on the grid.
+ */
+export async function cutTexts(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const text = (n.textContent ?? "").trim();
+      let box = n.parentElement;
+      if (!text || !box || box.closest("script, style, select, svg, .cal-v, [aria-hidden=true]")) continue;
+      while (box && /^(inline|contents)$/.test(getComputedStyle(box).display)) box = box.parentElement;
+      if (!box) continue;
+      const cs = getComputedStyle(box);
+      const b = box.getBoundingClientRect();
+      // hidden, for a screen reader only, or shortened on purpose
+      if (cs.visibility === "hidden" || b.width < 2 || b.height < 2 || cs.textOverflow === "ellipsis" || cs.webkitLineClamp !== "none") continue;
+      const r = document.createRange();
+      r.selectNodeContents(n);
+      const t = r.getBoundingClientRect();
+      if (!t.width) continue;
+      const by = Math.max(t.right - b.right, b.left - t.left);
+      if (by > 1) out.push(`«${text.slice(0, 40)}» is ${Math.round(by)}px wider than ${box.tagName.toLowerCase()}.${box.className}`);
+    }
+    return [...new Set(out)];
+  });
+}
+
+/**
  * Icons drawn out of their shape: one side given way to a button's padding
  * or a badge (Dim 18.12: the analytics funnel was 6px wide
  * in its 32px button, and read as a dot).

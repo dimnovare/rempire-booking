@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { EDIT_WORDS } from "../src/app/admin/(app)/edit-words";
-import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, sheet, smallTargets, tallinnDate, test, toast, workdayFrom } from "./helpers";
+import { A, asBarber, asOwner, B, cutTexts, demoId, expect, expectNoSideScroll, hydrated, nextWorkday, sheet, smallTargets, tallinnDate, test, toast, workdayFrom } from "./helpers";
 
 /**
  * «Изменить запись» (Renat, 28.12.2026: as in Altegio): the length, the
@@ -151,6 +151,52 @@ test.describe("the barber's phone", () => {
     await s.getByRole("button", { name: B.book.book, exact: true }).click();
     await expect(times(page, who)).toHaveText("10:00–11:30");
     await cancel(page, who);
+  });
+
+  // Dim's own phone, 28.12.2026: «Длительнос» beside the −, at 360px; the drawing was 390px wide
+  test("no word is cut, from the narrowest phone to a common one, in the three languages", async ({ page, barber }) => {
+    test.slow();
+    const say = async (name: string) => {
+      await page.goto("/b/more");
+      await hydrated(page);
+      const own = page.getByRole("button", { name, exact: true });
+      await own.click();
+      await expect(own).toHaveAttribute("aria-pressed", "true");
+    };
+    const widths = async (what: string) => {
+      for (const width of [320, 360, 375, 390]) {
+        await page.setViewportSize({ width, height: 780 });
+        expect(await cutTexts(page), `${what}, ${width}px`).toEqual([]);
+        await expectNoSideScroll(page);
+      }
+    };
+    try {
+      for (const [lang, name] of [["ru", "Русский"], ["et", "Eesti"], ["en", "English"]] as const) {
+        const w = EDIT_WORDS[lang];
+        await say(name);
+        await page.goto(`/b?d=${nextWorkday(barber.slug)}`);
+        await hydrated(page);
+        await page.locator(".bx-cal .cal-v", { hasText: "Demo client" }).first().click();
+        await sheet(page).locator(".vs-edit").click();
+        const s = sheet(page);
+        await expect(s.getByRole("heading", { name: w.title })).toBeVisible();
+        await widths(`${lang}, as it is`);
+        await s.getByRole("button", { name: w.shorter }).click();
+        await widths(`${lang}, shorter`);
+        // the word and its three buttons share a line from 360px up
+        await page.setViewportSize({ width: 360, height: 780 });
+        const [word, step] = [(await s.locator(".ev-len-row b").boundingBox())!, (await s.locator(".ev-step").boundingBox())!];
+        expect(word.x + word.width).toBeLessThanOrEqual(step.x);
+        expect(step.y).toBeLessThan(word.y + word.height);
+        // text enlarged on the phone: the buttons go under the word, never over it
+        await page.addStyleTag({ content: ".ev-len-row .txt b { font-size: 24px !important; }" });
+        await widths(`${lang}, enlarged`);
+        await s.locator(".ev-step .val").click();
+        await widths(`${lang}, the wheel`);
+      }
+    } finally {
+      await say("Русский");
+    }
   });
 });
 

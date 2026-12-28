@@ -2,14 +2,14 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { EDIT_WORDS } from "../src/app/admin/(app)/edit-words";
 import { authFile, OUT } from "./env";
-import { B, expect, expectNoSideScroll, hydrated, L, nextWorkday, sheet, smallTargets, test } from "./helpers";
+import { B, cutTexts, expect, expectNoSideScroll, hydrated, L, nextWorkday, sheet, smallTargets, test } from "./helpers";
 
 const E = EDIT_WORDS.ru;
 
 /**
  * Every screen and sheet of the barber app on the narrowest phones (320 px
  * wide, an iPhone SE of the first kind), and on a common one (360 px):
- * nothing to scroll sideways, nothing too small to tap. A screenshot of each
+ * nothing to scroll sideways, nothing too small to tap, no word cut. A screenshot of each
  * goes into the report (e2e/.out/report) and e2e/.out/screens.
  */
 for (const width of [320, 360]) {
@@ -19,6 +19,7 @@ for (const width of [320, 360]) {
     const check = async (page: Page, name: string) => {
       await expectNoSideScroll(page);
       expect(await smallTargets(page), name).toEqual([]);
+      expect(await cutTexts(page), name).toEqual([]);
       // also as e2e/.out/screens/<phone>-<width>-<name>.png, to leaf through
       const body = await page.screenshot({ fullPage: true, path: path.join(OUT, "screens", `${test.info().project.name}-${width}-${name}.png`) });
       await test.info().attach(`${width}-${name}`, { body, contentType: "image/png" });

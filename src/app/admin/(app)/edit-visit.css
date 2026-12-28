@@ -22,7 +22,7 @@
 
 .ev-strip { padding: 0 16px 10px; }
 .ev-strip .bar { position: relative; height: 40px; border-radius: 9px; overflow: hidden; background: #f1f3f7; }
-.ev-strip .bar > * { position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; padding: 0 7px; border-radius: 6px; font: 500 12px/34px var(--body); white-space: nowrap; overflow: hidden; }
+.ev-strip .bar > * { position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; padding: 0 7px; border-radius: 6px; font: 500 12px/34px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ev-strip .bar > .tick { top: 0; bottom: 0; width: 1px; padding: 0; border-radius: 0; background: #d9dee7; }
 .ev-strip .who { background: #cfd4df; color: #3f4452; }
 .ev-strip .off { background: repeating-linear-gradient(135deg, #d9dde6 0 4px, #e9ecf2 4px 8px); }
@@ -34,15 +34,17 @@
 .ev-strip .hours span:last-child { transform: translateX(-100%); }
 
 .ev-len { border-top: 1px solid #eceef3; font-variant-numeric: tabular-nums; }
-.ev-len-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 12px 12px 16px; }
-.ev-len-row .txt { min-width: 0; display: flex; flex-direction: column; }
-.ev-len-row .txt b { font: 600 16px/22px var(--body); }
-.ev-len-row .txt small { font-size: 13px; line-height: 18px; color: #5f6475; }
-.ev-step { flex: none; display: flex; align-items: center; padding: 3px; border-radius: 13px; background: #f1f3f7; }
+/* the word is never cut: where the two do not fit (a phone with enlarged text), the buttons take a line of their own */
+.ev-len-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; }
+.ev-len-row .txt { flex: 100 0 auto; display: flex; flex-direction: column; }
+.ev-len-row .txt b { font: 600 16px/22px var(--body); white-space: nowrap; }
+/* «обычно 1 ч 15 мин» goes on two lines rather than ask for more room than the word above it */
+.ev-len-row .txt small { width: 0; min-width: 100%; font-size: 13px; line-height: 18px; color: #5f6475; }
+.ev-step { flex: 1 0 auto; display: flex; align-items: center; justify-content: space-between; padding: 3px; border-radius: 13px; background: #f1f3f7; }
 .ev-step button { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 10px; background: #fff; color: #22222e; box-shadow: 0 1px 2px rgba(34, 34, 46, .16); display: grid; place-items: center; cursor: pointer; }
 .ev-step button:disabled { background: transparent; color: #9ba0ad; box-shadow: none; cursor: default; }
 .ev-step button:not(:disabled):active { background: #e9fc53; }
-.ev-step .val, .ev-step .val:disabled, .ev-step .val:not(:disabled):active { width: 100px; background: transparent; box-shadow: none; color: #22222e; font: 700 16px/20px var(--body); }
+.ev-step .val, .ev-step .val:disabled, .ev-step .val:not(:disabled):active { width: 96px; background: transparent; box-shadow: none; color: #22222e; font: 700 16px/20px var(--body); }
 .ev-step .val span { padding-bottom: 1px; border-bottom: 2px solid #7f8e00; white-space: nowrap; }
 .ev-step .val:disabled span { border-bottom-color: transparent; }
 
@@ -62,7 +64,7 @@
 .ev-note.is-over { background: #fdeeeb; color: #a3231a; }
 
 /* the services */
-.ev-line { display: flex; align-items: center; gap: 4px; min-height: 56px; padding-left: 16px; }
+.ev-line { display: flex; align-items: center; gap: 4px; min-height: 56px; box-sizing: border-box; padding: 7px 0 7px 16px; }
 .ev-line + .ev-line, .ev-line + .ev-add { border-top: 1px solid #eceef3; }
 .ev-line .txt, .ev-offer .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ev-line .txt b, .ev-offer .txt b { font: 500 15px/20px var(--body); overflow-wrap: anywhere; }
@@ -133,11 +135,19 @@
 /* most phones up to 360px: the word is enough, and the two stay on one line */
 @media (max-width: 374px) { .ev-chip svg { display: none; } .ev-chip { padding: 0 13px; } }
 
+/* most Android phones (360px) and the small iPhones (375px): «Длительность» and its three buttons on one line */
+@media (max-width: 389px) {
+  .ev-len-row { padding-right: 8px; }
+  .ev-len-row .txt b { font-size: 15px; }
+  .ev-step button { width: 44px; }
+  .ev-step .val, .ev-step .val:disabled, .ev-step .val:not(:disabled):active { width: 88px; font-size: 15px; }
+}
+
 /* a narrow phone (320px): the length's three buttons take a line of their own */
 @media (max-width: 359px) {
   .ev-range b { font-size: 24px; }
-  .ev-len-row { flex-wrap: wrap; }
-  .ev-step { flex: 1 1 100%; justify-content: space-between; }
+  .ev-len-row { padding-right: 12px; }
+  .ev-step { flex: 1 0 100%; box-sizing: border-box; }
   .ev-days button { width: 38px; height: 40px; }
   .vs-edit { padding: 0 12px 0 10px; font-size: 15px; }
 }
