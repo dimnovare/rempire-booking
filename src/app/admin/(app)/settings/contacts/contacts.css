@@ -16,7 +16,7 @@
 .lcx-phones { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .lcx-phones li { display: flex; gap: 8px; min-width: 0; }
 /* an input's own width is about twenty letters: without min-width the number would squeeze the label to «Подпи» */
-.lcx-phones input { flex: 1 1 0; min-width: 136px; }
+.lcx-phones input { flex: 1 1 0; min-width: 156px; padding-left: 12px; padding-right: 8px; }
 .lcx-phones input.lcx-label { flex: 0 1 112px; min-width: 72px; }
 .lcx-find input { min-width: 0; }
 .lcx-bin.adm-ibtn { width: 48px; height: 48px; color: var(--mute); }

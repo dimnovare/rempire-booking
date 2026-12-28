@@ -22,16 +22,15 @@
  */
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CHANGE_ENTITIES, CHANGE_PAGE_SIZES, type ChangeQuery } from "@/lib/admin/change-filter";
-import { isRoleCode, PRESETS } from "@/lib/auth/rights-catalogue";
-import type { ChangeList, ChangeRow, ChangeValue } from "@/lib/admin/change-log";
+import type { ChangeList, ChangeRow } from "@/lib/admin/change-log";
 import { NextIcon, PrevIcon } from "../../icons";
 import { useA } from "../../lang";
-import { eur } from "../../copy";
 import { MultiPop, TickList, type PickOption } from "../multi-pick";
 import { FilterButton, ListFoot, PeriodPick, setCount } from "../report-bar";
 import { Sheet } from "../sheet";
 import { Titled } from "../star";
 import { listChangesAction } from "./actions";
+import { fieldName, shownFields, valueText, type ShownWords } from "./shown";
 
 type Asked = Required<ChangeQuery>;
 type Option = { id: string; name: string };
@@ -149,18 +148,7 @@ export function ChangesView({ initial, first, today, tz, authors }: ChangesViewP
       }
     }
   };
-  const valueText = (key: string, v: ChangeValue | null): string => {
-    if (!v || v.t === "none") return "—";
-    if (v.t === "bool") return v.v ? A.yes : V.no;
-    if (v.t === "time") return when.format(v.v);
-    if (v.t === "money") return eur(v.v);
-    if (v.t === "list") return v.v.length ? v.v.map((x) => (key === "changed" ? (V.fields[x] ?? x) : x)).join(", ") : "—";
-    if (key === "status") return A.visit.status[v.v] ?? V.statuses[v.v] ?? v.v;
-    if (key === "by" || key === "source") return V.byOf[v.v] ?? v.v;
-    // a login's role, kept as its code (rights-catalogue.ts): the reader's words for it
-    if (key === "role" && isRoleCode(v.v)) return PRESETS[v.v][A.lang];
-    return v.v;
-  };
+  const words: ShownWords = { A, when: (ms) => when.format(ms), day: (iso) => dayOnly.format(Date.parse(`${iso}T12:00:00Z`)) };
 
   /* ---------- the filters' choices: one set, for the wide bar's menus (applied at once) and a phone's sheet's ticks (a draft) ---------- */
 
@@ -169,27 +157,28 @@ export function ChangesView({ initial, first, today, tz, authors }: ChangesViewP
   const entityOptions: PickOption[] = CHANGE_ENTITIES.map((k) => ({ id: k, name: V.entities[k] ?? k }));
   const dateLabels = { from: V.fromLabel, to: V.toLabel };
 
-  const details = (c: ChangeRow) =>
-    c.fields.length === 0 ? (
+  const details = (c: ChangeRow) => {
+    const fields = shownFields(c.fields);
+    return fields.length === 0 ? (
       <p className="chg-none">{V.noDetails}</p>
     ) : (
       <dl className="chg-fields">
-        {c.fields.map((f) => (
+        {fields.map((f) => (
           <div key={f.key} className="chg-field">
-            <dt>{V.fields[f.key] ?? f.key}</dt>
+            <dt>{fieldName(f, words)}</dt>
             <dd>
               {f.before && f.after ? (
                 <>
-                  <s>{valueText(f.key, f.before)}</s>
+                  <s>{valueText(f.key, f.before, words)}</s>
                   <span aria-hidden="true"> → </span>
                   <span className="sr">{V.became}</span>
-                  <b>{valueText(f.key, f.after)}</b>
+                  <b>{valueText(f.key, f.after, words)}</b>
                 </>
               ) : f.after ? (
-                <b>{valueText(f.key, f.after)}</b>
+                <b>{valueText(f.key, f.after, words)}</b>
               ) : (
                 <>
-                  <span className="chg-was">{V.was}</span> <s>{valueText(f.key, f.before)}</s>
+                  <span className="chg-was">{V.was}</span> <s>{valueText(f.key, f.before, words)}</s>
                 </>
               )}
             </dd>
@@ -197,6 +186,7 @@ export function ChangesView({ initial, first, today, tz, authors }: ChangesViewP
         ))}
       </dl>
     );
+  };
   const foldButton = (c: ChangeRow, cls: string, at: string) => {
     const isOpen = open.has(c.id);
     const [what] = objectOf(c);

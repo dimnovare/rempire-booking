@@ -281,7 +281,7 @@ test.describe("the journal", () => {
       expect(await head.locator("b").evaluate((el) => `${getComputedStyle(el).fontWeight} ${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight} ${getComputedStyle(el).color}`)).toBe(`500 12px/16px ${INK}`);
       const role = head.locator("small:visible");
       await expect(role).toHaveText("Барбер");
-      expect(await role.evaluate((el) => `${getComputedStyle(el).fontWeight} ${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight} ${getComputedStyle(el).color}`)).toBe("400 12px/16px rgb(113, 117, 127)");
+      expect(await role.evaluate((el) => `${getComputedStyle(el).fontWeight} ${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight} ${getComputedStyle(el).color}`)).toBe("400 12px/16px rgb(103, 107, 117)");
       // the photo 12px in (after the head's 1px line), the name 8px right of it, both in the band's middle
       const [band, photo, name] = [(await head.boundingBox())!, (await head.locator(".cal-ava").boundingBox())!, (await head.locator("b").boundingBox())!];
       expect([photo.x - band.x, name.x - (photo.x + photo.width)]).toEqual([13, 8]);
@@ -321,7 +321,7 @@ test.describe("the journal", () => {
         const hour = axis.locator(".jr-tick:not(.is-half)").first();
         expect(await hour.locator("b").evaluate((el) => `${getComputedStyle(el).fontWeight} ${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight} ${getComputedStyle(el).color}`)).toBe(`500 16px/16px ${INK}`);
         expect(await hour.locator("i").evaluate((el) => `${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight}`)).toBe("9px/11px");
-        expect(await axis.locator(".jr-tick.is-half").first().evaluate((el) => getComputedStyle(el).color)).toBe("rgb(154, 163, 177)");
+        expect(await axis.locator(".jr-tick.is-half").first().evaluate((el) => getComputedStyle(el).color)).toBe("rgb(103, 107, 117)");
       }
       // a mark is 8px in from the grid's side of its axis: right-aligned on the left, left-aligned on the right
       const firstHour = async (axis: Locator) => [(await axis.boundingBox())!, (await axis.locator(".jr-tick:not(.is-half)").first().boundingBox())!];
@@ -523,7 +523,7 @@ test.describe("the journal", () => {
       // at its top left, 3px and 6px in, as the board's
       expect(await lunch.evaluate((el) => [el.querySelector("span:last-child")!.getBoundingClientRect().left - el.getBoundingClientRect().left, el.querySelector("span:last-child")!.getBoundingClientRect().top - el.getBoundingClientRect().top])).toEqual([6, 3]);
       expect(await lunch.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).color} ${getComputedStyle(el).fontSize}/${getComputedStyle(el).lineHeight} ${el.getBoundingClientRect().height}`)).toBe(
-        "rgba(224, 227, 235, 0.55) rgb(113, 117, 127) 9px/11px 60",
+        "rgba(224, 227, 235, 0.55) rgb(95, 100, 117) 9px/11px 60",
       );
       await expectNoSideScroll(page);
       // (the line that said «Не пришёл» is gone before the picture)

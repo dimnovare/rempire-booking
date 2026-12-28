@@ -35,7 +35,7 @@ const FAR = monthStart(TODAY, 4);
 const FAR_DAYS = monthDays(FAR.slice(0, 7));
 // the board's colours, as a browser reports them
 const GREEN = "rgb(205, 244, 205)";
-const GREEN_INK = "rgb(25, 128, 59)";
+const GREEN_INK = "rgb(20, 103, 47)";
 const LIME_CHIP = "rgb(233, 252, 83)";
 const LINE = "rgb(224, 227, 235)";
 const INK = "rgb(43, 49, 52)";
@@ -98,7 +98,7 @@ test.describe("schedule", () => {
       await expect(cell(page, "renat", TODAY)).toHaveCSS("background-color", "rgb(250, 253, 227)");
       // weekends are red
       const sunday = days.find((d) => isoWeekday(d) === 7 && d !== TODAY)!;
-      await expect(root(page).locator(`.sc-head .sc-day[data-date="${sunday}"] .sc-chip`)).toHaveCSS("color", "rgb(249, 96, 101)");
+      await expect(root(page).locator(`.sc-head .sc-day[data-date="${sunday}"] .sc-chip`)).toHaveCSS("color", "rgb(194, 44, 50)");
 
       /* ---- the board's sizes, colours and fonts ---- */
       const look = (sel: string) =>
@@ -120,8 +120,8 @@ test.describe("schedule", () => {
       // (round 22: a 208px column of barbers and a 64px head, so the days get the width; at 1440 they are at their least, 40px)
       expect(await look(".sc-head .sc-staff")).toMatchObject({ w: 208, h: 64, font: "500 14px/20px" });
       expect(await look(".sc-head .sc-total")).toMatchObject({ w: 91 });
-      expect(await look(".sc-head .sc-total small")).toMatchObject({ font: "400 11px/14px", color: "rgb(113, 117, 127)" });
-      expect(await look(".sc-head .sc-day")).toMatchObject({ w: 40, h: 64 });
+      expect(await look(".sc-head .sc-total small")).toMatchObject({ font: "400 11px/14px", color: "rgb(103, 107, 117)" });
+      expect(await look(".sc-head .sc-day")).toMatchObject({ w: 46, h: 64 });
       expect(await look(".sc-chip")).toMatchObject({ w: 29, h: 40, radius: "6px" });
       expect(await look(".sc-chip b")).toMatchObject({ font: "500 14px/20px" });
       expect(await look(".sc-chip i")).toMatchObject({ font: "400 12px/16px" });
@@ -131,10 +131,10 @@ test.describe("schedule", () => {
       expect(await look(".sc-row:not(.sc-head) .sc-staff")).toMatchObject({ w: 208, h: 64 });
       expect(await look(".sc-ava")).toMatchObject({ w: 24, h: 24, radius: "4px" });
       expect(await look(".sc-name")).toMatchObject({ font: "500 12px/16px" });
-      expect(await look(".sc-row:not(.sc-head) .sc-total")).toMatchObject({ w: 91, color: "rgb(113, 117, 127)", font: "400 12px/16px" });
-      expect(await look(".sc-cell")).toMatchObject({ w: 40, h: 64 });
-      // the hours at 12px, readable: «10–19» on one line, inside its 36px block
-      expect(await look(".sc-cell.k-work .sc-shift")).toMatchObject({ w: 36, h: 60, bg: GREEN, color: GREEN_INK, radius: "4px", font: "600 12px/16px" });
+      expect(await look(".sc-row:not(.sc-head) .sc-total")).toMatchObject({ w: 91, color: "rgb(103, 107, 117)", font: "400 12px/16px" });
+      expect(await look(".sc-cell")).toMatchObject({ w: 46, h: 64 });
+      // the hours at 12px, readable: «10–19» on one line, inside its 42px block with air on both sides
+      expect(await look(".sc-cell.k-work .sc-shift")).toMatchObject({ w: 42, h: 60, bg: GREEN, color: GREEN_INK, radius: "4px", font: "600 12px/16px" });
       const fits = await root(page)
         .locator(".sc-cell.k-work .sc-hours:not(.is-long)")
         .first()
@@ -148,7 +148,7 @@ test.describe("schedule", () => {
       expect(await shift.locator(".sc-hours").innerText()).toMatch(/^\d{1,2}(:\d{2})?[–\n]\d{1,2}(:\d{2})?$/);
       // any working day with visits: today may be a day the salon is closed (the demo's
       // visits are seeded today whatever the day is, and a day off shows no count)
-      await expect(root(page).locator(".sc-cell.k-work .sc-n").filter({ hasText: /^\d+$/ }).first()).toHaveCSS("color", "rgb(41, 194, 53)");
+      await expect(root(page).locator(".sc-cell.k-work .sc-n").filter({ hasText: /^\d+$/ }).first()).toHaveCSS("color", "rgb(31, 143, 58)");
       // «Итого»: his shifts and hours of the month; «На смене» at the foot: how many work each day, red below four
       const renat = rowOf(page, "renat");
       const worked = await renat.locator(".sc-cell.k-work").count();
@@ -200,7 +200,7 @@ test.describe("schedule", () => {
       const xhead = root(page).locator(`.sc-head .sc-day[data-date="${xmas}"]`);
       await expect(xhead).toHaveClass(/is-holiday/);
       await expect(xhead).toHaveAttribute("title", /\S/);
-      await expect(xhead.locator(".sc-chip")).toHaveCSS("color", WARN);
+      await expect(xhead.locator(".sc-chip")).toHaveCSS("color", "rgb(192, 40, 28)");
       expect(await root(page).locator(`.sc-head .sc-day.is-holiday`).count()).toBeGreaterThanOrEqual(3);
       await expect(root(page).locator(`.sc-head .sc-day[data-date="${TODAY.slice(0, 4)}-12-10"]`)).not.toHaveClass(/is-holiday/);
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -351,7 +351,7 @@ test.describe("schedule", () => {
       await panel(page).getByRole("button", { name: A.save, exact: true }).click();
       await expect(toast(page).filter({ hasText: S.saved(1) })).toBeVisible();
       await expect(c.locator(".sc-dot")).toBeVisible();
-      await expect(c.locator(".sc-dot")).toHaveCSS("background-color", "rgb(41, 194, 53)");
+      await expect(c.locator(".sc-dot")).toHaveCSS("background-color", "rgb(31, 143, 58)");
       await expect(c).toHaveAttribute("aria-label", new RegExp(`10:00–18:00, ${S.withBreak}`));
       // a break that is no break is refused, and says why; «Убрать перерыв» takes it away
       await c.click();

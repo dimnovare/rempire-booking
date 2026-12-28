@@ -12,7 +12,7 @@
    a -1px margin there made the row 1px taller than itself, and Windows drew a vertical scrollbar for it */
 .ntf-tabs { display: flex; gap: 8px; box-shadow: inset 0 -1px 0 #e0e3eb; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .ntf-tabs::-webkit-scrollbar { display: none; }
-.ntf-tabs button { flex: none; min-height: 48px; padding: 0 14px; border-bottom: 3px solid transparent; color: #71757f; font: 500 15px/1 var(--body); white-space: nowrap; }
+.ntf-tabs button { flex: none; min-height: 48px; padding: 0 14px; border-bottom: 3px solid transparent; color: #676b75; font: 500 15px/1 var(--body); white-space: nowrap; }
 .ntf-tabs button[aria-selected="true"] { border-bottom-color: var(--lime-line); color: var(--fg); }
 .ntf-panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
@@ -22,8 +22,8 @@
 .ntf-group-t { margin: 0; font: inherit; }
 .ntf-group-h { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 16px; border-bottom: 1px solid #e9ecf2 !important; text-align: left; }
 .ntf-group-name { font: 500 15px/20px var(--body); color: var(--fg); }
-.ntf-count { flex: 1; color: #71757f; font-size: 13px; }
-.ntf-caret { flex: none; color: #71757f; transition: transform .15s ease-out; }
+.ntf-count { flex: 1; color: #676b75; font-size: 13px; }
+.ntf-caret { flex: none; color: #676b75; transition: transform .15s ease-out; }
 .ntf-group-h[aria-expanded="false"] { border-bottom: 0 !important; }
 .ntf-group-h[aria-expanded="false"] .ntf-caret { transform: rotate(180deg); }
 .ntf-list { list-style: none; margin: 0; padding: 0; }
@@ -32,16 +32,22 @@
 .ntf-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 8px 12px 8px 0; color: var(--fg); text-decoration: none; }
 .ntf-link:hover .ntf-name b { text-decoration: underline; text-underline-offset: 3px; }
 .ntf-link > svg { flex: none; color: #9aa0aa; }
+/* a phone: the channels go under the words, so a name has the row's width and never breaks inside a word */
+@media (max-width: 599.98px) {
+  .ntf-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding-top: 10px; padding-bottom: 10px; }
+  .ntf-link > .ntf-chips { grid-row: 2; justify-content: flex-start; max-width: none; }
+  .ntf-link > svg { grid-column: 2; grid-row: 1 / -1; }
+}
 .ntf-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ntf-name b { font: 500 15px/20px var(--body); overflow-wrap: anywhere; }
-.ntf-name small { color: #71757f; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
-.ntf-row.is-off .ntf-name b, .ntf-row.is-off .ntf-name small { color: #9aa0aa; }
+.ntf-name small { color: #676b75; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.ntf-row.is-off .ntf-name b, .ntf-row.is-off .ntf-name small { color: var(--dim); }
 .ntf-chips { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 45%; }
 .ntf-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 4px; background: #e9ecf2; color: #2b3134; font: 500 12px/1 var(--body); white-space: nowrap; }
-.ntf-chip.is-off, .ntf-row.is-off .ntf-chip { background: #f3f4f7; color: #b4b8c0; }
+.ntf-chip.is-off, .ntf-row.is-off .ntf-chip { background: #f3f4f7; color: var(--dim); }
 .ntf-bad { color: var(--warn); }
 .ntf-ok { color: var(--ok); }
-.ntf-foot { display: flex; gap: 8px; color: #71757f; font-size: 13px; line-height: 18px; }
+.ntf-foot { display: flex; gap: 8px; color: #676b75; font-size: 13px; line-height: 18px; }
 .ntf-foot > svg { flex: none; margin-top: 2px; }
 .ntf-foot p { margin: 0; }
 
@@ -58,7 +64,7 @@
 .ntf-state.is-console { background: #fff4d6; color: #8a6100; }
 .ntf-state.is-off { background: #fde8e7; color: #b42318; }
 .ntf-from { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
-.ntf-from span { color: #71757f; }
+.ntf-from span { color: #676b75; }
 .ntf-log { align-self: flex-start; }
 
 /* ---------- one type's page (round 23, board 1) ----------
@@ -68,7 +74,7 @@
 .ntf-back { margin-bottom: -10px; }
 .ntf-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ntf-titlerow { justify-content: space-between; }
-.ntf-crumb { margin: 0; color: #9aa3b1; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.ntf-crumb { margin: 0; color: var(--dim); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .ntf-about { margin: 0; color: #2b3134; font-size: 14px; line-height: 20px; }
 .ntf-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .ntf-on { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 500 15px/1 var(--body); cursor: pointer; }
@@ -76,7 +82,7 @@
 :where(.adm) select.ntf-sel { width: auto; max-width: 100%; min-height: 44px; padding: 0 10px; border-color: #dfe3ea; background: #fff; font: 400 15px/1 var(--body); }
 /* the one line under the cards: what a change does to messages already planned */
 .ntf-later { display: flex; gap: 8px; margin: 0; color: #4a4f52; font-size: 13px; line-height: 18px; }
-.ntf-later > svg { flex: none; margin-top: 2px; color: #71757f; }
+.ntf-later > svg { flex: none; margin-top: 2px; color: #676b75; }
 
 /* a push to the team alone: the switch, a line, four facts, «nothing more»; the phone beside them */
 /* as wide as its few lines need: on a wide screen the facts and the phone stay side by side, no gap between */
@@ -85,33 +91,36 @@
 .ntf-one-on { padding-bottom: 12px; border-bottom: 1px solid #e9ecf2; }
 .ntf-facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; gap: 10px 14px; margin: 0; font-size: 14px; line-height: 20px; }
 .ntf-facts > div { display: contents; }
-.ntf-facts dt { color: #71757f; }
+.ntf-facts dt { color: #676b75; }
 .ntf-facts dt.is-field { align-self: center; }
 .ntf-facts dd { margin: 0; min-width: 0; color: var(--fg); overflow-wrap: anywhere; }
-.ntf-facts dd small { display: block; margin-top: 2px; color: #71757f; font-size: 13px; line-height: 18px; }
-.ntf-one-note { margin: 0; color: #71757f; font-size: 13px; line-height: 18px; }
+.ntf-facts dd small { display: block; margin-top: 2px; color: #676b75; font-size: 13px; line-height: 18px; }
+.ntf-one-note { margin: 0; color: #676b75; font-size: 13px; line-height: 18px; }
 .ntf-one-pv { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; border-radius: 12px; background: #eef0f4; }
 .ntf-one-pv-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.ntf-one-pv-top h2 { color: #71757f; font: 400 13px/18px var(--body); }
+.ntf-one-pv-top h2 { color: #676b75; font: 400 13px/18px var(--body); }
 .ntf-one-pv .ntf-pv-langs { align-self: auto; background: #fff; }
 .ntf-one-push { background: #fff; box-shadow: 0 1px 4px rgba(34, 34, 46, .1); }
 .ntf-one-push .ntf-push-t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.ntf-one-push .ntf-push-t small { flex: none; color: #9aa0aa; font-size: 11px; }
+.ntf-one-push .ntf-push-t small { flex: none; color: var(--dim); font-size: 11px; }
 .ntf-one-push b, .ntf-one-push p { font-size: 13px; line-height: 18px; }
 
 /* a client's type: its switch (and its hour or delay), then a card per channel */
 .ntf-typebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
-.ntf-when { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: #71757f; font-size: 14px; }
+.ntf-when { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: #676b75; font-size: 14px; }
 .ntf-chans { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; }
 .ntf-ch { gap: 12px; }
 /* a channel switched off, or the whole type: dimmed, and still there to switch back on */
-.ntf-ch.is-off, .ntf-chans.is-off .ntf-ch { opacity: .6; }
+.ntf-ch.is-off, .ntf-chans.is-off .ntf-ch { background: #f7f9fc; box-shadow: none; }
+:is(.ntf-ch.is-off, .ntf-chans.is-off .ntf-ch) :is(h2, h3, .ntf-ch-when, .ntf-var b, textarea.ntf-text) { color: var(--dim); }
+:is(.ntf-ch.is-off, .ntf-chans.is-off .ntf-ch) :is(textarea.ntf-text, .ntf-var) { border-color: #dfe3ea !important; background: transparent; }
+:is(.ntf-ch.is-off, .ntf-chans.is-off .ntf-ch) :is(img, .ntf-meter-bar) { opacity: .5; }
 .ntf-ch-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .ntf-ch-h > div { min-width: 0; }
 .ntf-ch-h h2 { font: 600 15px/20px var(--body); overflow-wrap: anywhere; }
-.ntf-ch-h p { margin: 2px 0 0; color: #71757f; font-size: 13px; line-height: 18px; }
+.ntf-ch-h p { margin: 2px 0 0; color: #676b75; font-size: 13px; line-height: 18px; }
 .ntf-ch-h .cc-sw { flex: none; }
-.ntf-ch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 0; min-height: 44px; color: #71757f; font-size: 13px; line-height: 18px; }
+.ntf-ch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 0; min-height: 44px; color: #676b75; font-size: 13px; line-height: 18px; }
 .ntf-ch-when { flex: 1 1 auto; color: var(--fg); text-align: right; overflow-wrap: anywhere; }
 .ntf-seg { display: flex; align-self: stretch; }
 .ntf-seg button { flex: 1; min-height: 40px; text-align: center; }
@@ -122,13 +131,13 @@
 .ntf-sms { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid #e9ecf2; }
 .ntf-sms-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
 .ntf-sms-top h3 { margin: 0; font: 500 14px/20px var(--body); }
-.ntf-sms-top small { color: #71757f; font-size: 12px; font-weight: 400; }
+.ntf-sms-top small { color: #676b75; font-size: 12px; font-weight: 400; }
 .ntf-reset { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; color: #2b3134; font-size: 13px; }
 .ntf-reset svg { flex: none; }
 :where(.adm) textarea.ntf-text { width: 100%; min-height: 96px; padding: 12px 14px; border: 2px solid var(--lime-line); border-radius: 8px; background: #fff; color: var(--fg); font: 400 15px/22px var(--body); resize: vertical; }
 :where(.adm) textarea.ntf-text:disabled { border-color: #dfe3ea; background: #f7f9fc; }
-.ntf-vars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #71757f; font-size: 13px; }
-.ntf-var { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border: 1px solid #dfe3ea !important; border-radius: 6px; background: #fff; color: #71757f; font-size: 12px; white-space: nowrap; }
+.ntf-vars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #676b75; font-size: 13px; }
+.ntf-var { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border: 1px solid #dfe3ea !important; border-radius: 6px; background: #fff; color: #676b75; font-size: 12px; white-space: nowrap; }
 .ntf-var b { color: #2b3134; font-weight: 600; }
 .ntf-var:hover:not(:disabled) { border-color: #c6cbd3 !important; background: #f7f9fc; }
 .ntf-counter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
@@ -149,7 +158,7 @@
 .ntf-extra summary::-webkit-details-marker { display: none; }
 .ntf-extra summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px 3px 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
 .ntf-extra[open] summary::before { margin-bottom: 4px; transform: rotate(45deg); }
-.ntf-extra summary small { margin-left: auto; color: #71757f; font-size: 12px; font-weight: 400; white-space: nowrap; }
+.ntf-extra summary small { margin-left: auto; color: #676b75; font-size: 12px; font-weight: 400; white-space: nowrap; }
 .ntf-extra-body { display: flex; flex-direction: column; gap: 6px; padding-bottom: 2px; }
 .ntf-extra-hint { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
 .ntf-extra-count { white-space: nowrap; }
@@ -163,15 +172,15 @@
 .ntf-dev button[aria-pressed="true"], .ntf-pv-langs button[aria-pressed="true"] { background: var(--lime); }
 .ntf-pv-langs { align-self: flex-start; }
 .ntf-pv-tabs { display: flex; gap: 4px; border-bottom: 1px solid #e0e3eb; }
-.ntf-pv-tabs button { min-height: 40px; padding: 0 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: 13px; color: #71757f; }
+.ntf-pv-tabs button { min-height: 40px; padding: 0 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: 13px; color: #676b75; }
 .ntf-pv-tabs button[aria-selected="true"] { border-bottom-color: var(--lime-line); color: var(--fg); }
 .ntf-phone { align-self: center; display: flex; flex-direction: column; width: 100%; max-width: 236px; min-height: 420px; border: 10px solid #1f2128; border-radius: 34px; background: #fff; overflow: hidden; }
 .ntf-phone.is-android { border-radius: 22px; border-width: 8px; }
 .ntf-phone-bar { display: flex; justify-content: space-between; padding: 8px 16px 4px; font: 600 12px/1 var(--body); }
 .ntf-phone-who { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 10px; border-bottom: 1px solid #e9ecf2; font-size: 11px; }
-.ntf-ava { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #a8adb7; color: #fff; font: 600 15px/1 var(--body); }
+.ntf-ava { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #6d727d; color: #fff; font: 600 15px/1 var(--body); }
 .ntf-phone-body { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 10px; }
-.ntf-stamp { margin: 0; color: #9aa0aa; font-size: 10px; text-align: center; }
+.ntf-stamp { margin: 0; color: var(--dim); font-size: 11px; text-align: center; }
 .ntf-bubble { align-self: flex-start; max-width: 88%; margin: 0; padding: 8px 12px; border-radius: 16px; background: #e9e9eb; color: #111; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .ntf-phone.is-android .ntf-bubble { border-radius: 4px 16px 16px 16px; background: #e8eef9; }
 .ntf-bubble u { color: #0b5cd5; }
@@ -182,9 +191,9 @@
 .ntf-push p { margin: 0; font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
 .ntf-mail { display: flex; flex-direction: column; gap: 8px; }
 .ntf-subj { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
-.ntf-subj span { color: #71757f; }
+.ntf-subj span { color: #676b75; }
 .ntf-frame { width: 100%; height: 560px; border: 1px solid #e0e3eb; border-radius: 8px; background: #f2f2f2; }
-.ntf-sample { margin: 0; color: #71757f; font-size: 12px; text-align: center; }
+.ntf-sample { margin: 0; color: #676b75; font-size: 12px; text-align: center; }
 /* a client's type: under the cards, as wide as a letter needs */
 .ntf-type > .ntf-preview { width: 100%; max-width: 680px; }
 

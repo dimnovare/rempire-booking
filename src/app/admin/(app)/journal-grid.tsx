@@ -243,7 +243,8 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
     // the end goes from line to line of the grid, and up to the next visit on the minute
     const end = Math.round((minuteAt(h.col, e.clientY, lo, hi) - h.offset) / step) * step;
     const minutes = Math.max(MIN_VISIT_MIN, Math.min(h.room.max, end - h.from));
-    if (!h.moved && minutes === lenOf(h.v)) return;
+    // (pulled on with no room left: it stays as it is and says what is in the way, rather than nothing at all)
+    if (!h.moved && minutes === lenOf(h.v) && end - h.from <= minutes) return;
     h.moved = true;
     const at = { id: h.v.id, minutes, next: minutes === h.room.max ? h.room.next : null };
     setPull((cur) => (cur && cur.id === at.id && cur.minutes === at.minutes ? cur : at));

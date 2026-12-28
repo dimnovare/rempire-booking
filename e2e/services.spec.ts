@@ -130,7 +130,7 @@ test.describe("«Услуги»", () => {
       await expect(sw).not.toBeChecked();
       // off: «только в салоне», in grey
       await expect(row(page, KID).locator(".sv-onl")).toHaveText(S.offline);
-      await expect(row(page, KID).locator(".sv-onl > span")).toHaveCSS("color", "rgb(113, 117, 127)");
+      await expect(row(page, KID).locator(".sv-onl > span")).toHaveCSS("color", "rgb(103, 107, 117)");
       await page.reload();
       await hydrated(page);
       await expect(page.getByRole("switch", { name: S.onlineOf(KID) })).not.toBeChecked();

@@ -23,7 +23,7 @@
 .cm-box p { margin: 0; font: 400 14px/20px var(--body); color: #5f6475; }
 .cm-box label { font: 500 13px/18px var(--body); color: #5f6475; }
 .cm-box input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 12px; border: 1px solid #cfd4dd; border-radius: 10px; background: #fff; color: #22222e; font: 400 16px/22px var(--body); }
-.cm-box input::placeholder { color: #71757f; }
+.cm-box input::placeholder { color: #676b75; }
 .cm-btns { display: flex; gap: 8px; }
 .cm-btn { flex: 1; min-height: 44px; padding: 0 12px; text-align: center; border: 1px solid #e0e3eb; border-radius: 10px; background: #fff; color: #22222e; font: 500 15px/20px var(--body); cursor: pointer; }
 .cm-btn.is-dark { border-color: #22222e; background: #22222e; color: #fff; }

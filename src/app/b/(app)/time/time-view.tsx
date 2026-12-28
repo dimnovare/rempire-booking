@@ -814,7 +814,7 @@ function SpecialSheet({
       )}
       <div className="adm-field">
         <span>{S.extra}</span>
-        <div className="bx-reasons" role="group" aria-label={S.extra}>
+        <div className="bx-reasons is-pick" role="group" aria-label={S.extra}>
           {pcts.map((n) => (
             <button
               key={n}
@@ -856,7 +856,7 @@ function SpecialSheet({
       {!edit && (
         <div className="adm-field">
           <span>{T.repeat}</span>
-          <div className="bx-reasons bx-repeat" role="group" aria-label={T.repeat}>
+          <div className="bx-reasons is-pick bx-repeat" role="group" aria-label={T.repeat}>
             {REPEATS.map((n) => (
               <button key={n} type="button" aria-pressed={weeks === n} onClick={() => setWeeks(n)}>
                 {T.weeks(n)}

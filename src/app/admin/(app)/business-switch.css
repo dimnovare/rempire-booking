@@ -45,7 +45,7 @@
 .bs-panel :focus-visible { outline: 2px solid #2b3134; outline-offset: -2px; }
 .bs-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 16px 8px; }
 .bs-head h2 { margin: 0; font: 500 18px/24px var(--body); }
-.bs-panel .bs-x { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: #71757f; }
+.bs-panel .bs-x { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: #676b75; }
 .bs-panel .bs-x:hover { background: #f0f2f5; }
 .bs-list { list-style: none; margin: 0; padding: 0 8px 8px; overflow-y: auto; overscroll-behavior: contain; }
 .bs-panel .bs-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 10px; box-sizing: border-box; text-align: left; }
@@ -58,7 +58,7 @@
 .bs-face svg { height: 22px; width: auto; }
 .bs-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .bs-name b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bs-name small { color: #71757f; font-size: 12px; line-height: 16px; }
+.bs-name small { color: #676b75; font-size: 12px; line-height: 16px; }
 .bs-tag { flex: none; padding: 0 6px; border-radius: 6px; background: #eaeef4; color: #676a6c; font: 500 11px/18px var(--body); }
 .bs-unread { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #f72c32; }
 .bs-tick { flex: none; color: #2b3134; display: grid; place-items: center; }
@@ -92,7 +92,7 @@
 .bs-more { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 0; }
 .bs-more .tx { min-width: 0; display: flex; flex-direction: column; }
 .bs-more .tx b { font-weight: 500; }
-.bs-more .tx small { color: var(--dim, #71757f); font-size: 13px; line-height: 18px; }
+.bs-more .tx small { color: var(--dim, #676b75); font-size: 13px; line-height: 18px; }
 
 /* the barber's own top bar for another business than REMPIRE: its name where REMPIRE's logo is (b/(app)/layout.tsx) */
 .bx-place { display: block; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 16px/24px var(--body); color: inherit; }

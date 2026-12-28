@@ -5,6 +5,8 @@
 /* the band: the salon and «EN», the day, the time; a cancelled visit's is grey */
 .vb { --band: #2b2e33; background: var(--band); color: #fff; padding: calc(8px + var(--safe-t)) 8px 36px var(--gut-l); }
 .vb.off { --band: #5d6168; }
+.vb.off .vb-date { color: #e3e6eb; }
+.vb.off .vb-chip { background: rgba(0, 0, 0, .2); }
 .vb-top { height: 48px; display: flex; align-items: center; gap: 10px; }
 .vb-top .mark-logo { box-shadow: 0 0 0 1px rgba(255, 255, 255, .18); }
 .vb-co { flex: 1; min-width: 0; font-weight: 600; letter-spacing: .02em; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

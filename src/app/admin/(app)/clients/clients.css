@@ -39,12 +39,12 @@
 }
 
 /* ---------- the card: his numbers as tiles under the name ---------- */
-.cc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; }
-.cc-tile { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); }
+.cc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; }
+.cc-tile { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 8px 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); }
 .cc-tile dt { color: var(--mute); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
 .cc-tile dd { margin: 0; color: var(--fg); font: 600 18px/24px var(--body); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cc-tile dd.is-date { font-size: 15px; }
-.cc-tile dd.cc-tile-sub { color: var(--mute); font: 400 11px/14px var(--body); }
+.cc-tile dd.is-date { font-size: 14px; letter-spacing: -.01em; }
+.cc-tile dd.cc-tile-sub { color: var(--mute); font: 400 11px/14px var(--body); white-space: normal; }
 /* «Отправить сообщение» beside the name; lit while its form is open */
 .cc-sendbtn { flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raise); color: var(--fg); font: 500 13px/16px var(--body); white-space: nowrap; }
 .cc-sendbtn[aria-pressed="true"] { border-color: var(--sel); background: var(--sel); color: var(--raise); }

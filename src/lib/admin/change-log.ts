@@ -40,6 +40,8 @@ export type ChangeValue =
   | { t: "money"; v: number }
   | { t: "bool"; v: boolean }
   | { t: "list"; v: string[] }
+  /** a structure (hours, a name in three languages, a visit's services); the page puts it in words (changes/shown.ts) */
+  | { t: "tree"; v: unknown }
   | { t: "none" };
 
 export type ChangeField = { key: string; before: ChangeValue | null; after: ChangeValue | null };
@@ -77,7 +79,7 @@ const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const STAFF_KEYS = new Set(["staff_id", "staffId", "fromStaffId"]);
 /** the keys whose value is a phone or an address, whatever it looks like */
 const CONTACT_KEYS = new Set(["phone", "phone2", "phone_e164", "phone2_e164", "email", "recipient"]);
-const MONEY_RE = /(_cents|Cents)$|^gross$/;
+const MONEY_RE = /(_cents|Cents)$|^(gross|price|priceMax)$/;
 const TEXT_MAX = 160;
 
 /** A text value, uuid-safe: a phone (a «+» and digits, or seven digits in a row) and an e-mail address inside it masked. */
@@ -96,7 +98,8 @@ function cut(s: string): string {
 function valueOf(key: string, v: unknown, staff: ReadonlyMap<string, string>, contacts: boolean): ChangeValue {
   if (v === null || v === undefined || v === "") return { t: "none" };
   if (typeof v === "boolean") return { t: "bool", v };
-  if (typeof v === "number") return MONEY_RE.test(key) ? { t: "money", v } : { t: "text", v: String(v) };
+  // (a moment is sometimes kept as its milliseconds)
+  if (typeof v === "number") return MONEY_RE.test(key) ? { t: "money", v } : v > 1e12 ? { t: "time", v } : { t: "text", v: String(v) };
   const text = (s: string) => {
     if (contacts) return cut(s);
     if (CONTACT_KEYS.has(key)) return (s.includes("@") ? maskEmail(s) : maskPhone(s)) ?? "•••";
@@ -107,8 +110,20 @@ function valueOf(key: string, v: unknown, staff: ReadonlyMap<string, string>, co
     if (ISO_RE.test(v) && !Number.isNaN(Date.parse(v))) return { t: "time", v: Date.parse(v) };
     return { t: "text", v: text(v) };
   }
-  if (Array.isArray(v)) return { t: "list", v: v.map((x) => (typeof x === "string" ? text(x) : x && typeof x === "object" ? text(JSON.stringify(x)) : String(x))) };
-  return { t: "text", v: text(JSON.stringify(v)) };
+  if (Array.isArray(v) && !v.some((x) => x && typeof x === "object")) return { t: "list", v: v.map((x) => (typeof x === "string" ? text(x) : String(x))) };
+  // a structure: every text inside it masked and cut like one that stands alone
+  const branch = (x: unknown, depth: number): unknown => {
+    if (typeof x === "string") return text(x);
+    if (!x || typeof x !== "object") return x;
+    if (depth > 4) return null;
+    if (Array.isArray(x)) return x.slice(0, 40).map((y) => branch(y, depth + 1));
+    return Object.fromEntries(
+      Object.entries(x)
+        .slice(0, 60)
+        .map(([k, y]) => [k, typeof y === "string" && CONTACT_KEYS.has(k) && !contacts ? ((y.includes("@") ? maskEmail(y) : maskPhone(y)) ?? "•••") : branch(y, depth + 1)]),
+    );
+  };
+  return { t: "tree", v: branch(v, 0) };
 }
 
 const asObject = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);

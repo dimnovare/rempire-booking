@@ -362,6 +362,44 @@ export async function cutTexts(page: Page): Promise<string[]> {
 }
 
 /**
+ * A button's words at its very edge, or off its middle (Dim, 28.12.2026:
+ * «Открыть запись» began on the button's own line, as the app-wide button has
+ * no padding and takes the text's side from around it). Only a button one can
+ * see the shape of, with a border or a ground of its own, and one line of
+ * words; one with a picture or a badge is asked for the edge alone.
+ */
+export async function edgeTexts(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const clear = (c: string) => c === "transparent" || /, 0\)$/.test(c);
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>("button, a, [role=button]"))) {
+      const cs = getComputedStyle(el);
+      const b = el.getBoundingClientRect();
+      if (cs.visibility === "hidden" || cs.display === "inline" || b.width < 30 || b.height < 8 || b.height > 72 || el.closest(".cal-v, [aria-hidden=true]")) continue;
+      const around = el.parentElement ? getComputedStyle(el.parentElement).backgroundColor : "";
+      const framed = (parseFloat(cs.borderLeftWidth) > 0 && !clear(cs.borderLeftColor)) || (!clear(cs.backgroundColor) && cs.backgroundColor !== around);
+      if (!framed) continue;
+      const lines: DOMRect[] = [];
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const p = n.parentElement!;
+        if (!n.textContent?.trim() || getComputedStyle(p).visibility === "hidden" || p.clientWidth === 1) continue;
+        const r = document.createRange();
+        r.selectNodeContents(n);
+        lines.push(...Array.from(r.getClientRects()).filter((q) => q.width > 1));
+      }
+      if (!lines.length) continue;
+      const left = Math.min(...lines.map((q) => q.left)) - b.left;
+      const right = b.right - Math.max(...lines.map((q) => q.right));
+      const name = `«${(el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 40)}» (${el.className || el.tagName.toLowerCase()}, ${Math.round(b.width)}px wide)`;
+      if (left < 4 || right < 4) out.push(`${name}: ${left.toFixed(0)}px and ${right.toFixed(0)}px from its edges`);
+      else if (lines.length === 1 && !el.querySelector("svg, img, i, small") && Math.abs(left - right) > 6 && cs.justifyContent !== "space-between") out.push(`${name}: off its middle, ${left.toFixed(0)}px and ${right.toFixed(0)}px`);
+    }
+    return [...new Set(out)];
+  });
+}
+
+/**
  * Icons drawn out of their shape: one side given way to a button's padding
  * or a badge (Dim 18.12: the analytics funnel was 6px wide
  * in its 32px button, and read as a dot).

@@ -43,14 +43,14 @@
   .dsv-left .dsv-more { width: auto; margin: 12px 16px 0; }
 
   .dsv-table { width: 100%; border-collapse: collapse; table-layout: fixed; color: var(--fg); font: 400 13px/18px var(--body); }
-  .dsv-table thead th { height: 36px; padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--ink); color: var(--mute); font: 500 12px/16px var(--body); text-align: left; white-space: nowrap; }
+  .dsv-table thead th { height: 36px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--ink); color: var(--mute); font: 500 12px/16px var(--body); text-align: left; white-space: nowrap; }
   .dsv-table th:first-child, .dsv-table td:first-child { padding-left: 16px; }
   .dsv-table th:last-child, .dsv-table td:last-child { padding-right: 16px; }
   /* fixed where the words are short, shares where they are not: the barber keeps room in the 2fr column at 1400px */
-  .dsv-table .c-time { width: 72px; }
-  .dsv-table .c-client { width: 24%; }
-  .dsv-table .c-svc { width: 22%; }
-  .dsv-table .c-st { width: 136px; }
+  .dsv-table .c-time { width: 84px; }
+  .dsv-table .c-client { width: 19%; }
+  .dsv-table .c-svc { width: 25%; }
+  .dsv-table .c-st { width: 132px; }
   .dsv-table .c-sum { width: 76px; text-align: right; }
 
   /* a day's heading row */
@@ -60,7 +60,7 @@
 
   /* a visit: the whole row opens it */
   .dsv-tr { cursor: pointer; }
-  .dsv-tr td { height: 54px; padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dsv-tr td { height: 54px; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dsv-tr:hover td { background: var(--ink); }
   .dsv-tr.is-opening { opacity: .6; cursor: progress; }
   .dsv-tr td > b, .dsv-tr td > small { display: block; overflow: hidden; text-overflow: ellipsis; }
@@ -71,8 +71,11 @@
   .dsv-tname:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; border-radius: 4px; }
   .dsv-tname:disabled { cursor: progress; }
   .dsv-tr .c-staff { white-space: nowrap; }
-  .dsv-ini { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 8px; border-radius: 50%; background: var(--line-2); color: var(--fg); font: 600 10px/1 var(--body); vertical-align: middle; }
-  .dsv-tstaff { vertical-align: middle; }
+  /* a service's name on two lines: one line cut most of them */
+  .dsv-tr .c-svc > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
+  .dsv-ini { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 6px; border-radius: 50%; background: var(--line-2); color: var(--fg); font: 600 10px/1 var(--body); vertical-align: middle; }
+  /* a long name on two lines, beside its circle */
+  .dsv-tstaff { display: inline-block; max-width: calc(100% - 30px); line-height: 18px; white-space: normal; vertical-align: middle; }
 
   /* the status: by shape and word */
   .dsv-st { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); color: var(--fg); font: 600 12px/1 var(--body); white-space: nowrap; }

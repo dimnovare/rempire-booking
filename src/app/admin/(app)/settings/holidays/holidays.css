@@ -25,6 +25,8 @@
 .hol-day { flex: 0 0 72px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--mute); }
 .hol-name { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .hol-name b { font-weight: 600; overflow-wrap: anywhere; }
+/* «Taasiseseisvumispäev» is one word, as wide as a small phone has room for */
+@media (max-width: 389.98px) { .hol-name b { letter-spacing: -.02em; font-size: 14px; } }
 .hol-list > li.is-off .hol-name b,
 .hol-list > li.is-off .hol-day { color: var(--mute); }
 .hol-list > li.is-off .hol-name b { text-decoration: line-through; text-decoration-thickness: 1px; }

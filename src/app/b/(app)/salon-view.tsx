@@ -140,7 +140,7 @@ export function SalonGrid({ day, date, tz, today, now, step, onOwn }: { day: Sal
             <div key={c.key} className={`cal-head${col.mine ? " is-mine" : ""}`} data-staff={c.staffId} title={col.name}>
               <Ava src={col.photoUrl} name={col.name} className="cal-ava" />
               <span className="cal-who2">
-                <b>{col.mine ? `${first(col.name)} · ${B.salon.me}` : first(col.name)}</b>
+                <b>{col.mine ? `${first(col.name)} ·\u00a0${B.salon.me}` : first(col.name)}</b>
                 <small>{B.day.visits(col.visits.filter((v) => v.status !== "cancelled").length)}</small>
               </span>
             </div>

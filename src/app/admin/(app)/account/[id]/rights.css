@@ -64,7 +64,7 @@
   .rt-nav .rt-gitem:hover { background: var(--ink); }
   .rt-nav .rt-gitem.is-chosen { background: var(--lime-bg); }
   .rt .rt-nav .rt-gtitle { flex-wrap: nowrap; gap: 6px; min-height: 40px; padding: 4px 4px 4px 10px; }
-  .rt .rt-nav .rt-gtitle b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px/18px var(--body); }
+  .rt .rt-nav .rt-gtitle b { min-width: 0; overflow-wrap: anywhere; font: 500 13px/16px var(--body); }
   .rt .rt-nav .rt-gtitle small { font-size: 11px; }
   .rt .rt-nav .rt-gtitle svg { order: 9; margin-left: auto; transform: rotate(-90deg); }
   .rt .rt-nav .rt-gitem.is-chosen .rt-gtitle b { font-weight: 600; }

@@ -272,7 +272,8 @@ function Kpi({ label, hint, fig, value, sub, see }: { label: string; hint: strin
       {sub && <small>{sub}</small>}
       {see && (
         <button type="button" className="dsk-see" onClick={see} disabled={fig.cur === 0}>
-          {D.seeClients} <span aria-hidden="true">↗</span>
+          {D.seeClients}
+          <span aria-hidden="true">{"\u00a0↗"}</span>
         </button>
       )}
     </div>

@@ -1879,7 +1879,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     const salonPhone = catalog.location.phone;
     // where the code went: WhatsApp, SMS, or both (the same code by SMS after the WhatsApp)
     const wa = codeTo.via === "whatsapp";
-    const to = phoneText(codeTo.to);
+    // (one piece: a number does not break over two lines)
+    const to = phoneText(codeTo.to).replace(/ /g, "\u00a0");
     // «Не пришло? Отправить SMS»: a WhatsApp code with no SMS yet, after its first seconds
     const noArrive = wa && !codeTo.sms && tick - codeTo.sentAt >= CODE_SMS_LINK_MS;
     // the box the next digit goes into (the last one once all four are in)

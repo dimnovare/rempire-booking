@@ -41,9 +41,9 @@
 
 .bell-nav { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 20px 20px 0; box-sizing: border-box; }
 .bell-h { margin: 0; min-width: 0; font: 500 20px/24px var(--body); color: #2b3134; }
-.bell-panel .bell-x { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; color: #71757f; transition: background-color .2s; }
+.bell-panel .bell-x { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; color: #676b75; transition: background-color .2s; }
 .bell-panel .bell-x:hover { background: #f0f2f5; }
-.bell-panel .bell-link { font: 500 12px/16px var(--body); color: #71757f; white-space: nowrap; }
+.bell-panel .bell-link { font: 500 12px/16px var(--body); color: #676b75; white-space: nowrap; }
 .bell-panel .bell-link:hover { color: #2b3134; }
 .bell-panel .bell-back { display: inline-flex; align-items: center; gap: 2px; height: 24px; margin-left: -4px; }
 
@@ -53,16 +53,16 @@
 .bell-block + .bell-block { margin-top: 24px; }
 .bell-block-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .bell-block-head h3 { margin: 0; font: 500 16px/24px var(--body); color: #2b3134; }
-.bell-count { padding: 0 4px; border-radius: 8px; background: #eaeef4; color: #828995; font: 400 12px/16px var(--body); }
+.bell-count { min-width: 18px; padding: 1px 5px; border-radius: 9px; text-align: center; background: #eaeef4; color: var(--dim); font: 400 12px/16px var(--body); }
 .bell-panel .bell-readall { margin-left: auto; }
-.bell-empty { margin: 8px 0 0; color: #71757f; font: 400 14px/24px var(--body); }
+.bell-empty { margin: 8px 0 0; color: #676b75; font: 400 14px/24px var(--body); }
 .bell-mini { list-style: none; margin: 8px 0 0; padding: 0 8px; border-radius: 8px; background: #f0f6ff; }
 .bell-mini-row { display: flex; align-items: center; height: 40px; padding: 8px 0; box-sizing: border-box; }
 .bell-mini-ic { flex: none; display: grid; place-items: center; padding: 4px 8px 4px 4px; color: #0041e5; }
 .bell-mini-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 400 14px/20px var(--body); }
-.bell-mini-row time { flex: none; margin-left: 8px; color: #71757f; font: 400 14px/20px var(--body); }
+.bell-mini-row time { flex: none; margin-left: 8px; color: #676b75; font: 400 14px/20px var(--body); }
 .bell-mini-row .bell-new { margin-left: 4px; }
-.bell-arrow { flex: none; display: grid; place-items: center; margin-left: 2px; color: #71757f; }
+.bell-arrow { flex: none; display: grid; place-items: center; margin-left: 2px; color: #676b75; }
 .bell-mini-row:hover .bell-mini-title { text-decoration: underline; text-underline-offset: 2px; }
 .bell-panel .bell-all { display: block; margin-top: 8px; }
 
@@ -82,11 +82,11 @@
 .bell-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .bell-top { display: flex; align-items: flex-start; gap: 8px; }
 .bell-top b { flex: 1; min-width: 0; font: 400 14px/20px var(--body); color: #2b3134; overflow-wrap: anywhere; }
-.bell-top time { flex: none; color: #71757f; font: 400 14px/20px var(--body); }
-.bell-msg { display: flex; align-items: flex-start; gap: 8px; color: #71757f; font: 400 12px/16px var(--body); }
+.bell-top time { flex: none; color: #676b75; font: 400 14px/20px var(--body); }
+.bell-msg { display: flex; align-items: flex-start; gap: 8px; color: #676b75; font: 400 12px/16px var(--body); }
 .bell-msg > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .bell-msg .bell-new { margin: 4px 4px 0; }
-.bell-panel .bell-mark { position: absolute; top: 28px; right: 20px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 4px; color: #71757f; opacity: 0; pointer-events: none; }
+.bell-panel .bell-mark { position: absolute; top: 28px; right: 20px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 4px; color: #676b75; opacity: 0; pointer-events: none; }
 .bell-item:hover .bell-mark, .bell-panel .bell-mark:focus-visible { opacity: 1; pointer-events: auto; }
 .bell-item:hover .bell-msg .bell-new, .bell-item:has(.bell-mark:focus-visible) .bell-msg .bell-new { visibility: hidden; }
 .bell-panel .bell-mark:hover { color: #2b3134; }

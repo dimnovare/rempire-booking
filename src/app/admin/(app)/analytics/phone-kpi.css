@@ -30,7 +30,7 @@
 .pk-bars { display: flex; align-items: flex-end; gap: 6px; height: 72px; }
 .pk-bars span { flex: 1; min-width: 0; background: #e3e6ee; border-radius: 4px; }
 .pk-bars span.is-lit { background: var(--lime); box-shadow: inset 0 0 0 1px var(--lime-line); }
-.pk-days { display: flex; gap: 6px; margin-top: 4px; font-size: 11px; line-height: 14px; color: #8a8f9c; }
+.pk-days { display: flex; gap: 6px; margin-top: 4px; font-size: 11px; line-height: 14px; color: #676b75; }
 .pk-days span { flex: 1; min-width: 0; text-align: center; }
 .pk-days span.is-lit { color: #22222e; font-weight: 600; }
 

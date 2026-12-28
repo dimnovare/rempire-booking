@@ -171,7 +171,7 @@ export const en: Copy = {
     noPrices: "No services yet: the salon owner assigns them.",
     priceTitle: "Price and time",
     price: "Price, €",
-    minutes: "Time, min",
+    minutes: "Time",
     waitingFor: (s: string) => `waiting: ${s}`,
     requests: "Request history",
     history: "Request history · 30 days",

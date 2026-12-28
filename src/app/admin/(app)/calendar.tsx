@@ -363,7 +363,7 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
     const busyMin = mineV.filter((v) => v.status !== "no_show").reduce((n, v) => n + (v.end - v.start) / MIN, 0);
     const load = workMin ? Math.min(100, Math.round((busyMin / workMin) * 100)) : 0;
     // (a barber with no hours has a column for a visit, or for special time: then he is not off)
-    const line = mineV.length ? `${A.cal.visits(mineV.length)} · ${eur(sum)}` : work.length || data.special.some((x) => x.staffId === c.staffId) ? "—" : A.cal.closed;
+    const line = mineV.length ? `${A.cal.visits(mineV.length)} ·\u00a0${eur(sum).replace(" ", "\u00a0")}` : work.length || data.special.some((x) => x.staffId === c.staffId) ? "—" : A.cal.closed;
     const own = c.staffId === mineId;
     // «Мой день»: his own head also says his hours, «Барбер · 10:00–19:00»
     const hoursLine = mineOn && own ? work.map(([a, b]) => `${timeOf(tz, a)}–${timeOf(tz, b)}`).join(", ") || A.cal.closed : "";

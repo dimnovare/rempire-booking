@@ -9,7 +9,7 @@
 
 /* a public holiday from «Настройки → Праздники»: its head red on a pale ground, its column pale too */
 .sc-day.is-holiday:not(.is-today) { background: color-mix(in srgb, var(--warn) 9%, var(--raise)); }
-.sc-day.is-holiday .sc-chip { color: var(--warn); }
+.sc-day.is-holiday .sc-chip { color: #c0281c; }
 .sc-cell.is-holiday:not(.is-today, .is-on) { background: color-mix(in srgb, var(--warn) 5%, var(--raise)); }
 
 /* what the colours mean: beside «Сегодня» from 900px, under the grid on a phone */

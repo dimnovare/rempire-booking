@@ -35,7 +35,7 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import type { ScheduleCell, ScheduleData, ScheduleStaff } from "@/lib/admin/schedule";
 import { monthStart, totalsOf } from "@/lib/admin/schedule-plan";
 import { addDays, isoWeekday } from "@/lib/tz";
@@ -115,6 +115,19 @@ export function ScheduleView({ data, holidays, view, date, today, may }: Schedul
     if (v === "week") p.set("v", "week");
     start(() => router.push(`/admin/schedule?${p}`));
   };
+
+  // a month wider than the screen opens at today, not at the 1st: yesterday is the first day beside the names
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const day = el?.querySelector<HTMLElement>(".sc-head .sc-day.is-today");
+    if (!el || !day) return;
+    const left = el.getBoundingClientRect().left;
+    const at = day.getBoundingClientRect();
+    if (at.right <= left + el.clientWidth) return;
+    const fixed = [...el.querySelectorAll<HTMLElement>(".sc-head > :is(.sc-staff, .sc-total)")].filter((x) => getComputedStyle(x).position === "sticky").reduce((n, x) => n + x.offsetWidth, 0);
+    el.scrollLeft += at.left - left - fixed - at.width;
+  }, [date, view]);
 
   // the «…» of a barber: a small menu beside its button, over everything
   const menuBox = useRef<HTMLDivElement>(null);
@@ -254,7 +267,7 @@ export function ScheduleView({ data, holidays, view, date, today, may }: Schedul
       {data.staff.length === 0 ? (
         <p className="adm-note">{S.noStaff}</p>
       ) : (
-        <div className={`sc-box${view === "week" ? " is-week" : ""}`} role="group" aria-label={S.grid}>
+        <div ref={box} className={`sc-box${view === "week" ? " is-week" : ""}`} role="group" aria-label={S.grid}>
           <div className="sc-grid" style={{ "--days": dates.length } as React.CSSProperties}>
             <div className="sc-row sc-head">
               <div className="sc-staff">

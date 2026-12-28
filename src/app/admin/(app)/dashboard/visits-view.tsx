@@ -383,7 +383,7 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
                                 {v.clientPhone && <small className="num">{v.clientPhone}</small>}
                               </td>
                               <td className="c-svc" title={svc || undefined}>
-                                {svc || "—"}
+                                <span>{svc || "—"}</span>
                               </td>
                               <td className="c-staff">
                                 <span className="dsv-ini" aria-hidden="true">

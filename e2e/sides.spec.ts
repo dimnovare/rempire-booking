@@ -215,7 +215,7 @@ test.describe("an owner who cuts too, on a phone", () => {
     // the board's sizes: a 48px round picture, 12px grey titles, white cards with 12px corners, 48px rows
     expect(await look(more.locator(".mo-ava"))).toMatchObject({ w: 48, h: 48, radius: "50%" });
     expect(await look(more.locator(".mo-who b"))).toMatchObject({ font: "600 17px/24px" });
-    expect(await look(more.locator(".mo-group h2"))).toMatchObject({ color: "rgb(113, 117, 127)", font: "600 12px/16px" });
+    expect(await look(more.locator(".mo-group h2"))).toMatchObject({ color: "rgb(103, 107, 117)", font: "600 12px/16px" });
     expect(await look(more.locator(".mo-list"))).toMatchObject({ bg: "rgb(255, 255, 255)", radius: "12px" });
     expect(await look(more.locator(".mo-row", { hasText: M.language }))).toMatchObject({ h: 48 });
     expect(await look(more.locator(".mo-list .mo-row b"))).toMatchObject({ color: "rgb(43, 49, 52)", font: "500 15px/20px" });

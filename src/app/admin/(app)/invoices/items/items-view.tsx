@@ -142,7 +142,7 @@ export function ItemsView({ demo: demoAtFirst, services }: { demo: boolean; serv
                 <thead>
                   <tr>
                     <th scope="col">{I.svcName}</th>
-                    <th scope="col">{I.svcTime}</th>
+                    <th scope="col" className="only-wide">{I.svcTime}</th>
                     <th scope="col" className="n">
                       {I.svcPrice}
                     </th>
@@ -151,8 +151,12 @@ export function ItemsView({ demo: demoAtFirst, services }: { demo: boolean; serv
                 <tbody>
                   {services.map((s) => (
                     <tr key={s.id}>
-                      <td>{A.pick(s.name)}</td>
-                      <td>{time(s.minFrom, s.minTo)}</td>
+                      <td>
+                        {A.pick(s.name)}
+                        {/* a phone: how long it takes stands under the name, so the price has its place */}
+                        <small className="iv-under only-narrow">{time(s.minFrom, s.minTo)}</small>
+                      </td>
+                      <td className="only-wide">{time(s.minFrom, s.minTo)}</td>
                       <td className="n">{priceRange(s.priceFromCents, s.priceToCents)}</td>
                     </tr>
                   ))}

@@ -134,12 +134,12 @@ test.describe("the frame", () => {
         const [band, ...image] = r.split(" ");
         const colour = { green: "rgb(105, 206, 20)", yellow: "rgb(233, 252, 83)", red: "rgb(209, 5, 11)" }[band];
         expect(image.join(" ")).toContain(`conic-gradient(${colour}`);
-        expect(image.join(" ")).toContain("rgb(113, 117, 127)");
+        expect(image.join(" ")).toContain("rgb(103, 107, 117)");
       }
       // a day nobody works: no ring, a dim number; a day of another month: dimmed
       expect(await look(".sb-day.is-off:not(.is-out)")).toMatchObject({ color: "rgb(154, 163, 177)" });
       expect(await page.locator(".sb-day.is-off").first().evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
-      expect(await page.locator(".sb-day.is-out").first().evaluate((el) => getComputedStyle(el).opacity)).toBe("0.45");
+      expect(await page.locator(".sb-day.is-out").first().evaluate((el) => getComputedStyle(el).opacity)).toBe("0.55");
       expect(await look(".sb-day.is-lit")).toMatchObject({ color: "rgb(43, 49, 52)" });
       // the tiles: two a row, 100px high
       expect(await look(".sb-tile")).toMatchObject({ w: 98, h: 100, bg: "rgb(20, 20, 28)", radius: "12px", font: "500 12px/16px" });

@@ -19,7 +19,7 @@ own code, icons and words. Never their logo or name.
 | Part | What it is |
 |---|---|
 | Sidebar | 220 px, `#22222e`. Top: the salon's mark and name, a bell. A mini month: each day in a ring coloured by how full it is (red full, yellow partly, green free), today a white disc. Four dark tiles, 2 × 2 (`#14141c`, 12 px corners): «Продажа товара», «Новый платёж», «Список услуг», «Каталог товаров». «Избранное»: the owner's own short list of pages. Bottom: who is signed in, the way out, and one yellow bar «Администрирование» that opens the whole menu. |
-| Page | Ground `#f7f9fc`, content on white. Font Inter. Text `#2b3134`, second lines `#676a6c` and `#71757f`. |
+| Page | Ground `#f7f9fc`, content on white. Font Inter. Text `#2b3134`, second lines `#676a6c` and `#676b75`. |
 | Page head | A small square menu button, the title (20 px, 500), a star to pin the page, a thin breadcrumb under it. |
 | Buttons | 32 px high, 8 px corners, 12 px / 500. Plain: white with a 1 px `#e0e3eb` line. The one main action of a page: yellow (`#ffcb00`, dark text): «Добавить», «Создать», «Найти», «Сохранить». |
 | Lists | Rows on `#f7f9fc` with 8 px corners; a search field with an icon on top; tabs with a yellow line under the open one. |
@@ -27,7 +27,7 @@ own code, icons and words. Never their logo or name.
 ### The journal (the day calendar)
 
 - A column per barber: a small square photo (4 px corners), the name
-  (12 px / 500), the role under it (12 px, `#71757f`).
+  (12 px / 500), the role under it (12 px, `#676b75`).
 - The time axis on both sides: the hour large with small «00», the half
   hour as a small grey «30». Thin grey lines per quarter.
 - **A visit:** a 15 px strip on top with the time in white 9 px, then the
@@ -349,8 +349,8 @@ gets it → send.
      same rows as .xlsx; each export is in the audit log without its
      rows). A search, the status (all, drafts, issued and not due,
      overdue, paid, credited), the period with two dates and ‹ › to step
-     by it. One table: the status as an outlined pill (draft `#c2660a`,
-     issued `#312e6b`, overdue `#c20a38`, paid `#0f8a71`, credited and a
+     by it. One table: the status as an outlined pill (draft `#a14f00`,
+     issued `#312e6b`, overdue `#c20a38`, paid `#0b6f5b`, credited and a
      credit invoice grey), receiver, number, date, due date, without and
      with VAT; every column sorts, a row opens the invoice; 10, 25, 50 or
      100 rows a page.

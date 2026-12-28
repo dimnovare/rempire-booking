@@ -171,7 +171,7 @@ export const et: Copy = {
     noPrices: "Teenuseid pole veel: need määrab salongi omanik.",
     priceTitle: "Hind ja aeg",
     price: "Hind, €",
-    minutes: "Aeg, min",
+    minutes: "Aeg",
     waitingFor: (s: string) => `ootab vastust: ${s}`,
     requests: "Taotluste ajalugu",
     history: "Taotluste ajalugu · 30 päeva",

@@ -200,7 +200,7 @@ export const ru = {
     noPrices: "Услуг пока нет: их назначает владелец салона.",
     priceTitle: "Цена и время",
     price: "Цена, €",
-    minutes: "Время, мин",
+    minutes: "Время",
     waitingFor: (s: string) => `ждёт ответа: ${s}`,
     requests: "История запросов",
     history: "История запросов · 30 дней",

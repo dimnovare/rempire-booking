@@ -57,6 +57,8 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoic
   const C = A.inv.cols;
   const total = (k: "clientCents" | "commissionCents" | "selfCents" | "rentCents" | "owedCents" | "invoicedCents" | "paidCents" | "openCents") => rows.reduce((s, r) => s + r[k], 0);
   const signed = (c: number) => (c < 0 ? `−${euroText(-c)}` : euroText(c));
+  /** a sum that never leaves its «€» on the next line */
+  const whole = (s: string) => s.replace(/ (?=€)/, "\u00a0");
   const status = (i: (typeof live)[number]) => listStatus(i, today) ?? i.status;
   const M = A.inv.mv;
   // each barber's receiver (the active one), for «Сделать»
@@ -179,8 +181,8 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/admin/invoic
                     <span className="txt">
                       <b>{r.staffName}</b>
                       <small>
-                        {C.rent} {euroText(r.rentCents)}
-                        {r.selfCents ? ` · ${C.self} ${signed(r.selfCents)}` : ""} · {C.commission} {signed(0 - r.commissionCents)}
+                        {C.rent} {whole(euroText(r.rentCents))}
+                        {r.selfCents ? ` · ${C.self} ${whole(signed(r.selfCents))}` : ""} · {C.commission} {whole(signed(0 - r.commissionCents))}
                       </small>
                       {r.clientCents !== 0 && (
                         <small>
