@@ -46,6 +46,7 @@ import {
   formatImport,
   formatUndo,
   importAltegio,
+  lengthsOf,
   lastVisitOf,
   matchService,
   matchStaff,
@@ -53,6 +54,7 @@ import {
   outsideRepo,
   phoneOf,
   readClients,
+  readLengthsFile,
   readPhone,
   readRowsFile,
   readVisits,
@@ -869,6 +871,49 @@ describe("visits", () => {
     ]);
     // the lines keep the barber's own minutes: the visit's end is what was cut
     expect(await linesOf(slava[0].id)).toMatchObject([{ duration_min: 60 }]);
+  });
+
+  it("--lengths: a visit is as long as in Altegio; the ones without a length, and the lengths without a visit, are listed", async () => {
+    await query("update services set buffer_after_min = 10 where id = $1", [demo.services.clip]);
+    const lengths = [
+      // a cut that takes the whole afternoon; the barber by his first name, as Altegio's page may have him
+      { barber: "Renat", date: TUE, time: "11:15", minutes: 240 },
+      { barber: "Slava Krasytel", date: MON, time: "11:00", minutes: 45 },
+      { barber: "Slava Krasytel", date: MON, time: "18:00", minutes: 30 },
+      // before --from: no matter
+      { barber: "Slava Krasytel", date: "2027-01-02", time: "12:00", minutes: 30 },
+    ];
+    const visits = visitsFile(
+      visitRow({ staff: "Renat Gayanov", client: IVAN.name, phone: IVAN.phone, start: `${TUE} 11:15`, service: CUT, price: 30.0 }),
+      visitRow({ staff: "Slava Krasytel", client: MART.name, phone: MART.phone, start: `${MON} 11:00`, service: CUT, price: 30.0 }),
+      visitRow({ staff: "Slava Krasytel", client: IVAN.name, phone: IVAN.phone, start: `${MON} 15:00`, service: CUT, price: 30.0 }),
+    );
+    const r = await importAltegio(db, { clients: twoClients(), visits, lengths }, { from: FROM });
+    expect(r.visits.lengths).toMatchObject({ used: 2, longer: 1, shorter: 1, none: [{ barber: "Slava Krasytel", start: `${MON} 15:00` }], unused: [{ barber: "Slava Krasytel", start: `${MON} 18:00` }] });
+    const rows = await imported();
+    expect(rows.map((v) => [ms(v.starts_at), ms(v.ends_at), ms(v.blocked_until)])).toEqual([
+      [at(MON, "11:00"), at(MON, "11:45"), at(MON, "11:55")],
+      [at(MON, "15:00"), at(MON, "16:00"), at(MON, "16:10")],
+      [at(TUE, "11:15"), at(TUE, "15:15"), at(TUE, "15:25")],
+    ]);
+    // the service keeps the barber's own time, so taking it out or moving the visit later goes by the same rule as here
+    expect(await linesOf(rows[2].id)).toMatchObject([{ duration_min: 45 }]);
+    const said = formatImport(r).join("\n");
+    expect(said).toContain("1 longer than the services' time, 1 shorter");
+    expect(said).not.toContain("NO LENGTHS FILE");
+    expect(said).not.toContain(IVAN.name);
+    // without the file the report says what it means
+    expect(formatImport(await imp(twoClients(), visits, { dryRun: true })).join("\n")).toContain("NO LENGTHS FILE");
+  });
+
+  it("--lengths: a file that is not one is refused whole", () => {
+    const file = (visits: unknown[]) => ({ format: "altegio-visit-lengths", version: 1, visits });
+    const good = { barber: "Renat Gayanov", date: TUE, time: "11:15", minutes: 45 };
+    expect(lengthsOf(file([good, good]))).toHaveLength(2);
+    for (const bad of [{}, null, { format: "altegio-xls-rows", version: 1, rows: [] }, file([{ ...good, minutes: 0 }]), file([{ ...good, minutes: "45" }]), file([{ ...good, minutes: 721 }]), file([{ ...good, time: "24:00" }]), file([{ ...good, date: "05.01.2027" }]), file([{ ...good, barber: " " }]), file([good, { ...good, minutes: 60 }])])
+      expect(() => lengthsOf(bad)).toThrow(Refused);
+    // real visits stay out of this public repository, whoever is not named in them
+    expect(() => readLengthsFile(path.join(process.cwd(), "lengths.json"))).toThrow(/inside this repository/);
   });
 
   it("a visit that clashes with what the database holds is not imported, and listed", async () => {

@@ -14,7 +14,9 @@
   this script writes next to them.
 
   The folder holds Altegio's two exports as Altegio names them («Клиенты*.xls»
-  and «Отчет_по_записям*.xls»), or as clients.xls and visits.xls.
+  and «Отчет_по_записям*.xls»), or as clients.xls and visits.xls, and
+  lengths.json: how long each coming visit is in Altegio, which the export
+  does not say (import-altegio.mjs, --lengths; no client in it).
 
 .EXAMPLE
   ./tools/switch-night.ps1 -ExportDir C:\…\Rempire\booking-night-2027-01-02 -Python C:\…\xlvenv\Scripts\python.exe -SslCaFile C:\…\railway-ca.pem
@@ -61,9 +63,13 @@ $clientsXls = Find-Export @("clients.xls", "Клиенты*.xls")
 $visitsXls = Find-Export @("visits.xls", "Отчет_по_записям*.xls", "Отчёт_по_записям*.xls")
 if (-not $clientsXls) { throw "No clients export in $dir (clients.xls or «Клиенты*.xls»)." }
 if (-not $visitsXls) { throw "No visits export in $dir (visits.xls or «Отчет_по_записям*.xls»)." }
+$lengthsJson = Find-Export @("lengths.json")
+$lengths = if ($lengthsJson) { @("--lengths", $lengthsJson) } else { @() }
 Step "Files"
 Write-Host "  clients: $(Split-Path $clientsXls -Leaf)"
 Write-Host "  visits:  $(Split-Path $visitsXls -Leaf)"
+if ($lengthsJson) { Write-Host "  lengths: $(Split-Path $lengthsJson -Leaf), written $((Get-Item -LiteralPath $lengthsJson).LastWriteTime.ToString('dd.MM HH:mm'))" }
+else { Write-Host "  lengths: NO lengths.json. A visit made longer in Altegio will come in as long as its services are, and the rest of its time will be open for others." -ForegroundColor Yellow }
 Write-Host "  visits from $From on"
 
 # 2. Excel → rows
@@ -88,7 +94,7 @@ try {
   # 4. Dry run
   Step "Dry run (nothing is written)"
   $dry = Join-Path $dir "import-dryrun-$stamp.txt"
-  node tools/import-altegio.mjs import --clients $clientsJson --visits $visitsJson --from $From --dry-run 2>&1 | Tee-Object -FilePath $dry
+  node tools/import-altegio.mjs import --clients $clientsJson --visits $visitsJson @lengths --from $From --dry-run 2>&1 | Tee-Object -FilePath $dry
   if ($LASTEXITCODE -ne 0) { throw "The dry run stopped (report: $dry). Fix what it lists and run again." }
   Write-Host ""
   Write-Host "Check: clients read = Altegio's client count; visits imported ≈ Altegio's count from $From; unknown barbers and services = 0." -ForegroundColor Yellow
@@ -97,7 +103,7 @@ try {
   # 5. The import
   Step "Import"
   $real = Join-Path $dir "import-$stamp.txt"
-  node tools/import-altegio.mjs import --clients $clientsJson --visits $visitsJson --from $From 2>&1 | Tee-Object -FilePath $real
+  node tools/import-altegio.mjs import --clients $clientsJson --visits $visitsJson @lengths --from $From 2>&1 | Tee-Object -FilePath $real
   if ($LASTEXITCODE -ne 0) { throw "The import stopped (report: $real). Look with: node tools/import-altegio.mjs undo --dry-run" }
   Write-Host ""
   Write-Host "Enter by hand in the admin what the report lists under «enter by hand» and «blocked time»." -ForegroundColor Yellow

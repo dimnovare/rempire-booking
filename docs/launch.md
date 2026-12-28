@@ -252,8 +252,8 @@ python tools/altegio-xls-to-json.py <visits.xls> <visits.json>
 node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from 2027-01-04 --dry-run --local-demo
 
 # DATABASE_URL = production
-node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from 2027-01-04 --dry-run
-node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from 2027-01-04
+node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --lengths <lengths.json> --from 2027-01-04 --dry-run
+node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --lengths <lengths.json> --from 2027-01-04
 node tools/import-altegio.mjs undo --dry-run
 node tools/import-altegio.mjs undo --yes-remove-import
 ```
@@ -263,6 +263,14 @@ one. `--default-locale` (default `en`) is the language of a client whose name
 has no Cyrillic letters. `--details` adds names and phones to the report;
 without it the report is counts, barbers, starts and row numbers of the file.
 
+- **How long a visit is** (28.12.2026): the export does not say, and a barber
+  may have made a visit longer or shorter in Altegio. `--lengths` is a file
+  of `{"format": "altegio-visit-lengths", "version": 1, "visits": [{"barber",
+  "date", "time", "minutes"}]}`, no client in it, taken from Altegio's
+  «Отчеты» → «Визиты» (coming visits) the same night as the export. The
+  report lists the visits it has no length for and the lengths no visit was
+  found for: both lists are looked through before «YES». Without the file
+  the report warns: a long visit would leave its time open for others.
 - One transaction: everything or nothing. `--dry-run` does it all and rolls
   back. A header row that is not Altegio's layout is refused. The tool says
   «nothing was written» only before a commit and «was written» after one;

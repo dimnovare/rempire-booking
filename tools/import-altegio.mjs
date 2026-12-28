@@ -3,7 +3,7 @@
  * Altegio's clients and upcoming visits into our database (docs/launch.md,
  * B1 and «Altegio import»; docs/move-log.md, D5).
  *
- *   DATABASE_URL=<db> node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from YYYY-MM-DD [--dry-run] [--details] [--business rempire] [--default-locale en]
+ *   DATABASE_URL=<db> node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from YYYY-MM-DD [--lengths <lengths.json>] [--dry-run] [--details] [--business rempire] [--default-locale en]
  *   DATABASE_URL=<db> node tools/import-altegio.mjs undo --dry-run [--business rempire]
  *   DATABASE_URL=<db> node tools/import-altegio.mjs undo --yes-remove-import [--business rempire]
  *   node tools/import-altegio.mjs import … --dry-run --local-demo
@@ -67,6 +67,14 @@
  *   into the barber's next imported one ends where that one starts; one
  *   that clashes with a visit or time off already in the database is not
  *   imported, and listed.
+ * - How long a visit is: Altegio's export does not say, and a barber may
+ *   have made one longer or shorter there (a 45-minute service that takes
+ *   the whole afternoon). --lengths is a file of {barber, date, time,
+ *   minutes}, no client in it, taken from Altegio's own page of coming
+ *   visits. A visit found in it is that long, and its services keep their
+ *   own times. The report lists the visits it has no length for (they take
+ *   their services' time) and the lengths no visit was found for. With no
+ *   file every visit takes its services' time, and the report says so.
  * - Nothing is sent for an imported visit by the import itself: no
  *   confirmation of ours, no push. Its SMS reminder is planned as any
  *   visit's is, by the cron from appointments.reminder_min
@@ -117,6 +125,11 @@ const REPO = path.resolve(HERE, "..");
 
 export const FILE_FORMAT = "altegio-xls-rows";
 export const FILE_VERSION = 1;
+/** The file of the visits' real lengths (--lengths). */
+export const LENGTHS_FORMAT = "altegio-visit-lengths";
+/** What a visit's length may be, as src/lib/visit-length.ts has it. */
+export const LENGTH_MIN = 5;
+export const LENGTH_MAX = 720;
 /** audit.actor of the import's own rows (src/lib/admin/change-log.ts shows it as «Импорт из Altegio»). */
 export const ACTOR = "altegio-import";
 /** notifications.provider of the confirmation Altegio sent: the app reads it as «not a letter of ours» (src/lib/admin/client-card.ts). */
@@ -169,7 +182,7 @@ export class Refused extends Error {}
 
 const USAGE = [
   "Usage:",
-  "  node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from YYYY-MM-DD [--dry-run] [--details] [--business <slug>] [--default-locale ru|et|en]",
+  "  node tools/import-altegio.mjs import --clients <clients.json> --visits <visits.json> --from YYYY-MM-DD [--lengths <lengths.json>] [--dry-run] [--details] [--business <slug>] [--default-locale ru|et|en]",
   "  node tools/import-altegio.mjs undo --dry-run [--business <slug>]",
   "  node tools/import-altegio.mjs undo --yes-remove-import [--business <slug>]   (the dress rehearsal only: refused once an imported visit has started)",
   "  node tools/import-altegio.mjs import … --dry-run --local-demo   (no database: the demo salon in memory)",
@@ -464,17 +477,44 @@ export function outsideRepo(file, repo = REPO) {
   return !within(path.resolve(repo), path.resolve(file)) && !within(realPath(repo), realPath(file));
 }
 
-/** The rows of one export, as tools/altegio-xls-to-json.py wrote them. */
-export function readRowsFile(file, repo = REPO) {
+/** A file of real visits: outside the repository, and JSON. */
+function readJson(file, repo, made) {
   const name = path.basename(file);
   if (!outsideRepo(file, repo)) throw new Refused(`${name} is inside this repository. The exports hold real clients and the repository is public: keep them outside it.`);
   let body;
   try {
     body = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (err) {
-    throw new Refused(`Cannot read ${name}: ${err && err.code === "ENOENT" ? "no such file" : "it is not JSON"}. Make it with tools/altegio-xls-to-json.py.`);
+    throw new Refused(`Cannot read ${name}: ${err && err.code === "ENOENT" ? "no such file" : "it is not JSON"}.${made}`);
   }
+  return { body, name };
+}
+
+/** The rows of one export, as tools/altegio-xls-to-json.py wrote them. */
+export function readRowsFile(file, repo = REPO) {
+  const { body, name } = readJson(file, repo, " Make it with tools/altegio-xls-to-json.py.");
   return rowsOf(body, name);
+}
+
+/** The visits' real lengths (--lengths). */
+export function readLengthsFile(file, repo = REPO) {
+  const { body, name } = readJson(file, repo, "");
+  return lengthsOf(body, name);
+}
+
+/** The lengths of a parsed file, or the refusal: a wrong length would leave a barber's time open, or close it. */
+export function lengthsOf(body, name = "the lengths file") {
+  const ok = body && typeof body === "object" && body.format === LENGTHS_FORMAT && body.version === FILE_VERSION && Array.isArray(body.visits);
+  if (!ok) throw new Refused(`${name} is not {"format": "${LENGTHS_FORMAT}", "version": ${FILE_VERSION}, "visits": [{"barber", "date", "time", "minutes"}]}.`);
+  const seen = new Map();
+  for (const [i, x] of body.visits.entries()) {
+    const good = x && typeof x.barber === "string" && line(x.barber) && isDay(x.date) && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.time) && Number.isInteger(x.minutes) && x.minutes >= LENGTH_MIN && x.minutes <= LENGTH_MAX;
+    if (!good) throw new Refused(`${name}: visit ${i + 1} is not {barber, date YYYY-MM-DD, time HH:MM, minutes ${LENGTH_MIN}–${LENGTH_MAX}}.`);
+    const key = `${line(x.barber)}|${x.date} ${x.time}`;
+    if (seen.has(key) && seen.get(key) !== x.minutes) throw new Refused(`${name}: ${line(x.barber)} · ${x.date} ${x.time} is there twice, with different lengths.`);
+    seen.set(key, x.minutes);
+  }
+  return body.visits;
 }
 
 /** The rows of a parsed file, or the refusal. */
@@ -767,7 +807,7 @@ async function addClients(q, businessId, list) {
  * with query(sql, params) → { rows }. Returns the report (formatImport
  * prints it); a real run that must stop throws Refused with the list.
  * @param {{query: Function}} db
- * @param {{clients?: unknown[][] | null, visits?: unknown[][] | null}} input
+ * @param {{clients?: unknown[][] | null, visits?: unknown[][] | null, lengths?: {barber: string, date: string, time: string, minutes: number}[] | null}} input
  * @param {{business?: string, from?: string, dryRun?: boolean, defaultLocale?: string, details?: boolean, now?: number}} [opts]
  */
 export async function importAltegio(db, input, opts = {}) {
@@ -792,7 +832,7 @@ export async function importAltegio(db, input, opts = {}) {
     // the cards this run makes: only they take anything from a visit's row
     const fresh = new Set();
     if (people) report.clients = await importClients(q, biz, people, fresh);
-    if (booked) report.visits = await importVisits(q, biz, booked, people, o, report, fresh);
+    if (booked) report.visits = await importVisits(q, biz, booked, people, { ...o, lengths: input.lengths ?? null }, report, fresh);
     if (report.stops.length && !o.dryRun) {
       throw new Refused(["The import stopped and nothing was written:", ...report.stops.map((s) => `  ${s}`), "Put that right (names: in the admin or in the file; an earlier run's visits: undo), then run it again. A --dry-run lists everything at once."].join("\n"));
     }
@@ -850,6 +890,8 @@ async function importVisits(q, biz, booked, people, o, report, fresh) {
     blocked: [],
     byHand: [],
     shortened: 0,
+    // the real lengths (--lengths); null: no file, every visit takes its services' time
+    lengths: o.lengths ? { used: 0, longer: 0, shorter: 0, none: [], unused: [] } : null,
     clashes: [],
     notHis: 0,
     noPrice: 0,
@@ -873,6 +915,14 @@ async function importVisits(q, biz, booked, people, o, report, fresh) {
   const own = new Map(offers.map((x) => [`${x.staff_id}:${x.service_id}`, x.duration_min]));
   const shortest = new Map();
   for (const x of offers) shortest.set(x.service_id, Math.min(shortest.get(x.service_id) ?? Infinity, x.duration_min));
+
+  // the real lengths, by our barber and the start
+  const lengths = new Map();
+  for (const x of o.lengths ?? []) {
+    const barber = matchStaff(staff, line(x.barber));
+    const start = zonedToUtc(x.date, x.time, tz);
+    if (start >= fromAt) lengths.set(`${barber?.id ?? line(x.barber)}|${start}`, { ...x, used: false });
+  }
 
   // which visits are a client's, with a barber and services of ours
   const ready = [];
@@ -921,9 +971,19 @@ async function importVisits(q, biz, booked, people, o, report, fresh) {
     }
     if (!barber || lines.length !== v.lines.length) continue;
     // the end and the chair's time as a booking counts them (src/lib/booking.ts): the lines' minutes, then the longest tidy-up
-    const end = start + lines.reduce((sum, l) => sum + l.duration_min, 0) * MIN;
+    // (a length from Altegio stands for the sum; the lines keep their own times, as after a change of ours: src/lib/visit-length.ts)
+    const usual = lines.reduce((sum, l) => sum + l.duration_min, 0);
+    const real = lengths.get(`${barber.id}|${start}`);
+    if (real) {
+      real.used = true;
+      R.lengths.used++;
+      if (real.minutes > usual) R.lengths.longer++;
+      if (real.minutes < usual) R.lengths.shorter++;
+    } else if (R.lengths) R.lengths.none.push(where);
+    const end = start + (real?.minutes ?? usual) * MIN;
     ready.push({ v, where, pd, phone, assumed: read.assumed, barber, lines, notHis, start, end, blocked: end + Math.max(0, ...lines.map((l) => l.buffer)) * MIN, cut: false });
   }
+  for (const x of lengths.values()) if (!x.used) R.lengths.unused.push({ barber: line(x.barber), start: `${x.date} ${x.time}` });
   // each client's phone once: how many got Estonia's code, and the other countries
   const guessed = new Map();
   for (const c of ready) guessed.set(c.phone, guessed.get(c.phone) === true || c.assumed);
@@ -1370,6 +1430,11 @@ export function formatImport(r, opts = {}) {
     // a barber's note on his blocked time is free text and may name a client: shown when asked
     list("blocked time, enter by hand", v.blocked, (x) => (!x.comment ? "" : details ? ` · «${line(x.comment)}»` : " · has a comment (shown with --details)"));
     list("enter by hand", v.byHand, (x) => ` · ${x.why}`);
+    if (v.lengths) {
+      out.push(count("as long as in Altegio (--lengths)", v.lengths.used) + `: ${v.lengths.longer} longer than the services' time, ${v.lengths.shorter} shorter`);
+      list("  no length for it: takes its services' time", v.lengths.none);
+      if (v.lengths.unused.length) list("  a length, and no such visit in the visits file", v.lengths.unused);
+    } else out.push("  NO LENGTHS FILE (--lengths). Every visit is as long as its services are here; one made longer in Altegio leaves its time open for others.");
     out.push(count("shortened to fit before the next visit", v.shortened));
     list("clashes, not imported", v.clashes, (x) => ` · ${x.why}`);
     if (v.twice.length) list("the same visit again in the file", v.twice);
@@ -1429,7 +1494,7 @@ export function formatUndo(r) {
 
 /* ---------- the command line ---------- */
 
-const VALUE_FLAGS = ["--clients", "--visits", "--from", "--business", "--default-locale"];
+const VALUE_FLAGS = ["--clients", "--visits", "--lengths", "--from", "--business", "--default-locale"];
 const SWITCHES = ["--dry-run", "--details", "--local-demo", UNDO_FLAG];
 
 function parseArgs(argv) {
@@ -1520,7 +1585,7 @@ export async function run(argv, log = console.log, deps = {}) {
     const defaultLocale = flags["--default-locale"] || "en";
     if (!LOCALES.includes(defaultLocale)) throw new Refused(`--default-locale is one of ${LOCALES.join(", ")}.`);
     if (flags[UNDO_FLAG]) throw new Refused(`import takes no ${UNDO_FLAG}.\n${USAGE}`);
-    const input = { clients: readRowsFile(flags["--clients"], deps.repo), visits: readRowsFile(flags["--visits"], deps.repo) };
+    const input = { clients: readRowsFile(flags["--clients"], deps.repo), visits: readRowsFile(flags["--visits"], deps.repo), lengths: flags["--lengths"] ? readLengthsFile(flags["--lengths"], deps.repo) : null };
     const db = await open();
     const report = await onDatabase(
       db,
@@ -1536,7 +1601,7 @@ export async function run(argv, log = console.log, deps = {}) {
     return { report, code: report.stops.length ? 1 : 0 };
   }
   if (cmd === "undo") {
-    for (const f of ["--clients", "--visits", "--from", "--default-locale", "--details"]) if (flags[f]) throw new Refused(`undo takes no ${f}.\n${USAGE}`);
+    for (const f of ["--clients", "--visits", "--lengths", "--from", "--default-locale", "--details"]) if (flags[f]) throw new Refused(`undo takes no ${f}.\n${USAGE}`);
     if (dryRun && flags[UNDO_FLAG]) throw new Refused(`undo is either --dry-run or ${UNDO_FLAG}, not both.\n${USAGE}`);
     if (!dryRun && !flags[UNDO_FLAG]) throw new Refused(`undo removes the imported visits and clients for good. Say so to do it: undo ${UNDO_FLAG}. undo --dry-run only counts. Nothing was removed.`);
     const db = await open();

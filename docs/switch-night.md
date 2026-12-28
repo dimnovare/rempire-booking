@@ -67,6 +67,12 @@ booked day. Both into a new folder outside the repository, e.g.
 `Rempire\booking-night-2027-01-02`. *Check:* the visits file's newest day is
 the last booked one, and it has fewer than 5 000 rows.
 
+Then the lengths: the export has none, and barbers make visits longer or
+shorter in Altegio. Claude reads «Отчеты» → «Визиты» (coming visits; nothing
+is changed there; Dim's yes of 28.12) into `lengths.json` in the same folder
+(`docs/launch.md`, «How long a visit is»). *Check:* the script's «Files»
+names it, and the report's «no length for it» is empty or looked through.
+
 **0:15 Import.** From the repository's root, in Dim's terminal:
 
 ```
