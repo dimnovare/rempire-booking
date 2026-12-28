@@ -2887,6 +2887,8 @@ button.sc-cell:not(.is-on):hover { background: #f0f3f8; }
   .sc-staff { padding: 0 16px; }
   .sc-total { position: sticky; left: var(--staff-w); z-index: 2; }
 }
+/* Full HD: the whole month is in view, its days share what the page has (43px and more) */
+@media (min-width: 1880px) { .sc-grid { --day-min: 42px; --total-w: 80px; } }
 /* «Печать»: the grid alone, on a landscape page of its own kind (no other page of the admin turns);
    the days share the width, so a whole month fits */
 @page sched { size: A4 landscape; margin: 8mm; }

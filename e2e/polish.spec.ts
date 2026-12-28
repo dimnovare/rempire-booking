@@ -22,7 +22,7 @@ const fits = async (page: Page, what: string) => {
   await expectNoSideScroll(page);
 };
 
-for (const [width, height] of [[1440, 900], [1024, 768], [360, 740]] as const) {
+for (const [width, height] of [[1920, 1080], [1440, 900], [1024, 768], [360, 740]] as const) {
   test.describe(`${width} px`, () => {
     test.use({ ...asOwner, viewport: { width, height }, isMobile: width < 700, hasTouch: width < 1100 });
 
