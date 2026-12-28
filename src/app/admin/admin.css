@@ -561,6 +561,9 @@ button.cal-head:hover b { color: var(--accent); }
 .cal-gutter { position: sticky; left: 0; z-index: 5; height: calc(var(--ppm) * var(--span) * 1px); background: var(--raise); border-right: 1px solid var(--line); }
 .cal-tick, .cal-nowtag { position: absolute; top: calc(var(--ppm) * var(--t) * 1px); transform: translateY(-50%); font-size: 11px; font-variant-numeric: tabular-nums; }
 .cal-tick { right: 5px; display: flex; align-items: flex-start; gap: 1px; color: #2b3134; }
+/* the hour the clock's tag lies on is hidden while they meet (--now: the tag's minute, journal-grid.tsx) */
+.cal-gutter { --now: -999; }
+.cal-gutter > :is(.cal-tick, .jr-tick) { opacity: clamp(0, (max(var(--t) - var(--now), var(--now) - var(--t)) * var(--ppm) - 14) * 99, 1); }
 .cal-tick b { font: 500 13px/14px var(--body); }
 .cal-tick i { color: #676b75; font: normal 400 9px/10px var(--body); }
 /* the label at the very top stays inside the grid */
@@ -1881,6 +1884,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .cl-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .cl-card { background: var(--raise); border: 1px solid var(--line-2); border-radius: 8px; overflow-x: auto; }
 .cl-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+/* the digits line up; words keep the font's own hyphen («Aleksandr-Maksimilian»), which tabular figures make as wide as a digit */
+.cl-table td:is(.msg-said, .rc-wrap, [data-col="name"], [data-col="email"], [data-col="object"], [data-col="author"], [data-col="action"], [data-col="contact"], [data-col="kind"], [data-col="channel"], [data-col="staff"], [data-col="client"], [data-col="by"], [data-col="source"]), .iv-table td:is(.b, .rv-addr) { font-variant-numeric: normal; }
 .cl-table th { padding: 14px 12px; border-bottom: 1px solid var(--line-2); font: 500 13px/1.2 var(--display); color: var(--mute); text-align: left; white-space: nowrap; }
 .cl-table td { height: 52px; padding: 6px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .cl-table tbody tr:last-child td { border-bottom: 0; }
@@ -2041,6 +2046,8 @@ th.n .iv-sort { flex-direction: row-reverse; }
 .cc-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--fg); font-size: 15px; }
 .cc-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .cc-title h1 { min-width: 0; margin: 0; font: 600 22px/1.2 var(--display); overflow-wrap: anywhere; }
+/* a long surname keeps its line whole on a phone: the button goes under it */
+@media (max-width: 899.98px) { .cc-title { flex-wrap: wrap; } .cc-title h1 { flex: 1 1 0; min-width: auto; max-width: 100%; overflow-wrap: break-word; } }
 /* on a phone «К списку клиентов» is the way out */
 .cc-x { display: none; }
 .cc-tabs { display: flex; gap: 8px; margin: 12px calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 0 max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }

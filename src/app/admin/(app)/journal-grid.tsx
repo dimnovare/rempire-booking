@@ -342,7 +342,7 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
           </>
         )}
 
-        <div className="cal-gutter">
+        <div className="cal-gutter" style={nowOn ? ({ "--now": nowMin - lo } as CSSProperties) : undefined}>
           {halves
             .filter((m) => m % 60 === 0)
             .map((m) => (

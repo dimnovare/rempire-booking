@@ -66,3 +66,35 @@ test.describe("a visit's card under the mouse", () => {
     for (const v of seen) expect(v).toEqual({ height: v.height, name: true, what: v.height >= 40, phone: v.phone === null ? null : v.height >= 51 });
   });
 });
+
+test.describe("on a phone", () => {
+  test.use({ ...asOwner, viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+
+  test("the hour the clock's tag lies on is hidden; a long surname keeps its line whole", async ({ page }, info) => {
+    test.skip(info.project.name !== "android", "one browser is enough for the measures");
+    await page.goto("/admin");
+    await hydrated(page);
+    // five past the second hour of the day, whatever the clock says now
+    const seen = await page.locator(".cal-gutter:visible").first().evaluate((el) => {
+      (el as HTMLElement).style.setProperty("--now", "65");
+      return [...el.querySelectorAll(".cal-tick")].slice(0, 3).map((x) => getComputedStyle(x).opacity);
+    });
+    expect(seen).toEqual(["1", "0", "1"]);
+
+    await page.goto("/admin/clients");
+    await hydrated(page);
+    await page.goto((await page.locator('a[href*="/admin/clients/"]', { hasText: "Demo client" }).filter({ visible: true }).first().getAttribute("href"))!);
+    await hydrated(page);
+    const title = page.locator(".cc-title:visible");
+    await title.waitFor();
+    const lines = () => title.evaluate((el) => {
+      const [h, b] = [el.querySelector("h1")!.getBoundingClientRect(), el.querySelector("button")!.getBoundingClientRect()];
+      return { under: b.top >= h.bottom, height: Math.round(h.height), over: el.scrollWidth - el.clientWidth };
+    });
+    expect((await lines()).under).toBe(false);
+    await title.locator("h1").evaluate((el) => (el.textContent = "Aleksandr-Maksimilian Konstantinovitš"));
+    const long = await lines();
+    expect(long.under).toBe(true);
+    expect(long.over).toBeLessThanOrEqual(0);
+  });
+});
