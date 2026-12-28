@@ -15,18 +15,24 @@
  * What a visit, a block or a special window says inside is the caller's
  * (render props); what a tap does too.
  *
- * Two things live here because they follow the mouse on the grid itself:
+ * Three things live here because they follow the mouse on the grid itself:
  *   - the bar «12:00 Новый сеанс» on free time under the mouse (`slotLabel`),
  *     snapped to `step`, the line the grid shows at its scale;
  *   - a visit's card on hover (`card`), beside the visit, after a short wait;
  *     it stays while the mouse crosses over to it, and opens for the
- *     keyboard too. It sits right after its visit, so Tab goes into it.
+ *     keyboard too. It sits right after its visit, so Tab goes into it;
+ *   - a visit's bottom edge, pulled to make it longer or shorter
+ *     (`stretch`; Renat, 28.12.2026: as in Altegio). It goes by `step` and
+ *     stops at the next visit; the arrow keys on it go by 15 minutes.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
-import { hhmm, minutesInDay, snap } from "@/lib/admin/grid";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { hhmm, minutesInDay, momentAt, snap } from "@/lib/admin/grid";
 import { visitLook } from "@/lib/admin/journal";
 import type { Interval } from "@/lib/slots";
+import { addDays } from "@/lib/tz";
+import { longer, MIN_VISIT_MIN, shorter } from "@/lib/visit-length";
 import { CaretIcon } from "../icons";
+import { roomAt, type Room } from "./visit-room";
 import "./journal-extras.css";
 
 export const MIN = 60_000;
@@ -44,7 +50,7 @@ export function minuteAt(el: HTMLElement, clientY: number, lo: number, hi: numbe
 }
 
 export type GridCol = { key: string; staffId: string; date: string };
-export type GridVisit = { id: string; staffId: string; start: number; end: number; status: string; source: string; extraCents: number };
+export type GridVisit = { id: string; staffId: string; start: number; end: number; status: string; source: string; extraCents: number; /** until when its barber is busy with it: the end and the tidy-up */ blockedUntil?: number };
 export type GridBlock = { id: string; staffId: string; from: number; to: number; kind: string };
 export type GridSpecial = { id: string; staffId: string; from: number; to: number };
 
@@ -105,8 +111,10 @@ export type GridProps<V extends GridVisit, K extends GridBlock, S extends GridSp
   onColumn?: (c: GridCol, e: React.MouseEvent<HTMLDivElement>) => void;
   onVisit: (v: V, e: React.MouseEvent<HTMLButtonElement>) => void;
   onVisitDown?: (v: V, e: React.PointerEvent<HTMLButtonElement>) => void;
-  /** a visit being dragged: where it would land */
-  ghost?: { col: string; min: number; len: number } | null;
+  /** a visit being dragged: where it would land; `bad`: there is no room for it there */
+  ghost?: { col: string; min: number; len: number; bad?: boolean } | null;
+  /** a visit's length by its bottom edge, with a mouse or the arrow keys; none: no edge to pull */
+  stretch?: Stretch<V> | null;
   /** «Новый сеанс»: the bar under the mouse on free time; none: no bar */
   slotLabel?: string | null;
   /** a bar that stays (the barber's new visit while its sheet is open) */
@@ -116,6 +124,20 @@ export type GridProps<V extends GridVisit, K extends GridBlock, S extends GridSp
   /** a visit's card on hover; none: no card */
   card?: ((v: V, close: () => void) => ReactNode) | null;
 };
+
+export type Stretch<V> = {
+  can: (v: V) => boolean;
+  /** what the edge is, for a screen reader: «Длительность: Андрей, 1 ч…» */
+  label: (v: V, minutes: number) => string;
+  /** the bubble under the edge while it is pulled; `next`: the visit it has come up to begins then */
+  tip: (v: V, minutes: number, next: number | null) => string;
+  /** let go: write it. The card keeps the new length until this is done */
+  onDone: (v: V, minutes: number) => Promise<unknown>;
+};
+/** An edge being pulled: whose, how long the visit is by it, and whether it came up to the next one. */
+type Pull = { id: string; minutes: number; next: number | null };
+/** After the last arrow key the new length is written. */
+const KEYS_MS = 900;
 
 type CardAt = { id: string; rect: DOMRect };
 
@@ -188,6 +210,79 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
       window.removeEventListener("pointerdown", down, true);
     };
   }, [cardOn]);
+
+  /* ---- a visit's bottom edge ---- */
+  const [pull, setPull] = useState<Pull | null>(null);
+  const held = useRef<{ v: V; col: HTMLElement; from: number; offset: number; room: Room; moved: boolean } | null>(null);
+  const keysT = useRef<{ t: ReturnType<typeof setTimeout>; go: () => void } | null>(null);
+  const pulled = useRef(false);
+  const lenOf = (v: V) => Math.round((v.end - v.start) / MIN);
+  /** The room after it in its column; a visit that is too long already is never cut by a touch. */
+  const roomOf = (v: V, date: string): Room => {
+    const others = p.visits.filter((o) => o.staffId === v.staffId && o.id !== v.id).map((o) => ({ from: o.start, to: o.blockedUntil ?? o.end, name: "" }));
+    const r = roomAt(v.start, others, momentAt(addDays(date, 1), 0, tz), Math.max(0, ((v.blockedUntil ?? v.end) - v.end) / MIN));
+    return { ...r, max: Math.max(r.max, lenOf(v)) };
+  };
+  const write = (v: V, minutes: number) => {
+    if (minutes === lenOf(v)) return setPull(null);
+    // the card stays as it was let go until the answer is here
+    void p.stretch?.onDone(v, minutes).finally(() => setPull((cur) => (cur?.id === v.id ? null : cur)));
+  };
+  const gripDown = (v: V, date: string, e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "touch" || e.button !== 0) return;
+    const colEl = e.currentTarget.closest<HTMLElement>("[data-col]");
+    if (!colEl) return;
+    close();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const from = minutesInDay(v.start, date, tz);
+    held.current = { v, col: colEl, from, offset: minuteAt(colEl, e.clientY, lo, hi) - from - lenOf(v), room: roomOf(v, date), moved: false };
+  };
+  const gripMove = (e: React.PointerEvent) => {
+    const h = held.current;
+    if (!h) return;
+    // the end goes from line to line of the grid, and up to the next visit on the minute
+    const end = Math.round((minuteAt(h.col, e.clientY, lo, hi) - h.offset) / step) * step;
+    const minutes = Math.max(MIN_VISIT_MIN, Math.min(h.room.max, end - h.from));
+    if (!h.moved && minutes === lenOf(h.v)) return;
+    h.moved = true;
+    const at = { id: h.v.id, minutes, next: minutes === h.room.max ? h.room.next : null };
+    setPull((cur) => (cur && cur.id === at.id && cur.minutes === at.minutes ? cur : at));
+  };
+  const gripUp = () => {
+    const h = held.current;
+    held.current = null;
+    if (!h?.moved) return;
+    // the click that ends a pull opens nothing
+    pulled.current = true;
+    setTimeout(() => (pulled.current = false), 50);
+    if (pull?.id === h.v.id) write(h.v, pull.minutes);
+  };
+  const gripKey = (v: V, date: string, e: React.KeyboardEvent) => {
+    const now = pull?.id === v.id ? pull.minutes : lenOf(v);
+    if (e.key === "Escape" && pull?.id === v.id) {
+      e.stopPropagation();
+      if (keysT.current) clearTimeout(keysT.current.t);
+      keysT.current = null;
+      return setPull(null);
+    }
+    if (e.key === "Enter" && keysT.current) {
+      e.preventDefault();
+      return keysT.current.go();
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const room = roomOf(v, date);
+    const minutes = e.key === "ArrowDown" ? longer(now, room.max) : shorter(now);
+    setPull({ id: v.id, minutes, next: minutes === room.max ? room.next : null });
+    if (keysT.current) clearTimeout(keysT.current.t);
+    const go = () => {
+      if (keysT.current) clearTimeout(keysT.current.t);
+      keysT.current = null;
+      write(v, minutes);
+    };
+    keysT.current = { t: setTimeout(go, KEYS_MS), go };
+  };
+  useEffect(() => () => void (keysT.current && clearTimeout(keysT.current.t)), []);
 
   const halves: number[] = [];
   for (let m = lo; m < hi; m += 30) halves.push(m);
@@ -320,83 +415,117 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
               })}
             {p.visits
               .filter((v) => v.staffId === c.staffId)
-              .map((v) => {
+              .map((raw) => {
+                // an edge being pulled: the card is as long as it would be, and says so
+                const v = pull?.id === raw.id ? { ...raw, end: raw.start + pull.minutes * MIN } : raw;
                 const top = minOf(v.start, c.date);
                 const m = (v.end - v.start) / MIN;
                 if (top + m <= 0 || top >= total) return null;
                 const look = visitLookOf(v);
                 const running = v.status !== "no_show" && v.start <= now && now < v.end;
-                const cls = ["cal-v", `st-${v.status}`, `src-${v.source}`, `by-${look.maker}`, `k-${look.state}`, running ? "is-now" : "", v.extraCents ? "is-sp" : "", m < p.shortMin ? "is-short" : "", p.visitClass?.(v) ?? ""];
+                const cls = ["cal-v", `st-${v.status}`, `src-${v.source}`, `by-${look.maker}`, `k-${look.state}`, running ? "is-now" : "", v.extraCents ? "is-sp" : "", m < p.shortMin ? "is-short" : "", pull?.id === v.id ? "is-pulled" : "", p.visitClass?.(v) ?? ""];
                 return (
-                  <VisitAndCard key={v.id} open={card?.id === v.id && !!p.card} rect={card?.id === v.id ? card.rect : null} onKeep={keep} onLeave={hideSoon} onClose={close} card={p.card ? () => p.card!(v, close) : null}>
-                    <button
-                      type="button"
-                      data-item
-                      className={cls.filter(Boolean).join(" ")}
-                      // the strip by who made it, the body and the name by its state (src/lib/admin/journal.ts)
-                      style={{ ...at(top, m), "--h": look.strip, "--b": look.body, "--n": look.name } as CSSProperties}
-                      aria-label={p.visitLabel(v)}
-                      aria-description={p.visitNote?.(v) || undefined}
-                      onPointerEnter={
-                        cardOn
-                          ? (e) => {
-                              // a mouse: a finger has no hover (its pointerType is «touch»)
-                              if (e.pointerType === "mouse") want(v.id, e.currentTarget);
-                            }
-                          : undefined
-                      }
-                      onPointerLeave={
-                        cardOn
-                          ? (e) => {
-                              if (e.pointerType === "mouse") hideSoon();
-                            }
-                          : undefined
-                      }
-                      onPointerDown={(e) => {
-                        if (cardOn) close();
-                        p.onVisitDown?.(v, e);
-                      }}
-                      onFocus={
-                        cardOn
-                          ? (e) => {
-                              // Tab: at once; a click focuses too, and opens the visit instead
-                              if (!tabbed.current) return;
-                              keep();
-                              setCard({ id: v.id, rect: e.currentTarget.getBoundingClientRect() });
-                            }
-                          : undefined
-                      }
-                      onBlur={
-                        cardOn
-                          ? (e) => {
-                              const into = e.currentTarget.parentElement?.querySelector("[data-card]")?.contains(e.relatedTarget as Node | null);
-                              if (!into && card?.id === v.id) close();
-                            }
-                          : undefined
-                      }
-                      onKeyDown={
-                        cardOn
-                          ? (e) => {
-                              if (e.key !== "Escape" || card?.id !== v.id) return;
-                              e.stopPropagation();
-                              close();
-                            }
-                          : undefined
-                      }
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (cardOn) close();
-                        p.onVisit(v, e);
-                      }}
-                    >
-                      {p.visitBody(v)}
-                    </button>
-                  </VisitAndCard>
+                  <Fragment key={v.id}>
+                    <VisitAndCard open={card?.id === v.id && !!p.card} rect={card?.id === v.id ? card.rect : null} onKeep={keep} onLeave={hideSoon} onClose={close} card={p.card ? () => p.card!(v, close) : null}>
+                      <button
+                        type="button"
+                        data-item
+                        className={cls.filter(Boolean).join(" ")}
+                        // the strip by who made it, the body and the name by its state (src/lib/admin/journal.ts)
+                        style={{ ...at(top, m), "--h": look.strip, "--b": look.body, "--n": look.name } as CSSProperties}
+                        aria-label={p.visitLabel(v)}
+                        aria-description={p.visitNote?.(v) || undefined}
+                        onPointerEnter={
+                          cardOn
+                            ? (e) => {
+                                // a mouse: a finger has no hover (its pointerType is «touch»)
+                                if (e.pointerType === "mouse") want(v.id, e.currentTarget);
+                              }
+                            : undefined
+                        }
+                        onPointerLeave={
+                          cardOn
+                            ? (e) => {
+                                if (e.pointerType === "mouse") hideSoon();
+                              }
+                            : undefined
+                        }
+                        onPointerDown={(e) => {
+                          if (cardOn) close();
+                          p.onVisitDown?.(v, e);
+                        }}
+                        onFocus={
+                          cardOn
+                            ? (e) => {
+                                // Tab: at once; a click focuses too, and opens the visit instead
+                                if (!tabbed.current) return;
+                                keep();
+                                setCard({ id: v.id, rect: e.currentTarget.getBoundingClientRect() });
+                              }
+                            : undefined
+                        }
+                        onBlur={
+                          cardOn
+                            ? (e) => {
+                                const into = e.currentTarget.parentElement?.querySelector("[data-card]")?.contains(e.relatedTarget as Node | null);
+                                if (!into && card?.id === v.id) close();
+                              }
+                            : undefined
+                        }
+                        onKeyDown={
+                          cardOn
+                            ? (e) => {
+                                if (e.key !== "Escape" || card?.id !== v.id) return;
+                                e.stopPropagation();
+                                close();
+                              }
+                            : undefined
+                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (cardOn) close();
+                          p.onVisit(v, e);
+                        }}
+                      >
+                        {p.visitBody(v)}
+                      </button>
+                    </VisitAndCard>
+                    {/* an end below the grid has no edge to take; one that is pulled there keeps it until it is let go */}
+                    {p.stretch && !p.target && (top + m <= total || pull?.id === raw.id) && p.stretch.can(raw) && (
+                      <button
+                        type="button"
+                        data-item
+                        className={`cal-grip k-${look.state}${m < p.shortMin ? " is-short" : ""}${pull?.id === v.id ? " is-pulled" : ""}`}
+                        style={{ ...at(top, m), "--n": look.name } as CSSProperties}
+                        aria-label={p.stretch.label(v, m)}
+                        onPointerDown={(e) => gripDown(raw, c.date, e)}
+                        onPointerMove={gripMove}
+                        onPointerUp={gripUp}
+                        onPointerCancel={() => {
+                          held.current = null;
+                          setPull(null);
+                        }}
+                        onKeyDown={(e) => gripKey(raw, c.date, e)}
+                        onBlur={() => keysT.current?.go()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!pulled.current) p.onVisit(raw, e);
+                        }}
+                      >
+                        <i aria-hidden="true" />
+                        {pull?.id === v.id && (
+                          <span className={`cal-tip${pull.next === null ? "" : " is-full"}`} role="status">
+                            {p.stretch.tip(v, m, pull.next)}
+                          </span>
+                        )}
+                      </button>
+                    )}
+                  </Fragment>
                 );
               })}
             {p.ghost?.col === c.key && (
-              <div className="cal-ghost" style={at(p.ghost.min - lo, p.ghost.len)}>
-                {hhmm(p.ghost.min)}
+              <div className={`cal-ghost${p.ghost.bad ? " is-bad" : ""}`} style={at(p.ghost.min - lo, p.ghost.len)}>
+                {hhmm(p.ghost.min)}–{hhmm(p.ghost.min + p.ghost.len)}
               </div>
             )}
             {slot?.col === c.key && p.slotLabel && (

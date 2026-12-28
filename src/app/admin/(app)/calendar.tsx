@@ -59,11 +59,16 @@ import { addableStaff, dayNumbers, dayStaff, isVisitState, onlineStrip, spansTex
 import type { AdminOutcome } from "@/lib/admin/visits";
 import { shownName } from "@/lib/client-anon";
 import { extraText } from "@/lib/slots";
-import { addDays } from "@/lib/tz";
+import { addDays, localParts } from "@/lib/tz";
+import { lengthAfter } from "@/lib/visit-length";
 import { eur } from "../copy";
 import { useA } from "../lang";
 import { Ava, CaretIcon, NextIcon, PlusIcon, PrevIcon, StatusMark, TickIcon } from "../icons";
 import { addBlock, createVisit, deleteBlock, findClients, updateVisit } from "./actions";
+import { SAID_MS, SayToast, UNDO_MS } from "./edit-toast";
+import { LengthRow, RoomNote } from "./edit-visit";
+import { EDIT_WORDS, lengthText } from "./edit-words";
+import type { ToastAct } from "./frame";
 import { isZoom, JournalBar, ZOOM_STEP, type Zoom } from "./journal-bar";
 import { VisitCard, type CardCache } from "./journal-card";
 import { JournalGrid, minuteAt, PhoneBar, WeekStrip, type GridCol } from "./journal-grid";
@@ -71,11 +76,14 @@ import { DayOff, HeadMenu, type HoursMay } from "./journal-hours";
 import { JournalMine, type MineLinks } from "./journal-mine";
 import { JournalSide } from "./journal-side";
 import { Sheet } from "./sheet";
-import { MINE_KEY, rememberMine, useTabState, useWide } from "./tab-state";
+import { MINE_KEY, rememberMine, useMouse, useTabState, useWide } from "./tab-state";
+import { useVisitDrag } from "./use-drag";
 import { BlackTag } from "./client-marks";
 import { NewTag } from "./new-tag";
 import { NewVisitDrawer } from "./new-visit";
-import { BarNote, cap, fmt, MayProvider, ServicePicker, StaffPicker, sumOf, timeOf, useMay } from "./visit-parts";
+import { BarNote, CAME, cap, fmt, MayProvider, ServicePicker, StaffPicker, sumOf, timeOf, useMay } from "./visit-parts";
+import { roomIn } from "./visit-room";
+import { backOf, undoAct, type VisitBack } from "./visit-undo";
 import { VisitPanel } from "./visit-window";
 
 // a phone's pixels a minute (admin.css, --ppm): an hour is 60px in a day (board 11), 48px in a week. Here only
@@ -87,8 +95,9 @@ const MIN = 60_000;
 type Col = GridCol;
 /** A new visit, or from 900px its time-off form instead («Перерыв»: `off`). */
 type Open = { kind: "new"; staffId: string; date: string; min: number; off?: boolean } | { kind: "visit"; id: string } | { kind: "block"; id: string } | null;
-type Toast = { text: string; bad?: boolean } | null;
-type Ask = { text: string; yes: string; run: () => void } | null;
+/** `act`: «Вернуть» for the visit `fresh`, which is marked on the grid as long as the button is there. */
+type Toast = { text: string; bad?: boolean; act?: ToastAct; fresh?: string } | null;
+type Ask = { title: string; text: string; yes: string; run: () => void } | null;
 
 export type CalendarProps = {
   data: CalendarData;
@@ -134,7 +143,6 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
   const [toast, setToast] = useState<Toast>(null);
   const [ask, setAsk] = useState<Ask>(null);
   const [now, setNow] = useState(serverNow);
-  const [ghost, setGhost] = useState<{ col: string; min: number } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
   // the tab's own choices, kept from day to day (tab-state.ts). They work from 900px, where their
@@ -156,6 +164,7 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
   const mineOn = !!mineId && mineRaw === "1" && (view === "day" || staffId === mineId);
   // (the width is the styles' business; here it only says which columns the grid works with)
   const wide = useWide();
+  const mouse = useMouse();
   // a click and a drag snap to the line the grid shows: from 900px 15, 10 or 5 minutes by the scale
   // (each a 15px line), on a phone the salon's booking step
   const step = wide ? ZOOM_STEP[zoom] : bookStep;
@@ -217,7 +226,7 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3200);
+    const t = setTimeout(() => setToast(null), toast.act ? UNDO_MS : SAID_MS);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -239,26 +248,47 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
   const problemText = (r: Extract<AdminOutcome, { ok: false }>) =>
     r.code === "overlap" ? A.visit.overlap : r.code === "not_offered" ? A.visit.notOffered : r.code === "invalid" ? A.visit.invalid(r.field) : r.code === "forbidden" ? A.rights.refused : A.error;
 
+  const dayFmt = (d: string, o: Intl.DateTimeFormatOptions) => fmt(A.intl, tz, { ...o, timeZone: "UTC" }).format(noon(d));
+  const w = EDIT_WORDS[A.lang];
+  const say = (text: string, bad?: boolean) => setToast({ text, bad });
+  /** A visit changed on the grid or in its window: said, with «Вернуть». */
+  const changed = (v: CalVisit, text: string, back?: VisitBack) => setToast(back ? { text, act: undoAct(A.lang, v.id, back, say), fresh: v.id } : { text });
+
   /** Move a visit; asks once more outside the hours or over a block. */
   const moveTo = (v: CalVisit, sid: string, start: number) => {
     const run = async (force: boolean) => {
       const r = await updateVisit(v.id, { staffId: sid, start, force });
       if (r.ok) {
         setMoving(null);
-        setToast({ text: `${A.cal.moved}: ${data.staff.find((s) => s.id === sid)?.name ?? ""}, ${timeOf(tz, r.start)}` });
+        // the time, with the day and the barber when they are others now
+        const day = localParts(r.start, tz).date;
+        const where = [day === localParts(v.start, tz).date ? "" : cap(dayFmt(day, { weekday: "short", day: "numeric", month: "long" })), timeOf(tz, r.start), sid === v.staffId ? "" : (data.staff.find((s) => s.id === sid)?.name ?? "")];
+        changed(v, w.carried(shownName(v.clientName, A.clients.anonName), where.filter(Boolean).join(", ")), backOf(v, may, { place: true }));
       } else if (r.code === "outside_hours" || r.code === "time_off") {
-        setAsk({ text: r.code === "time_off" ? A.visit.overBlock : A.visit.outsideHours, yes: A.visit.anywayMove, run: () => void run(true) });
+        setAsk({ title: A.visit.move, text: r.code === "time_off" ? A.visit.overBlock : A.visit.outsideHours, yes: A.visit.anywayMove, run: () => void run(true) });
       } else setToast({ text: problemText(r), bad: true });
     };
     if (sid === v.staffId && start === v.start) {
       setMoving(null);
       return;
     }
-    void run(false);
+    void run(false).catch(() => setToast({ text: A.error, bad: true }));
+  };
+
+  /** A visit's bottom edge pulled: only its length changes. */
+  const stretchTo = async (v: CalVisit, minutes: number, force = false): Promise<void> => {
+    try {
+      const r = await updateVisit(v.id, { durationMin: minutes, force });
+      if (r.ok) changed(v, w.stretched(shownName(v.clientName, A.clients.anonName), lengthText(w, minutes), timeOf(tz, r.end)), backOf(v, may, { length: true }));
+      else if (r.code === "outside_hours" || r.code === "time_off") setAsk({ title: w.length, text: r.code === "time_off" ? w.pause : w.outside, yes: w.anyway, run: () => void stretchTo(v, minutes, true) });
+      else setToast({ text: problemText(r), bad: true });
+    } catch {
+      setToast({ text: A.error, bad: true });
+    }
   };
 
   const onColumnClick = (c: Col, e: React.MouseEvent<HTMLDivElement>) => {
-    if (dragRef.current.justDropped) return;
+    if (drag.justDropped()) return;
     const m = snap(minuteAt(e.currentTarget, e.clientY, lo, hi), step);
     if (m < lo || m >= hi) return;
     if (moving) {
@@ -293,49 +323,8 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
     return { staffId: first, date: d, min: d === today ? Math.min(fromMin(d), 23 * 60) : 10 * 60 };
   };
 
-  // drag with a mouse (desktop); fingers use «Перенести»
-  const dragRef = useRef<{ v: CalVisit | null; x: number; y: number; offset: number; on: boolean; justDropped: boolean }>({ v: null, x: 0, y: 0, offset: 0, on: false, justDropped: false });
-  const colAt = (x: number, y: number) => {
-    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-col]");
-    return el ? { el, col: cols.find((c) => c.key === el.dataset.col) ?? null } : null;
-  };
-  const onVisitPointerDown = (v: CalVisit, e: React.PointerEvent) => {
-    if (e.pointerType !== "mouse" || e.button !== 0 || !may.move) return;
-    const colEl = (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-col]");
-    if (!colEl) return;
-    dragRef.current = { v, x: e.clientX, y: e.clientY, offset: minuteAt(colEl, e.clientY, lo, hi) - minutesInDay(v.start, colEl.dataset.date!, tz), on: false, justDropped: false };
-  };
-  useEffect(() => {
-    const move = (e: PointerEvent) => {
-      const d = dragRef.current;
-      if (!d.v) return;
-      if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
-      d.on = true;
-      const hit = colAt(e.clientX, e.clientY);
-      if (!hit?.col) return setGhost(null);
-      setGhost({ col: hit.col.key, min: snap(minuteAt(hit.el, e.clientY, lo, hi) - d.offset + step / 2, step) });
-    };
-    const up = (e: PointerEvent) => {
-      const d = dragRef.current;
-      if (!d.v) return;
-      const v = d.v;
-      d.v = null;
-      if (!d.on) return;
-      d.justDropped = true;
-      setTimeout(() => (dragRef.current.justDropped = false), 50);
-      setGhost(null);
-      const hit = colAt(e.clientX, e.clientY);
-      if (!hit?.col) return;
-      const m = snap(minuteAt(hit.el, e.clientY, lo, hi) - d.offset + step / 2, step);
-      moveTo(v, hit.col.staffId, momentAt(hit.col.date, m, tz));
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-  });
+  // drag with a mouse (desktop); fingers use «Изменить» and «Перенести»
+  const drag = useVisitDrag({ cols, visits: data.visits, lo, hi, step, tz, can: () => may.move, onDrop: moveTo, onNoRoom: () => setToast({ text: A.visit.overlap, bad: true }) });
 
   const staffById = (id: string) => data.staff.find((s) => s.id === id);
   const visitOpen = sheet?.kind === "visit" ? data.visits.find((v) => v.id === sheet.id) : undefined;
@@ -348,7 +337,6 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
   // (visit-window.tsx) and the new visit's lie over the dimmed page instead, the right panel and all
   const panel = !!((sheet && sheet.kind !== "visit" && !newDrawer) || ask);
 
-  const dayFmt = (d: string, o: Intl.DateTimeFormatOptions) => fmt(A.intl, tz, { ...o, timeZone: "UTC" }).format(noon(d));
   const dayText = dayFmt(date, { day: "numeric", month: "long" });
   const title = view === "week" ? `${dayFmt(data.dates[0], { day: "numeric", month: "short" })} – ${dayFmt(data.dates[6], { day: "numeric", month: "short" })}` : cap(dayFmt(date, { weekday: "short", day: "numeric", month: "long" }));
   // the bar from 900px: «19 ноября, четверг», in the login's language
@@ -363,7 +351,6 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
   const todayNear = view === "day" ? strip.includes(today) : todayInView;
   // «Запись» (a phone's): it works on a day nobody is at work too, the form picks the barber
   const add = may.create && data.staff.length > 0 && (view === "day" || cols.length > 0) && !moving ? () => setSheet({ kind: "new", ...nextFree() }) : null;
-  const say = (text: string, bad?: boolean) => setToast({ text, bad });
   const longDay = (d: string) => cap(dayFmt(d, { weekday: "long", day: "numeric", month: "long" }));
 
   /** A day's head: the barber, his day's visits and load (a phone), his label (from 900px), and from 900px his hours' menu. */
@@ -424,7 +411,6 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
       <small className="jr-role only-wide">{dayFmt(c.date, { day: "numeric", month: "long" })}</small>
     </button>
   );
-  const dragged = dragRef.current.v;
 
   return (
     <div
@@ -557,7 +543,7 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
             mineId={mineId}
             target={!!moving}
             head={view === "week" ? weekHead : dayHead}
-            visitClass={(v) => `${moving?.id === v.id ? "is-moving" : ""}${visitOpen?.id === v.id ? " is-open" : ""}`}
+            visitClass={(v) => `${moving?.id === v.id ? "is-moving" : ""}${visitOpen?.id === v.id ? " is-open" : ""}${toast?.act && toast.fresh === v.id ? " is-fresh" : ""}`}
             visitLabel={(v) => `${timeOf(tz, v.start)}–${timeOf(tz, v.end)}, ${shownName(v.clientName, A.clients.anonName)}, ${A.visit.status[v.status] ?? v.status}`}
             // the tile's label stays as it was; «Первый визит» is its description, as the tag inside it is not read out
             visitNote={(v) => [v.firstVisit ? A.cal.newTagLabel : "", v.blacklist ? A.marks.listed : ""].filter(Boolean).join(", ") || null}
@@ -602,20 +588,30 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
             // the window as it was set, «+20 €» or «+50 %»; a visit in it shows its own money
             specialBody={(x) => <span>{extraText(x)}</span>}
             onColumn={onColumnClick}
-            onVisitDown={onVisitPointerDown}
+            onVisitDown={drag.onDown}
             onVisit={(v) => {
-              if (dragRef.current.justDropped) return;
+              if (drag.justDropped()) return;
               if (moving) {
                 if (moving.id !== v.id) setToast({ text: A.visit.overlap, bad: true });
                 return;
               }
               setSheet({ kind: "visit", id: v.id });
             }}
-            ghost={ghost && dragged ? { col: ghost.col, min: ghost.min, len: (dragged.end - dragged.start) / MIN } : null}
+            ghost={drag.ghost}
+            stretch={
+              wide && mouse && may.length && !moving
+                ? {
+                    can: (v) => (CAME.has(v.status) ? may.editCame : may.edit),
+                    label: (v, m) => w.grip(shownName(v.clientName, A.clients.anonName), lengthText(w, m)),
+                    tip: (v, m, next) => (next === null ? w.till(lengthText(w, m), timeOf(tz, v.start + m * MIN)) : w.nextAt(timeOf(tz, next))),
+                    onDone: stretchTo,
+                  }
+                : null
+            }
             // from 900px: the bar «12:00 Новый сеанс» under the mouse, and a visit's card on hover
-            slotLabel={wide && !moving && !ghost && (may.create || may.schedule) ? A.cal.newSlot : null}
+            slotLabel={wide && !moving && !drag.ghost && (may.create || may.schedule) ? A.cal.newSlot : null}
             card={
-              wide && !moving && !ghost && !sheet
+              wide && !moving && !drag.ghost && !sheet
                 ? (v) => <VisitCard v={v} tz={tz} staffName={staffById(v.staffId)?.name ?? ""} cache={cards} onOpen={() => setSheet({ kind: "visit", id: v.id })} onSay={say} />
                 : null
             }
@@ -667,9 +663,9 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
             setMoving(visitOpen);
             setSheet(null);
           }}
-          onDone={(text) => {
+          onDone={(text, back) => {
             setSheet(null);
-            setToast({ text });
+            changed(visitOpen, text, back);
           }}
         />
       )}
@@ -689,7 +685,7 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
       {ask && (
         <Sheet
           alert
-          title={A.visit.move}
+          title={ask.title}
           onClose={() => setAsk(null)}
           bar={
             <div className="adm-bar-row">
@@ -713,11 +709,7 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
           <p>{ask.text}</p>
         </Sheet>
       )}
-      {toast && (
-        <p className={`adm-toast${toast.bad ? " is-bad" : ""}`} role="status">
-          {toast.text}
-        </p>
-      )}
+      {toast && <SayToast text={toast.text} bad={toast.bad} act={toast.act?.label} onAct={toast.act?.run} />}
     </div>
   );
 }
@@ -792,8 +784,17 @@ function NewSheet({
     };
   }, [lookFor]);
 
-  const total = sumOf(data.services, sid, picked);
+  const sum = sumOf(data.services, sid, picked);
+  // the length set by hand; null: the services' own
+  const [len, setLen] = useState<number | null>(null);
+  const [wheel, setWheel] = useState(false);
+  const total = { cents: sum.cents, minutes: len ?? sum.minutes };
+  const pick = (ids: string[], who = sid) => {
+    setLen(len === null || !ids.length ? null : lengthAfter(len, sum.minutes, sumOf(data.services, who, ids).minutes));
+    setPicked(ids);
+  };
   const startMin = /^\d{2}:\d{2}$/.test(time) ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) : min;
+  const room = roomIn(data, sid, day, startMin);
   const hasClient = !!client || !!phone.trim() || !!name.trim();
 
   const book = async (force: boolean) => {
@@ -804,6 +805,7 @@ function NewSheet({
         staffId: sid,
         start: momentAt(day, startMin, tz),
         serviceIds: picked,
+        ...(len === null ? {} : { durationMin: len }),
         clientId: client?.id ?? null,
         // a client that is picked is sent by his id alone (his phone here may be a masked one)
         name: client ? "" : name,
@@ -902,7 +904,10 @@ function NewSheet({
         value={sid}
         onChange={(id) => {
           setSid(id);
-          setPicked((p) => p.filter((x) => data.services.find((s) => s.id === x)?.offers[id]));
+          pick(
+            picked.filter((x) => data.services.find((s) => s.id === x)?.offers[id]),
+            id,
+          );
         }}
       />
 
@@ -966,8 +971,14 @@ function NewSheet({
 
           <div className="adm-field">
             <span>{A.visit.services}</span>
-            <ServicePicker services={data.services} staffId={sid} picked={picked} onChange={setPicked} />
+            <ServicePicker services={data.services} staffId={sid} picked={picked} onChange={(ids) => pick(ids)} />
           </div>
+          {picked.length > 0 && may.length && (
+            <div className="ev-card">
+              <LengthRow w={EDIT_WORDS[A.lang]} len={total.minutes} usual={sum.minutes} max={room && !room.taken ? room.max : undefined} wheel={wheel} onWheel={setWheel} onChange={(n) => setLen(n === sum.minutes ? null : n)} />
+              <RoomNote w={EDIT_WORDS[A.lang]} tz={tz} len={total.minutes} room={room} />
+            </div>
+          )}
 
           <label className="adm-field">
             <span>{A.visit.note}</span>

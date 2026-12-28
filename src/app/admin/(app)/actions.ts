@@ -18,12 +18,14 @@ import {
   adminSetStatus,
   adminUpdateVisit,
   addTimeOff,
+  isUuid,
   removeTimeOff,
   type AdminOutcome,
   type BlockResult,
 } from "@/lib/admin/visits";
 import { requireAdmin } from "@/lib/auth/current";
 import { can } from "@/lib/auth/rights";
+import { barberFreeDays, barberFreeStarts, type StartsAnswer } from "@/lib/barber/book";
 import { query } from "@/lib/db";
 import { sendVisitSoon } from "@/lib/outbox";
 import { remindNow, type RemindNow } from "@/lib/remind-now";
@@ -45,6 +47,8 @@ export type NewVisit = {
   staffNote: string;
   smsReminder: boolean;
   idempotencyKey: string;
+  /** set by hand: how long the visit is, in minutes; left out, the services' own time */
+  durationMin?: number;
   force: boolean;
 };
 
@@ -65,6 +69,7 @@ export async function createVisit(v: NewVisit): Promise<AdminOutcome> {
       staffNote: str(v?.staffNote),
       smsReminder: v?.smsReminder === true,
       idempotencyKey: String(v?.idempotencyKey ?? ""),
+      durationMin: v?.durationMin === undefined ? undefined : num(v.durationMin),
       force: v?.force === true,
     },
     user.id,
@@ -74,7 +79,7 @@ export async function createVisit(v: NewVisit): Promise<AdminOutcome> {
   return r;
 }
 
-export type Patch = { staffId?: string; start?: number; serviceIds?: string[]; staffNote?: string; force?: boolean };
+export type Patch = { staffId?: string; start?: number; serviceIds?: string[]; durationMin?: number; staffNote?: string; force?: boolean };
 
 export async function updateVisit(id: string, p: Patch): Promise<AdminOutcome> {
   const { user, business } = await requireAdmin();
@@ -85,6 +90,7 @@ export async function updateVisit(id: string, p: Patch): Promise<AdminOutcome> {
       staffId: p?.staffId === undefined ? undefined : String(p.staffId),
       start: p?.start === undefined ? undefined : num(p.start),
       serviceIds: p?.serviceIds === undefined ? undefined : ids(p.serviceIds),
+      durationMin: p?.durationMin === undefined ? undefined : num(p.durationMin),
       staffNote: p?.staffNote === undefined ? undefined : String(p.staffNote),
       force: p?.force === true,
     },
@@ -93,6 +99,35 @@ export async function updateVisit(id: string, p: Patch): Promise<AdminOutcome> {
   );
   if (r.ok) refresh();
   return r;
+}
+
+export type VisitFree = { serviceIds?: string[]; durationMin?: number };
+
+/** The barber of a visit this login sees and may move; null: neither. */
+async function visitToMove(id: string) {
+  const { user, business } = await requireAdmin();
+  if (!isUuid(id) || !(can(user, "journal.move") || can(user, "visit.edit.staff_time") || can(user, "visit.edit.duration"))) return null;
+  const [v] = await query<{ staff_id: string }>("select staff_id from appointments where id = $1 and business_id = $2 and status <> 'cancelled'", [id, business.id]);
+  return v && can(user, "journal.staff", { staffId: v.staff_id }) ? { user, business, staffId: v.staff_id } : null;
+}
+const freeFor = (id: string, w: VisitFree) => ({
+  visitId: id,
+  ...(w?.serviceIds === undefined ? {} : { serviceIds: ids(w.serviceIds) }),
+  ...(w?.durationMin === undefined ? {} : { durationMin: num(w.durationMin) }),
+});
+
+/** «Изменить запись»: the free times of the visit's barber that day, for the visit as it is being changed (src/lib/barber/book.ts). */
+export async function visitStarts(id: string, date: string, w: VisitFree): Promise<StartsAnswer> {
+  const v = await visitToMove(String(id));
+  if (!v || !ids(w?.serviceIds).every(isUuid)) return { ok: false, code: "not_found" };
+  return barberFreeStarts(query, v.business, v.staffId, String(date), freeFor(String(id), w), Date.now(), v.user);
+}
+
+/** …and the days of a month with one. */
+export async function visitFreeDays(id: string, month: string, w: VisitFree): Promise<string[]> {
+  const v = await visitToMove(String(id));
+  if (!v || !ids(w?.serviceIds).every(isUuid)) return [];
+  return barberFreeDays(query, v.business, v.staffId, String(month), freeFor(String(id), w));
 }
 
 export async function cancelVisit(id: string): Promise<string> {

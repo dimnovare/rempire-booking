@@ -236,6 +236,11 @@ test.describe("moving a visit", () => {
     await hydrated(page);
     await expect(page.getByRole("heading", { name: c.movingTitle })).toBeVisible();
     await expect(page.locator(".slots .slot").first()).toBeVisible();
+    // not today: less than two hours before a visit its page asks to call instead (below it is cancelled)
+    const free = page.locator(".cal-d:not(.off):not([disabled])");
+    if ((await free.count()) < 2) await page.getByRole("button", { name: c.nextMonth }).click();
+    await free.nth(1).click();
+    await expect(page.locator(".slots .slot:not([disabled])").first()).toBeVisible();
     // nothing to press until a time is picked
     await expect(page.getByRole("button", { name: c.moveHere })).toHaveCount(0);
     await page.locator(".slots .slot:not([disabled])").first().click();
@@ -245,7 +250,8 @@ test.describe("moving a visit", () => {
     await page.route("**/api/visit/*/move", (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "slot_taken" }) }), { times: 1 });
     await page.getByRole("button", { name: c.moveHere }).click();
     await expect(page.getByText(c.taken)).toBeVisible();
-    await page.locator(".slots .slot:not([disabled])").first().click();
+    // the day's last time: never the one it had
+    await page.locator(".slots .slot:not([disabled])").last().click();
     await expect(page.getByText(c.taken)).toHaveCount(0);
     // many moves from this address lately: «call the salon», and the picked time stays
     await page.route("**/api/visit/*/move", (r) => r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "too_many" }) }), { times: 1 });

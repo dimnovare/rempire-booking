@@ -49,6 +49,7 @@ import { useA } from "../../lang";
 import { cancelVisit, setVisitStatus } from "../actions";
 import { useFrame } from "../frame";
 import { Titled } from "../star";
+import { undoAct } from "../visit-undo";
 import { VisitWindow } from "../visit-window";
 import { feedAction, listVisitsAction, openVisitAction } from "./actions";
 import "./visits.css";
@@ -574,9 +575,10 @@ export function VisitsView({ tz, today, may, visits: firstVisits, feed: firstFee
           data={win.data}
           may={win.may}
           onClose={() => setWin(null)}
-          onDone={(text) => {
+          onDone={(text, back) => {
+            const id = win.data.visits[0].id;
             setWin(null);
-            frame.say(text);
+            frame.say(text, false, back && undoAct(A.lang, id, back, frame.say, again));
             again();
           }}
           onChanged={again}

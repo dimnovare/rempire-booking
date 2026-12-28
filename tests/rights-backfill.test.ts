@@ -66,7 +66,9 @@ const WAS: { right: RightKey; scope?: Scope; what: string; was: (role: Role, sw:
   { right: "visit.edit.arrived", what: "…also of a visit that is «пришёл» or «готово»: nothing refused it", was: anyone },
   { right: "visit.edit.staff_time", what: "the visit sheet's barber and time; a barber's «Перенести»", was: anyone },
   { right: "visit.edit.comment", what: "the visit's note", was: anyone },
-  { right: "visit.edit.services", what: "the visit sheet's services: the admin only (barberMove sent a time alone)", was: desk },
+  // 28.12.2026 (066, Renat): a barber changes how long his own visit is, and its services; before, the admin only
+  { right: "visit.edit.duration", what: "how long a visit is, set by hand: new, the admin's side and a barber in his own column", was: anyone },
+  { right: "visit.edit.services", what: "the visit sheet's services: the admin only until 28.12.2026, then a barber's own visits too", was: anyone },
   { right: "visit.delete", what: "cancelVisit; a barber's emergency cancel with a reason", was: anyone },
   { right: "visit.delete.arrived", what: "…also one the client has come to: only «cancelled» was refused", was: anyone },
   { right: "visit.sell", what: "«Продажа товара»; the barber's «Продать»", was: anyone },

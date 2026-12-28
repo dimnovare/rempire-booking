@@ -7,7 +7,9 @@
  * day (src/app/b/(app)/visit-sheet.tsx), drawn as the phone app we follow:
  *
  *   head      the client (in the admin «new» after him on his first visit),
- *             «10:00–11:30 · Вт, 24 ноября», the barber;
+ *             «10:00–11:30», «Вт, 24 ноября · 1 ч 30 мин», the barber, and
+ *             «Изменить»: the time, the length and the services together
+ *             (edit-visit.tsx; Renat, 28.12.2026);
  *   band      «В чёрном списке» with the reason, when he is on it;
  *   phone     «Позвонить», then «Карточка клиента» with his visits, then
  *             how often he did not come, cancelled or moved (client-marks.tsx);
@@ -72,6 +74,7 @@ export type SheetWords = {
   special: string;
   total: string;
   move: string;
+  edit: string;
   cancelVisit: string;
   cancelSure: string;
   cancelYes: string;
@@ -138,6 +141,8 @@ export type VisitSheetViewProps = {
   offers: SheetLine[] | null;
   onServices?: (ids: string[], force: boolean) => Promise<SheetAnswer>;
   onMove?: () => void;
+  /** «Изменить»: the window of the time, the length and the services (edit-visit.tsx); none: the login may change none of them */
+  onEdit?: () => void;
   /** «Отменить запись» asked here, «Да, отменить» runs this (the admin) … */
   onCancelYes?: () => Promise<void>;
   /** … or a sheet of its own opens (the barber's, with a reason) */
@@ -312,14 +317,27 @@ export function VisitSheetView(p: VisitSheetViewProps) {
               </button>
             </div>
             <div className="vs-when">
-              <b className="vs-time">
-                {timeOf(tz, p.start)}–{timeOf(tz, p.end)} · {day}
-              </b>
-              {p.staffName && (
-                <span className="vs-staff">
-                  <i aria-hidden="true">{p.staffName.trim().charAt(0).toUpperCase()}</i>
-                  {p.staffName}
-                </span>
+              <span className="big">
+                <b className="vs-time">
+                  {timeOf(tz, p.start)}–{timeOf(tz, p.end)}
+                </b>
+                <small>
+                  {day} · {mins(length)}
+                </small>
+                {p.staffName && (
+                  <span className="vs-staff">
+                    <i aria-hidden="true">{p.staffName.trim().charAt(0).toUpperCase()}</i>
+                    {p.staffName}
+                  </span>
+                )}
+              </span>
+              {p.onEdit && !p.gone && (
+                <button type="button" className="vs-edit" onClick={p.onEdit}>
+                  <svg {...svg(20, "currentColor", 2)}>
+                    <path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5 4 20zM14.5 6l3.5 3.5" />
+                  </svg>
+                  {w.edit}
+                </button>
               )}
             </div>
           </header>

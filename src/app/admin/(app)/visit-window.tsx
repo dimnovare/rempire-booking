@@ -51,9 +51,11 @@ import { cancelledByText } from "@/lib/cancelled-by";
 import { shownName } from "@/lib/client-anon";
 import type { Locale } from "@/lib/i18n";
 import { euroText } from "@/lib/money";
+import { addDays, startOfDay } from "@/lib/tz";
+import { lengthAfter, usualLength } from "@/lib/visit-length";
 import { Ava, BinIcon, CaretIcon, PencilIcon, PlusIcon } from "../icons";
 import { useA } from "../lang";
-import { cancelVisit, remindNowAction, setVisitStatus, updateVisit, visitWindowAction } from "./actions";
+import { cancelVisit, remindNowAction, setVisitStatus, updateVisit, visitFreeDays, visitStarts, visitWindowAction } from "./actions";
 import { addCommentAction } from "./clients/actions";
 import { useFrame } from "./frame";
 import { findProductsAction, sellAction, type FrameProduct } from "./frame-actions";
@@ -62,8 +64,13 @@ import { euro } from "./journal-bar";
 import { NewTag } from "./new-tag";
 import { newRef } from "./sale-drawer";
 import { Sheet } from "./sheet";
+import { EditVisit, LengthRow } from "./edit-visit";
+import { savedText } from "./edit-toast";
+import { EDIT_WORDS, lengthText } from "./edit-words";
 import { useWide } from "./tab-state";
+import { roomAt, type Busy } from "./visit-room";
 import { VisitSheetView } from "./visit-sheet";
+import { backOf, type VisitBack } from "./visit-undo";
 import {
   BarNote,
   CAME,
@@ -95,8 +102,8 @@ type PanelProps = {
   onClose: () => void;
   /** «Перенести»: the journal's grid takes the new time. Not offered where there is no grid («Записи») */
   onMove?: () => void;
-  /** saved or cancelled: the window closes and says so */
-  onDone: (text: string) => void;
+  /** saved or cancelled: the window closes and says so; `back`: how the visit was before, for the toast's «Вернуть» (visit-undo.ts) */
+  onDone: (text: string, back?: VisitBack) => void;
   /** a status, a sale or a comment was written while the window stays open */
   onChanged?: () => void;
 };
@@ -170,6 +177,9 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
   const [time, setTime] = useState(() => timeOf(tz, v.start));
   const [picked, setPicked] = useState(() => v.services.map((s) => s.serviceId));
   const [note, setNote] = useState(v.staffNote);
+  // the length set by hand here; null: it follows from the rest, as the server counts it (usualLength)
+  const [len, setLen] = useState<number | null>(null);
+  const [wheel, setWheel] = useState(false);
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [tile, setTile] = useState<Tile | null>(null);
@@ -241,18 +251,32 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
     return { id, name: s?.name ?? {}, cents: o?.[0] ?? s?.priceCents ?? 0, minutes: o?.[1] ?? s?.durationMin ?? 0 };
   };
   const lines = picked.map(lineOf);
-  const sameLines = sid === v.staffId && picked.join() === bookedIds.join();
-  const length = sameLines ? Math.round((v.end - v.start) / MIN) : lines.reduce((n, l) => n + l.minutes, 0);
+  const wasLen = Math.round((v.end - v.start) / MIN);
+  const kept = v.services.reduce((n, s) => n + s.durationMin, 0);
+  const sumNow = lines.reduce((n, l) => n + l.minutes, 0);
+  const follows = usualLength({ now: wasLen, kept, next: sumNow, services: picked.join() !== bookedIds.join(), staff: sid !== v.staffId });
+  const length = len ?? follows;
   const startMin = minutesOf(time);
   const start = Number.isFinite(startMin) ? momentAt(day, startMin, tz) : v.start;
   const toPay = lines.reduce((n, l) => n + l.cents, 0) + v.extraCents;
 
+  const lenEdit = canEdit && may.length;
   const dirty =
-    canEdit && ((may.moveWindow && (sid !== v.staffId || day !== dayOf(tz, v.start) || time !== timeOf(tz, v.start))) || (may.services && picked.join() !== bookedIds.join()) || (may.note && note !== v.staffNote));
+    canEdit && ((may.moveWindow && (sid !== v.staffId || day !== dayOf(tz, v.start) || time !== timeOf(tz, v.start))) || (may.services && picked.join() !== bookedIds.join()) || (lenEdit && length !== wasLen) || (may.note && note !== v.staffNote));
+  const near = useNear(v, data, sid, day, lenEdit);
+  const room = near && roomAt(start, near, startOfDay(addDays(day, 1), tz), Math.max(0, (v.blockedUntil - v.end) / MIN));
+  const W2 = EDIT_WORDS[A.lang];
+  const till = timeOf(tz, start + length * MIN);
+  const next = room?.next == null ? "" : timeOf(tz, room.next);
+  // what stops it, in a line under − and +
+  const lenNote = !room || room.next === null ? W2.ends(till) : room.taken ? W2.taken : length > room.max ? W2.over(next) : length === room.max ? W2.full(next) : W2.endsRoom(till, lengthText(W2, room.max - length));
   const svcEdit = canEdit && may.services;
   const toggle = (id: string) => {
     if (!svcEdit) return;
-    setPicked((p) => (p.includes(id) ? (p.length > 1 ? p.filter((x) => x !== id) : p) : [...p, id]));
+    const ids = picked.includes(id) ? (picked.length > 1 ? picked.filter((x) => x !== id) : picked) : [...picked, id];
+    // a length set by hand grows and shrinks with the services
+    if (len !== null) setLen(lengthAfter(len, sumNow, ids.map(lineOf).reduce((n, l) => n + l.minutes, 0)));
+    setPicked(ids);
   };
 
   /* ---- what it writes ---- */
@@ -282,8 +306,20 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
     setBusy(true);
     setProblem(null);
     try {
-      const r = await updateVisit(v.id, { ...(may.moveWindow ? { staffId: sid, start } : {}), ...(may.services ? { serviceIds: picked } : {}), ...(may.note ? { staffNote: note } : {}), force });
-      if (r.ok) return onDone(A.saved);
+      const r = await updateVisit(v.id, {
+        ...(may.moveWindow ? { staffId: sid, start } : {}),
+        ...(may.services ? { serviceIds: picked } : {}),
+        ...(len !== null && len !== follows ? { durationMin: len } : {}),
+        ...(may.note ? { staffNote: note } : {}),
+        force,
+      });
+      if (r.ok) {
+        const place = r.start !== v.start || sid !== v.staffId;
+        const services = picked.join() !== bookedIds.join();
+        const back = backOf(v, may, { place, services, length: r.end - r.start !== v.end - v.start, note: note !== v.staffNote });
+        // a comment alone is changed back in its own field
+        return onDone(A.saved, place || services || r.end - r.start !== v.end - v.start ? back : undefined);
+      }
       if (r.code === "outside_hours" || r.code === "time_off") setWarn(r.code === "time_off" ? A.visit.overBlock : A.visit.outsideHours);
       else setProblem(problemText(r.code, r.field));
     } catch {
@@ -423,6 +459,16 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
                 {W.edit}
               </button>
             ))}
+
+          {lenEdit && (
+            <div className="vw-field vw-len">
+              <span aria-hidden="true">{W2.length}</span>
+              <LengthRow w={W2} len={length} usual={sumNow} max={room && !room.taken ? room.max : undefined} wheel={wheel} onWheel={setWheel} onChange={setLen} disabled={busy} />
+              <small className={room && length >= room.max && room.next !== null ? (length > room.max ? "is-over" : "is-full") : undefined} role="status">
+                {lenNote}
+              </small>
+            </div>
+          )}
 
           <p className="vw-dim vw-pinned">{W.pinned}</p>
           <label className="vw-field">
@@ -726,6 +772,33 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
   );
 }
 
+/**
+ * Who else is in that barber's column that day, for the room a visit has:
+ * the journal's own data, and where it has none («Записи», another day) the
+ * server's answer for the visit's own barber. null: not known, and then only
+ * the server says «занято».
+ */
+function useNear(v: CalVisit, data: CalendarData, sid: string, day: string, on: boolean): Busy[] | null {
+  const tz = data.tz;
+  // the journal's data has every visit of its days, and the hours; the data of a window on its own has the one visit
+  const here = data.dates.includes(day) && Object.keys(data.work).length > 0;
+  const [got, setGot] = useState<{ day: string; busy: Busy[] } | null>(null);
+  const ask = on && !here && sid === v.staffId;
+  useEffect(() => {
+    if (!ask) return;
+    let live = true;
+    visitStarts(v.id, day, {}).then(
+      (r) => live && r.ok && setGot({ day, busy: r.busy }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [ask, v.id, day]);
+  if (here) return data.visits.filter((o) => o.id !== v.id && o.staffId === sid && dayOf(tz, o.start) === day).map((o) => ({ from: o.start, to: o.blockedUntil, name: o.clientName }));
+  return ask && got?.day === day ? got.busy : null;
+}
+
 /** The visit's tiles: its extra fields, its messages, its history. */
 const TILES = ["fields", "notify", "log"] as const satisfies readonly Tile[];
 
@@ -934,9 +1007,11 @@ function AddNote({ clientId, onAdded }: { clientId: string; onAdded: () => void 
  * Renat's phone: the visit sheet the barber's day has too (visit-sheet.tsx),
  * with the calendar's data and the admin's actions. The chips, a service
  * added or taken away and the visit's note are written at once, and the
- * sheet stays open; a cancel or a move closes it. «Перенести» takes the
- * journal's grid; where there is none («Записи», «Визиты») it is a form of
- * the barber, the day and the time, as before.
+ * sheet stays open; a cancel or a move closes it. «Изменить» is the window
+ * of the time, the length and the services (edit-visit.tsx). «Перенести»
+ * takes the journal's grid, where another barber can be picked too; where
+ * there is none («Записи», «Визиты») it is a form of the barber, the day and
+ * the time, as before.
  */
 function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps) {
   const A = useA();
@@ -954,6 +1029,7 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
     setSt(fresh());
   }
   const [moving, setMoving] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   // «Карточка клиента» and his visits: the window's own read
   const [extras, setExtras] = useState<VisitExtras | null>(null);
@@ -991,6 +1067,38 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
   };
   const problemText = (code: string, field?: string) =>
     code === "overlap" ? A.visit.overlap : code === "not_offered" ? A.visit.notOffered : code === "invalid" ? A.visit.invalid(field) : code === "forbidden" ? A.rights.refused : A.error;
+
+  const ahead = st.status === "booked" || st.status === "pending";
+  const canPlace = ahead && canEdit && may.moveWindow;
+  const canLength = canEdit && may.length;
+  if (editing)
+    return (
+      <EditVisit
+        lang={A.lang}
+        tz={tz}
+        today={dayOf(tz, Date.now())}
+        clientName={shownName(v.clientName, A.clients.anonName)}
+        start={v.start}
+        end={st.end}
+        lines={st.ids.map(lineOf)}
+        extraCents={st.extraCents}
+        near={data.visits
+          .filter((o) => o.id !== v.id && o.staffId === v.staffId && dayOf(tz, o.start) === dayOf(tz, v.start))
+          .map((o): Busy => ({ from: o.start, to: o.end, name: shownName(o.clientName, A.clients.anonName) }))
+          .concat(data.blocks.filter((b) => b.staffId === v.staffId).map((b) => ({ from: b.from, to: b.to, name: null })))}
+        offers={offers}
+        canLength={canLength}
+        canMove={canPlace}
+        look={async (date, what) => {
+          const r = await visitStarts(v.id, date, what);
+          return r.ok ? { starts: r.starts, busy: r.busy, tidy: r.bufferMin } : null;
+        }}
+        freeDays={(month, what) => visitFreeDays(v.id, month, what)}
+        save={(patch, force) => updateVisit(v.id, { ...patch, force })}
+        onSaved={(now, back) => onDone(savedText(A.lang, tz, shownName(v.clientName, A.clients.anonName), { start: v.start, end: st.end }, now), back)}
+        onClose={() => setEditing(false)}
+      />
+    );
 
   if (moving) return <MoveForm v={v} data={data} onBack={() => setMoving(false)} onClose={onClose} onDone={onDone} problemText={problemText} />;
 
@@ -1054,6 +1162,7 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
         return { ok: false, problem: problemText(r.code, r.field) };
       }}
       onMove={canGrid ? onMove : canForm ? () => setMoving(true) : undefined}
+      onEdit={canPlace || canLength || !!offers?.length ? () => setEditing(true) : undefined}
       onCancelYes={
         canCancel
           ? async () => {
@@ -1087,10 +1196,11 @@ function MoveForm({
   data: CalendarData;
   onBack: () => void;
   onClose: () => void;
-  onDone: (text: string) => void;
+  onDone: PanelProps["onDone"];
   problemText: (code: string, field?: string) => string;
 }) {
   const A = useA();
+  const may = useMay();
   const tz = data.tz;
   const [sid, setSid] = useState(v.staffId);
   const [day, setDay] = useState(() => dayOf(tz, v.start));
@@ -1105,7 +1215,7 @@ function MoveForm({
     setProblem(null);
     try {
       const r = await updateVisit(v.id, { staffId: sid, start: momentAt(day, m, tz), force });
-      if (r.ok) return onDone(A.saved);
+      if (r.ok) return onDone(A.saved, backOf(v, may, { place: true }));
       if (r.code === "outside_hours" || r.code === "time_off") setWarn(r.code === "time_off" ? A.visit.overBlock : A.visit.outsideHours);
       else setProblem(problemText(r.code, r.field));
     } catch {

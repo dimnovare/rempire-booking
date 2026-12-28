@@ -76,6 +76,24 @@ describe("the client moves his own visit", () => {
     expect(await free("2026-11-18")).not.toContain(to);
   });
 
+  it("a visit the salon made longer stays that long, and is offered only where it fits", async () => {
+    const from = (await free("2026-11-17"))[0];
+    const token = await booked(from);
+    const v = (await findVisit(query, demo.business.id, token))!;
+    await query("update appointments set ends_at = starts_at + interval '3 hours', blocked_until = starts_at + interval '3 hours' where id = $1", [v.id]);
+    const hour = await free("2026-11-18");
+    const days = (await moveSlots(demo.business, token, 3, NOW))!.days;
+    const offered = days.find((d) => d.date === "2026-11-18")!.slots.map((s) => s.start);
+    expect(offered.length).toBeGreaterThan(0);
+    // the last hour of the day is free for a cut, not for three hours
+    expect(offered).not.toContain(hour.at(-1));
+    expect(await moveByClient(demo.business, token, { startsAt: iso(hour.at(-1)!) }, NOW)).toMatchObject({ ok: false });
+    expect(await moveByClient(demo.business, token, { startsAt: iso(offered[0]) }, NOW)).toMatchObject({ ok: true });
+    const after = (await findVisit(query, demo.business.id, token))!;
+    expect(Date.parse(after.endsAt) - Date.parse(after.startsAt)).toBe(3 * 60 * 60_000);
+    expect(after.totalCents).toBe(v.totalCents);
+  });
+
   it("its own old time does not stand in its way: half an hour later works", async () => {
     const day = await free("2026-11-17");
     // two free starts 30 minutes apart: the 60-minute visit overlaps itself

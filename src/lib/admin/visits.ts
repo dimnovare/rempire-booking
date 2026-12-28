@@ -10,7 +10,10 @@
  *   - no minimum notice and no horizon: Renat may book a walk-in for now;
  *   - the price is the barber's own; a visit that starts in his special
  *     time gets that window's extra: its amount, or its percent of the
- *     visit's own price (the sum of its service lines).
+ *     visit's own price (the sum of its service lines);
+ *   - a visit is as long as its services, or as long as somebody set it
+ *     (src/lib/visit-length.ts): a move keeps that length, and the price
+ *     does not follow it.
  * Every change takes the barber's staff row lock first (as src/lib/booking.ts)
  * and leaves an audit row with who did it.
  *
@@ -36,6 +39,7 @@ import { isLocale } from "../i18n";
 import { normalizePhone } from "../phone";
 import { extraFor, pricedWindows, workWindows, type HoursRow, type Interval, type Special } from "../slots";
 import { addDays, localParts, startOfDay, todayIn } from "../tz";
+import { isVisitLength, usualLength } from "../visit-length";
 import { clientSeen } from "./client-scope";
 
 /** «forbidden»: the login has no right to it (src/lib/auth/rights.ts). */
@@ -63,6 +67,8 @@ export type AdminVisitInput = {
   staffNote?: string | null;
   smsReminder?: boolean;
   idempotencyKey: string;
+  /** set by hand: how long the visit is, in minutes; left out, its services' own time */
+  durationMin?: number;
   /** yes, outside the hours / over the block */
   force?: boolean;
 };
@@ -233,6 +239,7 @@ export async function adminCreateVisit(business: Business, input: AdminVisitInpu
   if (!Number.isFinite(input.start)) return { ok: false, code: "invalid", field: "start" };
   const serviceIds = cleanIds(input.serviceIds);
   if (!serviceIds) return { ok: false, code: "invalid", field: "services" };
+  if (input.durationMin !== undefined && !isVisitLength(input.durationMin)) return { ok: false, code: "invalid", field: "duration" };
   const key = String(input.idempotencyKey ?? "");
   if (key.length < 16 || key.length > 200) return { ok: false, code: "invalid", field: "idempotencyKey" };
   const phoneRaw = text(input.phone, 40);
@@ -271,7 +278,9 @@ export async function adminCreateVisit(business: Business, input: AdminVisitInpu
         await lockStaff(tx, business.id, [input.staffId]);
         const [loc] = await tx<{ location_id: string }>("select location_id from staff where id = $1", [input.staffId]);
         const lines = await quoteLines(tx, business.id, input.staffId, serviceIds);
-        const duration = lines.reduce((n, l) => n + l.durationMin, 0);
+        const usual = lines.reduce((n, l) => n + l.durationMin, 0);
+        const duration = input.durationMin ?? usual;
+        if (who && duration !== usual && !can(who, "visit.edit.duration", days(business, start))) throw new Problem("forbidden");
         const buffer = Math.max(0, ...lines.map((l) => l.bufferMin));
         const base = lines.reduce((n, l) => n + l.priceCents, 0);
         const extra = await checkPlace(tx, business, input.staffId, start, duration, buffer, base, null, !!input.force);
@@ -318,7 +327,7 @@ export async function adminCreateVisit(business: Business, input: AdminVisitInpu
           ],
         );
         await insertLines(tx, row.id, lines);
-        await audit(tx, actor, row.id, "create", null, { staff_id: input.staffId, starts_at: new Date(start).toISOString(), forced: !!input.force });
+        await audit(tx, actor, row.id, "create", null, { staff_id: input.staffId, starts_at: new Date(start).toISOString(), forced: !!input.force, ...(duration !== usual ? { minutes: duration } : {}) });
         // The confirmation letter (Dim, 17.11.2026), only to an e-mail from an
         // online booking this client then came to. Anyone can book online with
         // any phone and their own e-mail, and clients.email keeps the first one,
@@ -351,6 +360,8 @@ export type VisitPatch = {
   staffId?: string;
   start?: number;
   serviceIds?: string[];
+  /** set by hand: how long the visit is, in minutes (src/lib/visit-length.ts) */
+  durationMin?: number;
   staffNote?: string | null;
   comment?: string | null;
   force?: boolean;
@@ -358,13 +369,28 @@ export type VisitPatch = {
   late?: boolean;
 };
 
-/** Move a visit (time, barber) or change its services or notes, in one step. */
+/** A visit's line as the history keeps it when the services or the barber change. */
+type LoggedLine = { id: string; minutes: number; cents: number };
+const lineLog = (l: Line): LoggedLine => ({ id: l.serviceId, minutes: l.durationMin, cents: l.priceCents });
+
+/** The visit's lines before the last change of them, if this barber had it then. */
+async function linesBefore(tx: Querier, visitId: string, staffId: string): Promise<LoggedLine[]> {
+  const [row] = await tx<{ staff_id: string | null; lines: LoggedLine[] | null }>(
+    `select before ->> 'staff_id' as staff_id, before -> 'lines' as lines from audit
+      where entity = 'appointment' and entity_id = $1 and before ? 'lines' order by at desc, id desc limit 1`,
+    [visitId],
+  );
+  return row?.staff_id === staffId && Array.isArray(row.lines) ? row.lines : [];
+}
+
+/** Move a visit (time, barber) or change its services, its length or notes, in one step. */
 export async function adminUpdateVisit(business: Business, id: string, patch: VisitPatch, actor: string, scope: Scope = {}): Promise<AdminOutcome> {
   if (!isUuid(id)) return { ok: false, code: "not_found" };
   if (patch.staffId !== undefined && !isUuid(patch.staffId)) return { ok: false, code: "invalid", field: "staff" };
   if (patch.start !== undefined && !Number.isFinite(patch.start)) return { ok: false, code: "invalid", field: "start" };
   const newIds = patch.serviceIds === undefined ? null : cleanIds(patch.serviceIds);
   if (patch.serviceIds !== undefined && !newIds) return { ok: false, code: "invalid", field: "services" };
+  if (patch.durationMin !== undefined && !isVisitLength(patch.durationMin)) return { ok: false, code: "invalid", field: "duration" };
 
   return wrap(() =>
     withTx(async (tx) => {
@@ -387,31 +413,52 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
           where l.appointment_id = $1 order by l.position`,
         [id],
       );
-      const requote = staffId !== cur.staff_id || (newIds !== null && newIds.join() !== oldLines.map((l) => l.service_id).join());
-      const lines: Line[] = requote
-        ? await quoteLines(tx, business.id, staffId, newIds ?? oldLines.map((l) => l.service_id))
-        : oldLines.map((l) => ({ serviceId: l.service_id, name: l.name, durationMin: l.duration_min, priceCents: l.price_cents, bufferMin: l.buffer_after_min }));
-      const duration = lines.reduce((n, l) => n + l.durationMin, 0);
+      const kept: Line[] = oldLines.map((l) => ({ serviceId: l.service_id, name: l.name, durationMin: l.duration_min, priceCents: l.price_cents, bufferMin: l.buffer_after_min }));
+      const services = newIds !== null && newIds.join() !== kept.map((l) => l.serviceId).join();
+      const requote = staffId !== cur.staff_id || services;
+      let lines = kept;
+      if (requote) {
+        // the same barber: a service that stays keeps the price it was booked at; one added is at his own
+        const stay = staffId === cur.staff_id ? kept : [];
+        const ids = newIds ?? kept.map((l) => l.serviceId);
+        const added = ids.filter((x) => !stay.some((l) => l.serviceId === x));
+        const fresh = added.length ? await quoteLines(tx, business.id, staffId, added) : [];
+        // one put back, or a visit given back to its barber («Вернуть», or by hand), is as it was before the last change
+        const before = added.length ? await linesBefore(tx, id, staffId) : [];
+        const lineOf = (x: string): Line => {
+          const now = fresh.find((l) => l.serviceId === x)!;
+          const old = before.find((l) => l.id === x);
+          return old ? { ...now, durationMin: old.minutes, priceCents: old.cents } : now;
+        };
+        lines = ids.map((x) => stay.find((l) => l.serviceId === x) ?? lineOf(x));
+      }
+      const sum = (a: Line[]) => a.reduce((n, l) => n + l.durationMin, 0);
+      const was = Math.round((new Date(cur.ends_at).getTime() - new Date(cur.starts_at).getTime()) / MIN);
+      const usual = usualLength({ now: was, kept: sum(kept), next: sum(lines), services, staff: staffId !== cur.staff_id });
+      const duration = patch.durationMin ?? usual;
       const buffer = Math.max(0, ...lines.map((l) => l.bufferMin));
       const moved = staffId !== cur.staff_id || start !== new Date(cur.starts_at).getTime();
       const who = scope.who;
       if (who) {
         const at = days(business, cur.starts_at);
         if (!can(who, "journal.staff", { staffId: cur.staff_id })) throw new Problem("not_found");
-        const services = newIds !== null && newIds.join() !== oldLines.map((l) => l.service_id).join();
         const notes = (patch.staffNote != null && text(patch.staffNote, 2000) !== cur.staff_note) || (patch.comment != null && text(patch.comment, 1000) !== cur.client_comment);
         if (CAME.has(cur.status) && !can(who, "visit.edit.arrived", at)) throw new Problem("forbidden");
         // a move: by the calendar («Перенос записи») or from the window («Изменять сотрудника и время записи»)
         if (moved && (!can(who, "journal.staff", { staffId }) || !(can(who, "journal.move") || can(who, "visit.edit.staff_time", at)))) throw new Problem("forbidden");
         if (services && !can(who, "visit.edit.services", at)) throw new Problem("forbidden");
+        // only a length set by hand: one that follows the services is theirs
+        if (duration !== usual && !can(who, "visit.edit.duration", at)) throw new Problem("forbidden");
         if (notes && !can(who, "visit.edit.comment", at)) throw new Problem("forbidden");
-        if (!moved && !services && !notes && !can(who, "visit.edit", at)) throw new Problem("forbidden");
+        if (!moved && !services && !notes && duration === usual && !can(who, "visit.edit", at)) throw new Problem("forbidden");
       }
       // the extra follows the visit: a new time, barber or services ask the
       // window at the new start again, and a percent window answers for the
       // lines as they are now (kept as booked, or the new barber's prices)
       const base = lines.reduce((n, l) => n + l.priceCents, 0);
-      const extra = moved || requote ? await checkPlace(tx, business, staffId, start, duration, buffer, base, id, !!patch.force) : cur.extra_cents;
+      // a visit made shorter where it stands takes no new time: his hours were answered for when it was booked
+      const priced = moved || requote || duration !== was ? await checkPlace(tx, business, staffId, start, duration, buffer, base, id, !!patch.force || (!moved && duration <= was)) : cur.extra_cents;
+      const extra = moved || requote ? priced : cur.extra_cents;
       const end = start + duration * MIN;
       const total = base + extra;
       await tx(
@@ -429,8 +476,8 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
         actor,
         id,
         moved ? "move" : "edit",
-        { staff_id: cur.staff_id, starts_at: new Date(cur.starts_at).toISOString(), total_cents: cur.total_cents },
-        { staff_id: staffId, starts_at: new Date(start).toISOString(), total_cents: total, forced: !!patch.force, ...(patch.late && moved ? { late: true } : {}) },
+        { staff_id: cur.staff_id, starts_at: new Date(cur.starts_at).toISOString(), total_cents: cur.total_cents, ...(duration !== was ? { minutes: was } : {}), ...(requote ? { lines: kept.map(lineLog) } : {}) },
+        { staff_id: staffId, starts_at: new Date(start).toISOString(), total_cents: total, forced: !!patch.force, ...(duration !== was ? { minutes: duration } : {}), ...(requote ? { lines: lines.map(lineLog) } : {}), ...(patch.late && moved ? { late: true } : {}) },
       );
       // a new time or barber for a visit still ahead: the client hears of it
       // (only at the address its confirmation went to; src/lib/booking.ts)

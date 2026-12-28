@@ -12,6 +12,7 @@
  *   card       «Карточка клиента» opens his card (client-sheet.tsx);
  *   marks      the blacklist's band on top, and how often he did not come,
  *              cancelled or moved under his card (client-marks.tsx);
+ *   edit       «Изменить» beside the time opens edit-visit.tsx (edit-sheet.tsx);
  *   foot       «Перенести» and «Отменить запись» (with a reason) for a visit
  *              still to come, «Записать снова».
  *
@@ -38,6 +39,8 @@ export type VisitSheetProps = {
   canBook: boolean;
   onClose: () => void;
   onMove: () => void;
+  /** «Изменить»: the time, the length and the services together */
+  onEdit: () => void;
   onCancel: () => void;
   onAgain: () => void;
   onClient: () => void;
@@ -45,7 +48,7 @@ export type VisitSheetProps = {
   onSaved: (text: string, bad?: boolean) => void;
 };
 
-export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onCancel, onAgain, onClient, onSaved }: VisitSheetProps) {
+export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onEdit, onCancel, onAgain, onClient, onSaved }: VisitSheetProps) {
   const B = useB();
   const may = useMay();
 
@@ -136,6 +139,7 @@ export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onCancel, 
       offers={canEdit && may.services && offers.length ? offers.map((o) => ({ id: o.id, name: name(o.name), cents: o.priceCents, minutes: o.durationMin })) : null}
       onServices={services}
       onMove={ahead && may.move ? onMove : undefined}
+      onEdit={canEdit && (may.length || (may.services && offers.length > 0) || (ahead && may.move)) ? onEdit : undefined}
       onCancelOpen={ahead && may.cancel ? onCancel : undefined}
       onAgain={canBook ? onAgain : undefined}
       meta={`${B.visit.source[v.source] ?? v.source}${v.reminder ? "" : ` · ${B.visit.reminderOff}`}`}

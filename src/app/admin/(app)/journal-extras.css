@@ -154,3 +154,22 @@
 .jr-month-day[aria-current="date"] { box-shadow: inset 0 0 0 1px #c6cbd3; }
 .jr-month-day[aria-pressed="true"], .jr-month-day[aria-pressed="true"]:hover { background: var(--lime); }
 @media (max-width: 899.98px) { .jr-month-day { height: 40px; } }
+
+/* A visit's bottom edge, pulled to make it longer or shorter (journal-grid.tsx, `stretch`; a computer only).
+   The area to catch reaches a little over the edge and takes at most a quarter of a short card, so a click on
+   the card still opens it. */
+.cal-grip { --hit: clamp(6px, calc(var(--ppm) * var(--m) * .25px), 13px); position: absolute; left: 3px; right: 3px; top: calc(var(--ppm) * (var(--t) + var(--m)) * 1px - var(--hit)); z-index: 5; height: calc(var(--hit) + 3px); padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
+.cal-grip i { position: absolute; left: 50%; bottom: 5px; width: 24px; height: 3px; border-radius: 2px; background: var(--n); opacity: .4; transform: translateX(-50%); transition: width .15s ease-out, opacity .15s ease-out; }
+.cal-grip.is-short i { opacity: 0; }
+.cal-v:hover + .cal-grip i, .cal-grip:hover i, .cal-grip:focus-visible i, .cal-grip.is-pulled i { width: 44px; opacity: 1; background: #22222e; }
+.cal-grip:focus-visible { outline: none; }
+.cal-grip:focus-visible i { outline: 2px solid #7f8e00; outline-offset: 2px; }
+.cal-v.is-pulled { z-index: 4; box-shadow: 0 0 0 2px #22222e, 0 12px 26px rgba(34, 34, 46, .26); }
+.cal-grip.is-pulled { z-index: 6; }
+.cal-tip { position: absolute; left: 50%; top: calc(100% + 8px); padding: 0 13px; border-radius: 10px; background: #22222e; color: #e9fc53; box-shadow: 0 8px 22px rgba(34, 34, 46, .3); font: 700 14px/34px var(--body); white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
+.cal-tip.is-full { background: #ffd978; color: #3d2b00; }
+.cal-ghost { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cal-ghost.is-bad { border-color: #a3231a; background: rgba(247, 181, 168, .6); color: #a3231a; }
+@media (min-width: 900px) {
+  .cal.hide-online .cal-grip.k-online, .cal.hide-staff .cal-grip.k-staff, .cal.hide-came .cal-grip.k-came, .cal.hide-noshow .cal-grip.k-noshow { display: none; }
+}

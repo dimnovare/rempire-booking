@@ -2,10 +2,12 @@
 
 /**
  * Booking from the barber's phone (B3), in his own column: a new visit (a
- * walk-in, or the client's next visit), a move, an emergency cancel. The
- * free times come from the server for the chosen services and day; «Другое
- * время» takes any time, and outside his hours or over his break the server
- * asks for a second «yes», as in the admin.
+ * walk-in, or the client's next visit), and an emergency cancel; a move is
+ * edit-sheet.tsx. The free times come from the server for the chosen
+ * services, their length and the day; «Другое время» takes any time, and
+ * outside his hours or over his break the server asks for a second «yes», as
+ * in the admin. The length is the services' own, and − and + change it where
+ * the login may (Renat, 28.12.2026).
  */
 import { useEffect, useRef, useState } from "react";
 import type { AdminOutcome } from "@/lib/admin/visits";
@@ -13,12 +15,17 @@ import { momentAt } from "@/lib/admin/grid";
 import type { Offer } from "@/lib/barber/book";
 import type { BVisit } from "@/lib/barber/day";
 import type { FreeStart } from "@/lib/barber/gaps";
-import { addDays, localParts } from "@/lib/tz";
+import { addDays, localParts, startOfDay } from "@/lib/tz";
+import { lengthAfter } from "@/lib/visit-length";
+import { LengthRow, RoomNote } from "../../admin/(app)/edit-visit";
+import { EDIT_WORDS } from "../../admin/(app)/edit-words";
+import { roomAt, type Busy } from "../../admin/(app)/visit-room";
 import { NextIcon, PrevIcon, TickIcon } from "../../admin/icons";
 import { cap, dateWords, eur, hm, minsText, pick3 } from "../copy.shared";
 import { useB } from "../lang";
 import { BSheet } from "./sheet";
-import { bookVisit, cancelVisit, findMyClients, freeStarts, moveVisit } from "./visit-actions";
+import { useMay } from "./may";
+import { bookVisit, cancelVisit, findMyClients, freeStarts } from "./visit-actions";
 
 const MIN = 60_000;
 const newKey = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}-${Math.random()}`);
@@ -73,14 +80,12 @@ function TimePick({
   tz,
   starts,
   value,
-  current,
   onChange,
 }: {
   date: string;
   tz: string;
   starts: FreeStart[] | null;
   value: number | null;
-  current?: number;
   onChange: (start: number | null, typed: boolean) => void;
 }) {
   const B = useB();
@@ -105,14 +110,13 @@ function TimePick({
               type="button"
               aria-pressed={!other && value === s.start}
               className={s.extraCents ? "is-sp" : undefined}
-              disabled={s.start === current}
               onClick={() => {
                 setOther(false);
                 onChange(s.start, false);
               }}
             >
               <b>{hm(s.start, tz)}</b>
-              {s.start === current ? <small>{B.book.current}</small> : s.extraCents > 0 && <small>+{eur(s.extraCents)}</small>}
+              {s.extraCents > 0 && <small>+{eur(s.extraCents)}</small>}
             </button>
           ))}
         </div>
@@ -135,23 +139,24 @@ function TimePick({
   );
 }
 
-/** Ask the server for the free times; null while asking. */
-function useStarts(date: string, what: { serviceIds: string[] } | { visitId: string } | null): FreeStart[] | null {
-  const [got, setGot] = useState<{ key: string; starts: FreeStart[] } | null>(null);
-  const key = what ? `${date}|${"visitId" in what ? what.visitId : what.serviceIds.join(",")}` : "";
+type Got = { key: string; date: string; starts: FreeStart[]; busy: Busy[]; tidy: number };
+/** Ask the server for the free times (null while asking), and for who else is there that day. */
+function useStarts(date: string, what: { serviceIds: string[]; durationMin?: number } | null): { starts: FreeStart[] | null; around: Got | null } {
+  const [got, setGot] = useState<Got | null>(null);
+  const key = what ? `${date}|${what.serviceIds.join(",")}|${what.durationMin ?? ""}` : "";
   useEffect(() => {
     if (!what) return;
     let live = true;
     freeStarts(date, what).then(
-      (r) => live && setGot({ key, starts: r.ok ? r.starts : [] }),
-      () => live && setGot({ key, starts: [] }),
+      (r) => live && setGot(r.ok ? { key, date, starts: r.starts, busy: r.busy, tidy: r.bufferMin } : { key, date, starts: [], busy: [], tidy: 0 }),
+      () => live && setGot({ key, date, starts: [], busy: [], tidy: 0 }),
     );
     return () => {
       live = false;
     };
     // the key says everything `what` does
   }, [key]);
-  return got && got.key === key ? got.starts : null;
+  return { starts: got && got.key === key ? got.starts : null, around: got?.date === date ? got : null };
 }
 
 export function NewVisitSheet({
@@ -170,7 +175,11 @@ export function NewVisitSheet({
   onDone: (text: string, date: string) => void;
 }) {
   const B = useB();
+  const may = useMay();
   const [day, setDay] = useState(prefill.date < today ? today : prefill.date);
+  // the length set by hand; null: the services' own
+  const [len, setLen] = useState<number | null>(null);
+  const [wheel, setWheel] = useState(false);
   const [picked, setPicked] = useState<string[]>(() => (prefill.serviceIds ?? []).filter((id) => offers.some((o) => o.id === id)));
   const [pick, setPick] = useState<{ at: number; typed: boolean } | null>(prefill.start != null ? { at: prefill.start, typed: false } : null);
   const [client, setClient] = useState<Picked | null>(prefill.client ?? null);
@@ -184,7 +193,7 @@ export function NewVisitSheet({
   const [warn, setWarn] = useState<string | null>(null);
   const key = useRef(newKey());
 
-  const starts = useStarts(day, picked.length ? { serviceIds: picked } : null);
+  const { starts, around } = useStarts(day, picked.length ? { serviceIds: picked, ...(len === null ? {} : { durationMin: len }) } : null);
   // a time from the list counts while it is still in the list (the services may change); a typed one always
   const chosen = pick && (pick.typed || !!starts?.some((s) => s.start === pick.at)) ? pick.at : null;
   const extra = starts?.find((s) => s.start === chosen)?.extraCents ?? 0;
@@ -208,7 +217,23 @@ export function NewVisitSheet({
   const shown = lookFor ? hits : [];
 
   const lines = picked.map((id) => offers.find((o) => o.id === id)).filter((o): o is Offer => !!o);
-  const minutes = lines.reduce((n, o) => n + o.durationMin, 0);
+  const usual = lines.reduce((n, o) => n + o.durationMin, 0);
+  const minutes = len ?? usual;
+  const room = around && pick ? roomAt(pick.at, around.busy, startOfDay(addDays(day, 1), tz), around.tidy) : null;
+  /** Other services: a length set by hand grows and shrinks with them. */
+  const pickServices = (ids: string[]) => {
+    const next = ids.reduce((n, id) => n + (offers.find((o) => o.id === id)?.durationMin ?? 0), 0);
+    setLen(len === null || !ids.length ? null : lengthAfter(len, usual, next));
+    setPicked(ids);
+    setWarn(null);
+  };
+  /** − and +: the time tapped stays, also past his hours (the server asks then). */
+  const setLength = (n: number) => {
+    setLen(n === usual ? null : n);
+    setPick((p) => p && { ...p, typed: true });
+    setWarn(null);
+    setProblem(null);
+  };
   const cents = lines.reduce((n, o) => n + o.priceCents, 0) + extra;
   const hasClient = !!client || !!phone.trim() || !!name.trim();
 
@@ -227,6 +252,7 @@ export function NewVisitSheet({
       const r = await bookVisit({
         start: chosen,
         serviceIds: picked,
+        ...(len === null ? {} : { durationMin: len }),
         clientId: client?.id ?? null,
         name: client ? "" : name,
         phone: client ? "" : phone,
@@ -297,10 +323,7 @@ export function NewVisitSheet({
                 key={o.id}
                 type="button"
                 aria-pressed={on}
-                onClick={() => {
-                  setPicked(on ? picked.filter((x) => x !== o.id) : [...picked, o.id]);
-                  setWarn(null);
-                }}
+                onClick={() => pickServices(on ? picked.filter((x) => x !== o.id) : [...picked, o.id])}
               >
                 <span className="bx-tick">
                   <TickIcon />
@@ -328,6 +351,13 @@ export function NewVisitSheet({
             setWarn(null);
           }}
         />
+      )}
+
+      {picked.length > 0 && may.length && (
+        <div className="ev-card">
+          <LengthRow w={EDIT_WORDS[B.lang]} len={minutes} usual={usual} max={room && !room.taken ? room.max : undefined} wheel={wheel} onWheel={setWheel} onChange={setLength} />
+          <RoomNote w={EDIT_WORDS[B.lang]} tz={tz} len={minutes} room={room} />
+        </div>
       )}
 
       {client ? (
@@ -381,95 +411,6 @@ export function NewVisitSheet({
         <span>{B.book.sms}</span>
         <input type="checkbox" role="switch" className="adm-sw" checked={sms} onChange={(e) => setSms(e.target.checked)} />
       </label>
-    </BSheet>
-  );
-}
-
-export function MoveSheet({ v, tz, today, onClose, onDone }: { v: BVisit; tz: string; today: string; onClose: () => void; onDone: (text: string, date: string) => void }) {
-  const B = useB();
-  const from = localParts(v.start, tz).date;
-  const [day, setDay] = useState(from < today ? today : from);
-  const [start, setStart] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [warn, setWarn] = useState<string | null>(null);
-  const starts = useStarts(day, { visitId: v.id });
-  const minutes = Math.round((v.end - v.start) / MIN);
-
-  const move = async (force: boolean) => {
-    if (start === null) return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      const r = await moveVisit(v.id, start, force);
-      if (r.ok) return onDone(B.book.moved(`${dateWords(day, B.lang, { weekday: "short", day: "numeric", month: "short" })}, ${hm(r.start, tz)}`), day);
-      const p = problemOf(B, r);
-      setWarn(p.warn ?? null);
-      setProblem(p.problem ?? null);
-    } catch {
-      setProblem(B.error);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const bar = (
-    <>
-      {(warn || problem) && (
-        <p className="adm-err" role="alert">
-          {warn ?? problem}
-        </p>
-      )}
-      {warn ? (
-        <div className="adm-bar-row">
-          <button type="button" className="adm-btn adm-btn-ghost adm-btn-auto" onClick={() => setWarn(null)}>
-            {B.cancel}
-          </button>
-          <button type="button" className="adm-btn adm-btn-lime adm-btn-auto" disabled={busy} onClick={() => void move(true)}>
-            {B.book.anyway}
-          </button>
-        </div>
-      ) : (
-        <button type="button" className="adm-btn adm-btn-lime" disabled={busy || start === null || start === v.start} onClick={() => void move(false)}>
-          {start === null ? B.book.pickTime : B.book.moveTo(`${hm(start, tz)}–${hm(start + minutes * MIN, tz)}`)}
-        </button>
-      )}
-    </>
-  );
-
-  return (
-    <BSheet title={B.book.moveTitle} onClose={onClose} bar={bar}>
-      <p className="adm-time">
-        <b>
-          {hm(v.start, tz)}–{hm(v.end, tz)}
-        </b>
-        <span>
-          {v.clientName} · {cap(dateWords(from, B.lang))}
-        </span>
-      </p>
-      <DayPick
-        date={day}
-        today={today}
-        onChange={(d) => {
-          setDay(d);
-          setStart(null);
-          setWarn(null);
-          setProblem(null);
-        }}
-      />
-      <TimePick
-        key={day}
-        date={day}
-        tz={tz}
-        starts={starts}
-        value={start}
-        current={day === from ? v.start : undefined}
-        onChange={(s) => {
-          setStart(s);
-          setWarn(null);
-        }}
-      />
-      <p className="adm-meta">{B.book.letterHint}</p>
     </BSheet>
   );
 }

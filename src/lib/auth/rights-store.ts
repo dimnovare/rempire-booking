@@ -49,8 +49,9 @@ const OWNER_ONLY: readonly string[] = ["clients.export", "settings.users", "sett
 
 /**
  * What a barber's login could do in the barber app: his own column with
- * its phones and totals, his visits (book, move, note, status, cancel with
- * a reason), his clients' card and the shared note, his own sales.
+ * its phones and totals, his visits (book, move, length, services, note,
+ * status, cancel with a reason), his clients' card and the shared note, his
+ * own sales.
  */
 const BARBER: readonly string[] = [
   "journal.phones",
@@ -64,7 +65,10 @@ const BARBER: readonly string[] = [
   "visit.edit",
   "visit.edit.arrived",
   "visit.edit.staff_time",
+  // his own visits: how long, and which services (Renat, 28.12.2026; 066_barbers_visit_length.sql)
+  "visit.edit.duration",
   "visit.edit.comment",
+  "visit.edit.services",
   "visit.delete",
   "visit.delete.arrived",
   "visit.sell",

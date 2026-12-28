@@ -111,6 +111,8 @@ export type AvailabilityQuery = {
    * percent of this, not of the barber's price today (src/lib/client-move.ts)
    */
   basePriceCents?: number | null;
+  /** …and its length, which may be set by hand (src/lib/visit-length.ts); null: the services' own time */
+  durationMin?: number | null;
 };
 
 const ms = (v: unknown) => (v instanceof Date ? v.getTime() : Date.parse(String(v)));
@@ -238,7 +240,7 @@ export async function loadAvailability(q: Querier, a: AvailabilityQuery): Promis
         windows: workWindows(date, tz, hours.filter((h) => h.staff_id === qt.staffId), ov ? ov.intervals : null),
         busy,
         special: sp,
-        durationMin: qt.durationMin,
+        durationMin: a.durationMin ?? qt.durationMin,
         priceCents: a.basePriceCents ?? qt.priceCents,
         bufferMin: qt.bufferMin,
         bookings,

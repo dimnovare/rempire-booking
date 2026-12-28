@@ -80,6 +80,22 @@ function subscribeWide(cb: () => void) {
   return () => mq.removeEventListener("change", cb);
 }
 
+const MOUSE = "(hover: hover) and (pointer: fine)";
+function subscribeMouse(cb: () => void) {
+  const mq = window.matchMedia(MOUSE);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+/** Is there a mouse or a trackpad: what the edges to pull on the journal's grid are for. */
+export function useMouse(): boolean {
+  return useSyncExternalStore(
+    subscribeMouse,
+    () => window.matchMedia(MOUSE).matches,
+    () => false,
+  );
+}
+
 /**
  * Is the screen wide (from 900px, where the sidebar and the journal's own
  * bar are)? The server and the first draw say no; almost everything about

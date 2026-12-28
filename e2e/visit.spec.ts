@@ -184,7 +184,7 @@ test.describe("the visit window on a wide screen", () => {
     const anyway = win.getByRole("button", { name: A.visit.anywayMove });
     await expect(calToast(page).filter({ hasText: A.saved }).or(anyway)).toBeVisible();
     if (await anyway.isVisible()) await anyway.click();
-    await expect(calToast(page)).toHaveText(A.saved);
+    await expect(calToast(page)).toContainText(A.saved);
     await expect(win).toHaveCount(0);
 
     // open again: two lines, still confirmed (a change of services keeps it)

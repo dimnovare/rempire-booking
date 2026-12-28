@@ -7,7 +7,8 @@
  * window's own frame, chips, tiles and cards (visit-parts.tsx):
  *   left    «Специалист», «Дата», «Время и длительность записи» (the start;
  *           the end and the length follow from the services at this
- *           barber's own length), «Закреплённые поля» → «Комментарий к
+ *           barber's own length, and − and + set another one where the
+ *           login may; Renat, 28.12.2026), «Закреплённые поля» → «Комментарий к
  *           записи» (the staff note), and the tiles «Расширенные поля» (the
  *           staff note) and «Уведомления о визите» (the SMS reminder);
  *   centre  the four chips (the one chosen is written once the visit is
@@ -27,11 +28,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { CalendarData } from "@/lib/admin/calendar";
 import { hhmm, momentAt } from "@/lib/admin/grid";
+import { lengthAfter } from "@/lib/visit-length";
 import { Ava, XIcon } from "../icons";
 import { useA } from "../lang";
 import { createVisit, findClients, setVisitStatus } from "./actions";
+import { LengthRow } from "./edit-visit";
+import { EDIT_WORDS } from "./edit-words";
 import { euro } from "./journal-bar";
 import { BarNote, Cards, CHIP, Chips, initials, minutesOf, Slide, sumOf, Tiles, timeOf, useMay, VwFrame, type Chip, type Tile } from "./visit-parts";
+import { roomIn } from "./visit-room";
 
 /** The country codes of the phone field, Estonia's first: the clients the salon has. */
 const CODES = ["+372", "+358", "+371", "+370", "+7", "+380", "+375", "+48", "+49", "+44", "+1"];
@@ -69,6 +74,9 @@ export function NewVisitDrawer({
   const [day, setDay] = useState(date);
   const [time, setTime] = useState(hhmm(min));
   const [picked, setPicked] = useState<string[]>([]);
+  // the length set by hand; null: the services' own
+  const [len, setLen] = useState<number | null>(null);
+  const [wheel, setWheel] = useState(false);
   const [note, setNote] = useState("");
   const [sms, setSms] = useState(true);
   const [chip, setChip] = useState<Chip>("booked");
@@ -112,8 +120,14 @@ export function NewVisitDrawer({
   }, [lookFor]);
 
   const staff = data.staff.find((s) => s.id === sid);
-  const total = sumOf(data.services, sid, picked);
+  const sum = sumOf(data.services, sid, picked);
+  const total = { cents: sum.cents, minutes: len ?? sum.minutes };
   const startMin = Number.isFinite(minutesOf(time)) ? minutesOf(time) : min;
+  const E = EDIT_WORDS[A.lang];
+  const room = roomIn(data, sid, day, startMin);
+  const next = room?.next == null ? "" : timeOf(tz, room.next);
+  // what stops it, in a line under − and +; nothing while there is room enough
+  const lenNote = !room || !picked.length ? "" : room.taken ? E.taken : room.next === null || total.minutes < room.max ? "" : total.minutes > room.max ? E.over(next) : E.full(next);
   const endText = picked.length ? hhmm(startMin + total.minutes) : "—";
   const hasClient = !!client || !!digits || !!name.trim();
   const ready = picked.length > 0 && hasClient && (!!client || may.newClient);
@@ -121,11 +135,19 @@ export function NewVisitDrawer({
   const reachable = client ? !!client.phone : !!digits;
   const smsLine = !sms ? N.smsOff : reachable ? N.smsWill : N.smsNoPhone;
 
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  /** Other services, or another barber's own times: a length set by hand grows and shrinks with them. */
+  const pick = (ids: string[], who = sid) => {
+    setLen(len === null || !ids.length ? null : lengthAfter(len, sum.minutes, sumOf(data.services, who, ids).minutes));
+    setPicked(ids);
+  };
+  const toggle = (id: string) => pick(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
   const pickStaff = (id: string) => {
     setSid(id);
     // only the services the new barber does stay
-    setPicked((p) => p.filter((x) => data.services.find((s) => s.id === x)?.offers[id]));
+    pick(
+      picked.filter((x) => data.services.find((s) => s.id === x)?.offers[id]),
+      id,
+    );
   };
 
   const book = async (force: boolean) => {
@@ -136,6 +158,7 @@ export function NewVisitDrawer({
         staffId: sid,
         start: momentAt(day, startMin, tz),
         serviceIds: picked,
+        ...(len === null ? {} : { durationMin: len }),
         clientId: client?.id ?? null,
         // a client that is picked is sent by his id alone (his phone here may be a masked one)
         name: client ? "" : name,
@@ -261,7 +284,7 @@ export function NewVisitDrawer({
             <span>{A.visit.date}</span>
             <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
           </label>
-          {/* the start is his; the end and the length are the services' own, at this barber's length */}
+          {/* the start is his; the end and the length are the services' own, at this barber's length, till − or + says another */}
           <div className="vw-field" role="group" aria-labelledby={timeId}>
             <span id={timeId}>{N.timeLength}</span>
             <div className="vw-span">
@@ -271,9 +294,20 @@ export function NewVisitDrawer({
                 {endText}
               </output>
             </div>
-            <output className="vw-out" aria-label={N.length}>
-              {picked.length ? A.mins(total.minutes) : "—"}
-            </output>
+            {may.length && picked.length > 0 ? (
+              <div className="vw-len">
+                <LengthRow w={E} len={total.minutes} usual={sum.minutes} max={room && !room.taken ? room.max : undefined} wheel={wheel} onWheel={setWheel} onChange={(n) => setLen(n === sum.minutes ? null : n)} />
+                {lenNote && (
+                  <small className={room && total.minutes > room.max ? "is-over" : "is-full"} role="status">
+                    {lenNote}
+                  </small>
+                )}
+              </div>
+            ) : (
+              <output className="vw-out" aria-label={N.length}>
+                {picked.length ? A.mins(total.minutes) : "—"}
+              </output>
+            )}
           </div>
 
           <p className="vw-dim vw-pinned">{W.pinned}</p>

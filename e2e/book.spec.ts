@@ -1,4 +1,7 @@
+import { EDIT_WORDS } from "../src/app/admin/(app)/edit-words";
 import { asBarber, B, expect, expectNoSideScroll, hydrated, nextWorkday, sheet, smallTargets, test, toast } from "./helpers";
+
+const E = EDIT_WORDS.ru;
 
 /**
  * B3: booking, moving and cancelling from his phone, in his own column of
@@ -35,10 +38,12 @@ test.describe("booking from the phone", () => {
     await row.click();
     await sheet(page).getByRole("button", { name: B.book.move }).click();
     const m = sheet(page);
-    await expect(m.getByRole("heading", { name: B.book.moveTitle })).toBeVisible();
-    await m.getByRole("group", { name: B.book.time }).getByRole("button", { disabled: false }).last().click();
-    await m.getByRole("button", { name: /^Перенести на / }).click();
-    await expect(toast(page)).toContainText(B.book.moved("").trim());
+    await expect(m.getByRole("heading", { name: E.when })).toBeVisible();
+    await m.getByRole("group", { name: /^Свободное время/ }).getByRole("button").last().click();
+    // a tapped time goes back to the window of the change; nothing is written until «Сохранить»
+    await expect(m.getByRole("heading", { name: E.title })).toBeVisible();
+    await m.getByRole("button", { name: E.save, exact: true }).click();
+    await expect(toast(page)).toContainText(E.moved("").trim());
     await expect(row.locator(".t span").first()).not.toHaveText(was);
 
     // cancel it: not without a reason

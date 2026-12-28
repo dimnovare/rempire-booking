@@ -87,6 +87,8 @@ export type BMay = {
   editCame: boolean;
   /** a visit's services: «+ Добавить услугу», «Убрать услугу» (visit.edit.services) */
   services: boolean;
+  /** how long a visit is, set by hand (visit.edit.duration) */
+  length: boolean;
   /** the visit's own note; the client's shared note */
   note: boolean;
   clientNote: boolean;
@@ -109,6 +111,7 @@ export function barberMay(who: Holder, staffId: string, today: string): BMay {
     edit: can(who, "visit.edit"),
     editCame: can(who, "visit.edit.arrived"),
     services: can(who, "visit.edit.services"),
+    length: can(who, "visit.edit.duration"),
     note: can(who, "visit.edit.comment"),
     clientNote: can(who, "clients.note.edit"),
     move: can(who, "journal.move") || can(who, "visit.edit.staff_time"),
@@ -150,10 +153,10 @@ export function barberDaysFor(who: Holder, staffId: string, days: BDay[], today:
 }
 
 
-/** `days` local days from `from`, for one barber. */
+/** `days` local days from `from` (a month at most), for one barber. */
 export async function loadBarberDays(q: Querier, business: Business, staffId: string, from: string, days: number): Promise<BDay[]> {
   const tz = business.timezone;
-  const n = Math.max(1, Math.min(days, 14));
+  const n = Math.max(1, Math.min(days, 31));
   const dates = Array.from({ length: n }, (_, i) => addDays(from, i));
   const fromMs = startOfDay(dates[0], tz);
   const toMs = startOfDay(addDays(dates[n - 1], 1), tz);

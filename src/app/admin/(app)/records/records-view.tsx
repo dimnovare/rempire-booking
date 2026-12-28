@@ -60,6 +60,7 @@ import { shownName } from "@/lib/client-anon";
 import { cap } from "../../copy.shared";
 import { Ava, CaretIcon, InfoIcon, NextIcon, PencilIcon, PrevIcon, SearchIcon, XIcon } from "../../icons";
 import { useA } from "../../lang";
+import { undoAct } from "../visit-undo";
 import { VisitWindow } from "../visit-window";
 import { useFrame } from "../frame";
 import { MultiPop, TickList, toggled, type PickOption } from "../multi-pick";
@@ -532,9 +533,10 @@ export function RecordsView({ initial, first, today, tz, may, staff, services, m
           data={win.data}
           may={win.may}
           onClose={() => setWin(null)}
-          onDone={(text) => {
+          onDone={(text, back) => {
+            const id = win.data.visits[0].id;
             setWin(null);
-            frame.say(text);
+            frame.say(text, false, back && undoAct(A.lang, id, back, frame.say, again));
             again();
           }}
           onChanged={again}

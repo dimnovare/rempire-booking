@@ -14,9 +14,11 @@
  *
  * B3: a tap on free time books a visit in his column at the time tapped
  * (the bar «Новый сеанс» stays there while the sheet is open), so does
- * «+»; a visit's sheet (visit-sheet.tsx: the app's one visit sheet) moves
- * it, cancels it (with a reason), books the client again, and adds or
- * takes away a service.
+ * «+»; a visit's sheet (visit-sheet.tsx: the app's one visit sheet)
+ * changes its time, length and services («Изменить», edit-sheet.tsx),
+ * cancels it (with a reason) and books the client again. After a change the
+ * toast has «Вернуть» (Renat, 28.12.2026). On a computer a visit is dragged
+ * with the mouse and pulled by its bottom edge too, as in the journal.
  * B6: the visit's sheet edits the client's shared note and the visit's own
  * note, and opens the client's card (his visits with this client).
  *
@@ -38,16 +40,25 @@ import { extraText } from "@/lib/slots";
 import { addDays, localParts } from "@/lib/tz";
 import { JournalGrid, minuteAt, PhoneBar, WeekStrip, type GridCol } from "../../admin/(app)/journal-grid";
 import { BlackTag } from "../../admin/(app)/client-marks";
+import { SAID_MS, SayToast, UNDO_MS } from "../../admin/(app)/edit-toast";
+import { refusal, type EditPatch } from "../../admin/(app)/edit-visit";
+import { EDIT_WORDS, lengthText } from "../../admin/(app)/edit-words";
+import { useMouse, useWide } from "../../admin/(app)/tab-state";
+import { useVisitDrag } from "../../admin/(app)/use-drag";
+import { CAME } from "../../admin/(app)/visit-kit";
 import { Ava, PlusIcon, StatusMark } from "../../admin/icons";
 import { cap, dateWords, eur, hm, minsText, pick3 } from "../copy.shared";
 import { useB, useTitle } from "../lang";
-import { CancelSheet, MoveSheet, NewVisitSheet, type NewPrefill } from "./book-sheets";
+import { CancelSheet, NewVisitSheet, type NewPrefill } from "./book-sheets";
 import { ClientSheet } from "./client-sheet";
+import { EditSheet } from "./edit-sheet";
 import { HolidayTag } from "./holiday-tag";
 import { MayProvider } from "./may";
 import { OwnSeg } from "./own-head";
+import { BSheet } from "./sheet";
 import "./day-grid.css";
 import { rememberSalon, SalonGrid, SalonSwitch } from "./salon-view";
+import { changeVisit } from "./visit-actions";
 import { VisitSheet } from "./visit-sheet";
 
 const MIN = 60_000;
@@ -72,8 +83,22 @@ type Props = {
 /** «Мой день» is 60px an hour (board 11; day-grid.css, --ppm): a visit under 45 minutes is one line. */
 const SHORT_MIN = 45;
 
-/** What is open over the day: a visit, a new visit, or a visit being moved or cancelled. */
-type Open = { kind: "visit" | "move" | "cancel" | "client"; id: string } | { kind: "new"; prefill: NewPrefill };
+/** What is open over the day: a visit, a new visit, or a visit being changed, moved or cancelled. */
+type Open = { kind: "visit" | "edit" | "move" | "cancel" | "client"; id: string } | { kind: "new"; prefill: NewPrefill };
+/** The toast; `back`: «Вернуть» puts that visit back as it was. */
+type Toast = { text: string; bad?: boolean; back?: { id: string; patch: EditPatch } };
+/** «Всё равно?» after a visit was dragged or pulled past his hours or over his break. */
+type Ask = { text: string; run: () => void };
+
+/**
+ * The toast outlives this screen: a visit booked or moved into another week
+ * loads that week as a new page (page.tsx, `key`), and what was said, with
+ * its «Вернуть», is still to be read there. In the browser only.
+ */
+let kept: { toast: Toast; until: number } | null = null;
+const keep = (toast: Toast) => {
+  kept = { toast, until: Date.now() + (toast.back ? UNDO_MS : SAID_MS) };
+};
 
 /** The barber's day, with what the login may do in it handed down to its sheets. */
 export function DayView(props: Props) {
@@ -91,7 +116,20 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
   const [sel, setSel] = useState(days.some((d) => d.date === date) ? date : days[0].date);
   const [sheet, setSheet] = useState<Open | null>(null);
   const [inSalon, setInSalon] = useState(!!salon?.on);
-  const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null);
+  const w = EDIT_WORDS[B.lang];
+  // a computer: a phone may say that it has a mouse
+  const wide = useWide();
+  const mouse = useMouse() && wide;
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [toast, setToastNow] = useState<Toast | null>(null);
+  const setToast = useCallback((t: Toast) => {
+    keep(t);
+    setToastNow(t);
+  }, []);
+  // what was said before this week was loaded
+  useEffect(() => {
+    if (kept && kept.until > Date.now()) setToastNow(kept.toast);
+  }, []);
   const now = useNow(serverNow);
   // offline, or the copy the service worker kept (a weak connection says it is online)
   const onLine = useOnline();
@@ -112,7 +150,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2500);
+    const t = setTimeout(() => setToastNow(null), Math.max(0, (kept?.until ?? 0) - Date.now()));
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -143,11 +181,34 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
   };
 
   /** After a booking or a move: say so, and show that day (a day of another week loads it). */
-  const done = (text: string, date?: string) => {
+  const done = (text: string, date?: string, back?: Toast["back"]) => {
     setSheet(null);
-    setToast({ text });
+    setToast({ text, back });
     if (!date || date === sel) return;
     goTo(date);
+  };
+  const dateOf = (ms: number) => localParts(ms, tz).date;
+  /** A change made here and now (a drag, a pull, «Вернуть»): written, or asked once more, or the reason why not. */
+  const change = async (v: BVisit, patch: EditPatch, said: (now: { start: number; end: number }) => string, back?: EditPatch, force = false): Promise<void> => {
+    try {
+      const r = await changeVisit(v.id, { ...patch, force });
+      if (r.ok) return done(said(r), dateOf(r.start), back && { id: v.id, patch: back });
+      const no = refusal(w, r);
+      if (no.warn) setAsk({ text: no.warn, run: () => void change(v, patch, said, back, true) });
+      else setToast({ text: no.problem ?? w.error, bad: true });
+    } catch {
+      setToast({ text: w.error, bad: true });
+    }
+  };
+  /** «Вернуть»: as it was a moment ago, so nothing is asked. The visit may be in a week that is not loaded: only its id is needed. */
+  const undo = async (b: NonNullable<Toast["back"]>) => {
+    try {
+      const r = await changeVisit(b.id, { ...b.patch, force: true });
+      if (r.ok) return done(w.undone, dateOf(r.start));
+      setToast({ text: refusal(w, r).problem ?? w.error, bad: true });
+    } catch {
+      setToast({ text: w.error, bad: true });
+    }
   };
   const rel = sel === today ? B.day.today : sel === addDays(today, 1) ? B.day.tomorrow : sel === addDays(today, -1) ? B.day.yesterday : null;
   const words = cap(dateWords(sel, B.lang));
@@ -179,6 +240,20 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
   const workMin = day.windows.reduce((n, [a, b]) => n + (b - a) / MIN, 0);
   const busyMin = day.visits.filter((v) => COUNTED.has(v.status)).reduce((n, v) => n + (v.end - v.start) / MIN, 0);
   const load = workMin ? Math.min(100, Math.round((busyMin / workMin) * 100)) : 0;
+  // a mouse: a visit still to come is dragged to another time, and any visit's bottom edge is pulled
+  const editable = (v: BVisit) => may.edit && (!CAME.has(v.status) || may.editCame);
+  const ahead = (v: BVisit) => v.status === "booked" || v.status === "pending";
+  const drag = useVisitDrag({
+    cols: [col],
+    visits,
+    lo,
+    hi,
+    step,
+    tz,
+    can: (v) => editable(v) && may.move && ahead(v),
+    onDrop: (v, _, start) => void (start !== v.start && change(v, { start }, () => w.carried(v.clientName, hm(start, tz)), { start: v.start })),
+    onNoRoom: () => setToast({ text: w.overlap, bad: true }),
+  });
   const marked = sheet?.kind === "new" && sheet.prefill.date === sel && sheet.prefill.start ? sheet.prefill.start : null;
   // who is next (round 22, board 17): today, his first visit still to begin; a tap opens it
   const next = sel === today ? (day.visits.filter((v) => v.start > now && COUNTED.has(v.status)).sort((x, y) => x.start - y.start)[0] ?? null) : null;
@@ -329,7 +404,20 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
               </>
             )}
             specialBody={sp}
-            onVisit={(v) => openVisit(v.id)}
+            onVisit={(v) => !drag.justDropped() && openVisit(v.id)}
+            onVisitDown={drag.onDown}
+            ghost={drag.ghost}
+            visitClass={(v) => (toast?.back?.id === v.id ? "is-fresh" : "")}
+            stretch={
+              mouse && may.length
+                ? {
+                    can: editable,
+                    label: (v, m) => w.grip(v.clientName, lengthText(w, m)),
+                    tip: (v, m, next) => (next === null ? w.till(lengthText(w, m), hm(v.start + m * MIN, tz)) : w.nextAt(hm(next, tz))),
+                    onDone: (v, m) => change(v, { durationMin: m }, (x) => w.stretched(v.clientName, lengthText(w, m), hm(x.end, tz)), { durationMin: Math.round((v.end - v.start) / MIN) }),
+                  }
+                : null
+            }
             colExtra={() =>
               gaps.map((g) => {
                 const top = minutesInDay(g.from, sel, tz) - lo;
@@ -390,6 +478,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
           canBook={canBook}
           onClose={() => setSheet(null)}
           onMove={() => setSheet({ kind: "move", id: open.id })}
+          onEdit={() => setSheet({ kind: "edit", id: open.id })}
           onCancel={() => setSheet({ kind: "cancel", id: open.id })}
           onAgain={() => again(open)}
           onClient={() => setSheet({ kind: "client", id: open.id })}
@@ -408,14 +497,47 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
           onSaved={(text) => setToast({ text })}
         />
       )}
-      {open && sheet?.kind === "move" && <MoveSheet v={open} tz={tz} today={today} onClose={() => openVisit(open.id)} onDone={done} />}
+      {open && (sheet?.kind === "edit" || sheet?.kind === "move") && (
+        <EditSheet
+          key={sheet.kind}
+          v={open}
+          day={days.find((d) => d.visits.some((v) => v.id === open.id)) ?? day}
+          tz={tz}
+          today={today}
+          offers={offers}
+          first={sheet.kind === "move" ? "when" : "edit"}
+          onClose={() => openVisit(open.id)}
+          onDone={(text, start, patch) => done(text, dateOf(start), { id: open.id, patch })}
+        />
+      )}
       {open && sheet?.kind === "cancel" && <CancelSheet v={open} tz={tz} onClose={() => openVisit(open.id)} onDone={(t) => done(t)} />}
       {sheet?.kind === "new" && <NewVisitSheet offers={offers} tz={tz} today={today} prefill={sheet.prefill} onClose={() => setSheet(null)} onDone={done} />}
-      {toast && (
-        <p className={`adm-toast${toast.bad ? " is-bad" : ""}`} role="status">
-          {toast.text}
-        </p>
+      {ask && (
+        <BSheet
+          title={w.title}
+          onClose={() => setAsk(null)}
+          bar={
+            <div className="adm-bar-row">
+              <button type="button" className="adm-btn adm-btn-ghost adm-btn-auto" onClick={() => setAsk(null)}>
+                {w.cancel}
+              </button>
+              <button
+                type="button"
+                className="adm-btn adm-btn-lime adm-btn-auto"
+                onClick={() => {
+                  setAsk(null);
+                  ask.run();
+                }}
+              >
+                {w.anyway}
+              </button>
+            </div>
+          }
+        >
+          <p>{ask.text}</p>
+        </BSheet>
       )}
+      {toast && <SayToast text={toast.text} bad={toast.bad} act={toast.back && w.undo} onAct={() => toast.back && void undo(toast.back)} />}
     </main>
   );
 }

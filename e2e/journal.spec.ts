@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { EDIT_WORDS } from "../src/app/admin/(app)/edit-words";
 import { DEMO, demoHours, toMin } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
 import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, nextWorkday, tallinnDate, test, workdayFrom } from "./helpers";
@@ -18,6 +19,7 @@ import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, nextWorkday, 
  * cancelled again.
  */
 const C = A.cal;
+const E = EDIT_WORDS.ru;
 
 // the board's colours, as a browser reports them
 const ONLINE = "rgb(144, 123, 159)";
@@ -755,7 +757,7 @@ test.describe("the journal", () => {
       await page.mouse.move(box.x + box.width / 2, box.y + 50, { steps: 4 });
       await page.mouse.move(box.x + box.width / 2, box.y + 80, { steps: 4 });
       await page.mouse.up();
-      await expect(calToast(page)).toHaveText(`${C.moved}: Slava Krasytel, 13:00`);
+      await expect(calToast(page)).toContainText(E.carried(who, "13:00"));
       await expect(card).toHaveAccessibleName(new RegExp(`^13:00–`));
       const [from] = await shown(page);
       expect(Math.round((await card.boundingBox())!.y - (await col.boundingBox())!.y)).toBe(13 * 60 - from);
@@ -765,7 +767,7 @@ test.describe("the journal", () => {
       await page.getByRole("dialog", { name: who }).getByRole("button", { name: A.visit.move, exact: true }).click();
       await expect(cal(page).locator(".cal-moving")).toContainText(who);
       await tapTime(page, col, 15 * 60);
-      await expect(calToast(page)).toHaveText(`${C.moved}: Slava Krasytel, 15:00`);
+      await expect(calToast(page)).toContainText(E.carried(who, "15:00"));
       await expect(card).toHaveAccessibleName(new RegExp(`^15:00–`));
 
       // and cancelled: the column is empty again
@@ -1292,7 +1294,7 @@ test.describe("the journal", () => {
       await page.getByRole("dialog", { name: who }).getByRole("button", { name: A.visit.move, exact: true }).click();
       await expect(cal(page).locator(".cal-moving")).toContainText(who);
       await tapTime(page, col, 15 * 60);
-      await expect(calToast(page)).toHaveText(`${C.moved}: ${barber.name}, 15:00`);
+      await expect(calToast(page)).toContainText(E.carried(who, "15:00"));
       await expect(card).toHaveAccessibleName(new RegExp(`^15:00–`));
 
       // his week: seven days on one screen, the visit in its day

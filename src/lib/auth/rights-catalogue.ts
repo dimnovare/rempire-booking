@@ -152,7 +152,7 @@ const ROWS = [
   ["visit.edit.discount", "visit.edit", EDIT, 0, "Изменять скидку на услуги", "Change the discount for services", "Muuta teenuste allahindlust"],
   ["visit.edit.fields", "visit.edit", EDIT, 0, "Изменять дополнительные поля записи", "Change appointment custom fields", "Muuta broneeringu lisavälju"],
   ["visit.edit.staff_time", "visit.edit", EDIT, 1, "Изменять сотрудника и время записи", "Change team member and appointment time", "Muuta töötajat ja broneeringu aega"],
-  ["visit.edit.duration", "visit.edit", EDIT, 0, "Изменять длительность", "Change duration", "Muuta kestust"],
+  ["visit.edit.duration", "visit.edit", EDIT, 1, "Изменять длительность", "Change duration", "Muuta kestust"],
   ["visit.edit.comment", "visit.edit", EDIT, 1, "Изменять комментарий", "Change comment", "Muuta kommentaari"],
   ["visit.edit.services", "visit.edit", EDIT, 1, "Изменять состав услуг", "Change services", "Muuta teenuste koosseisu"],
   ["visit.delete", null, TOP, 1, "Удалять записи", "Delete bookings", "Kustutada broneeringuid"],

@@ -390,8 +390,8 @@ test.describe("a login's rights", () => {
       // another group: its rights in place of the journal's
       const visit = await rightsGroup(page, "visit");
       await expect(page.locator(".rt-group:visible")).toHaveCount(1);
-      // «Ещё 16 прав появятся позже» unfolded: the paid visit's right, two steps in, is one of them
-      await unfold(visit, 16);
+      // «Ещё 15 прав появятся позже» unfolded: the paid visit's right, two steps in, is one of them
+      await unfold(visit, 15);
       // a nested right stands under its parent, further in
       const parent = (await page.locator('[data-right="visit.edit"]:visible .rt-sw').boundingBox())!;
       const child = (await page.locator('[data-right="visit.edit.arrived"]:visible .rt-sw').boundingBox())!;

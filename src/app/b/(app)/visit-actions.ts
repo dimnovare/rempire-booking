@@ -14,7 +14,7 @@ import { adminSetStatus, adminUpdateVisit, isUuid, type AdminOutcome } from "@/l
 import { requireStaff } from "@/lib/auth/current";
 import { can } from "@/lib/auth/rights";
 import { setBlacklist } from "@/lib/blacklist";
-import { barberBook, barberCancel, barberFreeStarts, barberMove, searchMyClients, type MyClient, type NewVisitInput, type StartsAnswer } from "@/lib/barber/book";
+import { barberBook, barberCancel, barberChange, barberFreeDays, barberFreeStarts, searchMyClients, type MyClient, type NewVisitInput, type StartsAnswer, type StartsFor, type VisitChange } from "@/lib/barber/book";
 import { clientCard, setClientNote, setVisitNote, type ClientCard } from "@/lib/barber/clients";
 import { query } from "@/lib/db";
 import { sendVisitSoon } from "@/lib/outbox";
@@ -46,17 +46,30 @@ export async function setVisitServices(visitId: string, serviceIds: string[], fo
   return out;
 }
 
-/** Free start times on a day: for these services, or for moving this visit. */
-export async function freeStarts(date: string, what: { serviceIds?: string[]; visitId?: string }): Promise<StartsAnswer> {
+export type FreeFor = { serviceIds?: string[]; visitId?: string; durationMin?: number };
+
+/** What the browser asked for, checked; null: nothing a time can be found for. */
+function startsFor(what: FreeFor): StartsFor | null {
+  const ids = what?.serviceIds === undefined ? undefined : Array.isArray(what.serviceIds) ? what.serviceIds.map(String) : null;
+  if (ids === null || (ids && !ids.every(isUuid))) return null;
+  const length = what?.durationMin === undefined ? {} : { durationMin: Number(what.durationMin) };
+  if (what?.visitId === undefined) return ids ? { serviceIds: ids, ...length } : null;
+  return isUuid(what.visitId) ? { visitId: what.visitId, ...(ids ? { serviceIds: ids } : {}), ...length } : null;
+}
+
+/** Free start times on a day: for these services, or for one of his visits as it is being changed. */
+export async function freeStarts(date: string, what: FreeFor): Promise<StartsAnswer> {
   const { user, business, staff } = await requireStaff();
   if (!can(user, "journal.staff", { staffId: staff.id })) return { ok: false, code: "not_found" };
-  if (what?.visitId !== undefined) {
-    if (!isUuid(what.visitId)) return { ok: false, code: "not_found" };
-    return barberFreeStarts(query, business, staff.id, String(date), { visitId: what.visitId });
-  }
-  const ids = Array.isArray(what?.serviceIds) ? what.serviceIds.map(String) : [];
-  if (!ids.every(isUuid)) return { ok: false, code: "invalid" };
-  return barberFreeStarts(query, business, staff.id, String(date), { serviceIds: ids });
+  const f = startsFor(what);
+  return f ? barberFreeStarts(query, business, staff.id, String(date), f, Date.now(), user) : { ok: false, code: "invalid" };
+}
+
+/** The days of a month with a free time for that visit: what the month calendar offers. */
+export async function freeDays(month: string, what: FreeFor): Promise<string[]> {
+  const { user, business, staff } = await requireStaff();
+  const f = startsFor(what);
+  return f && can(user, "journal.staff", { staffId: staff.id }) ? barberFreeDays(query, business, staff.id, String(month), f) : [];
 }
 
 /** His own clients, by phone digits or name. */
@@ -73,10 +86,12 @@ export async function bookVisit(v: NewVisitInput): Promise<AdminOutcome> {
   return out;
 }
 
-/** Move one of his visits to another time. */
-export async function moveVisit(visitId: string, start: number, force = false): Promise<AdminOutcome> {
+/** «Изменить запись»: the time, the services and the length of one of his visits, in one step. */
+export async function changeVisit(visitId: string, c: VisitChange): Promise<AdminOutcome> {
   const { user, business, staff } = await requireStaff();
-  const out = await barberMove(business, staff.id, user.id, String(visitId), Number(start), force === true, user);
+  if (!isUuid(String(visitId))) return { ok: false, code: "not_found" };
+  if (c?.serviceIds !== undefined && !(Array.isArray(c.serviceIds) && c.serviceIds.every((id) => isUuid(String(id))))) return { ok: false, code: "invalid", field: "services" };
+  const out = await barberChange(business, staff.id, user.id, String(visitId), c, user);
   if (out.ok) refresh();
   return out;
 }

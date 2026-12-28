@@ -329,6 +329,9 @@ describe("Окно записи", () => {
   both("visit.edit.staff_time", "desk", (c) => cal.updateVisit(c.visit, { staffId: c.val, start: at(c.tomorrow, "12:00"), force: true }), (r) => r.ok, { without: ["journal.move"] });
   both("visit.edit.comment", "desk", (c) => cal.updateVisit(c.visit, { staffNote: "принести воск" }), (r) => r.ok);
   both("visit.edit.comment", "barber", (c) => bVisit.saveVisitNote(c.visit, "принести воск"), (r) => r === true);
+  both("visit.edit.duration", "desk", (c) => cal.updateVisit(c.visit, { durationMin: 90, force: true }), (r) => r.ok);
+  both("visit.edit.duration", "barber", (c) => bVisit.changeVisit(c.visit, { durationMin: 90, force: true }), (r) => r.ok);
+  both("visit.edit.services", "barber", async (c) => bVisit.changeVisit(c.visit, { serviceIds: [await otherService(c)], force: true }), (r) => r.ok);
   both("visit.edit.services", "desk", async (c) => cal.updateVisit(c.visit, { serviceIds: [await otherService(c)], force: true }), (r) => r.ok);
 
   it("visit.edit with «today only»: a visit of an earlier day is not changed, today's is", async () => {

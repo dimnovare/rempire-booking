@@ -11,8 +11,9 @@ import { can, maskPhone, seenClients, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { L10n } from "../catalog";
 import { query, type Querier } from "../db";
-import { isLocalDate } from "../tz";
-import { loadBarberDays } from "./day";
+import { addDays, isLocalDate, localParts } from "../tz";
+import { isVisitLength, lengthAfter } from "../visit-length";
+import { barberDaysFor, loadBarberDays, type BDay } from "./day";
 import { freeGaps, startsIn, type FreeStart } from "./gaps";
 
 export type Offer = { id: string; name: L10n; durationMin: number; priceCents: number; bufferMin: number };
@@ -30,7 +31,64 @@ export async function barberOffers(q: Querier, businessId: string, staffId: stri
   return rows.map((r) => ({ id: r.id, name: r.name, durationMin: r.duration_min, priceCents: r.price_cents, bufferMin: r.buffer_after_min }));
 }
 
-export type StartsAnswer = { ok: true; durationMin: number; starts: FreeStart[] } | { ok: false; code: "invalid" | "not_found" | "not_offered" };
+/** What else is in his column that day: another visit (with the client's name), or time off. */
+export type BusyPart = { from: number; to: number; name: string | null };
+export type StartsAnswer = { ok: true; durationMin: number; bufferMin: number; starts: FreeStart[]; busy: BusyPart[] } | { ok: false; code: "invalid" | "not_found" | "not_offered" };
+
+/**
+ * What to find a time for: services for a new visit, or a visit being moved
+ * with what it is being changed to at the same time (other services, a
+ * length set by hand). Left out, the visit's own stay.
+ */
+export type StartsFor = { serviceIds: string[]; durationMin?: number } | { visitId: string; serviceIds?: string[]; durationMin?: number };
+
+type Need = { durationMin: number; bufferMin: number; baseCents: number; skip: string | null };
+
+/** How long the visit is, the tidy-up after it, and its price without a special-time extra. */
+async function needOf(q: Querier, business: Business, staffId: string, what: StartsFor): Promise<Need | "invalid" | "not_found" | "not_offered"> {
+  if (what.durationMin !== undefined && !isVisitLength(what.durationMin)) return "invalid";
+  const ids = what.serviceIds ? [...new Set(what.serviceIds.map(String))] : null;
+  if (ids && (!ids.length || ids.length > 8)) return "invalid";
+  type Line = { id: string; durationMin: number; priceCents: number; bufferMin: number };
+  let booked: Line[] = [];
+  let now = 0;
+  if ("visitId" in what) {
+    const rows = await q<{ service_id: string; duration_min: number; price_cents: number; buffer_after_min: number; minutes: number }>(
+      `select l.service_id, l.duration_min, l.price_cents, sv.buffer_after_min,
+              round(extract(epoch from a.ends_at - a.starts_at) / 60)::int as minutes
+         from appointments a join appointment_services l on l.appointment_id = a.id join services sv on sv.id = l.service_id
+        where a.id = $1 and a.business_id = $2 and a.staff_id = $3 and a.status <> 'cancelled'`,
+      [what.visitId, business.id, staffId],
+    );
+    if (!rows.length) return "not_found";
+    booked = rows.map((r) => ({ id: r.service_id, durationMin: r.duration_min, priceCents: r.price_cents, bufferMin: r.buffer_after_min }));
+    now = rows[0].minutes;
+  }
+  let lines = booked;
+  if (ids) {
+    // a service the visit has already stays as it was booked; any other is at his own time and price
+    const offers = ids.every((id) => booked.some((b) => b.id === id)) ? [] : await barberOffers(q, business.id, staffId);
+    lines = [];
+    for (const id of ids) {
+      const l = booked.find((b) => b.id === id) ?? offers.find((o) => o.id === id);
+      if (!l) return "not_offered";
+      lines.push(l);
+    }
+  }
+  const sum = (a: Line[]) => a.reduce((n, l) => n + l.durationMin, 0);
+  return {
+    durationMin: what.durationMin ?? (booked.length ? lengthAfter(now, sum(booked), sum(lines)) : sum(lines)),
+    bufferMin: Math.max(0, ...lines.map((l) => l.bufferMin)),
+    baseCents: lines.reduce((n, l) => n + l.priceCents, 0),
+    skip: "visitId" in what ? what.visitId : null,
+  };
+}
+
+/** The free starts of one of his days for a visit that needs this much. */
+function startsOf(day: BDay, need: Need, now: number, stepMin: number): FreeStart[] {
+  const free = freeGaps({ ...day, visits: day.visits.filter((v) => v.id !== need.skip) }, { now, stepMin });
+  return startsIn(free, { durationMin: need.durationMin, bufferMin: need.bufferMin, baseCents: need.baseCents, stepMin });
+}
 
 /**
  * The free start times on one day in his column, for these services (a new
@@ -38,49 +96,41 @@ export type StartsAnswer = { ok: true; durationMin: number; starts: FreeStart[] 
  * in the way). Nothing before now. Each start has its special-time extra in
  * money: a window priced in percent takes that percent of the visit's price
  * (his prices for the services; for a move, the lines as the visit keeps
- * them), the amount the booking or the move will then write.
+ * them), the amount the booking or the move will then write. `busy`: what
+ * else stands in his column that day, for the screen that shows it; with
+ * `who` (a login) nothing of a day before its history limit.
  */
 export async function barberFreeStarts(
   q: Querier,
   business: Business,
   staffId: string,
   date: string,
-  what: { serviceIds: string[] } | { visitId: string },
+  what: StartsFor,
   now = Date.now(),
+  who?: Holder,
 ): Promise<StartsAnswer> {
   if (!isLocalDate(date)) return { ok: false, code: "invalid" };
-  let durationMin = 0;
-  let bufferMin = 0;
-  // the visit's price without a special-time extra
-  let baseCents = 0;
-  let skip: string | null = null;
-  if ("visitId" in what) {
-    const lines = await q<{ duration_min: number; price_cents: number; buffer_after_min: number }>(
-      `select l.duration_min, l.price_cents, sv.buffer_after_min
-         from appointments a join appointment_services l on l.appointment_id = a.id join services sv on sv.id = l.service_id
-        where a.id = $1 and a.business_id = $2 and a.staff_id = $3 and a.status <> 'cancelled'`,
-      [what.visitId, business.id, staffId],
-    );
-    if (!lines.length) return { ok: false, code: "not_found" };
-    durationMin = lines.reduce((n, l) => n + l.duration_min, 0);
-    bufferMin = Math.max(0, ...lines.map((l) => l.buffer_after_min));
-    baseCents = lines.reduce((n, l) => n + l.price_cents, 0);
-    skip = what.visitId;
-  } else {
-    const ids = [...new Set(what.serviceIds.map(String))];
-    if (!ids.length || ids.length > 8) return { ok: false, code: "invalid" };
-    const offers = await barberOffers(q, business.id, staffId);
-    for (const id of ids) {
-      const o = offers.find((x) => x.id === id);
-      if (!o) return { ok: false, code: "not_offered" };
-      durationMin += o.durationMin;
-      bufferMin = Math.max(bufferMin, o.bufferMin);
-      baseCents += o.priceCents;
-    }
-  }
-  const [day] = await loadBarberDays(q, business, staffId, date, 1);
-  const free = freeGaps({ ...day, visits: day.visits.filter((v) => v.id !== skip) }, { now, stepMin: business.settings.slot_step_min });
-  return { ok: true, durationMin, starts: startsIn(free, { durationMin, bufferMin, baseCents, stepMin: business.settings.slot_step_min }) };
+  const need = await needOf(q, business, staffId, what);
+  if (typeof need === "string") return { ok: false, code: need };
+  const days = await loadBarberDays(q, business, staffId, date, 1);
+  const [day] = who ? barberDaysFor(who, staffId, days, localParts(now, business.timezone).date) : days;
+  const busy: BusyPart[] = [
+    ...day.visits.filter((v) => v.id !== need.skip).map((v) => ({ from: v.start, to: v.blockedUntil, name: v.clientName })),
+    ...day.blocks.filter((b) => b.status !== "declined").map((b) => ({ from: b.from, to: b.to, name: null })),
+  ].sort((x, y) => x.from - y.from);
+  return { ok: true, durationMin: need.durationMin, bufferMin: need.bufferMin, starts: startsOf(day, need, now, business.settings.slot_step_min), busy };
+}
+
+/** The days of a month («YYYY-MM») with a free start for this visit: the days the month calendar offers. None in the past. */
+export async function barberFreeDays(q: Querier, business: Business, staffId: string, month: string, what: StartsFor, now = Date.now()): Promise<string[]> {
+  if (!/^\d{4}-\d{2}$/.test(month) || !isLocalDate(`${month}-01`)) return [];
+  const need = await needOf(q, business, staffId, what);
+  if (typeof need === "string") return [];
+  const today = localParts(now, business.timezone).date;
+  const dates = Array.from({ length: 31 }, (_, i) => addDays(`${month}-01`, i)).filter((d) => d.startsWith(month) && d >= today);
+  if (!dates.length) return [];
+  const days = await loadBarberDays(q, business, staffId, dates[0], dates.length);
+  return days.filter((d) => startsOf(d, need, now, business.settings.slot_step_min).length > 0).map((d) => d.date);
 }
 
 export type MyClient = { id: string; name: string; phone: string | null; visits: number; lastVisit: number | null };
@@ -140,6 +190,8 @@ export type NewVisitInput = {
   phone?: string;
   note?: string;
   sms?: boolean;
+  /** set by hand: how long the visit is, in minutes; left out, the services' own time */
+  durationMin?: number;
   key: string;
   /** yes, outside his hours / over his break (the second «yes») */
   force?: boolean;
@@ -163,7 +215,27 @@ export async function barberBook(business: Business, staffId: string, actor: str
       staffNote: String(v?.note ?? ""),
       smsReminder: v?.sms !== false,
       idempotencyKey: String(v?.key ?? ""),
+      durationMin: v?.durationMin === undefined ? undefined : Number(v.durationMin),
       force: v?.force === true,
+    },
+    actor,
+    { onlyStaffId: staffId, who },
+  );
+}
+
+/** What a barber changes in one of his visits («Изменить запись»): its time, its services, how long it is. */
+export type VisitChange = { start?: number; serviceIds?: string[]; durationMin?: number; force?: boolean };
+
+/** Change one of his visits, in one step; never to another barber. */
+export async function barberChange(business: Business, staffId: string, actor: string, visitId: string, c: VisitChange, who?: Holder): Promise<AdminOutcome> {
+  return adminUpdateVisit(
+    business,
+    String(visitId),
+    {
+      ...(c?.start === undefined ? {} : { start: Number(c.start) }),
+      ...(c?.serviceIds === undefined ? {} : { serviceIds: Array.isArray(c.serviceIds) ? c.serviceIds.map(String) : [] }),
+      ...(c?.durationMin === undefined ? {} : { durationMin: Number(c.durationMin) }),
+      force: c?.force === true,
     },
     actor,
     { onlyStaffId: staffId, who },
@@ -172,7 +244,7 @@ export async function barberBook(business: Business, staffId: string, actor: str
 
 /** Move one of his visits to another time; never to another barber. */
 export async function barberMove(business: Business, staffId: string, actor: string, visitId: string, start: number, force = false, who?: Holder): Promise<AdminOutcome> {
-  return adminUpdateVisit(business, String(visitId), { start: Number(start), force: force === true }, actor, { onlyStaffId: staffId, who });
+  return barberChange(business, staffId, actor, visitId, { start: Number(start), force }, who);
 }
 
 /** The shortest reason that says something («заболел» and up). */

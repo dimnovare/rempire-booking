@@ -10,8 +10,8 @@ import { A, asBarber, B, demoId, expect, expectNoSideScroll, hydrated, phoneOf, 
  * cash and card greyed until Renat answers about payment.
  *
  * Each phone books its own walk-in far ahead, on a day no other test goes
- * to, and cancels it again; the barber's right to change services is
- * switched on for the test and off again.
+ * to, and cancels it again; the barber's right to change services (his
+ * since 28.12.2026) is switched off for a moment and on again.
  */
 const shot = async (page: Page, name: string) => {
   const file = `${test.info().project.name}-vs-${name}.png`;
@@ -57,8 +57,8 @@ test.describe("the visit sheet", () => {
     await expect(s.getByRole("button", { name: "Готово" })).toHaveCount(0);
     // no payment: Renat wants it only for the barbers who ask for it (16.12.2026)
     await expect(s.getByRole("button", { name: "Наличные" })).toHaveCount(0);
-    // a barber starts without «Изменять состав услуг»
-    await expect(s.getByRole("button", { name: B.vs.add })).toHaveCount(0);
+    // a barber changes the services of his own visits (Renat, 28.12.2026)
+    await expect(s.getByRole("button", { name: B.vs.add })).toBeVisible();
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
 
@@ -70,6 +70,13 @@ test.describe("the visit sheet", () => {
 
     const owner = await phoneOf(browser, info, "owner");
     try {
+      // without the right there is no «+»
+      await setRight(owner, barber.email, "visit.edit.services", false);
+      await page.reload();
+      await hydrated(page);
+      s = await openIn(page, who);
+      await expect(s.getByRole("group", { name: B.vs.status })).toBeVisible();
+      await expect(s.getByRole("button", { name: B.vs.add })).toHaveCount(0);
       await setRight(owner, barber.email, "visit.edit.services", true);
       await page.reload();
       await hydrated(page);
@@ -99,7 +106,7 @@ test.describe("the visit sheet", () => {
       await expect(s.locator(".vs-line")).toHaveCount(1);
       await expect(s.locator(".vs-total b")).toHaveText(total);
     } finally {
-      await setRight(owner, barber.email, "visit.edit.services", false);
+      await setRight(owner, barber.email, "visit.edit.services", true);
       await owner.context().close();
     }
 

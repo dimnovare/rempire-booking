@@ -1,0 +1,326 @@
+import type { Locator, Page } from "@playwright/test";
+import { EDIT_WORDS } from "../src/app/admin/(app)/edit-words";
+import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, sheet, smallTargets, tallinnDate, test, toast, workdayFrom } from "./helpers";
+
+/**
+ * «Изменить запись» (Renat, 28.12.2026: as in Altegio): the length, the
+ * services and the time of a visit in one window on a phone, by its bottom
+ * edge and by dragging on a computer, each with «Вернуть» afterwards.
+ *
+ * Every test books its own visits far ahead, on days no other test goes to,
+ * and cancels them again.
+ */
+const E = EDIT_WORDS.ru;
+const plus = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const words = (date: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${date}T12:00:00Z`));
+
+test.describe("the barber's phone", () => {
+  test.use(asBarber);
+  const card = (page: Page, who: string) => page.locator(".bx-cal .cal-v", { hasText: who });
+  const times = (page: Page, who: string) => card(page, who).locator(".t span").first();
+
+  /** A walk-in of his first service at that free time. */
+  async function book(page: Page, date: string, who: string, time: string) {
+    await page.goto(`/b?d=${date}`);
+    await hydrated(page);
+    await page.getByRole("button", { name: B.book.new }).click();
+    const s = page.getByRole("dialog", { name: B.book.new });
+    await s.getByRole("group", { name: B.book.services }).getByRole("button").first().click();
+    await s.getByRole("group", { name: B.book.time }).getByRole("button", { name: new RegExp(`^${time}`) }).click();
+    await s.getByLabel(B.book.name, { exact: true }).fill(who);
+    await s.getByRole("button", { name: B.book.book, exact: true }).click();
+    await expect(toast(page)).toContainText(B.book.booked("").trim());
+    await expect(card(page, who)).toBeVisible();
+  }
+  async function edit(page: Page, who: string) {
+    await card(page, who).click();
+    await page.getByRole("dialog", { name: who, exact: true }).getByRole("button", { name: B.vs.edit, exact: true }).click();
+    const s = sheet(page);
+    await expect(s.getByRole("heading", { name: E.title })).toBeVisible();
+    return s;
+  }
+  async function cancel(page: Page, who: string) {
+    await card(page, who).click();
+    await sheet(page).getByRole("button", { name: B.book.cancel }).click();
+    const c = page.getByRole("dialog", { name: B.book.cancelTitle });
+    await c.getByRole("group", { name: B.book.reason }).getByRole("button", { name: B.book.reasons[0] }).click();
+    await c.getByRole("button", { name: B.book.cancelGo }).click();
+    await expect(card(page, who)).toHaveCount(0);
+  }
+  const undo = (page: Page) => toast(page).getByRole("button", { name: E.undo }).click();
+
+  test("longer up to the next client, to the minute on the wheel, other services, and «Вернуть»", async ({ page, barber }, info) => {
+    const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 100 : 90));
+    const [a, b] = [`Edit ${info.project.name} A`, `Edit ${info.project.name} B`];
+    await book(page, date, a, "10:00");
+    await book(page, date, b, "11:30");
+    const was = await times(page, a).innerText();
+    expect(was).toBe("10:00–11:00");
+
+    let s = await edit(page, a);
+    const save = s.getByRole("button", { name: E.save, exact: true });
+    await expect(save).toBeDisabled();
+    await expect(s.getByText(E.room("30 мин"))).toBeVisible();
+    const more = s.getByRole("button", { name: E.longer });
+    await more.click();
+    await more.click();
+    // the next client is there: no further, and it says who stops it
+    await expect(s.locator(".ev-range b")).toHaveText("10:00–11:30");
+    await expect(more).toBeDisabled();
+    await expect(s.getByText(E.full("11:30"))).toBeVisible();
+    await expectNoSideScroll(page);
+    expect(await smallTargets(page)).toEqual([]);
+
+    // the wheel: five minutes more does not fit and cannot be saved, ten less does
+    await s.getByRole("button", { name: E.exact("1 ч 30 мин") }).click();
+    const wheel = s.getByRole("listbox", { name: E.minutes });
+    await wheel.press("ArrowDown");
+    await expect(s.getByText(E.over("11:30"))).toBeVisible();
+    await expect(save).toBeDisabled();
+    await wheel.press("ArrowUp");
+    await wheel.press("ArrowUp");
+    await wheel.press("ArrowUp");
+    await expect(s.locator(".ev-range b")).toHaveText("10:00–11:20");
+    await save.click();
+    await expect(toast(page)).toContainText(E.saved(a, "11:20"));
+    await expect(card(page, a)).toHaveClass(/is-fresh/);
+    await expect(times(page, a)).toHaveText("10:00–11:20");
+    await undo(page);
+    await expect(toast(page)).toHaveText(E.undone);
+    await expect(times(page, a)).toHaveText(was);
+
+    // another service instead of the first: the sum and the length are its own
+    s = await edit(page, a);
+    const total = await s.locator(".ev-foot .ev-sum b").innerText();
+    await s.getByRole("button", { name: E.add }).click();
+    await s.locator(".ev-offer:not(.is-on)").first().click();
+    await s.getByRole("button", { name: E.done }).click();
+    await expect(s.locator(".ev-line")).toHaveCount(2);
+    await s.getByRole("button", { name: new RegExp(`^${E.drop("")}`) }).first().click();
+    await expect(s.locator(".ev-line")).toHaveCount(1);
+    await expect(s.locator(".ev-foot .ev-sum b")).not.toHaveText(total);
+    await s.getByRole("button", { name: E.save, exact: true }).click();
+    await expect(toast(page)).toContainText(E.undo);
+    await expect(times(page, a)).not.toHaveText(was);
+    await undo(page);
+    await expect(toast(page)).toHaveText(E.undone);
+    await expect(times(page, a)).toHaveText(was);
+    await expect(card(page, a)).toContainText(total);
+
+    // to a day of the next week, by the month; the toast is still there after the week has changed
+    const next = workdayFrom(barber.slug, plus(date, 7));
+    s = await edit(page, a);
+    await s.getByRole("button", { name: E.move }).click();
+    if (next.slice(0, 7) !== date.slice(0, 7)) await s.getByRole("button", { name: E.nextMonth }).click();
+    await s.getByRole("button", { name: words(next), exact: true }).click();
+    await s.getByRole("group", { name: /^Свободное время/ }).getByRole("button").first().click();
+    await expect(s.getByRole("heading", { name: E.title })).toBeVisible();
+    await s.getByRole("button", { name: E.save, exact: true }).click();
+    await page.waitForURL((u) => u.searchParams.get("d") === next);
+    await expect(toast(page)).toContainText(E.moved(""));
+    await expect(card(page, a)).toBeVisible();
+    await undo(page);
+    await page.waitForURL((u) => u.searchParams.get("d") === date);
+    await expect(times(page, a)).toHaveText(was);
+
+    // closed without saving, nothing is written
+    s = await edit(page, a);
+    await s.getByRole("button", { name: E.longer }).click();
+    await s.getByRole("button", { name: E.closeNoSave }).click();
+    await page.getByRole("dialog", { name: a, exact: true }).getByRole("button", { name: B.close }).click();
+    await expect(times(page, a)).toHaveText(was);
+    await cancel(page, a);
+    await cancel(page, b);
+  });
+
+  test("a new visit can be longer than its services", async ({ page, barber }, info) => {
+    const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 116 : 108));
+    const who = `Long ${info.project.name}`;
+    await page.goto(`/b?d=${date}`);
+    await hydrated(page);
+    await page.getByRole("button", { name: B.book.new }).click();
+    const s = page.getByRole("dialog", { name: B.book.new });
+    await s.getByRole("group", { name: B.book.services }).getByRole("button").first().click();
+    await s.getByRole("group", { name: B.book.time }).getByRole("button", { name: /^10:00/ }).click();
+    await s.getByRole("button", { name: E.longer }).click();
+    await s.getByRole("button", { name: E.longer }).click();
+    // the time tapped stays
+    await expect(s.locator(".adm-bar")).toContainText("10:00–11:30");
+    await s.getByLabel(B.book.name, { exact: true }).fill(who);
+    await s.getByRole("button", { name: B.book.book, exact: true }).click();
+    await expect(times(page, who)).toHaveText("10:00–11:30");
+    await cancel(page, who);
+  });
+});
+
+test.describe("Renat's", () => {
+  test.use(asOwner);
+  const SLUG = "slava";
+  const cal = (page: Page) => page.locator(".cal:visible");
+  const said = (page: Page) => cal(page).locator(".adm-toast");
+  const column = (page: Page, date: string) => cal(page).locator(`[data-col="${demoId("staff", SLUG)}:${date}"]`);
+  const spanOf = (c: Locator, times: string, who: string) => expect(c).toHaveAccessibleName(new RegExp(`^${times}, ${who}`));
+
+  /** Where a time of the day is on the screen, in that column. */
+  async function yOf(page: Page, col: Locator, minute: number): Promise<number> {
+    const [from, to] = await cal(page)
+      .locator(".cal-grid")
+      .evaluate((el) => [Number((el as HTMLElement).dataset.from), Number((el as HTMLElement).dataset.to)]);
+    const box = (await col.boundingBox())!;
+    return box.y + ((minute - from) * box.height) / (to - from);
+  }
+  async function open(page: Page, date: string): Promise<Locator> {
+    await page.goto(`/admin?d=${date}`);
+    await hydrated(page);
+    const col = column(page, date);
+    await col.scrollIntoViewIfNeeded();
+    await expect(col.locator(".cal-v")).toHaveCount(0);
+    return col;
+  }
+  async function book(page: Page, col: Locator, minute: number, who: string, wide: boolean): Promise<Locator> {
+    const box = (await col.boundingBox())!;
+    await col.click({ position: { x: Math.min(40, box.width / 2), y: (await yOf(page, col, minute)) - box.y + 3 } });
+    const form = page.getByRole("dialog", { name: A.visit.new });
+    await form.getByLabel(wide ? A.newVisit.clientName : A.visit.name, { exact: true }).fill(who);
+    await form.getByRole("group", { name: A.visit.services }).getByRole("button").first().click();
+    await form.getByRole("button", { name: wide ? A.newVisit.create : A.visit.book, exact: true }).click();
+    await expect(form).toHaveCount(0);
+    return col.locator(".cal-v", { hasText: who });
+  }
+  async function cancel(page: Page, c: Locator) {
+    await c.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: A.visit.cancelVisit }).click();
+    await dialog.getByRole("button", { name: A.visit.cancelYes }).click();
+    await expect(c).toHaveCount(0);
+  }
+  const undo = async (page: Page) => {
+    await said(page).getByRole("button", { name: E.undo }).click();
+    await expect(said(page)).toHaveText(E.undone);
+  };
+
+  test("phone: «Изменить» makes it longer, «Вернуть» takes it back", async ({ page }, info) => {
+    const date = workdayFrom(SLUG, tallinnDate(info.project.name === "iphone" ? 126 : 122));
+    const col = await open(page, date);
+    const who = `Owner ${info.project.name}`;
+    const c = await book(page, col, 12 * 60, who, false);
+    await spanOf(c, "12:00–13:00", who);
+    await c.click();
+    await page.getByRole("dialog", { name: who }).getByRole("button", { name: A.vs.edit, exact: true }).click();
+    const s = page.getByRole("dialog", { name: E.title });
+    await s.getByRole("button", { name: E.shorter }).click();
+    await expectNoSideScroll(page);
+    await s.getByRole("button", { name: E.save, exact: true }).click();
+    await expect(said(page)).toContainText(E.saved(who, "12:45"));
+    await spanOf(c, "12:00–12:45", who);
+    await undo(page);
+    await spanOf(c, "12:00–13:00", who);
+    await cancel(page, c);
+  });
+
+  test.describe("computer", () => {
+    // a mouse, not a finger
+    test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
+    test("the bottom edge, the arrow keys, a drag that stops at the neighbours, and the window's − and +", async ({ page }, info) => {
+      test.skip(info.project.name !== "android", "one wide run is enough");
+      const date = workdayFrom(SLUG, tallinnDate(130));
+      const col = await open(page, date);
+      const [a, b] = ["Pull A", "Pull B"];
+      const one = await book(page, col, 11 * 60, a, true);
+      const two = await book(page, col, 14 * 60, b, true);
+      await spanOf(one, "11:00–12:00", a);
+      await spanOf(two, "14:00–15:00", b);
+      const grip = col.getByRole("button", { name: new RegExp(`^${E.length}: ${a}`) });
+      const mid = (await one.boundingBox())!.x + 60;
+      const hold = async () => {
+        const g = (await grip.boundingBox())!;
+        await page.mouse.move(mid, g.y + g.height / 2);
+        await page.mouse.down();
+      };
+
+      // half an hour longer
+      await hold();
+      await page.mouse.move(mid, await yOf(page, col, 12 * 60 + 30), { steps: 5 });
+      await expect(grip.locator(".cal-tip")).toHaveText(E.till("1 ч 30 мин", "12:30"));
+      await page.mouse.up();
+      await expect(said(page)).toContainText(E.stretched(a, "1 ч 30 мин", "12:30"));
+      await spanOf(one, "11:00–12:30", a);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await undo(page);
+      await spanOf(one, "11:00–12:00", a);
+
+      // far down: no further than the next visit
+      await hold();
+      await page.mouse.move(mid, await yOf(page, col, 16 * 60), { steps: 5 });
+      await expect(grip.locator(".cal-tip")).toHaveText(E.nextAt("14:00"));
+      await page.mouse.up();
+      await expect(said(page)).toContainText(E.stretched(a, "3 ч", "14:00"));
+      await undo(page);
+      await spanOf(one, "11:00–12:00", a);
+
+      // past his hours, below the grid: asked first; «Отмена» leaves it as it was
+      await page.mouse.move(mid, (await two.boundingBox())!.y + 25);
+      const last = col.getByRole("button", { name: new RegExp(`^${E.length}: ${b}`) });
+      const day = await cal(page).locator(".cal-grid").evaluate((el) => Number((el as HTMLElement).dataset.to));
+      for (const yes of [false, true]) {
+        await last.scrollIntoViewIfNeeded();
+        const g = (await last.boundingBox())!;
+        await page.mouse.move(mid, g.y + g.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(mid, await yOf(page, col, day + 30), { steps: 6 });
+        await expect(last.locator(".cal-tip")).toContainText(hhmm(day + 30));
+        await page.mouse.up();
+        const ask = page.getByRole("alertdialog", { name: E.length });
+        await expect(ask).toBeVisible();
+        await ask.locator(".adm-bar-row button").nth(yes ? 1 : 0).click();
+        await expect(ask).toHaveCount(0);
+        if (!yes) await spanOf(two, "14:00–15:00", b);
+      }
+      await spanOf(two, `14:00–${hhmm(day + 30)}`, b);
+      await undo(page);
+      await spanOf(two, "14:00–15:00", b);
+
+      // Escape while it is held: nothing is written
+      await hold();
+      await page.mouse.move(mid, await yOf(page, col, 13 * 60), { steps: 5 });
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await spanOf(one, "11:00–12:00", a);
+
+      // the keyboard
+      await grip.focus();
+      await grip.press("ArrowDown");
+      await grip.press("Enter");
+      await expect(said(page)).toContainText(E.stretched(a, "1 ч 15 мин", "12:15"));
+      await undo(page);
+      await spanOf(one, "11:00–12:00", a);
+
+      // dragged onto the other visit it lands right after it
+      const top = (await one.boundingBox())!.y;
+      await page.mouse.move(mid, top + 25);
+      await page.mouse.down();
+      await page.mouse.move(mid, (await yOf(page, col, 14 * 60 + 25)) + 25, { steps: 8 });
+      await page.mouse.up();
+      await expect(said(page)).toContainText(E.carried(a, "15:00"));
+      await spanOf(one, "15:00–16:00", a);
+      await undo(page);
+      await spanOf(one, "11:00–12:00", a);
+
+      // the window: − and + without «Изменить», and what is after it
+      await one.click();
+      const w = page.getByRole("dialog", { name: a }).getByRole("region", { name: A.win.cols.visit });
+      await expect(w.getByText(E.endsRoom("12:00", "2 ч"))).toBeVisible();
+      await w.getByRole("button", { name: E.longer }).click();
+      await expect(w.locator(".vw-when small")).toHaveText(/^11:00–12:15 · /);
+      await page.getByRole("dialog", { name: a }).getByRole("button", { name: A.visit.saveChanges, exact: true }).click();
+      await expect(said(page)).toContainText(A.saved);
+      await spanOf(one, "11:00–12:15", a);
+      await undo(page);
+      await spanOf(one, "11:00–12:00", a);
+      await cancel(page, one);
+      await cancel(page, two);
+    });
+  });
+});

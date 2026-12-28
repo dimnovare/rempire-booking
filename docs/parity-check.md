@@ -52,7 +52,8 @@ both phones on the production build (278), CI on 4e71ea5.
   Isolta import report says when our next number will not look like
   Isolta's (`tests/isolta-import.test.ts`).
 - A new receiver's payment term starts at 14 days, Isolta's default (was 7).
-- Docs: «drag to lengthen» left the test plan (left out on purpose); the
+- Docs: «drag to lengthen» left the test plan (left out on purpose; built
+  28.12.2026 after all, `docs/reference-looks.md`); the
   privacy policy is linked at the booking tick (`docs/client-flow.md`).
 
 **Asked on round 15, Dim's answers (24.11)**

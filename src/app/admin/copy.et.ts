@@ -140,7 +140,6 @@ export const et: typeof ru = {
     visits: (n: number) => `${n} ${pl(n, "broneering", "broneeringut")}`,
     // «перенести» is «muuda aega», as in the letter the client gets («Aeg on muudetud», src/lib/letters.ts)
     moving: (who: string) => `Aja muutmine: ${who}. Vajutage uuele ajale.`,
-    moved: "Aeg muudetud",
     booked: "Broneeritud",
     cancelled: "Broneering tühistatud",
     blocked: "Aeg on blokeeritud",
@@ -302,6 +301,7 @@ export const et: typeof ru = {
     special: "Eriaeg",
     total: "Kokku",
     move: "Muuda aega",
+    edit: "Muuda",
     cancelVisit: "Tühista broneering",
     cancelSure: "Kas tühistada see broneering?",
     cancelYes: "Jah, tühista",
@@ -320,7 +320,7 @@ export const et: typeof ru = {
     removed: "Teenus eemaldatud",
     anyway: "Lisa ikkagi",
     error: "Ei õnnestunud. Proovige uuesti.",
-    h: "h",
+    h: "t",
     min: "min",
   },
 

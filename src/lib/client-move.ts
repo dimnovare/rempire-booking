@@ -4,7 +4,7 @@
  * (Dim, 19.11.2026; docs/client-flow.md).
  *
  * The token is the only proof needed, as for a cancel (src/lib/visits.ts).
- * The barber and the services stay as booked; only the time changes, and
+ * The barber, the services and the length stay as booked; only the time changes, and
  * only to a time the booking page would offer him now, with the visit's own
  * old time out of the way. The move itself is the staff's own
  * (adminUpdateVisit): it locks the barber, checks the place again, re-prices
@@ -36,6 +36,9 @@ export type MoveOutcome =
 /** What the visit costs without special time, as booked: a percent window is priced from this, as the move itself does. */
 const baseOf = (v: { services: { priceCents: number }[] }) => v.services.reduce((n, s) => n + s.priceCents, 0);
 
+/** How long the visit is: the salon may have set it by hand, and the move keeps it (src/lib/visit-length.ts). */
+const lengthOf = (v: { startsAt: string; endsAt: string }) => Math.round((Date.parse(v.endsAt) - Date.parse(v.startsAt)) / 60_000);
+
 /**
  * The free times this visit could move to: its barber, its services, itself
  * out of the way; `days` days from `from` (today when none), a page of the
@@ -54,6 +57,7 @@ export async function moveSlots(business: Business, token: string, days: number,
     now,
     ignoreAppointmentId: v.id,
     basePriceCents: baseOf(v),
+    durationMin: lengthOf(v),
   };
   const r = await loadAvailability(query, ask);
   return { offered: r.quotes.length > 0, days: r.days, lastDay: r.lastDay };
@@ -83,6 +87,7 @@ export async function moveByClient(business: Business, token: string, input: { s
     now,
     ignoreAppointmentId: v.id,
     basePriceCents: baseOf(v),
+    durationMin: lengthOf(v),
   };
   const { days } = await loadAvailability(query, ask);
   const slot = days[0]?.slots.find((s) => s.start === start && s.staffIds.includes(v.staffId));

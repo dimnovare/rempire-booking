@@ -196,9 +196,10 @@ On a computer (Chrome, Safari, Edge, Firefox) and on Renat's phone.
 - [ ] **Login**: password, e-mail code, Google; wrong password; log out;
       log out another device.
 - [ ] **Журнал**: day and week; every barber's column; new visit (known
-      client, new client); drag to move (a visit's length follows its
-      services: Altegio's drag to lengthen is left out,
-      `docs/reference-looks.md`); edit services;
+      client, new client); drag to move (it stops at the neighbours);
+      pull the bottom edge to make it longer or shorter; «Изменить»: length,
+      services, day and time in one window; «Вернуть» after each; edit
+      services;
       statuses «Пришёл», «Ожидание», «Подтвердил», «Не пришёл» (the
       no-show letter); cancel; blocks; special time; the month in the
       sidebar; selling a product from the visit.

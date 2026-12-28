@@ -33,7 +33,7 @@ test.describe("his day", () => {
     const same = page.locator(".bx-cal .cal-v").filter({ has: page.locator(".t span", { hasText: times }) });
     await visit.click();
     const s = sheet(page);
-    await expect(s.locator(".vs-time")).toHaveText(new RegExp(`^${times} · `));
+    await expect(s.locator(".vs-time")).toHaveText(times);
     const chips = s.getByRole("group", { name: B.vs.status });
     await expect(chips.getByRole("button")).toHaveText([B.vs.chips.booked, B.vs.chips.arrived, B.vs.chips.no_show, B.vs.chips.confirmed]);
     await expect(s.getByRole("button", { name: "Готово" })).toHaveCount(0);
@@ -130,7 +130,8 @@ test.describe("his day", () => {
     await hydrated(page);
     await page.locator(".bx-cal .cal-v").first().click();
     const s = sheet(page);
-    await expect(s.locator(".vs-time")).toHaveText(/^\d\d:\d\d–\d\d:\d\d · /);
+    await expect(s.locator(".vs-time")).toHaveText(/^\d\d:\d\d–\d\d:\d\d$/);
+    await expect(s.getByRole("button", { name: B.vs.edit, exact: true })).toBeVisible();
     await expect(s.locator(".vs-total b")).toContainText("€");
     await expect(s.getByRole("group", { name: B.vs.status }).getByRole("button")).toHaveText([B.vs.chips.booked, B.vs.chips.arrived, B.vs.chips.no_show, B.vs.chips.confirmed]);
     await expect(s.getByRole("button", { name: B.book.move })).toBeVisible();

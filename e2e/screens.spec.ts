@@ -1,7 +1,10 @@
 import path from "node:path";
 import type { Page } from "@playwright/test";
+import { EDIT_WORDS } from "../src/app/admin/(app)/edit-words";
 import { authFile, OUT } from "./env";
 import { B, expect, expectNoSideScroll, hydrated, L, nextWorkday, sheet, smallTargets, test } from "./helpers";
+
+const E = EDIT_WORDS.ru;
 
 /**
  * Every screen and sheet of the barber app on the narrowest phones (320 px
@@ -50,7 +53,11 @@ for (const width of [320, 360]) {
       await sheet(page).getByRole("button", { name: B.book.move }).click();
       await expect(sheet(page).getByRole("group", { name: B.book.time })).toBeVisible();
       await check(page, "move");
-      await sheet(page).getByRole("button", { name: B.close }).click();
+      // «Изменить запись»: the move is its second screen (28.12.2026)
+      await sheet(page).getByRole("button", { name: E.back, exact: true }).click();
+      await expect(sheet(page).getByRole("heading", { name: E.title })).toBeVisible();
+      await check(page, "edit");
+      await sheet(page).getByRole("button", { name: E.closeNoSave }).click();
       await sheet(page).getByRole("button", { name: B.book.cancel }).click();
       await check(page, "cancel");
       await sheet(page).getByRole("button", { name: B.close }).click();

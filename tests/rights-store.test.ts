@@ -129,8 +129,8 @@ describe("a login that is not an owner hands out only what it holds", () => {
 
   it("what it holds, it gives; what it lacks, it cannot", async () => {
     const m = await manager();
-    // the barber gets the services of the visit: the front desk has that right
-    expect(await save(m, val, { on: ["visit.edit.services"] })).toMatchObject({ ok: true, changed: true });
+    // the barber gets the changing of clients' cards: the front desk has that right
+    expect(await save(m, val, { on: ["clients.edit"] })).toMatchObject({ ok: true, changed: true });
     // the export is the owner's: not the front desk's to give
     expect(await save(m, val, { on: ["clients.export"] })).toEqual({ ok: false, code: "beyond", keys: ["clients.export"] });
     // the group's switch the front desk has; the salon's own settings inside it, it has not

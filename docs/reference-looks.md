@@ -600,6 +600,17 @@ gets it → send.
      and the like (ours: who is shown); unpaid and paid leave and «missed
      shift»; templates of one's own that are kept; two months in a row;
      special time on the grid. «Выгрузить в PDF» is «Печать».
+   - **A visit's length, by hand** (28.12.2026, Slava's report; Renat: yes).
+     In Altegio a barber pulls the bottom edge on a computer, and on a phone
+     picks «Длительность» on a wheel in «Изменение записи». Ours has both,
+     in one window for the length, the services and the time
+     (`edit-visit.tsx`, on phones, «Изменить» in the visit), and − and + by
+     15 minutes beside the wheel. Ours, not theirs: «+» and the pull stop at
+     the next client and say so; a dragged visit lands beside the one it
+     would cover; the strip of the day; «Вернуть» for 8 seconds after every
+     change. The price is never touched by the length. A length set by hand
+     stays through a move, on the client's own link too
+     (`src/lib/visit-length.ts`).
 5. **Functionality** Altegio has and we do not (loyalty, stock, cash
    accounts, reports) is a list for Dim to choose from, not part of the
    look.

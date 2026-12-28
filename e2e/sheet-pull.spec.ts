@@ -27,13 +27,19 @@ async function finger(page: Page, info: TestInfo, on: Locator, dy: number, ms = 
     await cdp.detach();
     return;
   }
-  const at = (to: number) => ({ pointerType: "touch", pointerId: 5, isPrimary: true, clientX: x, clientY: to, bubbles: true });
-  await on.dispatchEvent("pointerdown", at(y));
-  for (let i = 1; i <= steps; i++) {
-    await page.waitForTimeout(ms / steps);
-    await on.dispatchEvent("pointermove", at(y + (dy * i) / steps));
-  }
-  await on.dispatchEvent("pointerup", at(y + dy));
+  // all of it inside the page: a step per round trip would make a quick flick slow on a busy machine
+  await on.evaluate(
+    async (el, f) => {
+      const send = (type: string, to: number) => el.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId: 5, isPrimary: true, clientX: f.x, clientY: to, bubbles: true }));
+      send("pointerdown", f.y);
+      for (let i = 1; i <= f.steps; i++) {
+        await new Promise((r) => setTimeout(r, f.ms / f.steps));
+        send("pointermove", f.y + (f.dy * i) / f.steps);
+      }
+      send("pointerup", f.y + f.dy);
+    },
+    { x, y, dy, ms, steps },
+  );
 }
 
 /** A picture for Dim, in e2e/.out/screens. */

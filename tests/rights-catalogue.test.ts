@@ -103,16 +103,16 @@ describe("the catalogue is the list", () => {
     });
   });
 
-  it("the built ones are the 71 our system has a function for", () => {
+  it("the built ones are the 72 our system has a function for", () => {
     const built = (g: GroupKey) => rightsOf(g).filter((r) => r.built).length;
     // settings: «Доступ к настройкам локации» since «Бренд», «Контакты», «Галерея» (20.11.2026)
     // notify: «SMS-» and «Email-уведомления» since «Уведомления» (20.11.2026), «Типы уведомлений» its door (round 13)
     // services: «Категория услуги» its own since round 13
     // reports: «Записи» (3), «Отзывы» (2), «Основные показатели» and «Визиты» with its phones (3), «Сообщения» with its phones (2)
     // finance: ours, «Счета и компании», the door of «Счета» (round 20); the list's 38 stay locked
-    expect(Object.fromEntries(GROUP_KEYS.map((g) => [g, built(g)]))).toEqual({ journal: 6, visit: 15, finance: 1, goods: 0, staff: 4, services: 8, notify: 3, settings: 7, clients: 16, reports: 10, loyalty: 0, licence: 0, online: 0, single: 1 });
+    expect(Object.fromEntries(GROUP_KEYS.map((g) => [g, built(g)]))).toEqual({ journal: 6, visit: 16, finance: 1, goods: 0, staff: 4, services: 8, notify: 3, settings: 7, clients: 16, reports: 10, loyalty: 0, licence: 0, online: 0, single: 1 });
     expect(listed("finance").filter((r) => r.built)).toEqual([]);
-    expect(RIGHTS.filter((r) => r.built).length).toBe(71);
+    expect(RIGHTS.filter((r) => r.built).length).toBe(72);
     // a group's switch does something exactly where a right inside it works; but «Онлайн-запись», whose own switch
     // is the list's right on the online-booking settings, the door of «Настройки → Онлайн-запись» (round 15)
     for (const g of GROUP_KEYS) expect(GROUPS[g].built, g).toBe(built(g) > 0 || g === "online");
