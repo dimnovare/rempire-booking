@@ -16,10 +16,10 @@
 .vs-title:has(> .jr-new) h2 { flex: 0 1 auto; }
 .vs-title > .jr-new { margin: 0 auto 0 -6px; }
 
-/* from 900px the tile's name line is 11px tall (+2px above): the chip is drawn a little taller than its line
-   but takes no more room, so a tagged tile keeps every other tile's height and a 30-minute visit clips nothing */
+/* from 900px the tile's name line is 11px tall (+2px above): the chip is drawn as tall as its line,
+   with a pixel of the tile under it, so a tagged tile keeps every other tile's height and a 30-minute visit clips nothing */
 @media (min-width: 900px) {
-  .cal-v .jr-nm .jr-new { height: 13px; margin: 1px 4px -1px 0; padding: 0 4px; border-radius: 3px; font-size: 9px; line-height: 13px; }
+  .cal-v .jr-nm .jr-new { height: 12px; margin: 0 4px -1px 0; padding: 0 4px; border-radius: 3px; font-size: 9px; line-height: 12px; }
 }
 /* a phone's week: seven 44px columns leave the name a letter or two beside the chip; the day view and the
    visit sheet say it */

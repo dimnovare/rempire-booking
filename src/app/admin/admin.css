@@ -731,12 +731,14 @@ button.cal-head:hover b { color: var(--accent); }
 
   /* a visit's card: 6px in, a 15px strip with the time and the status mark, then the name, the phone, the services */
   .cal-v { left: 6px; right: 6px; height: max(14px, calc(var(--ppm) * var(--m) * 1px - 1px)); gap: 0; padding: 0; font: 700 10px/11px var(--body); }
-  /* a line that does not fit is cut off at the card's foot, never squeezed */
+  /* never squeezed; a line that has no whole place is left out (its height is 0), so no tops of letters stand at the
+     card's foot. The strip and the name take 28px, the services 12, the phone 11: at 45 minutes it is the services that
+     stay, and the phone is on the card under the mouse */
   .cal-v > * { flex: none; }
   .cal-v .t { height: 15px; justify-content: space-between; padding: 0 4px; font: 400 9px/11px var(--body); font-variant-numeric: normal; }
   .cal-v b { padding: 2px 4px 0; font: 700 10px/11px var(--body); }
-  .cal-v .p { display: block; padding: 0 4px; color: var(--n); font: 700 10px/11px var(--body); }
-  .cal-v .s { margin-top: 1px; padding: 0 4px; font: 700 9px/11px var(--body); }
+  .cal-v .p { display: block; max-height: clamp(0px, calc((var(--ppm) * var(--m) - 51.5) * 99px), 11px); padding: 0 4px; color: var(--n); font: 700 10px/11px var(--body); }
+  .cal-v .s { max-height: clamp(0px, calc((var(--ppm) * var(--m) - 40.5) * 99px), 11px); margin-top: 1px; padding: 0 4px; font: 700 9px/11px var(--body); }
   .cal-v .dot { display: none; }
   .cal-v .mk { display: block; flex: none; }
   .cal-ghost { left: 6px; right: 6px; }

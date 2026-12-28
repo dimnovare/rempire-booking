@@ -362,6 +362,38 @@ export async function cutTexts(page: Page): Promise<string[]> {
 }
 
 /**
+ * A line of words of which only a sliver shows: the tops of its letters at the
+ * foot of a box that hides what does not fit (28.12.2026: the services of a
+ * 45-minute visit on the owner's calendar). What is scrolled away is not cut.
+ */
+export async function halfLines(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const text = (n.textContent ?? "").trim();
+      const own = n.parentElement;
+      if (!text || !own || own.closest("script, style, select, svg, [aria-hidden=true]") || getComputedStyle(own).visibility === "hidden") continue;
+      const r = document.createRange();
+      r.selectNodeContents(n);
+      for (const t of r.getClientRects()) {
+        let [top, bottom] = [t.top, t.bottom];
+        for (let el: HTMLElement | null = own; el && el !== document.body; el = el.parentElement) {
+          const y = getComputedStyle(el).overflowY;
+          if (y === "auto" || y === "scroll") break;
+          if (y !== "hidden" && y !== "clip") continue;
+          const b = el.getBoundingClientRect();
+          [top, bottom] = [Math.max(top, b.top), Math.min(bottom, b.bottom)];
+        }
+        // (a pixel is the air above the letters of the line after the last whole one, or a word for a screen reader only)
+        if (t.width > 2 && bottom - top > 1.5 && bottom - top < t.height * 0.6) out.push(`«${text.slice(0, 40)}» shows ${Math.round(bottom - top)} of ${Math.round(t.height)}px (${own.closest("[class]")?.className})`);
+      }
+    }
+    return [...new Set(out)];
+  });
+}
+
+/**
  * A button's words at its very edge, or off its middle (Dim, 28.12.2026:
  * «Открыть запись» began on the button's own line, as the app-wide button has
  * no padding and takes the text's side from around it). Only a button one can

@@ -551,7 +551,7 @@ test.describe("invoices", () => {
         plan: { w: 336, h: 264, main: 264, gap: 24, band: 88, btn: [40, "rgb(49, 46, 107)", 24] },
         // 5/12 and 7/12 of the column, as the tool's grid makes them: (1156 + 24) × 5/12 − 24
         row3: { w: [468, 664], gap: 24, same: true, tall: true, top: 24 },
-        th: [m.th[0], 100, 100],
+        th: [m.th[0], 108, 100],
         whole: true,
       });
       await expect(plan.locator(".iv-plan-body")).toContainText(/^\d+ барбер\S* получа\S+ счёт каждый месяц\. /);
@@ -721,7 +721,7 @@ test.describe("invoices", () => {
       await expect(lines(page)).toHaveCount(3);
       const added = saveStatus(page);
       await expect(added).toHaveText(A.saved);
-      await expect(added).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(added).toHaveCSS("color", "rgb(20, 122, 83)");
       await wideShot(page, "line-saved");
       const names = lines(page).getByRole("combobox", { name: I.text });
       await expect(names.nth(0)).toHaveValue("Детская стрижка");
@@ -743,7 +743,7 @@ test.describe("invoices", () => {
       await expect(total(page)).toHaveText(euroText(10990));
       const lineSaved = saveStatus(page);
       await savedNow(page, lineSaved);
-      await expect(lineSaved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(lineSaved).toHaveCSS("color", "rgb(20, 122, 83)");
       await expect(qty).toHaveAttribute("data-saved", "");
       await expect(page.locator(".adm-savest:visible").getByRole("button", { name: A.auto.back, exact: true })).toBeVisible();
       await expect(lines(page).nth(2).getByRole("status")).toHaveCount(0);
@@ -759,7 +759,7 @@ test.describe("invoices", () => {
       await expect(note).toContainText(I.noteCount(18, 4000));
       const noteSaved = note.locator(".adm-auto-st [role=status]");
       await expect(noteSaved).toHaveText(A.saved);
-      await expect(noteSaved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(noteSaved).toHaveCSS("color", "rgb(20, 122, 83)");
       await expect(note.getByRole("button", { name: A.auto.undo, exact: true })).toBeVisible();
       await wideShot(page, "note-saved");
       await note.getByRole("button", { name: A.close, exact: true }).click();

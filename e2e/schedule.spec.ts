@@ -148,7 +148,7 @@ test.describe("schedule", () => {
       expect(await shift.locator(".sc-hours").innerText()).toMatch(/^\d{1,2}(:\d{2})?[–\n]\d{1,2}(:\d{2})?$/);
       // any working day with visits: today may be a day the salon is closed (the demo's
       // visits are seeded today whatever the day is, and a day off shows no count)
-      await expect(root(page).locator(".sc-cell.k-work .sc-n").filter({ hasText: /^\d+$/ }).first()).toHaveCSS("color", "rgb(31, 143, 58)");
+      await expect(root(page).locator(".sc-cell.k-work .sc-n").filter({ hasText: /^\d+$/ }).first()).toHaveCSS("color", "rgb(20, 103, 47)");
       // «Итого»: his shifts and hours of the month; «На смене» at the foot: how many work each day, red below four
       const renat = rowOf(page, "renat");
       const worked = await renat.locator(".sc-cell.k-work").count();

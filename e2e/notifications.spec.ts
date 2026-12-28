@@ -231,7 +231,7 @@ test.describe("«Уведомления» on a phone", () => {
     await expect(page.locator(".ntf-on")).toHaveText(N.sub.off.charAt(0).toUpperCase() + N.sub.off.slice(1));
     // the whole type off: its cards dimmed, and still there to change
     await expect(page.locator(".ntf-chans")).toHaveClass(/is-off/);
-    await expect(card(page, "email")).toHaveCSS("opacity", "0.6");
+    await expect(card(page, "email").locator("h2")).toHaveCSS("color", "rgb(103, 107, 117)");
     await expect(page.locator("section.ntf-ch h2")).toHaveText([N.ch.email, N.pushTo.client, N.ch.sms]);
     const sw = card(page, "email").getByRole("switch", { name: `${N.send}: ${N.ch.email}` });
     await expect(sw).toBeChecked();

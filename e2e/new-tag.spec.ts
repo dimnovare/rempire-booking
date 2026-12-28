@@ -75,7 +75,7 @@ const look = (tag: Locator) =>
   });
 const LOOK = "16 rgb(34, 34, 46) rgb(233, 252, 83) 10px 700 4px";
 /** On a tile from 900px: drawn to the name's 11px line, so the tile keeps its height (new-tag.css). */
-const TILE_LOOK = "13 rgb(34, 34, 46) rgb(233, 252, 83) 9px 700 3px";
+const TILE_LOOK = "12 rgb(34, 34, 46) rgb(233, 252, 83) 9px 700 3px";
 
 test.describe("«new» on a client's first visit", () => {
   test.use(asOwner);

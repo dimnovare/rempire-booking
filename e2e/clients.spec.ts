@@ -208,7 +208,7 @@ test.describe("clients", () => {
     /** A change waits a moment, is sent, and the top says «Сохранено» (lime on the phone's dark bar, green beside the name). */
     const kept = async () => {
       await savedNow(page, saved);
-      await expect(saved).toHaveCSS("color", (page.viewportSize()?.width ?? 0) < 900 ? "rgb(233, 252, 83)" : "rgb(23, 132, 90)");
+      await expect(saved).toHaveCSS("color", (page.viewportSize()?.width ?? 0) < 900 ? "rgb(233, 252, 83)" : "rgb(20, 122, 83)");
     };
     await expect(card.getByRole("button", { name: A.save, exact: true })).toHaveCount(0);
     await expect(saved).toHaveCount(0);
@@ -558,7 +558,7 @@ test.describe("clients", () => {
       await birthday.fill("14.3");
       // «Сохранено» beside the name: green, with its tick, and «Вернуть» for a few seconds; the field gets a tick too
       await expect(saved).toHaveText(A.saved);
-      await expect(saved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(saved).toHaveCSS("color", "rgb(20, 122, 83)");
       await expect(saved).toHaveCSS("font-size", "14px");
       await expect(saved.locator("svg")).toBeVisible();
       await expect(birthday).toHaveAttribute("data-saved", "");
@@ -779,7 +779,7 @@ test.describe("clients", () => {
       await reminder.uncheck();
       await notify.getByRole("checkbox", { name: K.channels.email }).uncheck();
       await savedNow(page);
-      await expect(notifySaved).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(notifySaved).toHaveCSS("color", "rgb(20, 122, 83)");
       await pc("notify-saved");
       // a tab's address is its own: after a reload the card is on this tab, with what was saved
       await page.reload();

@@ -28,7 +28,7 @@ const sw = (block: ReturnType<Page["locator"]>, right: string) => block.locator(
 /** What became of the last change: the status on top (18.12.2026: the phone's dark bar, beside the title from 900px). */
 const line = (page: Page) => saveStatus(page);
 /** «Сохранено» is lime on the phone's dark bar, green beside the title. */
-const okColour = (page: Page) => ((page.viewportSize()?.width ?? 0) < 900 ? "rgb(233, 252, 83)" : "rgb(23, 132, 90)");
+const okColour = (page: Page) => ((page.viewportSize()?.width ?? 0) < 900 ? "rgb(233, 252, 83)" : "rgb(20, 122, 83)");
 /** «Вернуть», beside «Сохранено». */
 const putBack = (page: Page) => page.locator(".adm-savest:visible").getByRole("button", { name: A.auto.back, exact: true });
 /** «Ещё N прав появятся позже» of a group, unfolded. */
@@ -405,7 +405,7 @@ test.describe("a login's rights", () => {
       await edit.click();
       const said = line(page);
       await expect(said).toHaveText(A.saved);
-      await expect(said).toHaveCSS("color", "rgb(23, 132, 90)");
+      await expect(said).toHaveCSS("color", "rgb(20, 122, 83)");
       await expect(said).toHaveCSS("font-size", "14px");
       await expect(said).toBeInViewport();
       await expect(page.locator(".rt-save")).toHaveCount(0);

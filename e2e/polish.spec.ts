@@ -1,12 +1,13 @@
 import type { Page } from "@playwright/test";
-import { asOwner, cutTexts, edgeTexts, expect, expectNoSideScroll, hydrated, test } from "./helpers";
+import { asOwner, cutTexts, edgeTexts, expect, expectNoSideScroll, halfLines, hydrated, test } from "./helpers";
 
 /**
  * How the salon's own pages sit in their boxes, on a computer, on a tablet
  * and on a phone (Dim, 28.12.2026: «check each page in each view and on each
  * size»; what set it off was «Открыть запись» on the visit's card, whose
  * words began on the button's own line). On every page: no words at a
- * button's edge or off its middle, no words cut, nothing to scroll sideways.
+ * button's edge or off its middle, no words cut, no sliver of a line, nothing
+ * to scroll sideways.
  */
 const PAGES = [
   "", "/more", "/account", "/analytics", "/catalogue", "/changes", "/clients", "/dashboard", "/messages", "/notifications", "/notifications/reminder", "/records", "/requests", "/reviews", "/schedule", "/services", "/staff",
@@ -17,6 +18,7 @@ const PAGES = [
 const fits = async (page: Page, what: string) => {
   expect.soft(await edgeTexts(page), what).toEqual([]);
   expect.soft(await cutTexts(page), what).toEqual([]);
+  expect.soft(await halfLines(page), what).toEqual([]);
   await expectNoSideScroll(page);
 };
 
@@ -48,5 +50,19 @@ test.describe("a visit's card under the mouse", () => {
     await expect(open).toBeVisible();
     expect(await open.evaluate((el) => [getComputedStyle(el).textAlign, el.getBoundingClientRect().height])).toEqual(["center", 36]);
     await fits(page, "the card");
+  });
+
+  test("a 45-minute visit says who and what, a longer one the phone too, and no line is cut", async ({ page }, info) => {
+    test.skip(info.project.name !== "android", "a computer's page: one run");
+    await page.goto("/admin");
+    await hydrated(page);
+    const seen = await page.locator(".cal-v:visible", { hasText: "Demo client" }).evaluateAll((els) =>
+      els.map((el) => {
+        const shown = (c: string) => (el.querySelector(c)?.getBoundingClientRect().height ?? 0) > 5;
+        return { height: el.getBoundingClientRect().height, name: shown("b"), what: shown(".s"), phone: el.querySelector(".p") ? shown(".p") : null };
+      }),
+    );
+    expect(seen.some((v) => v.height === 44)).toBe(true);
+    for (const v of seen) expect(v).toEqual({ height: v.height, name: true, what: v.height >= 40, phone: v.phone === null ? null : v.height >= 51 });
   });
 });

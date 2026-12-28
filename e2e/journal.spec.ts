@@ -1223,7 +1223,7 @@ test.describe("the journal", () => {
       // the head keeps a phone's line: his visits and their sum
       const slavaHead = cal(page).locator(".cal-head", { hasText: "Slava" });
       await slavaHead.scrollIntoViewIfNeeded();
-      await expect(slavaHead.locator("small:visible")).toHaveText(/^\d+ запис\S+ · [\d.]+ €$/);
+      await expect(slavaHead.locator("small:visible")).toHaveText(/^\d+ запис\S+ ·\s[\d.]+\s€$/);
 
       // his cards: the strip by who made it, the body by its state; a phone's own sizes
       const col = column(page, "slava", day);
