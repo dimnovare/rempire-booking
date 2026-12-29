@@ -256,6 +256,12 @@ describe("«Весь салон»: a colleague's visit opens and changes like hi
     const card = await clientCard(query, demo.business, demo.staff.jevgeni, client, NOW, me(), true);
     expect(card).toMatchObject({ id: client, name: "Salon Client jevgeni" });
     expect(card!.phone).toMatch(/3725555/);
+    // a login whose journal hides phones does not get the number this way either
+    for (const right of ["journal.phones", "clients.card_contacts"]) {
+      const covered = (await clientCard(query, demo.business, demo.staff.jevgeni, client, NOW, without(me(), right), true))!;
+      expect(covered.callable, right).toBe(false);
+      expect(covered.phone, right).not.toMatch(/3725555\d{4}/);
+    }
   });
 });
 

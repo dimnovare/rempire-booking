@@ -80,11 +80,13 @@ export async function clientCard(q: Querier, business: Business, staffId: string
   const history = !who || can(who, "clients.history");
   const ahead = visits.filter(isAhead).reverse();
   const listed = blacklistOf(c);
+  // from a colleague's visit the number is as in that visit: a login whose journal hides phones does not get it by the card
+  const contacts = !who || (can(who, "clients.card_contacts") && (!opened || can(who, "journal.phones")));
   return {
     id: c.id,
     name: c.name,
-    phone: !who || can(who, "clients.card_contacts") ? c.phone_e164 : maskPhone(c.phone_e164),
-    callable: !who || can(who, "clients.card_contacts"),
+    phone: contacts ? c.phone_e164 : maskPhone(c.phone_e164),
+    callable: contacts,
     note: !who || can(who, "clients.note") ? c.staff_note : "",
     blacklist: listed && { ...listed, mine: !who || mayUnlist(who, c.blacklisted_by) },
     ahead,
