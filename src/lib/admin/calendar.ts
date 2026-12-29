@@ -103,11 +103,17 @@ const ms = (v: unknown) => (v instanceof Date ? v.getTime() : Date.parse(String(
  * a no-show do not count, as for his previous visit in the visit window
  * (visit-window.ts, clientNumbers). One subquery in the visits' own read,
  * on appointments_client_idx (001), not a read per tile.
+ *
+ * Never a client who came over from the old programme, nor a card such a one
+ * was merged into (Dim, 29.12.2026): his visits stayed there, so every
+ * regular would be «new» in his first week here. Needs the client as `c`.
  */
-const FIRST_VISIT_SQL = `not exists (
+const FIRST_VISIT_SQL = `(c.source <> 'import'
+         and c.id not in (select m.merged_into from clients m where m.source = 'import' and m.merged_into is not null)
+         and not exists (
          select 1 from appointments p
           where p.business_id = a.business_id and p.client_id = a.client_id and p.starts_at < a.starts_at
-            and p.status not in ('cancelled', 'no_show'))`;
+            and p.status not in ('cancelled', 'no_show')))`;
 
 /** Every barber who is active, or who has a visit in the range. */
 export async function loadCalendar(q: Querier, business: Business, from: string, days: number): Promise<CalendarData> {

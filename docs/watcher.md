@@ -70,9 +70,10 @@ its page). Look at `armed` after every deploy.
 1. **Until 29.12, on staging**, with Dim's number only. Deploy with the
    staging hosts (the command is at the top of `wrangler.jsonc`), then Dim
    types the two Secrets. «включён» arrives on Dim's phone.
-2. **29.12, after the setup copy**, when production's `/api/health` answers
-   200: a plain `npx wrangler deploy` switches to rempire.ee, and Claude adds
-   Renat's number to `ALERT_TO` (Dim gave it 21.12). «включён» arrives on
+2. **29.12, after the setup copy** (done, both numbers in): a plain
+   `npx wrangler deploy` switched to rempire.ee, and Claude added Renat's
+   number with `npx wrangler deploy --var "ALERT_TO:<Dim>,<Renat>"`
+   (`keep_vars` keeps the rest). «включён» arrives on
    both phones, and the page says `armed: true`.
 3. **Switch night, 1:30:** the watcher's page shows all three `ok`.
 

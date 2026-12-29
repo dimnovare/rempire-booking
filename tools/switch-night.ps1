@@ -42,6 +42,8 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $repo
+# node prints UTF-8: without this the Cyrillic of the reports comes out garbled, on the screen and in the files (29.12).
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 function Step($text) { Write-Host ""; Write-Host "== $text" -ForegroundColor Cyan }
 function Ask-Yes($question) {

@@ -36,7 +36,7 @@ night, not the other way round.
 | 7 | Rehearsal on production with a fresh export: `tools/switch-night.ps1 -Rehearsal` (import, compare, undo) | Dim, Claude | counts match; `undo` clean |
 | 8 | The reviews file (Altegio's reviews as JSON, `scripts/import-reviews.ts`), outside the repository | Claude | its `--dry-run` on the rehearsal |
 | 9 | This computer: main checkout at `live`, `npm ci` done (brings `tsx`); a Python with `xlrd` 2 | Claude | `switch-night.ps1` passes its own checks |
-| 10 | Altegio (Renat's login, open in the shop's Chrome): **found 21.12**, nothing pressed. Exports come as a link to Dim's e-mail. No single «online booking off» switch: it is each barber's toggle (0:00 below). The session must still be open on 31.12, or Renat's password is needed on the night | Dim, Claude | Altegio opens in the shop's Chrome on 31.12 |
+| 10 | Altegio (Renat's login, open in the shop's Chrome): **found 21.12**, nothing pressed. Exports come as a link to Renat's e-mail (his login); he forwards them to Dim. No single «online booking off» switch: it is each barber's toggle (0:00 below). The session must still be open on 31.12, or Renat's password is needed on the night | Dim, Claude | Altegio opens in the shop's Chrome on 31.12 |
 | 11 | rempire.ee's site (`fops/rempire`): the change of every «book» button to `https://booking.rempire.ee/<lang>?b=<slug>`, ready as a branch, not merged. **Ready 21.12**: branch `booking-buttons` (`src/data/team.json` links, `src/pages/Barbershop.js` adds the page's language; the site says `ee`, booking `et`); preview `booking-buttons.rempire.pages.dev/{en,ee,ru}/barbershop` checked | Claude | the branch's preview opens each barber's column |
 | 12 | Google Business Profile: manager access for the shop's Google account | Renat | the profile opens in that account |
 | 13 | **Our own watcher** (`docs/watcher.md`, Dim 21.12, in place of UptimeRobot): a Cloudflare Worker, SMS from REMPIRE to Dim and Renat. Built and tested 21.12; watches staging until 29.12, then rempire.ee | Dim, Claude | «включён» arrives on both phones |
@@ -62,7 +62,7 @@ on Dim's go-ahead that night, or Dim):
 
 *Check:* `n353848.alteg.io` (Altegio's booking page) offers no times.
 
-**0:05 Exports.** Altegio mails each download link to Dim. «Клиенты», all clients; «Записи» from 03.01.2027 to the last
+**0:05 Exports.** Altegio mails each download link to Renat, whose login it is; he forwards both to Dim. «Клиенты», all clients; «Записи» from 03.01.2027 to the last
 booked day. Both into a new folder outside the repository, e.g.
 `Rempire\booking-night-2027-01-02`. *Check:* the visits file's newest day is
 the last booked one, and it has fewer than 5 000 rows.
@@ -70,7 +70,8 @@ the last booked one, and it has fewer than 5 000 rows.
 Then the lengths: the export has none, and barbers make visits longer or
 shorter in Altegio. Claude reads «Отчеты» → «Визиты» (coming visits; nothing
 is changed there; Dim's yes of 28.12) into `lengths.json` in the same folder
-(`docs/launch.md`, «How long a visit is»). *Check:* the script's «Files»
+(`docs/launch.md`, «How long a visit is»). «предстоящие» is pressed first: without it
+«Подробнее» loads the past visits. *Check:* the script's «Files»
 names it, and the report's «no length for it» is empty or looked through.
 
 **0:15 Import.** From the repository's root, in Dim's terminal:
@@ -80,6 +81,10 @@ names it, and the report's «no length for it» is empty or looked through.
 ```
 
 It converts, dry-runs, waits for a typed YES, imports, then the reviews.
+
+Blocked time does not come over: the report lists it under «blocked time», and
+Claude enters it by hand («Перерыв» in the journal). January's was entered on
+29.12 after the rehearsal; on the night only what changed since.
 *Check:* clients read = Altegio's count; visits from 03.01 = Altegio's;
 unknown barbers and services 0.
 

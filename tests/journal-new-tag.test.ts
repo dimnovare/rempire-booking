@@ -84,6 +84,26 @@ describe("«new»: the client's first visit here", () => {
     expect(await tags()).toEqual({ [own]: true, [other]: true });
   });
 
+  it("a client who came over from Altegio is never tagged: his visits there did not come with him (Dim, 29.12.2026)", async () => {
+    const over = await book("renat", TUE, "12:00", "New Tag Five", "+372 5555 0975");
+    const fresh = await book("renat", TUE, "15:00", "New Tag Six", "+372 5555 0976");
+    expect(await tags()).toEqual({ [over]: true, [fresh]: true });
+    await query("update clients set source = 'import' where phone_e164 = '+37255550975'");
+    expect(await tags()).toEqual({ [over]: false, [fresh]: true });
+    expect((await loadVisitData(query, demo.business, over))?.visits[0].firstVisit).toBe(false);
+    expect((await loadVisitData(query, demo.business, fresh))?.visits[0].firstVisit).toBe(true);
+  });
+
+  it("nor is a card that an imported one was merged into: he is the same old client under a new number", async () => {
+    const now = await book("renat", TUE, "12:00", "New Tag Seven", "+372 5555 0977");
+    await query(
+      `insert into clients (business_id, name, phone_e164, source, merged_into)
+       select $1, 'New Tag Seven', '+37255550978', 'import', id from clients where phone_e164 = '+37255550977'`,
+      [demo.business.id],
+    );
+    expect(await tags()).toEqual({ [now]: false });
+  });
+
   it("a visit without a client cannot be: the database refuses one (001: client_id not null), so no tile goes without the question", async () => {
     const [loc] = await query<{ location_id: string }>("select location_id from staff where id = $1", [demo.staff.renat]);
     await expect(
