@@ -44,7 +44,9 @@ import { SAID_MS, SayToast, UNDO_MS } from "../../admin/(app)/edit-toast";
 import { refusal, type EditPatch } from "../../admin/(app)/edit-visit";
 import { EDIT_WORDS, lengthText } from "../../admin/(app)/edit-words";
 import { useMouse, useWide } from "../../admin/(app)/tab-state";
+import { LiftBar } from "../../admin/(app)/lift-bar";
 import { useVisitDrag } from "../../admin/(app)/use-drag";
+import { useVisitLift } from "../../admin/(app)/use-lift";
 import { CAME } from "../../admin/(app)/visit-kit";
 import { Ava, PlusIcon, StatusMark } from "../../admin/icons";
 import { cap, dateWords, eur, hm, minsText, pick3 } from "../copy.shared";
@@ -138,8 +140,9 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
   const [refreshing, startRefresh] = useTransition();
   const reload = useCallback(() => startRefresh(() => router.refresh()), [router]);
   // «Весь салон» scrolls in its own box (sideways too): no pull there, the refresh comes by itself
-  const pulled = usePullRefresh(reload, sheet === null && !inSalon);
-  useAutoRefresh(reload);
+  const [lifting, setLifting] = useState(false);
+  const pulled = usePullRefresh(reload, sheet === null && !inSalon && !lifting);
+  useAutoRefresh(reload, !lifting);
   /** «Мой день | Весь салон»: the device remembers it; the salon comes from the server the first time it is shown. */
   const toSalon = (on: boolean) => {
     setInSalon(on);
@@ -183,6 +186,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
   /** After a booking or a move: say so, and show that day (a day of another week loads it). */
   const done = (text: string, date?: string, back?: Toast["back"]) => {
     setSheet(null);
+    lift.drop();
     setToast({ text, back });
     if (!date || date === sel) return;
     goTo(date);
@@ -254,6 +258,17 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
     onDrop: (v, _, start) => void (start !== v.start && change(v, { start }, () => w.carried(v.clientName, hm(start, tz)), { start: v.start })),
     onNoRoom: () => setToast({ text: w.overlap, bad: true }),
   });
+  // a finger: held on a visit it lifts it; carried to another time it is written with «Сохранить» (use-lift.ts). In
+  // «Весь салон» the same, in his own column (its key there is his id: salon-view.tsx)
+  const lift = useVisitLift({
+    cols: [inSalon ? { ...col, key: me.id } : col],
+    visits,
+    tz,
+    can: (v) => editable(v) && may.move && ahead(v),
+    onSave: (v, _, start) => change(v, { start }, () => w.carried(v.clientName, hm(start, tz)), { start: v.start }),
+  });
+  const liftedVisit = lift.on && visits.find((v) => v.id === lift.on!.id);
+  useEffect(() => setLifting(lift.on !== null), [lift.on]);
   const marked = sheet?.kind === "new" && sheet.prefill.date === sel && sheet.prefill.start ? sheet.prefill.start : null;
   // who is next (round 22, board 17): today, his first visit still to begin; a tap opens it
   const next = sel === today ? (day.visits.filter((v) => v.start > now && COUNTED.has(v.status)).sort((x, y) => x.start - y.start)[0] ?? null) : null;
@@ -356,7 +371,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
       </section>
 
       {inSalon ? (
-        <SalonGrid day={salon?.days?.find((d) => d.date === sel) ?? null} date={sel} tz={tz} today={today} now={now} step={step} onOwn={openVisit} />
+        <SalonGrid day={salon?.days?.find((d) => d.date === sel) ?? null} date={sel} tz={tz} today={today} now={now} step={step} onOwn={openVisit} lift={lift.grid} />
       ) : (
         <div ref={gridRef}>
           <JournalGrid
@@ -406,6 +421,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
             specialBody={sp}
             onVisit={(v) => !drag.justDropped() && openVisit(v.id)}
             onVisitDown={drag.onDown}
+            lift={lift.grid}
             ghost={drag.ghost}
             visitClass={(v) => (toast?.back?.id === v.id ? "is-fresh" : "")}
             stretch={
@@ -454,17 +470,22 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
         </div>
       )}
 
-      <WeekStrip
-        days={days.map((d) => d.date)}
-        date={sel}
-        today={today}
-        label={B.day.days}
-        dayName={(d) => cap(dateWords(d, B.lang, { weekday: "short" }))}
-        dayLabel={(d) => `${cap(dateWords(d, B.lang, { weekday: "long", day: "numeric", month: "long" }))}${days.find((x) => x.date === d)?.count ? `, ${B.day.visits(days.find((x) => x.date === d)!.count)}` : ""}`}
-        onPick={choose}
-        onSwipe={(by) => router.replace(`/b?d=${addDays(sel, 7 * by)}`)}
-      />
-      {canBook && (
+      {lift.on && liftedVisit ? (
+        // a visit is lifted: «Отмена» and «Сохранить» stand where the week was
+        <LiftBar w={w} said={w.carried(liftedVisit.clientName, hm(lift.on.start, tz))} bad={!!lift.on.bad} saving={lift.saving} onCancel={lift.drop} onSave={() => void lift.save()} />
+      ) : (
+        <WeekStrip
+          days={days.map((d) => d.date)}
+          date={sel}
+          today={today}
+          label={B.day.days}
+          dayName={(d) => cap(dateWords(d, B.lang, { weekday: "short" }))}
+          dayLabel={(d) => `${cap(dateWords(d, B.lang, { weekday: "long", day: "numeric", month: "long" }))}${days.find((x) => x.date === d)?.count ? `, ${B.day.visits(days.find((x) => x.date === d)!.count)}` : ""}`}
+          onPick={choose}
+          onSwipe={(by) => router.replace(`/b?d=${addDays(sel, 7 * by)}`)}
+        />
+      )}
+      {canBook && !lift.on && (
         <button type="button" className="cal-add" aria-label={B.book.new} onClick={() => book({})}>
           <PlusIcon size={24} />
         </button>
@@ -590,9 +611,10 @@ function useCached(serverNow: number): boolean {
   return cached;
 }
 
-/** Fresh data when the barber comes back to the app, and every two minutes while it is open. */
-function useAutoRefresh(reload: () => void) {
+/** Fresh data when the barber comes back to the app, and every two minutes while it is open; not under a visit he has lifted. */
+function useAutoRefresh(reload: () => void, enabled: boolean) {
   useEffect(() => {
+    if (!enabled) return;
     const seen = () => {
       if (document.visibilityState === "visible" && navigator.onLine) reload();
     };
@@ -602,7 +624,7 @@ function useAutoRefresh(reload: () => void) {
       document.removeEventListener("visibilitychange", seen);
       clearInterval(t);
     };
-  }, [reload]);
+  }, [reload, enabled]);
 }
 
 /**
@@ -624,6 +646,12 @@ function usePullRefresh(onRefresh: () => void, enabled: boolean): number {
     };
     const move = (e: TouchEvent) => {
       if (y0 === null) return;
+      // the finger has lifted a visit meanwhile: it carries that now
+      if (!on.current) {
+        y0 = null;
+        d = 0;
+        return setDist(0);
+      }
       d = Math.max(0, Math.min(110, (e.touches[0].clientY - y0) / 2));
       setDist(d);
     };

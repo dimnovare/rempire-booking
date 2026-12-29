@@ -77,7 +77,9 @@ import { JournalMine, type MineLinks } from "./journal-mine";
 import { JournalSide } from "./journal-side";
 import { Sheet } from "./sheet";
 import { MINE_KEY, rememberMine, useMouse, useTabState, useWide } from "./tab-state";
+import { LiftBar } from "./lift-bar";
 import { useVisitDrag } from "./use-drag";
+import { useVisitLift } from "./use-lift";
 import { BlackTag } from "./client-marks";
 import { NewTag } from "./new-tag";
 import { NewVisitDrawer } from "./new-visit";
@@ -190,14 +192,18 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
   }, [cols, data, view, date, tz]);
   const total = hi - lo;
 
+  // a finger: hold a visit and carry it, then «Сохранить» (use-lift.ts); a mouse drops it at once (`drag` below)
+  const lift = useVisitLift({ cols, visits: data.visits, tz, can: () => may.move && !moving, onSave: (v, sid, start) => moveTo(v, sid, start) });
+  const lifting = lift.on !== null;
+
   // the clock line, and new online bookings, once a minute
   useEffect(() => {
     const t = setInterval(() => {
       setNow(Date.now());
-      if (document.visibilityState === "visible" && !sheet && !moving && !ask) router.refresh();
+      if (document.visibilityState === "visible" && !sheet && !moving && !ask && !lifting) router.refresh();
     }, 60_000);
     return () => clearInterval(t);
-  }, [router, sheet, moving, ask]);
+  }, [router, sheet, moving, ask, lifting]);
 
   // open at the current time (today) or the start of the working day
   useEffect(() => {
@@ -254,16 +260,22 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
   /** A visit changed on the grid or in its window: said, with «Вернуть». */
   const changed = (v: CalVisit, text: string, back?: VisitBack) => setToast(back ? { text, act: undoAct(A.lang, v.id, back, say), fresh: v.id } : { text });
 
-  /** Move a visit; asks once more outside the hours or over a block. */
-  const moveTo = (v: CalVisit, sid: string, start: number) => {
+  /** Where a visit goes: the time, with the day and the barber when they are not its own. */
+  const placeText = (v: CalVisit, sid: string, start: number): string => {
+    const day = localParts(start, tz).date;
+    return [day === localParts(v.start, tz).date ? "" : cap(dayFmt(day, { weekday: "short", day: "numeric", month: "long" })), timeOf(tz, start), sid === v.staffId ? "" : (data.staff.find((s) => s.id === sid)?.name ?? "")].filter(Boolean).join(", ");
+  };
+  const liftedVisit = lift.on && data.visits.find((v) => v.id === lift.on!.id);
+
+  /** Move a visit; asks once more outside the hours or over a block. One lifted by a finger stays lifted until it is written. */
+  const moveTo = async (v: CalVisit, sid: string, start: number): Promise<void> => {
     const run = async (force: boolean) => {
       const r = await updateVisit(v.id, { staffId: sid, start, force });
       if (r.ok) {
         setMoving(null);
+        lift.drop();
         // the time, with the day and the barber when they are others now
-        const day = localParts(r.start, tz).date;
-        const where = [day === localParts(v.start, tz).date ? "" : cap(dayFmt(day, { weekday: "short", day: "numeric", month: "long" })), timeOf(tz, r.start), sid === v.staffId ? "" : (data.staff.find((s) => s.id === sid)?.name ?? "")];
-        changed(v, w.carried(shownName(v.clientName, A.clients.anonName), where.filter(Boolean).join(", ")), backOf(v, may, { place: true }));
+        changed(v, w.carried(shownName(v.clientName, A.clients.anonName), placeText(v, sid, r.start)), backOf(v, may, { place: true }));
       } else if (r.code === "outside_hours" || r.code === "time_off") {
         setAsk({ title: A.visit.move, text: r.code === "time_off" ? A.visit.overBlock : A.visit.outsideHours, yes: A.visit.anywayMove, run: () => void run(true) });
       } else setToast({ text: problemText(r), bad: true });
@@ -272,7 +284,7 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
       setMoving(null);
       return;
     }
-    void run(false).catch(() => setToast({ text: A.error, bad: true }));
+    await run(false).catch(() => setToast({ text: A.error, bad: true }));
   };
 
   /** A visit's bottom edge pulled: only its length changes. */
@@ -292,7 +304,7 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
     const m = snap(minuteAt(e.currentTarget, e.clientY, lo, hi), step);
     if (m < lo || m >= hi) return;
     if (moving) {
-      moveTo(moving, c.staffId, momentAt(c.date, m, tz));
+      void moveTo(moving, c.staffId, momentAt(c.date, m, tz));
       return;
     }
     if (!may.create && !may.schedule) return;
@@ -323,8 +335,8 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
     return { staffId: first, date: d, min: d === today ? Math.min(fromMin(d), 23 * 60) : 10 * 60 };
   };
 
-  // drag with a mouse (desktop); fingers use «Изменить» and «Перенести»
-  const drag = useVisitDrag({ cols, visits: data.visits, lo, hi, step, tz, can: () => may.move, onDrop: moveTo, onNoRoom: () => setToast({ text: A.visit.overlap, bad: true }) });
+  // drag with a mouse (desktop); fingers lift it (`lift` above), or use «Изменить» and «Перенести»
+  const drag = useVisitDrag({ cols, visits: data.visits, lo, hi, step, tz, can: () => may.move, onDrop: (v, sid, start) => void moveTo(v, sid, start), onNoRoom: () => setToast({ text: A.visit.overlap, bad: true }) });
 
   const staffById = (id: string) => data.staff.find((s) => s.id === id);
   const visitOpen = sheet?.kind === "visit" ? data.visits.find((v) => v.id === sheet.id) : undefined;
@@ -350,7 +362,7 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
   // «Сегодня» only when today is not one tap away already
   const todayNear = view === "day" ? strip.includes(today) : todayInView;
   // «Запись» (a phone's): it works on a day nobody is at work too, the form picks the barber
-  const add = may.create && data.staff.length > 0 && (view === "day" || cols.length > 0) && !moving ? () => setSheet({ kind: "new", ...nextFree() }) : null;
+  const add = may.create && data.staff.length > 0 && (view === "day" || cols.length > 0) && !moving && !lifting ? () => setSheet({ kind: "new", ...nextFree() }) : null;
   const longDay = (d: string) => cap(dayFmt(d, { weekday: "long", day: "numeric", month: "long" }));
 
   /** A day's head: the barber, his day's visits and load (a phone), his label (from 900px), and from 900px his hours' menu. */
@@ -440,7 +452,10 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
           ))}
         </div>
       )}
-      {view === "day" ? (
+      {lift.on && liftedVisit ? (
+        // a visit is lifted: «Отмена» and «Сохранить» stand where the week was
+        <LiftBar w={w} said={w.carried(shownName(liftedVisit.clientName, A.clients.anonName), placeText(liftedVisit, lift.on.staffId, lift.on.start))} bad={!!lift.on.bad} saving={lift.saving} onCancel={lift.drop} onSave={() => void lift.save()} />
+      ) : view === "day" ? (
         // the week of the day shown; a swipe sideways is the week before or after
         <WeekStrip
           className="only-narrow"
@@ -589,6 +604,7 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
             specialBody={(x) => <span>{extraText(x)}</span>}
             onColumn={onColumnClick}
             onVisitDown={drag.onDown}
+            lift={lift.grid}
             onVisit={(v) => {
               if (drag.justDropped()) return;
               if (moving) {

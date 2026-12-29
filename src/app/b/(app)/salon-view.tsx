@@ -16,7 +16,8 @@
  *   - his own visits open his own sheet (day-view.tsx, `onOwn`); a
  *     colleague's opens only to look at it: the time, the services, the
  *     client's name and the status, «Закрыть». No phone: the data has none.
- *     Nothing is booked or moved in a colleague's column from here.
+ *     Nothing is booked or moved in a colleague's column from here; his
+ *     own visits a finger lifts and carries in his column (`lift`).
  *
  * The week strip, the date in the bar and «Сегодня» are his day's, as in
  * «Мой день».
@@ -27,6 +28,7 @@ import { SALON_COOKIE } from "@/lib/auth/side";
 import { coversDay } from "@/lib/barber/gaps";
 import type { SalonBlock, SalonDay, SalonVisit } from "@/lib/barber/salon";
 import { JournalGrid, type GridCol } from "../../admin/(app)/journal-grid";
+import type { GridLift } from "../../admin/(app)/use-lift";
 import { BlackTag } from "../../admin/(app)/client-marks";
 import { Ava, StatusMark } from "../../admin/icons";
 import { hm, pick3 } from "../copy.shared";
@@ -69,7 +71,7 @@ type SBlock = SalonBlock & { staffId: string };
  * The salon's columns on one day. `day` null: the salon is still on its way
  * from the server (just switched on).
  */
-export function SalonGrid({ day, date, tz, today, now, step, onOwn }: { day: SalonDay | null; date: string; tz: string; today: string; now: number; step: number; onOwn: (id: string) => void }) {
+export function SalonGrid({ day, date, tz, today, now, step, onOwn, lift }: { day: SalonDay | null; date: string; tz: string; today: string; now: number; step: number; onOwn: (id: string) => void; /** his own visits, carried by a finger */ lift: GridLift }) {
   const B = useB();
   const [open, setOpen] = useState<SVisit | null>(null);
   const columns = useMemo(() => day?.columns ?? [], [day]);
@@ -173,6 +175,7 @@ export function SalonGrid({ day, date, tz, today, now, step, onOwn }: { day: Sal
           </>
         )}
         specialBody={() => null}
+        lift={lift}
         onVisit={(x) => (x.v.mine ? onOwn(x.id) : setOpen(x))}
       />
       {open && (

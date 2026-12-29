@@ -1,6 +1,6 @@
 /** How much room a visit has, and where one dragged over the grid lands (src/app/admin/(app)/visit-room.ts). */
 import { describe, expect, it } from "vitest";
-import { landAt, roomAt } from "@/app/admin/(app)/visit-room";
+import { edgePull, landAt, roomAt } from "@/app/admin/(app)/visit-room";
 import { usualLength } from "@/lib/visit-length";
 
 const MIN = 60_000;
@@ -46,6 +46,24 @@ describe("where a dragged visit lands", () => {
     // not over midnight either
     expect(landAt(1430, 60, [], 30)).toBeNull();
     expect(landAt(-20, 60, [], 10)).toBeNull();
+  });
+});
+
+describe("the grid under a carried visit", () => {
+  // the finger at 100…600 of the screen; the zones are 56px at either end
+  it("stands still while the finger is away from its ends", () => {
+    for (const p of [156, 300, 544]) expect(edgePull(p, 100, 600)).toBe(0);
+  });
+  it("runs towards the end the finger is at, faster the nearer it is, and no faster past it", () => {
+    expect(edgePull(128, 100, 600)).toBe(-0.5);
+    expect(edgePull(572, 100, 600)).toBe(0.5);
+    expect(edgePull(100, 100, 600)).toBe(-1);
+    expect(edgePull(20, 100, 600)).toBe(-1);
+    expect(edgePull(900, 100, 600)).toBe(1);
+  });
+  it("still has a still middle on a very low screen", () => {
+    expect(edgePull(140, 100, 180)).toBe(0);
+    expect(edgePull(105, 100, 180)).toBeLessThan(0);
   });
 });
 

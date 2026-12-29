@@ -1,0 +1,40 @@
+/* A visit lifted by a finger (use-lift.ts), as in Altegio's phone app: it stands over the grid with a shadow, its
+   old place is an outline with its old time, the other columns are pale (its own is not: it has to fit there), its
+   new time is on its strip and beside the hours, and «Отмена» and «Сохранить» are where the week was (lift-bar.tsx). */
+
+/* a finger that rests on a visit lifts it: no words are marked and no menu of the phone opens */
+.cal-v { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+.cal-grid.is-lifting .cal-v:not(.is-lifted) { transition: opacity .15s ease-out; }
+.cal-grid.is-lifting .cal-col:not(.is-over) .cal-v { opacity: .4; }
+.cal-grid.is-lifting .cal-col .cal-v.is-from { opacity: 1; z-index: 1; outline: 1px dashed #5f6475; outline-offset: -1px; background: rgba(255, 255, 255, .7); box-shadow: none; }
+.cal-grid.is-lifting .cal-v.is-from > :is(.t, .jr-nm, .s, .p, .bx-cv) { background: transparent; color: #5f6475; }
+.cal-grid.is-lifting .cal-v.is-from :is(b, .s, .bx-cv-sum) { color: #5f6475; }
+
+.cal-v.is-lifted { z-index: 4; outline: 2px solid #22222e; outline-offset: 0; box-shadow: 0 14px 28px rgba(34, 34, 46, .34); transform: scale(1.02); transition: top .09s ease-out; animation: cal-lift .16s ease-out; touch-action: none; cursor: grab; }
+/* one column as wide as the phone: it has no room to grow, the shadow lifts it */
+.bx-cal:not(.is-salon) .cal-v.is-lifted { transform: none; }
+/* its colours are half clear on the grid; over another visit they are not */
+.cal-v.is-lifted { background: linear-gradient(var(--b), var(--b)), #fff; }
+/* no room there: red whatever its colours are (they are on the card itself) */
+.cal-v.is-lifted.is-bad { --h: #a3231a !important; --b: rgba(247, 181, 168, .8) !important; --n: #8a1c14 !important; outline-color: #a3231a; }
+@keyframes cal-lift { from { transform: scale(.98); box-shadow: 0 0 0 rgba(34, 34, 46, 0); } }
+
+/* the finger covers the card: its new time is beside the hours too */
+.cal-lifttag { position: absolute; z-index: 1; right: 0; top: calc(var(--ppm) * var(--t) * 1px); min-width: 36px; padding: 0 3px; border-radius: 4px; background: #22222e; color: #e9fc53; font: 700 11px/18px var(--body); font-variant-numeric: tabular-nums; text-align: center; transform: translateY(-50%); transition: top .09s ease-out; pointer-events: none; }
+.cal-lifttag.is-bad { background: #a3231a; color: #fff; }
+
+.cal-keep { position: fixed; z-index: 26; left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); bottom: calc(var(--nav-h) + 8px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; border-radius: 16px; background: var(--chrome); box-shadow: 0 6px 18px rgba(34, 34, 46, .28); animation: cal-keep .16s ease-out; }
+@keyframes cal-keep { from { opacity: 0; transform: translateY(12px); } }
+.cal-keep button { min-width: 0; height: 48px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; font: 600 15px/1 var(--body); text-align: center; white-space: nowrap; }
+.cal-keep .is-no { border-color: rgba(255, 255, 255, .5); color: var(--chrome-fg); }
+.cal-keep .is-yes { background: var(--lime); color: var(--on-lime); }
+.cal-keep button:disabled { opacity: .45; }
+.cal-keep button:active:not(:disabled) { filter: brightness(.9); }
+.cal-keep-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+.cal-keep-no { grid-column: 1 / -1; margin: 2px 0 0; color: #ffb4a8; font: 600 14px/18px var(--body); text-align: center; }
+/* what is said while it is lifted stands over the two buttons, not on them */
+.cal-keep ~ .adm-toast, .bx-cal .cal-keep ~ .adm-toast { bottom: calc(var(--nav-h) + 82px + env(safe-area-inset-bottom, 0px)); }
+/* a tablet's journal has no bar at the bottom; the barber's app stays a 640px column (day-grid.css) */
+@media (min-width: 900px) { .cal .cal-keep { left: calc(var(--side-w) + (100vw - var(--side-w)) / 2 - 200px); right: auto; width: 400px; bottom: 24px; } .cal .cal-keep ~ .adm-toast { bottom: 100px; } }
+@media (min-width: 641px) { .bx-cal .cal-keep { left: calc(50% - 312px); right: calc(50% - 312px); } }

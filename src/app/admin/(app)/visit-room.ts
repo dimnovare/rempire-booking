@@ -47,6 +47,18 @@ export function landAt(min: number, len: number, busy: readonly (readonly [numbe
   return spots.length ? spots.reduce((x, m) => (Math.abs(m - min) < Math.abs(x - min) ? m : x)) : null;
 }
 
+/**
+ * A visit carried by a finger to the end of what is on the screen: which way
+ * and how fast the grid runs under it, from -1 (up, or left) to 1; 0 away
+ * from both ends. `p`, `from`, `to`: the finger and the two ends, in px.
+ */
+export function edgePull(p: number, from: number, to: number, zone = 56): number {
+  const z = Math.min(zone, (to - from) / 3);
+  if (p < from + z) return -Math.min(1, (from + z - p) / z);
+  if (p > to - z) return Math.min(1, (p - to + z) / z);
+  return 0;
+}
+
 /** The room a new visit has at that time, by the journal's own data; null: that day is not in it. */
 export function roomIn(data: CalendarData, sid: string, day: string, min: number): Room | null {
   if (!data.dates.includes(day)) return null;

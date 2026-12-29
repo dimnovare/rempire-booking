@@ -24,6 +24,8 @@
  *   - a visit's bottom edge, pulled to make it longer or shorter
  *     (`stretch`; Renat, 28.12.2026: as in Altegio). It goes by `step` and
  *     stops at the next visit; the arrow keys on it go by 15 minutes.
+ * And one follows a finger: a visit it is held on lifts and is carried
+ * (`lift`; use-lift.ts, Dim 29.12.2026: as in Altegio's phone app).
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { hhmm, minutesInDay, momentAt, snap } from "@/lib/admin/grid";
@@ -32,8 +34,10 @@ import type { Interval } from "@/lib/slots";
 import { addDays } from "@/lib/tz";
 import { longer, MIN_VISIT_MIN, shorter } from "@/lib/visit-length";
 import { CaretIcon } from "../icons";
+import type { GridLift, Lifted } from "./use-lift";
 import { roomAt, type Room } from "./visit-room";
 import "./journal-extras.css";
+import "./lift.css";
 
 export const MIN = 60_000;
 
@@ -111,6 +115,8 @@ export type GridProps<V extends GridVisit, K extends GridBlock, S extends GridSp
   onColumn?: (c: GridCol, e: React.MouseEvent<HTMLDivElement>) => void;
   onVisit: (v: V, e: React.MouseEvent<HTMLButtonElement>) => void;
   onVisitDown?: (v: V, e: React.PointerEvent<HTMLButtonElement>) => void;
+  /** a visit lifted by a finger and carried (use-lift.ts); none: a finger only scrolls and taps */
+  lift?: GridLift | null;
   /** a visit being dragged: where it would land; `bad`: there is no room for it there */
   ghost?: { col: string; min: number; len: number; bad?: boolean } | null;
   /** a visit's length by its bottom edge, with a mouse or the arrow keys; none: no edge to pull */
@@ -285,6 +291,25 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
   };
   useEffect(() => () => void (keysT.current && clearTimeout(keysT.current.t)), []);
 
+  /* ---- a visit lifted by a finger ---- */
+  const lifted = p.lift?.on ?? null;
+  const liftRef = useRef(p.lift);
+  useEffect(() => {
+    liftRef.current = p.lift;
+  });
+  const gridEl = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = gridEl.current;
+    if (!el) return;
+    // the page stays put under a carried visit. React's own touch listeners cannot stop it (they are passive), and
+    // an iPhone only asks a listener that was there when the finger came down
+    const stay = (e: TouchEvent) => {
+      if (e.cancelable && liftRef.current?.held()) e.preventDefault();
+    };
+    el.addEventListener("touchmove", stay, { passive: false });
+    return () => el.removeEventListener("touchmove", stay);
+  }, []);
+
   const halves: number[] = [];
   for (let m = lo; m < hi; m += 30) halves.push(m);
   /** The journal's time marks from 900px: the hour large with a small «00», the half hour a small grey «30». */
@@ -329,7 +354,18 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
     <div className="cal-scroll" ref={p.scrollRef}>
       {/* data-from, data-to: the hours shown, as minutes of the day */}
       <div
-        className={`cal-grid${p.head ? "" : " no-heads"}${p.className ? ` ${p.className}` : ""}`}
+        ref={gridEl}
+        className={`cal-grid${p.head ? "" : " no-heads"}${lifted ? " is-lifting" : ""}${p.className ? ` ${p.className}` : ""}`}
+        // while a visit is lifted, and in the moment it is let go, a tap on the grid opens and books nothing
+        onClickCapture={(e) => {
+          if (!p.lift?.quiet()) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        // a phone's long press would open its own menu
+        onContextMenu={(e) => {
+          if (p.lift?.held()) e.preventDefault();
+        }}
         data-from={lo}
         data-to={hi}
         style={{ "--cols": cols.length, "--span": total, "--off": (60 - (lo % 60)) % 60, ...p.style } as CSSProperties}
@@ -358,11 +394,16 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
               {hhmm(nowMin)}
             </span>
           )}
+          {lifted && (
+            <span className={`cal-lifttag${lifted.bad ? " is-bad" : ""}`} style={at(lifted.min - lo)} aria-hidden="true">
+              {hhmm(lifted.min)}
+            </span>
+          )}
         </div>
         {cols.map((c) => (
           <div
             key={c.key}
-            className={`cal-col${p.target ? " is-target" : ""}`}
+            className={`cal-col${p.target ? " is-target" : ""}${lifted?.col === c.key ? " is-over" : ""}`}
             data-col={c.key}
             data-date={c.date}
             data-mine={c.staffId === p.mineId ? "" : undefined}
@@ -424,7 +465,7 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
                 if (top + m <= 0 || top >= total) return null;
                 const look = visitLookOf(v);
                 const running = v.status !== "no_show" && v.start <= now && now < v.end;
-                const cls = ["cal-v", `st-${v.status}`, `src-${v.source}`, `by-${look.maker}`, `k-${look.state}`, running ? "is-now" : "", v.extraCents ? "is-sp" : "", m < p.shortMin ? "is-short" : "", pull?.id === v.id ? "is-pulled" : "", p.visitClass?.(v) ?? ""];
+                const cls = ["cal-v", `st-${v.status}`, `src-${v.source}`, `by-${look.maker}`, `k-${look.state}`, running ? "is-now" : "", v.extraCents ? "is-sp" : "", m < p.shortMin ? "is-short" : "", pull?.id === v.id ? "is-pulled" : "", lifted?.id === v.id ? "is-from" : "", p.visitClass?.(v) ?? ""];
                 return (
                   <Fragment key={v.id}>
                     <VisitAndCard open={card?.id === v.id && !!p.card} rect={card?.id === v.id ? card.rect : null} onKeep={keep} onLeave={hideSoon} onClose={close} card={p.card ? () => p.card!(v, close) : null}>
@@ -454,6 +495,7 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
                         onPointerDown={(e) => {
                           if (cardOn) close();
                           p.onVisitDown?.(v, e);
+                          p.lift?.onDown(v, e);
                         }}
                         onFocus={
                           cardOn
@@ -524,6 +566,7 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
                   </Fragment>
                 );
               })}
+            {lifted?.col === c.key && <LiftedVisit v={p.visits.find((v) => v.id === lifted.id)} at={lifted} lo={lo} shortMin={p.shortMin} body={p.visitBody} onGrab={p.lift!.onGrab} />}
             {p.ghost?.col === c.key && (
               <div className={`cal-ghost${p.ghost.bad ? " is-bad" : ""}`} style={at(p.ghost.min - lo, p.ghost.len)}>
                 {hhmm(p.ghost.min)}–{hhmm(p.ghost.min + p.ghost.len)}
@@ -544,6 +587,24 @@ export function JournalGrid<V extends GridVisit, K extends GridBlock, S extends 
         ))}
         {p.wideParts && <div className="cal-gutter cal-gutter-r only-wide">{marks}</div>}
       </div>
+    </div>
+  );
+}
+
+/** The visit a finger has lifted, where it would stand now, with that time on it. Its button stays at the old place. */
+function LiftedVisit<V extends GridVisit>({ v, at: l, lo, shortMin, body, onGrab }: { v: V | undefined; at: Lifted; lo: number; shortMin: number; body: (v: V) => ReactNode; onGrab: (e: React.PointerEvent) => void }) {
+  if (!v) return null;
+  const look = visitLookOf(v);
+  return (
+    <div
+      data-item
+      data-lifted
+      aria-hidden="true"
+      className={`cal-v st-${v.status} src-${v.source} by-${look.maker} k-${look.state}${l.len < shortMin ? " is-short" : ""} is-lifted${l.bad ? " is-bad" : ""}`}
+      style={{ ...at(l.min - lo, l.len), "--h": look.strip, "--b": look.body, "--n": look.name } as CSSProperties}
+      onPointerDown={onGrab}
+    >
+      {body({ ...v, staffId: l.staffId, start: l.start, end: l.start + (v.end - v.start) })}
     </div>
   );
 }

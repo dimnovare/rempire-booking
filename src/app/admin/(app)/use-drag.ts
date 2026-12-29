@@ -6,7 +6,7 @@
  * a computer (src/app/b/(app)/day-view.tsx). It lands at the time under the
  * mouse and stops at the visits around it (visit-room.ts, landAt); where
  * there is no room at all the place is shown red and nothing is moved. A
- * finger scrolls the page instead: on a phone it is «Изменить».
+ * finger scrolls the page instead, and lifts a visit it is held on: use-lift.ts.
  */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { minutesInDay, momentAt, snap } from "@/lib/admin/grid";
@@ -14,6 +14,18 @@ import { MIN, minuteAt, type GridCol, type GridVisit } from "./journal-grid";
 import { landAt } from "./visit-room";
 
 export type Carry = { col: string; min: number; len: number; bad?: boolean };
+
+/**
+ * Where visit `v` lands in column `c` when `want` minutes of the day are asked for; its tidy-up needs room too.
+ * `reach`: how far it steps aside, in minutes; with no room that near it is `bad`.
+ */
+export function landing<V extends GridVisit>(v: V, c: GridCol, want: number, visits: V[], tz: string, reach = 60): Carry {
+  const len = (v.end - v.start) / MIN;
+  const tidy = Math.max(0, ((v.blockedUntil ?? v.end) - v.end) / MIN);
+  const busy = visits.filter((b) => b.staffId === c.staffId && b.id !== v.id).map((b) => [minutesInDay(b.start, c.date, tz), minutesInDay(b.blockedUntil ?? b.end, c.date, tz)] as const);
+  const min = landAt(want, len + tidy, busy, reach);
+  return { col: c.key, min: min ?? want, len, bad: min === null };
+}
 
 export function useVisitDrag<V extends GridVisit>(o: {
   cols: GridCol[];
@@ -36,12 +48,7 @@ export function useVisitDrag<V extends GridVisit>(o: {
     const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-col]");
     const c = el && cols.find((k) => k.key === el.dataset.col);
     if (!el || !c) return null;
-    const len = (d.v.end - d.v.start) / MIN;
-    const tidy = Math.max(0, ((d.v.blockedUntil ?? d.v.end) - d.v.end) / MIN);
-    const want = snap(minuteAt(el, y, lo, hi) - d.offset + step / 2, step);
-    const busy = visits.filter((b) => b.staffId === c.staffId && b.id !== d.v.id).map((b) => [minutesInDay(b.start, c.date, tz), minutesInDay(b.blockedUntil ?? b.end, c.date, tz)] as const);
-    const min = landAt(want, len + tidy, busy);
-    return { c, g: { col: c.key, min: min ?? want, len, bad: min === null } };
+    return { c, g: landing(d.v, c, snap(minuteAt(el, y, lo, hi) - d.offset + step / 2, step), visits, tz) };
   };
 
   useEffect(() => {
