@@ -35,7 +35,7 @@ import { can, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { L10n } from "../catalog";
 import type { ClientChannel } from "../client-notify";
-import { clientPushOffered } from "../client-push";
+import { clientPushOffered, phoneOnSql } from "../client-push";
 import { withTx, type Querier } from "../db";
 import { isLocale } from "../i18n";
 import { addDays, isLocalDate, localParts, startOfDay, todayIn } from "../tz";
@@ -373,15 +373,15 @@ type Reachable = { phone_e164: string | null; email: string | null; sms_opt_out:
 
 /**
  * The visit whose phones a notification to this client would reach: his
- * next one that some phone was turned on for. A phone is tied to a visit,
- * never to a client (013), so «he has notifications on» means exactly this.
+ * next one that some phone may hear of (client_visit_phones, 068): turned
+ * on by the visit's link, or signed in with his number.
  */
 async function pushVisit(q: Querier, business: Business, clientId: string, now: number, env: Env): Promise<string | null> {
-  if (!clientPushOffered(business.settings, env)) return null;
+  if (!(await clientPushOffered(q, business.id, env))) return null;
   const [a] = await q<{ id: string }>(
     `select a.id from appointments a
       where a.business_id = $1 and a.client_id = $2 and a.status in ('booked', 'pending') and a.starts_at > $3
-        and exists (select 1 from client_push_subscriptions p where p.appointment_id = a.id and p.retired_at is null)
+        and ${phoneOnSql("a.id", "visits")}
       order by a.starts_at limit 1`,
     [business.id, clientId, new Date(now)],
   );

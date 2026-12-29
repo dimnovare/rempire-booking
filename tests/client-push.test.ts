@@ -4,10 +4,12 @@
  * visit only; the outbox row per visit; and the switch that says how it
  * goes with the SMS.
  */
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+// nobody is signed in in these browsers (tests/client-session.test.ts has those who are)
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: () => {} }) }));
 import { DELETE as pushOff, POST as pushOn } from "@/app/api/visit/[token]/push/route";
 import { book, type BookingInput } from "@/lib/booking";
-import { clientPushOffered, sendPushToClient, setClientReminder } from "@/lib/client-push";
+import { clientPushOffered, clientPushTells, sendPushToClient, setClientReminder } from "@/lib/client-push";
 import { closeDb, query } from "@/lib/db";
 import { clientReminderText, planReminders, runOutbox, type Senders } from "@/lib/outbox";
 import type { PushText } from "@/lib/push-kinds";
@@ -82,6 +84,10 @@ const turnOff = (token: string, endpoint: string) => pushOff(new Request(`http:/
 const mode = async (value: string) => {
   expect(await setClientReminder(demo.business, "test", value)).toBe(true);
 };
+/** «Уведомления»: what is switched on or off, as the admin keeps it */
+const put = async (stored: { on?: string[]; off?: string[] }) => {
+  await query("update businesses set settings = jsonb_set(settings, '{notifications}', coalesce(settings->'notifications', '{}'::jsonb) || $2::jsonb) where id = $1", [demo.business.id, JSON.stringify(stored)]);
+};
 const rows = (kind: string) =>
   query<{ status: string; channel: string; appointment_id: string; send_at: Date; last_error: string | null }>(
     "select status, channel, appointment_id, send_at, last_error from notifications where kind = $1 order by created_at",
@@ -104,11 +110,18 @@ describe("the switch", () => {
     expect(a.after).toEqual({ client_reminder: "sms" });
   });
 
-  it("clients are offered the notification only with keys, and not on «SMS only»", () => {
-    expect(clientPushOffered({ client_reminder: "both" }, ENV)).toBe(true);
-    expect(clientPushOffered({ client_reminder: "push" }, ENV)).toBe(true);
-    expect(clientPushOffered({ client_reminder: "sms" }, ENV)).toBe(false);
-    expect(clientPushOffered({ client_reminder: "both" }, { NODE_ENV: "test" })).toBe(false);
+  it("clients are offered notifications only with keys, and while the salon sends any about a visit", async () => {
+    const id = demo.business.id;
+    expect(await clientPushTells(query, id, ENV)).toEqual({ reminder: true, moved: false, cancelled: true, created: true });
+    expect(await clientPushOffered(query, id, { NODE_ENV: "test" })).toBe(false);
+    // the reminder by SMS alone: the cancel and the visit written in still come
+    await mode("sms");
+    expect(await clientPushTells(query, id, ENV)).toMatchObject({ reminder: false, cancelled: true });
+    // a move is off, as in Altegio, until the salon turns it on
+    await put({ on: ["moved.push"] });
+    expect(await clientPushTells(query, id, ENV)).toMatchObject({ moved: true });
+    await put({ on: [], off: ["cancelled.push", "confirmation.push"] });
+    expect(await clientPushOffered(query, id, ENV)).toBe(false);
   });
 });
 
@@ -135,9 +148,10 @@ describe("turning it on: /api/visit/<token>/push", () => {
     expect(await phones()).toMatchObject([{ retired_at: null }]);
   });
 
-  it("is refused on «SMS only», on a server without keys, and for a visit that is over", async () => {
+  it("is refused when the salon sends none, on a server without keys, and for a visit that is over", async () => {
     const v = await visit();
     await mode("sms");
+    await put({ off: ["cancelled.push", "confirmation.push"] });
     expect((await turnOn(v.token)).status).toBe(409);
     await mode("both");
     delete process.env.VAPID_PUBLIC_KEY;
@@ -295,7 +309,7 @@ describe("the reminder in the outbox", () => {
 
   it("a visit with no live phone sends nothing and does not throw", async () => {
     const v = await visit();
-    expect(await sendPushToClient(query, v.id, { title: "t", body: "b", url: "/", tag: "x" }, ENV)).toEqual({ devices: 0, sent: 0, failed: 0, gone: 0 });
-    await expect(sendPushToClient(query, v.id, { title: "t", body: "b", url: "/", tag: "x" }, { NODE_ENV: "test" })).rejects.toThrow("not configured");
+    expect(await sendPushToClient(query, v.id, { title: "t", body: "b", url: "/", tag: "x" }, "visits", ENV)).toEqual({ devices: 0, sent: 0, failed: 0, gone: 0 });
+    await expect(sendPushToClient(query, v.id, { title: "t", body: "b", url: "/", tag: "x" }, "visits", { NODE_ENV: "test" })).rejects.toThrow("not configured");
   });
 });

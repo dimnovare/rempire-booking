@@ -181,7 +181,7 @@ export function logMark(): number {
 }
 /** A number as typed («+372 5555 0401») as the server has it: E.164. */
 export const e164 = (phone: string) => `+${phone.replace(/\D/g, "")}`;
-export function bookingCode(phone: string, from = 0): string | null {
+export function bookingCode(phone: string, from = 0, words = /booking code is (\d{4})/): string | null {
   const text = readFileSync(SERVER_LOG, "utf8").slice(from);
   const marker = `[sms:console] to=${e164(phone)} `;
   let code: string | null = null;
@@ -190,7 +190,7 @@ export function bookingCode(phone: string, from = 0): string | null {
     const head = text.indexOf("\n", at);
     if (head < 0) break;
     const end = text.indexOf("\n", head + 1);
-    const m = /booking code is (\d{4})/.exec(text.slice(head + 1, end < 0 ? undefined : end));
+    const m = words.exec(text.slice(head + 1, end < 0 ? undefined : end));
     if (m) code = m[1];
   }
   return code;
@@ -238,6 +238,12 @@ export async function postWhatsAppStatus(request: APIRequestContext, wamid: stri
 export async function waitBookingCode(phone: string, from: number): Promise<string> {
   let code: string | null = null;
   await expect.poll(() => (code = bookingCode(phone, from)), { message: `a booking code to ${phone}` }).not.toBeNull();
+  return code!;
+}
+/** The code of «Мои записи» (docs/client-app.md) sent to this number after `from`. */
+export async function waitSignInCode(phone: string, from: number): Promise<string> {
+  let code: string | null = null;
+  await expect.poll(() => (code = bookingCode(phone, from, /your code is (\d{4})/)), { message: `a sign-in code to ${phone}` }).not.toBeNull();
   return code!;
 }
 

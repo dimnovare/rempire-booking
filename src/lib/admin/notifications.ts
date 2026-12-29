@@ -25,8 +25,9 @@
  * Everything new is one object under the key `notifications`:
  *   off    the types and the channels of a type that are off:
  *          «confirmation», «reminder.sms», «own_barber» …
- *   on     the types that are off until switched on (OFF_BY_DEFAULT,
- *          today «review_request») and are switched on
+ *   on     what is off until switched on and is switched on: the types of
+ *          OFF_BY_DEFAULT (today «review_request») and the channels of
+ *          OFF_CHANNELS (today «moved.push»)
  *   sms    the salon's own SMS text per type (notification-text.ts)
  *   at     the hour of a daily message: birthday, day_plan, own_plan
  *   delay  minutes after the event: no_show, review_request
@@ -104,6 +105,15 @@ export const isDelayType = (t: string): t is DelayType => (DELAY_TYPES as readon
  */
 export const OFF_BY_DEFAULT: readonly TypeKey[] = ["review_request"];
 const offByDefault = (t: string) => (OFF_BY_DEFAULT as readonly string[]).includes(t);
+/**
+ * The channels that are off until the salon switches them on. The client's
+ * notification about a move: at REMPIRE «Изменение записи» was off in the
+ * tool we follow, «created» and «cancelled» were on (Dim, 29.12.2026: «turn
+ * on only the ones currently Altegio on»). The letter about a move is ours
+ * since November and stays on.
+ */
+export const OFF_CHANNELS: readonly string[] = ["moved.push"];
+const channelOffByDefault = (type: string, ch: string) => OFF_CHANNELS.includes(`${type}.${ch}`);
 
 export type TypeDef = {
   key: TypeKey;
@@ -118,9 +128,9 @@ const push1 = (key: TypeKey, audience: Audience): TypeDef => ({ key, audience, c
 
 export const TYPES: readonly TypeDef[] = [
   { key: "reminder", audience: "client", channels: ["sms", "email", "push"], kinds: { sms: "reminder", email: "reminder_email", push: "client_reminder" } },
-  { key: "confirmation", audience: "client", channels: ["email"], kinds: { email: "confirmation" } },
-  { key: "moved", audience: "client", channels: ["email"], kinds: { email: "moved" } },
-  { key: "cancelled", audience: "client", channels: ["email"], kinds: { email: "cancelled" } },
+  { key: "confirmation", audience: "client", channels: ["email", "push"], kinds: { email: "confirmation", push: "confirmation" } },
+  { key: "moved", audience: "client", channels: ["email", "push"], kinds: { email: "moved", push: "moved" } },
+  { key: "cancelled", audience: "client", channels: ["email", "push"], kinds: { email: "cancelled", push: "cancelled" } },
   { key: "birthday", audience: "client", channels: ["email", "push", "sms"], kinds: { email: "birthday", push: "birthday", sms: "birthday" } },
   { key: "no_show", audience: "client", channels: ["email", "push", "sms"], kinds: { email: "no_show", push: "no_show", sms: "no_show" } },
   { key: "review_request", audience: "client", channels: ["email", "push", "sms"], kinds: { email: "review_request", push: "review_request", sms: "review_request" } },
@@ -212,7 +222,7 @@ export function optionsWith<T extends string | number>(options: readonly T[], cu
 
 export type Stored = {
   off: string[];
-  /** the types of OFF_BY_DEFAULT that are switched on */
+  /** the types of OFF_BY_DEFAULT and the channels of OFF_CHANNELS that are switched on */
   on: string[];
   sms: Partial<Record<SmsType, string>>;
   at: Partial<Record<AtType, string>>;
@@ -222,13 +232,14 @@ export type Stored = {
 
 const OFF_KEYS = new Set<string>([...TYPES.map((t) => t.key as string), ...TYPES.flatMap((t) => t.channels.map((c) => `${t.key}.${c}`))]);
 /** Kept elsewhere (the flat keys above, or `on`), so never in `off`. */
-const NOT_IN_OFF = new Set<string>(["birthday", "no_show", "reminder.email", ...OFF_BY_DEFAULT]);
+const NOT_IN_OFF = new Set<string>(["birthday", "no_show", "reminder.email", ...OFF_BY_DEFAULT, ...OFF_CHANNELS]);
+const IN_ON = (k: string) => offByDefault(k) || OFF_CHANNELS.includes(k);
 
 /** The `notifications` object as it may be stored: known keys only, each value of its kind. */
 export function cleanStored(raw: unknown): Stored {
   const o = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   const off = Array.isArray(o.off) ? [...new Set(o.off.map(String))].filter((k) => OFF_KEYS.has(k) && !NOT_IN_OFF.has(k)).sort() : [];
-  const on = Array.isArray(o.on) ? [...new Set(o.on.map(String))].filter(offByDefault).sort() : [];
+  const on = Array.isArray(o.on) ? [...new Set(o.on.map(String))].filter(IN_ON).sort() : [];
   const sms: Stored["sms"] = {};
   const rawSms = (o.sms && typeof o.sms === "object" ? o.sms : {}) as Record<string, unknown>;
   for (const t of SMS_TYPES) {
@@ -279,6 +290,7 @@ export function typeOn(ns: NotifySettings, type: TypeKey): boolean {
 export function channelOn(ns: NotifySettings, type: TypeKey, channel: NChannel): boolean {
   if (!typeDef(type).channels.includes(channel)) return false;
   if (type === "reminder" && channel === "email") return ns.base.email_reminder_on;
+  if (channelOffByDefault(type, channel)) return ns.stored.on.includes(`${type}.${channel}`);
   return !ns.stored.off.includes(`${type}.${channel}`);
 }
 
@@ -313,6 +325,21 @@ export const needsConfirmation = (type: TypeKey, channel: NChannel): boolean => 
 export function heldByConfirmation(ns: NotifySettings, type: TypeKey, channel: NChannel): boolean {
   return needsConfirmation(type, channel) && sends(ns, type, channel) && !sends(ns, "confirmation", "email");
 }
+
+/**
+ * What the client's notifications tell him about his own visits here, as
+ * «Уведомления» has it: the words of «Включить уведомления» on his page
+ * promise this and no more (src/app/[biz]/[locale]/remind-me.tsx).
+ * `created`: a visit the salon wrote in, on a phone that is signed in
+ * (src/lib/client-session.ts).
+ */
+export type PushTells = { reminder: boolean; moved: boolean; cancelled: boolean; created: boolean };
+export const pushTells = (ns: NotifySettings): PushTells => ({
+  reminder: sends(ns, "reminder", "push"),
+  moved: sends(ns, "moved", "push"),
+  cancelled: sends(ns, "cancelled", "push"),
+  created: sends(ns, "confirmation", "push"),
+});
 
 /** The same by an outbox row's kind; a kind with no switch here (a login code, an invoice, a written message) always goes. */
 export function sendsKind(ns: NotifySettings, kind: string, channel: NChannel): boolean {
@@ -452,6 +479,7 @@ export function applyChange(raw: unknown, type: TypeKey, c: TypeChange): ChangeR
     if (v === channelOn(ns, type, ch)) continue;
     changed.push(`channel.${ch}`);
     if (type === "reminder" && ch === "email") flat.email_reminder_on = v;
+    else if (channelOffByDefault(type, ch)) next.on = v ? [...next.on, `${type}.${ch}`].sort() : next.on.filter((k) => k !== `${type}.${ch}`);
     else setOff(`${type}.${ch}`, v);
   }
   if (c.lead !== undefined) {

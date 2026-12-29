@@ -108,7 +108,8 @@ export type BookedVisit = {
 };
 
 export type BookingOutcome =
-  | { ok: true; visit: BookedVisit; manageToken: string | null; replay: boolean }
+  /** proved: booked with a code sent to the number, so this browser holds that phone */
+  | { ok: true; visit: BookedVisit; manageToken: string | null; replay: boolean; proved?: true }
   | { ok: false; code: BookingErrorCode; field?: string }
   /** the phone check answered instead of booking (a code was sent, or the one typed did not do) */
   | { ok: false; code: "phone_code"; answer: CodeAnswer; field?: undefined };
@@ -314,7 +315,7 @@ async function bookClean(q: Querier, business: Business, c: Clean, now: number, 
   for (const staffId of candidates) {
     try {
       const out = await withTx((tx) => insertVisit(tx, business, c, staffId, c.staffId === null, now, extra, mark));
-      return { ok: true, visit: out.visit, manageToken: out.token, replay: false };
+      return { ok: true, visit: out.visit, manageToken: out.token, replay: false, ...(mark.codeId ? { proved: true as const } : {}) };
     } catch (err) {
       if (err instanceof SlotGone || pgCode(err) === "23P01") continue;
       if (pgCode(err) === "23505") {
@@ -470,7 +471,9 @@ export const CHANGE_LETTER_DELAY_MS = 2 * 60_000;
  * send time and already shows the change (or is skipped when cancelled),
  * so nothing more is queued. Like the confirmation, the letter is built at
  * send time from the visit as it is then (src/lib/outbox.ts). A client who
- * has this kind or all letters switched off gets none queued.
+ * has this kind or all letters switched off gets none queued. The
+ * notification on his phone is queued beside it, for the salon's own changes
+ * only (src/lib/client-push.ts, queueClientPush).
  */
 export async function queueChangeLetter(
   tx: Querier,
@@ -492,12 +495,12 @@ export async function queueChangeLetter(
     // one still waiting is built from the visit as it is when it goes, and
     // keeps the time the client was told first
     const [waiting] = await tx<{ id: string }>(
-      "select id from notifications where appointment_id = $1 and kind = 'moved' and status = 'queued' limit 1",
+      "select id from notifications where appointment_id = $1 and kind = 'moved' and channel = 'email' and status = 'queued' limit 1",
       [appointmentId],
     );
     if (waiting) return false;
   } else {
-    await tx("update notifications set status = 'cancelled', locked_until = null where appointment_id = $1 and kind = 'moved' and status = 'queued'", [appointmentId]);
+    await tx("update notifications set status = 'cancelled', locked_until = null where appointment_id = $1 and kind = 'moved' and channel = 'email' and status = 'queued'", [appointmentId]);
   }
   const [staff] = from ? await tx<{ display_name: string }>("select display_name from staff where id = $1", [from.staffId]) : [];
   const payload = from ? { fromStart: from.startsAt.toISOString(), fromStaffId: from.staffId, fromStaff: staff?.display_name ?? "" } : {};

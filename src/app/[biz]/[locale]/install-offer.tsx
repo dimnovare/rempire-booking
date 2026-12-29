@@ -98,7 +98,16 @@ function Steps({ steps, marks }: { steps: Step[]; marks: (React.ReactNode | null
   );
 }
 
-export function InstallOffer({ c }: { c: Copy["install"] }) {
+/** The three Share steps of an iPhone, and where the button hides: here and in «Уведомления на iPhone» (remind-me.tsx). */
+export const IosSteps = ({ c }: { c: Copy["install"] }) => (
+  <>
+    <Steps steps={c.ios} marks={[<ShareMark key="s" />, <AddMark key="a" />, null]} />
+    <p className="install-more">{c.iosMore}</p>
+  </>
+);
+
+/** `iosShown`: the page tells an iPhone these very steps already («Уведомления на iPhone»), so there it stays away. */
+export function InstallOffer({ c, iosShown = false }: { c: Copy["install"]; iosShown?: boolean }) {
   const { platform, standalone, installed, prompt, install } = useInstall();
   // hidden until this device's own answer is known
   const [hidden, setHidden] = useState(true);
@@ -111,7 +120,7 @@ export function InstallOffer({ c }: { c: Copy["install"] }) {
       setHidden(false); // private mode: offer it
     }
   }, []);
-  if (hidden || standalone || installed || platform === "other") return null;
+  if (hidden || standalone || installed || platform === "other" || (iosShown && platform === "ios")) return null;
   const later = () => {
     try {
       localStorage.setItem(KEY, String(Date.now()));
@@ -138,10 +147,7 @@ export function InstallOffer({ c }: { c: Copy["install"] }) {
               {c.add}
             </button>
           ) : platform === "ios" ? (
-            <>
-              <Steps steps={c.ios} marks={[<ShareMark key="s" />, <AddMark key="a" />, null]} />
-              <p className="install-more">{c.iosMore}</p>
-            </>
+            <IosSteps c={c} />
           ) : (
             <Steps steps={c.android} marks={[<MenuMark key="m" />, <AddMark key="a" />]} />
           )}

@@ -40,6 +40,13 @@
  * notification; «both» sends both; «push» skips the SMS of a visit whose
  * notification went out, so only clients without it cost an SMS.
  *
+ * What the salon did to a client's visit, on his phone (Dim, 29.12.2026;
+ * docs/client-app.md): push rows of the letters' own kinds «confirmation»
+ * (the salon wrote him in), «moved» (two minutes later, as its letter) and
+ * «cancelled», queued by the change itself (src/lib/client-push.ts,
+ * queueClientPush) and built here when they go. Each phone's own three
+ * switches decide too (PUSH_GROUP), whatever the kind.
+ *
  * A client's own switches (his card's «Уведомления» in the admin;
  * src/lib/client-notify.ts): a channel he does not accept and a kind he has
  * switched off are never queued for him, and a reminder that was queued
@@ -134,19 +141,19 @@ import { getBusinessById, type Business } from "./availability";
 import { pruneBell } from "./bell";
 import { birthdayMatch } from "./birthday";
 import { isAnonName } from "./client-anon";
-import { clientTakes, refusesSql, takesSql } from "./client-notify";
-import { sendPushToClient } from "./client-push";
+import { clientTakes, refusesSql, takesSql, visitClientTakes } from "./client-notify";
+import { CLIENT_LOCALE, PUSH_GROUP, phoneOnSql, sendPushToClient, type PushGroup } from "./client-push";
 import { query, type Querier } from "./db";
 import { emailTransport, sendEmail, type LetterBody } from "./email";
 import { holidayNotices } from "./holidays";
 import { birthdayLetter, clientHome, confirmationLetter, messageLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter } from "./letters";
 import { placeTagged, pushConfigured, sendPushToUser, type PushSendResult } from "./push";
-import { DEFAULT_ON, clientPushText, pushText, type PushText } from "./push-kinds";
+import { DEFAULT_ON, clientPushText, clientVisitPushText, isClientVisitKind, pushText, type ClientVisitKind, type PushText } from "./push-kinds";
 import { siteUrl } from "./site";
 import { sendSms, smsTransport } from "./sms";
 import { mailGuard } from "./test-run";
 import { addDays, localParts, startOfDay } from "./tz";
-import { mintVisitLink, visitById } from "./visits";
+import { againPath, mintVisitLink, visitById } from "./visits";
 import { fallbackDueSql, fallbackReasonSql, sendWhatsApp, whatsappRoute, whatsappWaitSec, type WhatsAppMessage } from "./whatsapp";
 
 type Env = Record<string, string | undefined>;
@@ -273,7 +280,7 @@ async function planClientPush(q: Querier, b: { id: string; ns: NotifySettings },
   if (!on) return { added: 0, cancelled: cancelled.length };
   const added = await q<{ id: string }>(
     `insert into notifications (business_id, appointment_id, channel, kind, recipient, locale, payload, send_at)
-     select a.business_id, a.id, 'push', 'client_reminder', a.id::text, a.locale,
+     select a.business_id, a.id, 'push', 'client_reminder', a.id::text, ${CLIENT_LOCALE},
             jsonb_build_object('startsAt', a.starts_at, 'dueAt', ${PUSH_REMINDER_AT}, 'staff', s.display_name,
                                'business', b.name, 'address', l.address, 'tz', l.timezone),
             ${PUSH_REMINDER_AT} - interval '1 minute'
@@ -284,7 +291,7 @@ async function planClientPush(q: Querier, b: { id: string; ns: NotifySettings },
        join locations l on l.id = a.location_id
       where a.business_id = $1 and a.status in ('booked', 'pending')
         and ${takesSql("c", "push", "reminder")}
-        and exists (select 1 from client_push_subscriptions p where p.appointment_id = a.id and p.retired_at is null)
+        and ${phoneOnSql("a.id", "visits")}
         and a.starts_at > $3
         and ($4::timestamptz is null or ${PUSH_REMINDER_AT} < $4)
         and ($5::uuid is null or a.id = $5::uuid)
@@ -444,8 +451,8 @@ export async function planBirthdays(q: Querier, now = Date.now()): Promise<numbe
          from clients c
          cross join lateral (select $10::boolean and c.email is not null and ${takesSql("c", "email", "birthday")} as email,
                                     $11::boolean and ${takesSql("c", "push", "birthday")}
-                                      and exists (select 1 from appointments a join client_push_subscriptions p on p.appointment_id = a.id
-                                                   where a.client_id = c.id and a.status <> 'cancelled' and p.retired_at is null) as push,
+                                      and exists (select 1 from appointments a
+                                                   where a.client_id = c.id and a.status <> 'cancelled' and ${phoneOnSql("a.id", "greetings")}) as push,
                                     $12::boolean and c.phone_e164 is not null and ${takesSql("c", "sms", "birthday")} as sms) f
          cross join lateral (values ('email', c.email, f.email), ('push', c.id::text, f.push), ('sms', c.phone_e164, f.sms)) ch(channel, recipient, fits)
         where c.business_id = $1 and c.merged_into is null and ch.fits
@@ -493,8 +500,7 @@ export async function planNoShow(q: Querier, business: Pick<Business, "id" | "se
                            order by n.created_at limit 1) conf on true
        cross join lateral (values
          ('email', conf.recipient, coalesce(conf.locale, a.locale), $6::boolean and conf.recipient is not null and ${takesSql("c", "email", "no_show")}),
-         ('push', a.id::text, a.locale, $7::boolean and ${takesSql("c", "push", "no_show")}
-                                         and exists (select 1 from client_push_subscriptions p where p.appointment_id = a.id and p.retired_at is null)),
+         ('push', a.id::text, ${CLIENT_LOCALE}, $7::boolean and ${takesSql("c", "push", "no_show")} and ${phoneOnSql("a.id", "greetings")}),
          ('sms', c.phone_e164, a.locale, $8::boolean and c.phone_e164 is not null and ${takesSql("c", "sms", "no_show")})
        ) ch(channel, recipient, locale, fits)
       where a.id = $1 and a.business_id = $2 and a.status = 'no_show' and ch.fits
@@ -535,11 +541,11 @@ export async function planReviewRequests(q: Querier, now = Date.now()): Promise<
                              order by n.created_at limit 1) conf on true
          cross join lateral (select $6::boolean and coalesce(conf.recipient, c.email) is not null and ${takesSql("c", "email", "review_request")} as email,
                                     $7::boolean and ${takesSql("c", "push", "review_request")}
-                                      and exists (select 1 from client_push_subscriptions p where p.appointment_id = a.id and p.retired_at is null) as push,
+                                      and ${phoneOnSql("a.id", "greetings")} as push,
                                     $8::boolean and c.phone_e164 is not null and ${takesSql("c", "sms", "review_request")} as sms) f
          cross join lateral (values
            ('email', coalesce(conf.recipient, c.email), coalesce(conf.locale, a.locale), f.email),
-           ('push', a.id::text, a.locale, f.push),
+           ('push', a.id::text, ${CLIENT_LOCALE}, f.push),
            ('sms', c.phone_e164, a.locale, f.sms)
          ) ch(channel, recipient, locale, fits)
         where a.business_id = $1 and a.status in ('arrived', 'done') and ch.fits and c.merged_into is null
@@ -653,7 +659,7 @@ export type Senders = {
   /** optional: left out, the real one is used */
   push?: (q: Querier, userId: string, msg: PushText, env: Env) => Promise<PushSendResult>;
   /** the same for the phones turned on for one visit (kind «client_reminder») */
-  pushClient?: (q: Querier, appointmentId: string, msg: PushText, env: Env) => Promise<PushSendResult>;
+  pushClient?: (q: Querier, appointmentId: string, msg: PushText, group: PushGroup, env: Env) => Promise<PushSendResult>;
   /** the reminder's WhatsApp (src/lib/whatsapp.ts); left out, the real one */
   whatsapp?: typeof sendWhatsApp;
 };
@@ -670,7 +676,7 @@ export type OutboxResult = { planned: number; cancelled: number; sent: number; r
 type Composed =
   | { skip: string }
   | { subject: string; body: string | LetterBody; keep?: Record<string, unknown>; whatsapp?: WhatsAppMessage }
-  | { push: PushText; visitId?: string };
+  | { push: PushText; visitId?: string; keep?: Record<string, unknown> };
 
 /** «Уведомления» per business and its name (the letters' sender), read once per run. */
 type Ctx = { ns: (businessId: string) => Promise<NotifySettings>; name: (businessId: string) => Promise<string> };
@@ -770,7 +776,7 @@ async function ourSms(q: Querier, ns: NotifySettings, row: OutboxRow, payload: R
 const LIVE = new Set(["booked", "pending"]);
 
 /** Push kinds that go to the phones of a client's visit, not to a staff login. */
-const TO_CLIENT_PHONE = new Set(["client_reminder", "manual", "mass", "birthday", "no_show", "review_request"]);
+const TO_CLIENT_PHONE = new Set(Object.keys(PUSH_GROUP));
 
 /**
  * The birthday greeting and the no-show invitation, built now from the
@@ -800,7 +806,7 @@ async function composeClientMessage(q: Querier, row: OutboxRow, now: number, env
       const [v] = await q<{ id: string }>(
         `select a.id from appointments a
           where a.client_id = $1 and a.status <> 'cancelled'
-            and exists (select 1 from client_push_subscriptions p where p.appointment_id = a.id and p.retired_at is null)
+            and ${phoneOnSql("a.id", "greetings")}
           order by a.starts_at desc limit 1`,
         [row.client_id],
       );
@@ -1051,20 +1057,20 @@ async function deliver(q: Querier, rows: OutboxRow[], now: number, env: Env, sen
           [row.id, new Date(now), r.provider, r.ref, r.segments, JSON.stringify({ ...msg.keep })],
         );
       } else if (row.channel === "push" && "push" in msg) {
-        // a login's phones, or the phones turned on for this one visit
+        // a login's phones, or the phones that may hear of this visit and have its kind's switch on
         const r = TO_CLIENT_PHONE.has(row.kind)
-          ? await (senders.pushClient ?? sendPushToClient)(q, msg.visitId ?? row.appointment_id ?? "", msg.push, env)
+          ? await (senders.pushClient ?? sendPushToClient)(q, msg.visitId ?? row.appointment_id ?? "", msg.push, PUSH_GROUP[row.kind], env)
           : await (senders.push ?? sendPushToUser)(q, row.recipient, await placeTagged(q, row.recipient, row.business_id, msg.push), env);
         if (!r.devices) {
           await q(`update notifications set status = 'skipped', locked_until = null, last_error = 'no phone' where id = $1`, [row.id]);
           res.skipped++;
           continue;
         }
-        await q(`update notifications set status = 'sent', sent_at = $2, provider = 'webpush', provider_ref = $3, locked_until = null, last_error = null where id = $1`, [
-          row.id,
-          new Date(now),
-          `${r.sent}/${r.devices}`,
-        ]);
+        await q(
+          `update notifications set status = 'sent', sent_at = $2, provider = 'webpush', provider_ref = $3, locked_until = null, last_error = null,
+                  payload = payload || $4::jsonb where id = $1`,
+          [row.id, new Date(now), `${r.sent}/${r.devices}`, JSON.stringify({ ...msg.keep })],
+        );
       } else if (row.channel === "email" && "subject" in msg) {
         // staging: a letter reaches only staff and MAIL_TEST_TO; the rest goes to the test inbox, the letter
         // itself as in production, who it was for in a header only (src/lib/test-run.ts)
@@ -1176,6 +1182,7 @@ async function composePush(q: Querier, row: OutboxRow, now: number): Promise<Com
     const text = clientReminderText(row, `/v/${await mintVisitLink(q, row.appointment_id, "push", 12)}`);
     return text ? { push: text } : { skip: "no text" };
   }
+  if (isClientVisitKind(row.kind)) return composeVisitPush(q, row, row.kind, now);
   if (row.kind === "manual" || row.kind === "mass") {
     // written by hand on the client's card, or to many clients at once: its own words, to the phones of the visit it names
     if (!row.appointment_id) return { skip: "no visit" };
@@ -1198,6 +1205,30 @@ async function composePush(q: Querier, row: OutboxRow, now: number): Promise<Com
   }
   const text = pushText(row.kind, payload, row.locale);
   return text ? { push: text } : { skip: "no text" };
+}
+
+/**
+ * What the salon did to a client's visit (src/lib/client-push.ts,
+ * queueClientPush), built from the visit as it is now; what it said (the
+ * time and the barber) stays in the row, so the log shows it as it went
+ * after the visit moves again. It opens the visit; a cancelled one opens
+ * the booking page at the same barber and services, to pick another time.
+ */
+async function composeVisitPush(q: Querier, row: OutboxRow, kind: ClientVisitKind, now: number): Promise<Composed> {
+  const v = row.appointment_id ? await visitById(q, row.appointment_id) : null;
+  if (!v) return { skip: "visit gone" };
+  if (Date.parse(v.startsAt) <= now) return { skip: "visit already started" };
+  if (kind === "cancelled" ? v.status !== "cancelled" : !LIVE.has(v.status)) return { skip: `visit ${v.status}` };
+  const from = row.payload as { fromStart?: string; fromStaffId?: string; fromStaff?: string };
+  // moved and moved back before it went
+  if (kind === "moved" && from.fromStart && Date.parse(from.fromStart) === Date.parse(v.startsAt) && from.fromStaffId === v.staffId) return { skip: "back where it was" };
+  if (!(await visitClientTakes(q, v.id, "push", kind))) return { skip: "the client takes none" };
+  const business = await getBusinessById(q, row.business_id);
+  if (!business) return { skip: "business gone" };
+  const url = kind === "cancelled" ? await againPath(q, business, row.locale, v) : `/v/${await mintVisitLink(q, v.id, "push", 12)}`;
+  const told = { startsAt: v.startsAt, staff: v.staffName, tz: business.timezone, business: business.name };
+  const text = clientVisitPushText(kind, { ...told, fromStart: from.fromStart, fromStaff: from.fromStaff, visitId: v.id }, row.locale, url);
+  return text ? { push: text, keep: told } : { skip: "no text" };
 }
 
 type PlanSeed = { date: string; tz: string; staffId?: string | null };

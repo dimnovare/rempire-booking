@@ -74,7 +74,7 @@ export const SETUP = [
 /** Never copied: clients and what they did, staging's test rows, logins, logs, secrets. */
 export const DATA = [
   // clients and visits (the Altegio import brings the real ones: D5)
-  "clients", "client_photo", "client_comments", "client_files", "client_push_subscriptions",
+  "clients", "client_photo", "client_comments", "client_files", "client_push_subscriptions", "client_phones", "client_sessions",
   "appointments", "appointment_services", "visit_links", "reviews",
   // staging's test rows: time off, special time, requests, sales, invoices
   "time_off", "special_time", "staff_requests", "product_sales", "invoices", "invoice_lines", "invoice_counters",

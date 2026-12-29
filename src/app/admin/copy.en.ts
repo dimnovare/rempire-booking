@@ -1537,9 +1537,9 @@ export const en: typeof ru = {
     } as Record<string, string>,
     about: {
       reminder: "The client gets the visit's time, the barber's name and a link to move or cancel the booking.",
-      confirmation: "A letter right after booking: time, barber, services, a link to the booking and a calendar file (.ics). The letters about a move, a cancellation and the e-mail reminder go only to the address this letter went to.",
-      moved: "A letter when the salon moved the booking. Several moves in a row make one letter.",
-      cancelled: "A letter when the salon cancelled the booking.",
+      confirmation: "A letter right after booking: time, barber, services, a link to the booking and a calendar file (.ics). The letters about a move, a cancellation and the e-mail reminder go only to the address this letter went to. The push comes when a barber added the client, to those who turned notifications on.",
+      moved: "A letter when the salon moved the booking, and a push to those who turned notifications on. Several moves in a row make one message.",
+      cancelled: "A letter when the salon cancelled the booking, and a push to those who turned notifications on.",
       birthday: "A greeting on the client's birthday: a letter and a push. The SMS only if neither went.",
       no_show: "Once «No-show» is marked, the client gets an invitation to book again. Until it goes, the mark can be taken back.",
       review_request: "After a visit marked «Arrived», the client is asked to rate it, with a link to the reviews on the salon's page. SMS only if neither the letter nor the push went. A client who has left a review already gets none.",

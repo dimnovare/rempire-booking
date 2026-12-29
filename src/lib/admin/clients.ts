@@ -902,8 +902,9 @@ export type ClientAnonymised = { ok: true } | { ok: false; code: "not_found" | "
  *          discount, categories, the note, the blacklist's mark and reason,
  *          the old tool's key; his photo,
  *          files and the comments about him; what he and the staff wrote
- *          on his visits, the links to them and the phones turned on for
- *          their notifications; every message not sent yet (cancelled);
+ *          on his visits, the links to them, the phones turned on for
+ *          their notifications and the browsers signed in with his number
+ *          («Мои записи»); every message not sent yet (cancelled);
  *          the phone and the address the sent ones went to, the words of
  *          the ones written to him by hand, and his name wherever a
  *          message kept it; his name on his reviews.
@@ -939,6 +940,14 @@ export async function anonymiseClient(business: Business, id: string, actor: str
     );
     if (ahead.n > 0) return { ok: false, code: "upcoming" };
 
+    // the browsers signed in with his number go out, and forget their push address unless something else keeps it (below)
+    const signedIn = await tx<{ endpoint: string }>(
+      `select p.endpoint from client_phones p join client_sessions s on s.id = p.session_id
+        where s.business_id = $1 and s.phone_e164 in (select phone_e164 from clients where id = any($2::uuid[]) and phone_e164 is not null)`,
+      [business.id, ids],
+    );
+    await tx("delete from client_sessions where business_id = $1 and phone_e164 in (select phone_e164 from clients where id = any($2::uuid[]) and phone_e164 is not null)", [business.id, ids]);
+
     await tx(
       `update clients set name = $2, phone_e164 = null, phone2_e164 = null, email = null, staff_note = '', labels = '{}',
               birth_day = null, birth_month = null, birth_year = null, gender = null, importance = null, card_no = '', discount_pct = 0,
@@ -956,6 +965,12 @@ export async function anonymiseClient(business: Business, id: string, actor: str
     ).map((r) => r.id);
     await tx("delete from visit_links where appointment_id = any($1::uuid[])", [visits]);
     await tx("update client_push_subscriptions set retired_at = $2, retired_reason = 'anonymised' where appointment_id = any($1::uuid[]) and retired_at is null", [visits, at]);
+    await tx(
+      `delete from client_phones p where p.business_id = $1 and p.session_id is null
+          and (p.endpoint = any($3::text[]) or p.endpoint in (select endpoint from client_push_subscriptions where appointment_id = any($2::uuid[])))
+          and not exists (select 1 from client_push_subscriptions s where s.endpoint = p.endpoint and s.business_id = p.business_id and s.retired_at is null)`,
+      [business.id, visits, signedIn.map((r) => r.endpoint)],
+    );
 
     // the outbox to him: nothing more goes; what went keeps its row without his phone, address, name or the words written to him
     await tx(

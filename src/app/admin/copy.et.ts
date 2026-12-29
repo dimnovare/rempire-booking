@@ -1536,9 +1536,9 @@ export const et: typeof ru = {
     } as Record<string, string>,
     about: {
       reminder: "Klient saab külastuse aja, meistri nime ja lingi, millega saab broneeringut muuta või tühistada.",
-      confirmation: "Kiri kohe pärast broneerimist: aeg, meister, teenused, link broneeringule ja kalendrifail (.ics). Muutmise, tühistamise ja meeldetuletuse kirjad lähevad ainult aadressile, kuhu see kiri läks.",
-      moved: "Kiri, kui salong muutis broneeringut. Mitu muutmist järjest — üks kiri.",
-      cancelled: "Kiri, kui salong tühistas broneeringu.",
+      confirmation: "Kiri kohe pärast broneerimist: aeg, meister, teenused, link broneeringule ja kalendrifail (.ics). Muutmise, tühistamise ja meeldetuletuse kirjad lähevad ainult aadressile, kuhu see kiri läks. Push tuleb siis, kui kliendi pani kirja barber, neile, kellel on teavitused sees.",
+      moved: "Kiri, kui salong muutis broneeringut, ja push neile, kellel on teavitused sees. Mitu muutmist järjest — üks sõnum.",
+      cancelled: "Kiri, kui salong tühistas broneeringu, ja push neile, kellel on teavitused sees.",
       birthday: "Õnnitlus kliendi sünnipäeval: kiri ja push. SMS ainult siis, kui ei kiri ega push läinud.",
       no_show: "Pärast märget «Ei tulnud» saab klient kutse uuesti broneerida. Kuni kutse pole läinud, saab märke maha võtta.",
       review_request: "Pärast külastust märkega «Tuli» saab klient palve seda hinnata, lingiga salongi lehe arvustustele. SMS ainult siis, kui kiri ega push ei läinud. Klient, kes on juba arvustuse jätnud, seda ei saa.",

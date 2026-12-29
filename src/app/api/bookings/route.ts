@@ -14,7 +14,9 @@
  * (src/lib/booking-code.ts), with the same body and Idempotency-Key as the
  * «Book» that asked for it. Without it, such a number gets a code (202).
  *
- * 201 { visit, manageUrl }    booked (or the same tap again: manageUrl null)
+ * 201 { visit, manageUrl }    booked (or the same tap again: manageUrl null). Cookies (docs/client-app.md): the
+ *     visit's link, until it is over; and, when a code confirmed the number and nobody is signed in in this
+ *     browser, the sign-in to «Мои записи» with it
  * 202 { code: "sent", to, resendIn, via? }  a code went to «to» (E.164); «Send again» in resendIn seconds;
  *     via «whatsapp»: by WhatsApp first (src/lib/whatsapp.ts), whose state POST /api/bookings/code tells
  * 409 { error: "slot_taken", alternatives: [[startMs, staffId, extraCents], …] }
@@ -31,6 +33,7 @@
  * With an e-mail, the booking queued its confirmation; it goes out right
  * after this response (the cron retries it if that fails).
  */
+import { cookies } from "next/headers";
 import { after } from "next/server";
 import { requestAddress } from "@/lib/address-hash";
 import { loadAvailability } from "@/lib/availability";
@@ -38,9 +41,12 @@ import { book, type BookingInput } from "@/lib/booking";
 import { checkPhone, type CodeAnswer } from "@/lib/booking-code";
 import { releaseBooking, reserveBooking } from "@/lib/booking-limit";
 import { isBookable, linkBase, requestBusiness } from "@/lib/business";
+import { signedIn } from "@/lib/client-request";
+import { asSession, asVisit, startClientSession } from "@/lib/client-session";
 import { dbConfigured, query } from "@/lib/db";
 import { isLocale } from "@/lib/i18n";
 import { sendForVisit } from "@/lib/outbox";
+import { normalizePhone } from "@/lib/phone";
 import { localParts } from "@/lib/tz";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -113,6 +119,17 @@ export async function POST(request: Request) {
           console.error("send after booking failed:", err instanceof Error ? err.message : err);
         }
       });
+    }
+    if (r.manageToken) {
+      // what this browser keeps of it never costs him the booking
+      try {
+        const jar = await cookies();
+        jar.set(...asVisit(business.slug, r.manageToken, Date.parse(r.visit.endsAt)));
+        const phone = normalizePhone(input.phone);
+        if (r.proved && phone && !(await signedIn(business))) jar.set(...asSession(business.slug, (await startClientSession(query, business.id, phone)).token));
+      } catch (err) {
+        console.error("cookies after booking failed:", err instanceof Error ? err.message : err);
+      }
     }
     return Response.json(
       { visit: r.visit, replay: r.replay, manageUrl: r.manageToken ? `${linkBase(business)}/${locale}/visit/${r.manageToken}` : null },

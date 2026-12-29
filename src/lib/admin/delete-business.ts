@@ -23,7 +23,7 @@ import { withTx, type Querier } from "@/lib/db";
 
 export const BUSINESS_TABLES = [
   "appointments", "audit", "bell", "booking_code_alerts", "booking_codes", "booking_limit", "business_hosts", "chair_rents",
-  "client_comments", "client_files", "client_push_subscriptions", "clients", "holidays", "invoice_issuers",
+  "client_comments", "client_files", "client_phones", "client_push_subscriptions", "client_sessions", "clients", "holidays", "invoice_issuers",
   "invoice_receivers", "invoices", "locations", "memberships", "notifications", "problem_reports", "product_sales",
   "reviews", "service_categories", "services", "sessions", "special_time", "staff", "staff_commission",
   "staff_requests", "users",
@@ -101,6 +101,8 @@ export async function deleteBusiness(q: Querier | null, id: string, userId: stri
     await del(`delete from booking_code_alerts where business_id = $1`);
     await del(`delete from booking_limit where business_id = $1`);
     await del(`delete from client_push_subscriptions where business_id = $1`);
+    await del(`delete from client_phones where business_id = $1`);
+    await del(`delete from client_sessions where business_id = $1`);
     await del(`delete from notifications where business_id = $1`);
     await del(`delete from reviews where business_id = $1`);
     await del(`update appointments set rebooked_from = null where rebooked_from in ${A} and business_id <> $1`);

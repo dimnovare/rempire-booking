@@ -10,7 +10,7 @@
 .vb-top { height: 48px; display: flex; align-items: center; gap: 10px; }
 .vb-top .mark-logo { box-shadow: 0 0 0 1px rgba(255, 255, 255, .18); }
 .vb-co { flex: 1; min-width: 0; font-weight: 600; letter-spacing: .02em; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vb-lang { color: #fff; font-weight: 600; }
+.vb .vb-lang { color: #fff; font-weight: 600; }
 /* the language sheet opens from the band: its words take the page's ink, not the band's white */
 .vb .sheet-wrap { color: var(--ink); }
 .vb-row { margin-top: 12px; padding-right: var(--gut-r); display: flex; align-items: flex-end; flex-wrap: wrap; gap: 4px 12px; }

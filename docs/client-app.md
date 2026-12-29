@@ -1,0 +1,123 @@
+# The client's app: «Мои записи» and his notifications
+
+Dim, 29.12.2026 («We do all of them now and test. Turn on only the ones
+currently Altegio on»), from three boards he approved that evening. The
+app itself (manifest, icon, install offer) is in docs/apps.md; the booking's
+steps in docs/client-flow.md.
+
+Three parts:
+
+- **A.** «Включить уведомления» instead of «Напомнить уведомлением», and
+  notifications when the salon cancels, moves or writes in a visit.
+- **B.** The booking follows the client into the iPhone app.
+- **C.** «Мои записи»: a sign-in by phone number, all his visits, and three
+  switches of his own.
+
+## What the client sees
+
+| Where | What |
+|---|---|
+| First screen, left of the language button | A person icon → `/{locale}/me`. The widget we follow has its client account in the same place |
+| After a booking, and on the visit's page while it is ahead | «Включить уведомления» with one line of what comes; on: «Уведомления включены» and «Настроить» |
+| The same, an iPhone's browser | The three steps to the home screen (iOS gives notifications to the installed app only), and that the booking will be there |
+| `/{locale}/me`, nobody signed in | His number → a code by SMS → signed in on this phone |
+| `/{locale}/me` | The visits ahead, each with «Перенести» and «Отменить»; one the salon wrote in says «от барбера»; the past ones (20) with «Повторить»; the row «Уведомления» |
+| `/{locale}/me/notifications` | Three switches, and the number with «Выйти» |
+
+- The line under the button promises only what «Настройки → Уведомления»
+  has on (`remindLead` in `remind-me.tsx`): with a move off, as at first, it
+  is «Напомним о визите и сразу напишем, если запись отменят.»
+- «Повторить» is `/{locale}?b=<barber>&s=<service ids>`: straight to the
+  times, when he still does all of them; else the first step, him picked.
+- «Перенести» goes to the visit's own time step and «Отменить» uses the
+  visit page's own rules, the question to call first included.
+
+## The notifications
+
+| Kind | When | At first | Text |
+|---|---|---|---|
+| `client_reminder` | Before the visit | on | docs/apps.md |
+| `confirmation` | The salon wrote a visit in | on | «Вы записаны: чт 11.02, 15:00, Slava. Записал барбер.» |
+| `moved` | The salon moved it | **off** | «Запись перенесена: чт 14.01, 13:30 → пт 15.01, 12:00, Slava.» |
+| `cancelled` | The salon cancelled it | on | «Запись отменена: … Нажмите, чтобы выбрать другое время.» |
+
+- What is on at first is what was on in the salon's tool before. Renat
+  switches them on «Настройки → Уведомления» (the chip «Push» of the type;
+  `OFF_CHANNELS` in `src/lib/admin/notifications.ts`).
+- Never for what the client did himself. Several moves in a row make one
+  message (two minutes, as the letter), and a visit put back where it was
+  makes none; written in and cancelled before he heard of it: nothing.
+- «Записал барбер» needs a phone that is signed in: nothing else ties a
+  phone to a visit he did not book on it.
+
+The three switches (`client_phones`, one row a browser):
+
+| Switch | At first | Kinds |
+|---|---|---|
+| «Мои записи» | on | the four above, and a message written to him by hand |
+| «Поздравления и приглашения» | on | birthday, after a missed visit, the request for a review |
+| «Новости и предложения» | off | a message to many clients |
+
+So a message to many by notification reaches only the phones that turned
+the third one on.
+
+## The sign-in
+
+`POST /api/me/signin` (`src/lib/booking-code.ts`, `signInCode`;
+`src/lib/client-session.ts`).
+
+- A code goes by SMS (about three cents) to whatever number is typed. No
+  answer says whether it is a client's, and a number with no visits opens an
+  empty list.
+- The code: four digits, ten minutes, three wrong tries, works once, only
+  for the request it was sent for. A booking's code never fits here, nor
+  the other way round (`booking_codes.purpose`).
+- Limits, rolling: a number 3 an hour and 5 a day, an address 5 an hour and
+  10 a day, the salon 60 a day; and 40 wrong tries a day in the whole salon,
+  after which nobody can sign in until they are a day old.
+- A booking confirmed by a code signs him in too, when nobody is signed in
+  in that browser. A booking by a number the salon knows does not: nothing
+  proved the number.
+- The session: a random token in an HttpOnly cookie (`__Host-rb_me`), its
+  sha-256 in `client_sessions`, 400 days from the last use. It holds the
+  **number**, never a client; whose visits it opens is asked each time
+  (`src/lib/my-visits.ts`): the card with that first phone now. A second
+  phone opens nothing. Anonymising a card ends the sessions of its numbers.
+- «Выйти» ends the session, takes this phone off that number's visits and
+  clears what the page kept (name, number, last visit).
+
+What stands from the security review of 18.11 (migration 013): **anyone can
+book with somebody else's number, so a visit's link opens that visit alone.**
+Only a code sent to a number opens its visits. The list never shows a link
+to a visit; «Перенести» makes one when it is tapped, after asking again
+whose visit it is (`me/move/[id]/route.ts`, `me/actions.ts`).
+
+The requests of these pages are refused when the browser says another site
+made them (`ownRequest`), and a push address goes in the body, never in an
+address, so no log keeps it.
+
+## Into the iPhone app
+
+«Add to Home Screen» copies the site's cookies into the app and nothing
+else (WebKit, iOS 17.2). So the booking keeps its visit's link in a cookie as
+well (`__Host-rb_visit`, until the visit is over), and the visit page keeps
+its own when an iPhone opens it (`POST /api/visit/<token>/keep`: he may have
+come from an SMS). The booking page reads it on the server
+(`src/lib/kept-visit.ts`) and shows «Ваш визит»; a sign-in comes along the
+same way. What the device itself remembers (localStorage) wins where it is.
+
+## Where
+
+- Database: `db/migrations/068_client_app.sql` (`client_sessions`,
+  `client_phones`, the view `client_visit_phones`).
+- Sending: `src/lib/client-push.ts` (`queueClientPush`), `src/lib/outbox.ts`
+  (`composeVisitPush`), `src/lib/push-kinds.ts` (the texts).
+- Pages: `src/app/[biz]/[locale]/me/`, `remind-me.tsx`, `phone-push.ts`.
+- Routes: `src/app/api/me/{signin,signout,phone}`, `api/visit/[token]/{push,keep}`.
+- Tests: `tests/client-session.test.ts`, `tests/client-push.test.ts`,
+  `tests/notifications.test.ts`, `e2e/client-app.spec.ts`, `e2e/app.spec.ts`.
+
+## Not checked by a test
+
+A real notification, and an iPhone's own «Add to Home Screen» with the
+cookies: both need a real phone.

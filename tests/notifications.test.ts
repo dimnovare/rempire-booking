@@ -25,6 +25,7 @@ import {
   heldByConfirmation,
   NOTIFY_DEFAULTS,
   OFF_BY_DEFAULT,
+  OFF_CHANNELS,
   noShowDelay,
   readNotify,
   sends,
@@ -107,11 +108,13 @@ describe("nothing stored is today's behaviour", () => {
     for (const t of TYPES) {
       // «Запрос отзыва после визита» waits to be switched on, as at REMPIRE today (Dim, round 13)
       expect(typeOn(ns, t.key), t.key).toBe(!OFF_BY_DEFAULT.includes(t.key));
-      for (const ch of t.channels) expect(channelOn(ns, t.key, ch), `${t.key}.${ch}`).toBe(true);
+      // the client's notification about a move waits too: «Изменение записи» was off in the tool before (Dim, 29.12)
+      for (const ch of t.channels) expect(channelOn(ns, t.key, ch), `${t.key}.${ch}`).toBe(!OFF_CHANNELS.includes(`${t.key}.${ch}`));
     }
     expect(ns.base).toEqual(DEFAULT_SETTINGS);
     expect(ns.stored).toEqual({ off: [], on: [], sms: {}, at: {}, delay: {}, email: {} });
     expect(OFF_BY_DEFAULT).toEqual(["review_request"]);
+    expect(OFF_CHANNELS).toEqual(["moved.push"]);
     for (const ch of ["email", "push", "sms"] as const) expect(sends(ns, "review_request", ch), ch).toBe(false);
     expect(timing(ns, "reminder", "sms")).toEqual({ kind: "lead", min: 120 });
     // the letter at its own lead, 12 hours, as at Altegio (Renat, 23.12.2026)
@@ -350,7 +353,7 @@ describe("a change from the page", () => {
     expect(applyChange({}, "reminder", { lead: { sms: 5 } })).toEqual({ ok: false, field: "lead.sms" });
     expect(applyChange({}, "reminder", { lead: { email: 3000 } })).toEqual({ ok: false, field: "lead.email" });
     expect(applyChange({}, "confirmation", { lead: { sms: 60 } })).toEqual({ ok: false, field: "lead" });
-    expect(applyChange({}, "confirmation", { channels: { email: false } })).toEqual({ ok: false, field: "channel.email" });
+    expect(applyChange({}, "confirmation", { channels: { sms: true } })).toEqual({ ok: false, field: "channel.sms" });
     expect(applyChange({}, "visit_new", { channels: { sms: true } })).toEqual({ ok: false, field: "channel.sms" });
     expect(applyChange({}, "birthday", { at: "25:00" })).toEqual({ ok: false, field: "at" });
     expect(applyChange({}, "birthday", { at: "03:00" })).toEqual({ ok: false, field: "at" });
@@ -622,7 +625,10 @@ describe("what the pages show", () => {
     expect(typeDetail(readNotify({}), may, "review_request").delay).toMatchObject({ value: 180 });
     expect(typeDetail(readNotify({}), may, "review_request").delay?.options).toEqual([60, 120, 180, 360, 720, 1440]);
     expect(previews("day_plan", sample, b, ORIGIN).push.ru?.body).toMatch(/^6 записей/);
-    expect(previews("confirmation", sample, b, ORIGIN).push).toEqual({});
+    // the client's notifications about a visit the salon wrote in, moved or cancelled
+    expect(previews("confirmation", sample, b, ORIGIN).push.ru?.body).toMatch(/^Вы записаны: вт 17\.11, 14:30, .+\. Записал барбер\.$/);
+    expect(previews("moved", sample, b, ORIGIN).push.ru?.body).toMatch(/^Запись перенесена: .+ → вт 17\.11, 14:30/);
+    expect(previews("cancelled", sample, b, ORIGIN).push.ru?.body).toMatch(/^Запись отменена: вт 17\.11, 14:30/);
   });
 
   it("how each channel goes from here: by the env, never a key", () => {
@@ -700,14 +706,18 @@ describe("what the pages show", () => {
     expect(rows.every((r) => r.confirmationSends === false)).toBe(true);
     expect(typeRows(on, all).every((r) => r.confirmationSends)).toBe(true);
     const row = (k: string) => rows.find((r) => r.key === k)!;
-    expect(row("moved").channels).toMatchObject([{ ch: "email", needsConfirmation: true }]);
+    expect(row("moved").channels).toMatchObject([
+      { ch: "email", needsConfirmation: true },
+      { ch: "push", needsConfirmation: false, on: false },
+    ]);
     expect(row("review_request").channels.every((c) => !c.needsConfirmation)).toBe(true);
     expect(typeDetail(off, all, "cancelled").confirmationSends).toBe(false);
 
     // the list's line: nothing else goes, or the rest and the e-mail that does not
     const N = copyRu.notif;
     expect(lineOf(N, "moved", row("moved").channels, false)).toEqual({ text: "не уходит: выключено подтверждение", held: true });
-    expect(lineOf(N, "cancelled", row("cancelled").channels, false).text).toBe("не уходит: выключено подтверждение");
+    // the cancel's notification goes all the same
+    expect(lineOf(N, "cancelled", row("cancelled").channels, false).text).toBe("сразу · e-mail не уходит без подтверждения");
     expect(lineOf(N, "no_show", row("no_show").channels, false)).toEqual({ text: "через 2 минуты после отметки «Не пришёл» · e-mail не уходит без подтверждения", held: true });
     const reminder = lineOf(N, "reminder", row("reminder").channels, false);
     expect(reminder.held).toBe(true);

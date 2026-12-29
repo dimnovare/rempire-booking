@@ -67,6 +67,20 @@
  * One conditional update claims it (codeFallback), so polls, the webhook
  * and the link never send two. «Send again» after a WhatsApp that was not
  * delivered sends the new code by SMS alone.
+ *
+ * The same machine signs a client in to «Мои записи» (signInCode; Dim,
+ * 29.12.2026; docs/client-app.md), with rows of their own purpose
+ * («signin», 068), so a code of one never does for the other:
+ *   - the code goes whatever the number is, a client's or nobody's, so the
+ *     answer never says which;
+ *   - by SMS alone, and never «booked all the same»: no SMS, no sign-in
+ *     («unavailable»);
+ *   - three wrong tries a code, not five, and the salon's wrong tries of the
+ *     last 24 hours are counted too (signinWrongDay): a right guess here
+ *     opens somebody's visits, it does not only book a chair;
+ *   - the number's and the address's limits are one with the bookings'; the
+ *     salon's day has its own count (signinPerDay), which mails nobody, so
+ *     signing in never uses up new clients' codes.
  */
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { addressHash, limitExempt } from "./address-hash";
@@ -97,6 +111,10 @@ export const BOOKING_CODE = {
   perAddressDay: 10,
   /** the salon's codes in 24 hours; then new numbers are refused and the owner is mailed */
   perBusinessDay: 60,
+  /** «Мои записи»: wrong tries per code, the salon's codes in 24 hours, and its wrong tries in 24 hours */
+  signinTries: 3,
+  signinPerDay: 60,
+  signinWrongDay: 40,
 } as const;
 
 /**
@@ -169,6 +187,14 @@ export type CodeRequest = {
   key: string;
 };
 
+/** What a code is for: one booking, or a sign-in to «Мои записи» (booking_codes.purpose, 068). */
+type Purpose = "book" | "signin";
+
+/** The request behind a code, as both kinds are kept: the number, the request's key, and the line its hash is made of. */
+type Ask = { purpose: Purpose; phone: string; key: string; line: string };
+
+const triesOf = (p: Purpose) => (p === "signin" ? BOOKING_CODE.signinTries : BOOKING_CODE.tries);
+
 /** What the client is told instead of a booking. */
 export type CodeAnswer =
   /** a code is on its way to `to`; «Send again» in `resendIn` seconds; `via` «whatsapp»: by WhatsApp first, else by SMS */
@@ -176,7 +202,7 @@ export type CodeAnswer =
   | { kind: "wrong"; left: number }
   /** no live code for this request: ten minutes passed, a newer one replaced it, or none was sent */
   | { kind: "expired" }
-  /** five wrong tries: that code is dead */
+  /** the last wrong try of a code (five; three for a sign-in): that code is dead */
   | { kind: "tries" }
   /** too many codes for this number or from this address in the hour or the day */
   | { kind: "limit" }
@@ -238,7 +264,7 @@ const hmac = (key: string, text: string) => createHmac("sha256", key).update(tex
 const phoneHash = (key: string, phone: string) => hmac(key, `booking-code:phone\n${phone}`);
 /** The request a code is for, in one line: the same «Book» gives the same line. */
 const requestLine = (r: CodeRequest) => `${r.phone}\n${r.key}\n${r.serviceIds.join(",")}\n${r.staffId ?? "any"}\n${r.start}`;
-const codeHash = (key: string, r: CodeRequest, code: string) => hmac(key, `booking-code:code\n${requestLine(r)}\n${code}`);
+const codeHash = (key: string, r: Ask, code: string) => hmac(key, `booking-code:code\n${r.line}\n${code}`);
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 const GO = { go: true, unconfirmed: false, codeId: null } as const;
@@ -250,6 +276,53 @@ export function codeSms(businessName: string, code: string): string {
   const tail = `booking code is ${code}. Valid for ${BOOKING_CODE.ttlMin} minutes.`;
   const name = businessName.trim();
   return oneSmsPart(name ? `${name}: your ${tail}` : "", `Your ${tail}`);
+}
+
+/** The sign-in's: «REMPIRE: your code is 1234. Valid for 10 minutes.» */
+export function signInSms(businessName: string, code: string): string {
+  const tail = `code is ${code}. Valid for ${BOOKING_CODE.ttlMin} minutes.`;
+  const name = businessName.trim();
+  return oneSmsPart(name ? `${name}: your ${tail}` : "", `Your ${tail}`);
+}
+
+/** The address as the counts take it: hashed with today and with yesterday (see checkPhone); null when it is not counted. */
+async function addrOf(q: Querier, business: Pick<Business, "timezone">, o: CheckOptions, now: number): Promise<Addr> {
+  if (limitExempt(o.ip, o.env)) return null;
+  const day = todayIn(business.timezone, now);
+  return { hash: await addressHash(q, o.ip, day), prev: await addressHash(q, o.ip, addDays(day, -1)) };
+}
+
+/** A sign-in: the code was right (use it up with useSignInCode, in the session's transaction), or what to tell him. */
+export type SignInCheck = { ok: true; codeId: string } | { ok: false; answer: CodeAnswer | { kind: "unavailable" } };
+
+/**
+ * «Мои записи»: a code to this number, or the code he typed (`o.code`).
+ * `key` is the request's Idempotency-Key: the code works for that request
+ * alone. Nothing here looks the number up among the clients.
+ */
+export async function signInCode(
+  q: Querier,
+  business: Pick<Business, "id" | "name" | "timezone">,
+  r: { phone: string; key: string },
+  o: CheckOptions,
+): Promise<SignInCheck> {
+  if (!codeCountry(r.phone)) return { ok: false, answer: { kind: "country" } };
+  const now = o.now ?? Date.now();
+  const key = await keyOf(q);
+  const ip = await addrOf(q, business, o, now);
+  const ask: Ask = { purpose: "signin", phone: r.phone, key: r.key, line: `${r.phone}\n${r.key}\nsignin` };
+  const typed = String(o.code ?? "").replace(/\s/g, "");
+  if (!typed && !smsReaches(r.phone, o.env ?? process.env)) return { ok: false, answer: { kind: "unavailable" } };
+  const c = typed ? await verify(q, business.id, key, ask, typed, ip, now) : await sendCode(q, business, key, ask, ip, o, now);
+  if (!c.go) return { ok: false, answer: c.answer };
+  // «go» with no code is a booking's «book him all the same»: here no code went, so nobody signs in
+  return c.codeId ? { ok: true, codeId: c.codeId } : { ok: false, answer: { kind: "unavailable" } };
+}
+
+/** The code signed him in: used up, once. False when another request took it first. */
+export async function useSignInCode(tx: Querier, codeId: string, now: number): Promise<boolean> {
+  const rows = await tx("update booking_codes set used_at = $2 where id = $1 and purpose = 'signin' and used_at is null and dead_at is null returning id", [codeId, new Date(now)]);
+  return rows.length > 0;
 }
 
 /** The phone check of one online booking request (see the top of this file). */
@@ -266,14 +339,14 @@ export async function checkPhone(
   const key = await keyOf(q);
   // an address is kept hashed with the day (address-hash.ts), so its rolling 24 hours span two hashes: today's, which
   // a new row carries, and yesterday's, which the counts take too; else its day's limit would start again at midnight
-  const day = todayIn(business.timezone, now);
-  // counted as booking-limit.ts counts one: not on a machine of our own, always on Vercel
-  const ip: Addr = limitExempt(o.ip, o.env) ? null : { hash: await addressHash(q, o.ip, day), prev: await addressHash(q, o.ip, addDays(day, -1)) };
+  // (counted as booking-limit.ts counts one: not on a machine of our own, always on Vercel)
+  const ip = await addrOf(q, business, o, now);
+  const ask: Ask = { purpose: "book", phone: r.phone, key: r.key, line: requestLine(r) };
   const typed = String(o.code ?? "").replace(/\s/g, "");
-  if (typed) return verify(q, business.id, key, r, typed, ip, now);
+  if (typed) return verify(q, business.id, key, ask, typed, ip, now);
   // no SMS can reach any number from here: booked, marked
   if (!smsReaches(r.phone, o.env ?? process.env)) return UNCONFIRMED;
-  return sendCode(q, business, key, r, ip, o, now);
+  return sendCode(q, business, key, ask, ip, o, now);
 }
 
 /** The client's address as hashed today (what a new row keeps) and yesterday (what the counts also take); null: not counted. */
@@ -282,51 +355,57 @@ type Addr = { hash: string; prev: string } | null;
 /** One code of this salon at a time, until the transaction ends: requests sent at once are counted one by one. */
 const lockSalon = (tx: Querier, businessId: string) => tx("select pg_advisory_xact_lock(hashtext('booking-code:' || $1))", [businessId]);
 
-/** The spend so far, in the rolling windows of BOOKING_CODE: a number's codes, an address's codes and probes, the salon's codes. */
-async function spent(tx: Querier, businessId: string, ph: string, ip: Addr, now: number) {
-  const [n] = await tx<{ phone_hour: number; phone_day: number; address_hour: number; address_day: number; salon: number }>(
+/**
+ * The spend so far, in the rolling windows of BOOKING_CODE: a number's codes
+ * and an address's codes and probes, for bookings and sign-ins together; the
+ * salon's codes of this purpose, and their wrong tries.
+ */
+async function spent(tx: Querier, businessId: string, ph: string, ip: Addr, now: number, purpose: Purpose) {
+  const [n] = await tx<{ phone_hour: number; phone_day: number; address_hour: number; address_day: number; salon: number; wrong: number }>(
     `select count(*) filter (where kind = 'code' and phone_hash = $2 and created_at > $4)::int as phone_hour,
             count(*) filter (where kind = 'code' and phone_hash = $2)::int as phone_day,
             count(*) filter (where $3::text is not null and ip_hash in ($3::text, $6::text) and created_at > $4)::int as address_hour,
             count(*) filter (where $3::text is not null and ip_hash in ($3::text, $6::text))::int as address_day,
-            count(*) filter (where kind = 'code')::int as salon
+            count(*) filter (where kind = 'code' and purpose = $7)::int as salon,
+            coalesce(sum(attempts - case when used_at is null then 0 else 1 end) filter (where kind = 'code' and purpose = $7), 0)::int as wrong
        from booking_codes where business_id = $1 and created_at > $5`,
-    [businessId, ph, ip?.hash ?? null, new Date(now - HOUR), new Date(now - DAY), ip?.prev ?? null],
+    [businessId, ph, ip?.hash ?? null, new Date(now - HOUR), new Date(now - DAY), ip?.prev ?? null, purpose],
   );
   return n;
 }
 const addressOver = (n: { address_hour: number; address_day: number }) => n.address_hour >= BOOKING_CODE.perAddressHour || n.address_day >= BOOKING_CODE.perAddressDay;
 
-async function verify(q: Querier, businessId: string, key: string, r: CodeRequest, typed: string, ip: Addr, now: number): Promise<PhoneCheck> {
+async function verify(q: Querier, businessId: string, key: string, r: Ask, typed: string, ip: Addr, now: number): Promise<PhoneCheck> {
   const ph = phoneHash(key, r.phone);
+  const tries = triesOf(r.purpose);
   // Claim one try in one statement: parallel requests each take their own
   // try, so a code never gets more than `tries` comparisons.
   const [c] = await q<{ id: string; code_hash: string; attempts: number }>(
     `update booking_codes set attempts = attempts + 1
       where id = (select id from booking_codes
-                   where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null
+                   where business_id = $1 and kind = 'code' and purpose = $6 and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null
                    order by created_at desc limit 1 for update)
         and expires_at > $4 and attempts < $5
       returning id, code_hash, attempts`,
-    [businessId, ph, r.key, new Date(now), BOOKING_CODE.tries],
+    [businessId, ph, r.key, new Date(now), tries, r.purpose],
   );
   if (!c) {
     const [last] = await q<{ attempts: number }>(
-      "select attempts from booking_codes where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 order by created_at desc limit 1",
-      [businessId, ph, r.key],
+      "select attempts from booking_codes where business_id = $1 and kind = 'code' and purpose = $4 and phone_hash = $2 and request_key = $3 order by created_at desc limit 1",
+      [businessId, ph, r.key, r.purpose],
     );
-    if (last && last.attempts >= BOOKING_CODE.tries) return say({ kind: "tries" });
+    if (last && last.attempts >= tries) return say({ kind: "tries" });
     // No live code. «Expired» is not free: it is one of the address's
     // codes, so nobody learns for nothing whether a number is a client's
     // (a client's number books, a new one answers this).
     if (ip) {
       const over = await withTx(async (tx) => {
         await lockSalon(tx, businessId);
-        if (addressOver(await spent(tx, businessId, ph, ip, now))) return true;
+        if (addressOver(await spent(tx, businessId, ph, ip, now, r.purpose))) return true;
         await tx(
-          `insert into booking_codes (business_id, kind, phone_hash, ip_hash, request_key, code_hash, created_at, expires_at, dead_at)
-           values ($1, 'probe', $2, $3, $4, null, $5, $5, $5)`,
-          [businessId, ph, ip.hash, r.key, new Date(now)],
+          `insert into booking_codes (business_id, kind, purpose, phone_hash, ip_hash, request_key, code_hash, created_at, expires_at, dead_at)
+           values ($1, 'probe', $6, $2, $3, $4, null, $5, $5, $5)`,
+          [businessId, ph, ip.hash, r.key, new Date(now), r.purpose],
         );
         return false;
       });
@@ -335,18 +414,18 @@ async function verify(q: Querier, businessId: string, key: string, r: CodeReques
     return say({ kind: "expired" });
   }
   if (/^\d{4}$/.test(typed) && same(codeHash(key, r, typed), c.code_hash)) return { go: true, unconfirmed: false, codeId: c.id };
-  if (c.attempts >= BOOKING_CODE.tries) {
+  if (c.attempts >= tries) {
     await q("update booking_codes set dead_at = $2, code_box = null where id = $1 and dead_at is null", [c.id, new Date(now)]);
     return say({ kind: "tries" });
   }
-  return say({ kind: "wrong", left: BOOKING_CODE.tries - c.attempts });
+  return say({ kind: "wrong", left: tries - c.attempts });
 }
 
 async function sendCode(
   q: Querier,
   business: Pick<Business, "id" | "name" | "timezone">,
   key: string,
-  r: CodeRequest,
+  r: Ask,
   ip: Addr,
   o: CheckOptions,
   now: number,
@@ -363,37 +442,38 @@ async function sendCode(
     // one. Asked under the lock, so a double «Book» sends one SMS.
     const [recent] = await tx<{ created_at: Date; via: string | null; sms_fallback: string | null }>(
       `select created_at, via, sms_fallback from booking_codes
-        where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null and created_at > $4
+        where business_id = $1 and kind = 'code' and purpose = $5 and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null and created_at > $4
         order by created_at desc limit 1`,
-      [business.id, ph, r.key, new Date(now - resendMs)],
+      [business.id, ph, r.key, new Date(now - resendMs), r.purpose],
     );
     if (recent)
       return { resendIn: Math.max(1, Math.ceil((new Date(recent.created_at).getTime() + resendMs - now) / 1000)), whatsapp: recent.via === "whatsapp" && !recent.sms_fallback };
     // «Send again» after a WhatsApp that was not delivered (or whose SMS went): this one by SMS alone
     const [prev] = await tx<{ via: string | null; wa_status: string | null; sms_fallback: string | null }>(
       `select via, wa_status, sms_fallback from booking_codes
-        where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 order by created_at desc limit 1`,
-      [business.id, ph, r.key],
+        where business_id = $1 and kind = 'code' and purpose = $4 and phone_hash = $2 and request_key = $3 order by created_at desc limit 1`,
+      [business.id, ph, r.key, r.purpose],
     );
-    const whatsapp = !(prev?.via === "whatsapp" && (prev.sms_fallback || !waDelivered(prev.wa_status)));
-    const n = await spent(tx, business.id, ph, ip, now);
+    // a sign-in's code goes by SMS alone
+    const whatsapp = r.purpose === "book" && !(prev?.via === "whatsapp" && (prev.sms_fallback || !waDelivered(prev.wa_status)));
+    const n = await spent(tx, business.id, ph, ip, now, r.purpose);
     if (n.phone_hour >= BOOKING_CODE.perPhoneHour || n.phone_day >= BOOKING_CODE.perPhoneDay || (ip && addressOver(n))) return "limit";
-    if (n.salon >= BOOKING_CODE.perBusinessDay) return "cap";
+    if (r.purpose === "signin" ? n.salon >= BOOKING_CODE.signinPerDay || n.wrong >= BOOKING_CODE.signinWrongDay : n.salon >= BOOKING_CODE.perBusinessDay) return "cap";
     // «Send again»: the new code replaces this request's old one, and no other request's
     await tx(
-      "update booking_codes set dead_at = $4, code_box = null where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null",
-      [business.id, ph, r.key, new Date(now)],
+      "update booking_codes set dead_at = $4, code_box = null where business_id = $1 and kind = 'code' and purpose = $5 and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null",
+      [business.id, ph, r.key, new Date(now), r.purpose],
     );
     const [row] = await tx<{ id: string }>(
-      `insert into booking_codes (business_id, phone_hash, ip_hash, request_key, code_hash, created_at, expires_at)
-       values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-      [business.id, ph, ip?.hash ?? null, r.key, codeHash(key, r, code), new Date(now), new Date(now + BOOKING_CODE.ttlMin * MIN)],
+      `insert into booking_codes (business_id, phone_hash, ip_hash, request_key, code_hash, created_at, expires_at, purpose)
+       values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+      [business.id, ph, ip?.hash ?? null, r.key, codeHash(key, r, code), new Date(now), new Date(now + BOOKING_CODE.ttlMin * MIN), r.purpose],
     );
     return { id: row.id, whatsapp };
   });
   if (step === "limit") return say({ kind: "limit" });
   if (step === "cap") {
-    await alertCap(q, business, now, o);
+    if (r.purpose === "book") await alertCap(q, business, now, o);
     return say({ kind: "cap" });
   }
   if ("resendIn" in step) return say({ kind: "sent", to: r.phone, resendIn: step.resendIn, ...(step.whatsapp ? { via: "whatsapp" as const } : {}) });
@@ -401,7 +481,7 @@ async function sendCode(
   // WhatsApp first where it reaches this number (Meta's code template); the SMS is its fallback
   if (step.whatsapp && (await codeByWhatsApp(q, step.id, r.phone, code, o, env, now))) return say({ kind: "sent", to: r.phone, resendIn: BOOKING_CODE.resendSec, via: "whatsapp" });
   try {
-    await (o.send ?? sendSms)(r.phone, codeSms(business.name, code), env, { secret: true });
+    await (o.send ?? sendSms)(r.phone, (r.purpose === "signin" ? signInSms : codeSms)(business.name, code), env, { secret: true });
   } catch (err) {
     // Never the number, the code or the text in the log: the kind of failure only.
     if (err instanceof SmsRejected) {
@@ -475,7 +555,7 @@ export async function codeStatus(
   const read = () =>
     q<{ id: string; via: string | null; wa_status: WaStatus | null; wa_wait_until: Date | null; sms_fallback: string | null }>(
       `select id, via, wa_status, wa_wait_until, sms_fallback from booking_codes
-        where business_id = $1 and kind = 'code' and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null and expires_at > $4
+        where business_id = $1 and kind = 'code' and purpose = 'book' and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null and expires_at > $4
         order by created_at desc limit 1`,
       [business.id, ph, r.key, new Date(now)],
     );

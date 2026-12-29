@@ -213,6 +213,11 @@ Android.
 ## Client notifications, as built (18.11)
 
 The reminder before a visit as a notification on the client's own phone.
+Since 29.12.2026 it is one of several: a cancel, a move and a visit the
+salon wrote in, three switches of the client's own, and a sign-in that ties
+a phone to a number (docs/client-app.md). The button is «Включить
+уведомления», and it is turned off on `/{locale}/me/notifications`. What
+stands below is the reminder and the visit's link.
 
 - **Renat's switch**, «Запросы» → «Напоминание клиенту перед визитом»
   (`settings.client_reminder`):
@@ -239,8 +244,9 @@ The reminder before a visit as a notification on the client's own phone.
     already change or cancel.
   - An iPhone gets notifications only in the installed app; in Safari one
     line says to add REMPIRE to the home screen first.
-  - Shown only when the server has the push keys and the switch is not on
-    «SMS».
+  - Shown only when the server has the push keys and the salon sends at
+    least one notification about a visit («SMS» for the reminder leaves the
+    cancel's).
 - **Sending** (`src/lib/outbox.ts`, `src/lib/client-push.ts`): an outbox row
   per visit, kind `client_reminder`, a minute before the SMS's time.
   - On «Уведомление» the SMS of a visit whose notification went out is

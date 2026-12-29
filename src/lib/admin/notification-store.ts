@@ -28,7 +28,7 @@ import { EXTRA_MARK } from "../letter-kit";
 import { birthdayLetter, noShowLetter, reviewFormUrl, reviewLetter, visitLetter } from "../letters";
 import { clientReminderText } from "../outbox";
 import { pushConfigured } from "../push";
-import { clientPushText, pushText, type PushText } from "../push-kinds";
+import { clientPushText, clientVisitPushText, isClientVisitKind, pushText, type PushText } from "../push-kinds";
 import { testRun } from "../test-run";
 import { addDays, todayIn, zonedToUtc } from "../tz";
 import type { VisitView } from "../visits";
@@ -434,6 +434,8 @@ export function previews(type: TypeKey, s: Sample, business: Pick<Business, "nam
 function pushOf(type: TypeKey, s: Sample, salon: string, locale: Locale): PushText | null {
   const start = Date.parse(s.startsAt);
   if (type === "reminder") return clientReminderText({ locale, payload: { startsAt: s.startsAt, staff: s.staff, business: salon, address: s.address, tz: s.tz }, appointment_id: null }, "/v/k3Fq9xT2mB7pW4sZ");
+  // the made-up visit was a day earlier, as in the letter's picture
+  if (isClientVisitKind(type)) return clientVisitPushText(type, { business: salon, startsAt: s.startsAt, staff: s.staff, fromStart: new Date(start - 24 * 3600_000).toISOString(), tz: s.tz }, locale);
   if (type === "birthday") return clientPushText("birthday", { business: salon, date: s.day }, locale);
   if (type === "no_show") return clientPushText("no_show", { business: salon, startsAt: s.startsAt, tz: s.tz, visitId: null }, locale);
   if (type === "review_request") return clientPushText("review_request", { business: salon, startsAt: s.startsAt, tz: s.tz, visitId: null }, locale);

@@ -40,7 +40,7 @@ import { can, maskEmail, maskPhone, seenStaff, type Holder } from "../auth/right
 import { isLocale, type Locale } from "../i18n";
 import { letterSubject } from "../letters";
 import { clientReminderText, messageText } from "../outbox";
-import { clientPushText, pushText } from "../push-kinds";
+import { clientPushText, clientVisitPushText, isClientVisitKind, pushText } from "../push-kinds";
 import { addDays, zonedToUtc } from "../tz";
 import { seenClientsSql } from "./client-scope";
 import type { MessageChannel, MessageChannelFilter, MessageFilter } from "./message-filter";
@@ -164,6 +164,10 @@ export function messageContent(m: ContentInput): string | null {
   if (m.channel === "email") return short(letterSubject(m.kind, L, { startsAt, tz, number: m.invoice?.number ?? null, credit: m.invoice?.credit }));
   if (m.kind === "client_reminder") {
     const t = clientReminderText({ locale: L, payload: { ...p, startsAt: startsAt ?? undefined, tz, business, staff: text(p.staff) ?? m.visit?.staff ?? undefined }, appointment_id: null }, "");
+    return short(t?.body);
+  }
+  if (isClientVisitKind(m.kind)) {
+    const t = clientVisitPushText(m.kind, { business, startsAt: startsAt ?? undefined, staff: text(p.staff) ?? m.visit?.staff ?? undefined, fromStart: text(p.fromStart) ?? undefined, fromStaff: text(p.fromStaff) ?? undefined, tz }, L);
     return short(t?.body);
   }
   if (m.kind === "birthday" || m.kind === "no_show" || m.kind === "review_request") return short(clientPushText(m.kind, { business, startsAt: startsAt ?? undefined, tz, date: text(p.date) ?? undefined }, L)?.body);

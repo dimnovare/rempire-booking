@@ -26,7 +26,7 @@ import { OsmMap } from "@/components/osm-map";
 import { businessOfVisitToken, defaultBusiness, linkBase } from "@/lib/business";
 import { defaultSlug } from "@/lib/default-slug";
 import { brandOf, initialOf, rebrand } from "@/lib/brand";
-import { clientPushOffered } from "@/lib/client-push";
+import { clientPushTells } from "@/lib/client-push";
 import { dbConfigured, dbKind, query } from "@/lib/db";
 import { COPY, eur, INTL, isLocale, pick, type Locale } from "@/lib/i18n";
 import { instagramChat, instagramHandle } from "@/lib/instagram";
@@ -40,7 +40,7 @@ import { ChangeButtons } from "./change-buttons";
 import { changeWords } from "./change-words";
 import { VisitLang } from "./visit-lang";
 import { InstallOffer } from "../../install-offer";
-import { RemindMe } from "../../remind-me";
+import { KeepVisit, RemindMe } from "../../remind-me";
 import "../../salon-page.css";
 import "./visit-page.css";
 
@@ -134,6 +134,8 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
   const site = L.website?.trim() ?? "";
   // a question: a chat with the salon's Instagram (src/lib/instagram.ts; Dim, 21.12.2026)
   const insta = instagramHandle(L.instagram);
+  // notifications on this phone: what the salon sends, while the visit is ahead
+  const tells = !cancelled && !past ? await clientPushTells(query, business.id) : null;
 
   return (
     <>
@@ -228,8 +230,9 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
             </>
           )}
         </div>
-        {/* the reminder as a notification on this device: on or off, while the visit is ahead */}
-        {!cancelled && !past && clientPushOffered(business.settings) && <RemindMe token={token} publicKey={pushPublicKey()} c={c.remind} />}
+        {/* «Включить уведомления» on this phone, while the visit is ahead */}
+        {tells && <RemindMe token={token} publicKey={pushPublicKey()} tells={tells} settings={`${base}/${locale}/me/notifications`} c={c.remind} install={c.install} />}
+        {!cancelled && !past && <KeepVisit token={token} />}
 
         <h2 className="vp-h">{c.services}</h2>
         <div className="vp-card vp-svcs">
@@ -306,7 +309,7 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
           </>
         )}
         {/* last and quiet: an extra, never in the way (round 20) */}
-        <InstallOffer c={c.install} />
+        <InstallOffer c={c.install} iosShown={!!tells} />
       </div>
       <div className="tail" />
     </>

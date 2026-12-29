@@ -33,6 +33,7 @@ import { can, historyFrom, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import { queueChangeLetter, queueConfirmation } from "../booking";
 import { isAnonName } from "../client-anon";
+import { queueClientPush } from "../client-push";
 import { query, withTx, type Querier } from "../db";
 import { planNoShow, sendPushSoon } from "../outbox";
 import { pushVisitChange } from "../push";
@@ -362,6 +363,8 @@ export async function adminCreateVisit(business: Business, input: AdminVisitInpu
           [cid, business.id],
         );
         if (mail) await queueConfirmation(tx, business.id, row.id, mail.recipient, isLocale(mail.locale) ? mail.locale : "ru");
+        // a phone of his that is signed in («Мои записи») hears of a visit still ahead at once
+        if (start > Date.now()) await queueClientPush(tx, business.id, row.id, "confirmation");
         await pushVisitChange(tx, { businessId: business.id, appointmentId: row.id, staffIds: [input.staffId], kind: "visit_new", actor });
         return { ok: true as const, id: row.id, start, end, totalCents: total, extraCents: extra };
       }),
@@ -528,7 +531,10 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
       // (only at the address its confirmation went to; src/lib/booking.ts)
       const now = Date.now();
       if (moved && LIVE_STATUSES.has(cur.status) && new Date(cur.starts_at).getTime() > now && start > now) {
-        await queueChangeLetter(tx, business.id, id, "moved", { startsAt: new Date(cur.starts_at), staffId: cur.staff_id }, now);
+        const from = { startsAt: new Date(cur.starts_at), staffId: cur.staff_id };
+        await queueChangeLetter(tx, business.id, id, "moved", from, now);
+        // his own move is on his screen already
+        if (actor !== "client") await queueClientPush(tx, business.id, id, "moved", from, now);
       }
       if (moved) {
         const [left] = staffId === cur.staff_id ? [] : await tx<{ name: string }>("select display_name as name from staff where id = $1", [cur.staff_id]);
@@ -581,6 +587,7 @@ export async function adminCancelVisit(
     await audit(tx, actor, id, "cancel", { status: cur.status }, reason ? { status: "cancelled", reason } : { status: "cancelled" });
     if (LIVE_STATUSES.has(cur.status) && new Date(cur.starts_at).getTime() > Date.now()) {
       await queueChangeLetter(tx, business.id, id, "cancelled", null);
+      await queueClientPush(tx, business.id, id, "cancelled");
     }
     await pushVisitChange(tx, {
       businessId: business.id,

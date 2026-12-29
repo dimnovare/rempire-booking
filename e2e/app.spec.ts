@@ -22,6 +22,8 @@ const shot = async (page: Page, name: string) => {
   await test.info().attach(`app-${name}`, { body, contentType: "image/png" });
 };
 
+/** With push keys (E2E_VAPID=yes) an iPhone's install steps are in «Уведомления на iPhone», once, and the install card is not there. */
+const stepsAbove = (info: { project: { name: string } }) => info.project.name === "iphone" && process.env.E2E_VAPID === "yes";
 const cont = (page: Page) => page.getByRole("button", { name: new RegExp(`^${c.cont}`) });
 
 /**
@@ -123,6 +125,7 @@ test.describe("the client app", () => {
   });
 
   test("books; the install offer comes only then; the visit is on top next time, until it is cancelled", async ({ page }, info) => {
+    test.skip(stepsAbove(info), "an iPhone has the steps in the notifications' block then");
     const phone = `+372 5555 04${info.project.name === "iphone" ? "02" : "01"}`;
     await page.goto("/ru");
     await hydrated(page);
@@ -519,26 +522,31 @@ test.describe("the salon's page", () => {
 });
 
 /**
- * The reminder as a notification (docs/apps.md, step 4). The e2e server has
+ * «Включить уведомления» (docs/apps.md, step 4; docs/client-app.md). The e2e server has
  * no push keys, so clients are not offered it; run with E2E_VAPID=yes to
  * look at the block itself. No phone is subscribed here: that needs a real
  * push service.
  */
-test.describe("the reminder as a notification", () => {
+test.describe("notifications on the client's phone", () => {
   test("with keys: offered on the confirmation and on the visit page, above the install offer", async ({ page }, info) => {
     test.skip(process.env.E2E_VAPID !== "yes", "needs E2E_VAPID=yes: the e2e server has no push keys otherwise");
     const iphone = info.project.name === "iphone";
     await bookMilena(page, `+372 5555 04${iphone ? "04" : "03"}`, 4);
     const remind = page.locator(".remind");
-    // an iPhone in Safari: install first; anything else: one button
-    if (iphone) await expect(remind).toHaveText(c.remind.iosFirst);
-    else {
+    // an iPhone in Safari: the steps to the home screen, once; anything else: one button. The line says what the
+    // salon sends: the reminder and a cancel (a move is off, as in Altegio, until Renat turns it on)
+    if (iphone) {
+      await expect(remind).toContainText(c.remind.iosTitle);
+      await expect(remind).toContainText(`${c.remind.leads.remCancelled} ${c.remind.iosAdd}`);
+      await expect(remind.locator("li")).toHaveCount(3);
+      await expect(remind).toContainText(c.remind.iosThen);
+    } else {
       await expect(remind.getByRole("button", { name: c.remind.ask })).toBeVisible();
-      await expect(remind.getByText(c.remind.lead)).toBeVisible();
+      await expect(remind.getByText(c.remind.leads.remCancelled)).toBeVisible();
     }
-    // the reminder first, the install offer under it
+    // the notifications first, the install offer under them; an iPhone has the same steps in the first already
     const order = await page.evaluate(() => Array.from(document.querySelectorAll(".remind, .install")).map((el) => el.className));
-    expect(order).toEqual(["remind", "install"]);
+    expect(order).toEqual(iphone ? ["remind"] : ["remind", "install"]);
     await expectNoSideScroll(page);
     const body = await page.screenshot({ fullPage: true, path: path.join(OUT, "screens", `${info.project.name}-app-remind.png`) });
     await info.attach("app-remind", { body, contentType: "image/png" });
@@ -733,6 +741,7 @@ test.describe("the visit page: the install card only on a phone", () => {
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
     test("shown at the foot", async ({ page }, info) => {
+      test.skip(stepsAbove(info), "an iPhone has the steps in the notifications' block then");
       await openVisit(page, info.project.name, false);
       await expect(page.getByRole("region", { name: c.install.title })).toBeVisible();
       await cancel(page);

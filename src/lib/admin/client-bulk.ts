@@ -37,7 +37,7 @@ import { randomUUID } from "node:crypto";
 import { can, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import { CLIENT_CHANNELS, type ClientChannel } from "../client-notify";
-import { clientPushOffered } from "../client-push";
+import { clientPushOffered, phoneOnSql } from "../client-push";
 import { withTx, type Querier } from "../db";
 import { smsSegments } from "../sms";
 import { MESSAGE_MAX } from "./client-card";
@@ -95,11 +95,11 @@ export type MassPreview = {
   ads: number;
 } & Record<ClientChannel, ChannelCount>;
 
-/** The visit whose phones a notification to the client `c` would reach: his next one some phone was turned on for. */
+/** The visit whose phones a mass notification to the client `c` would reach: his next one some phone of his may hear of, with «Новости и предложения» on (off until he turns it on). */
 const PUSH_VISIT = (nowAt: string) => `left join lateral (
     select a.id from appointments a
      where a.business_id = c.business_id and a.client_id = c.id and a.status in ('booked', 'pending') and a.starts_at > ${nowAt}
-       and exists (select 1 from client_push_subscriptions p where p.appointment_id = a.id and p.retired_at is null)
+       and ${phoneOnSql("a.id", "news")}
      order by a.starts_at limit 1
   ) pv on true`;
 
@@ -122,7 +122,7 @@ export async function massPreview(q: Querier, business: Business, target: BulkTa
             ${count(`pv.id is not null and ${push} and not c.push_opt_out`)} as push_ok
        from clients c ${PUSH_VISIT(nowAt)}
       where ${t.where}`,
-    [...t.params, new Date(now), clientPushOffered(business.settings, env)],
+    [...t.params, new Date(now), await clientPushOffered(q, business.id, env)],
   );
   const of = (ch: ClientChannel): ChannelCount => ({ ok: r[`${ch}_ok`], none: r[`${ch}_none`], off: r[`${ch}_off`] });
   return { clients: r.clients, ads: r.ads, sms: of("sms"), email: of("email"), push: of("push") };
@@ -153,7 +153,6 @@ export async function queueMassMessage(business: Business, target: BulkTarget | 
   const asked = Array.isArray(input?.channels) ? input.channels : [];
   const channels = CLIENT_CHANNELS.filter((c) => asked.includes(c));
   if (!channels.length || channels.length !== new Set(asked).size) return { ok: false, code: "channels" };
-  const pushOffered = clientPushOffered(business.settings, env);
   const batch = randomUUID();
   const at = new Date(now);
   const payload = JSON.stringify({ text, subject: business.name, batch });
@@ -167,6 +166,7 @@ export async function queueMassMessage(business: Business, target: BulkTarget | 
     const WHO = `where c.business_id = $1 and c.id = any($2::uuid[]) and not c.marketing_opt_out`;
     const args = [business.id, chosen, payload, at];
     const queued: Record<ClientChannel, string[]> = { sms: [], email: [], push: [] };
+    const pushOffered = await clientPushOffered(tx, business.id, env);
     if (chosen.length) {
       if (channels.includes("sms"))
         queued.sms = (

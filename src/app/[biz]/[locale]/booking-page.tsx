@@ -12,9 +12,10 @@ import { brandOf, initialOf, rebrand, type Brand } from "@/lib/brand";
 import { defaultSlug } from "@/lib/default-slug";
 import { isBookable, linkBase, requestBusiness } from "@/lib/business";
 import { loadCatalog } from "@/lib/catalog";
-import { clientPushOffered } from "@/lib/client-push";
+import { clientPushTells } from "@/lib/client-push";
 import { dbConfigured, dbKind, query } from "@/lib/db";
 import { COPY, LOCALES, type Locale } from "@/lib/i18n";
+import { keptVisit } from "@/lib/kept-visit";
 import { pushPublicKey } from "@/lib/push";
 import { whatsappKinds } from "@/lib/whatsapp";
 import { BookingFlow } from "./booking-flow";
@@ -80,6 +81,7 @@ export async function Booking({ biz, locale, searchParams, about, profile }: { b
   const base = linkBase(business);
   // a barber who is no longer booked online (an old link): the booking start
   if (profile !== null && !catalog.staff.some((s) => s.slug === profile)) redirect(`${base}/${locale}`);
+  const [tells, kept] = await Promise.all([clientPushTells(query, business.id), keptVisit(query, business, locale)]);
   return (
     <BookingFlow
       brand={brand}
@@ -92,11 +94,15 @@ export async function Booking({ biz, locale, searchParams, about, profile }: { b
       lateMin={business.settings.late_change_min}
       reminderMin={business.settings.reminder_min}
       demo={dbKind() === "pglite"}
-      pushKey={clientPushOffered(business.settings) ? pushPublicKey() : ""}
+      pushKey={tells ? pushPublicKey() : ""}
+      pushTells={tells}
+      kept={kept}
       // WhatsApp first for reminders on this deployment: the details' reminder line says so (a yes or no, never the env)
       waReminder={whatsappKinds().includes("reminder")}
       // ?b=<slug>: a «book now» button under one barber's photo opens with him picked
       initialBarber={typeof sp.b === "string" ? sp.b : null}
+      // ?s=<service ids>: with ?b=, a visit repeated («Повторить», a cancelled visit's notification): straight to the times
+      initialServices={typeof sp.s === "string" ? sp.s.split(",").slice(0, 10) : []}
       moving={null}
       about={about}
       profile={profile}

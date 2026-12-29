@@ -34,14 +34,15 @@ and wording sense, in our own code and icons. Never Altegio's logo, name or
 |---|---|---|
 | A barber's «book now» on rempire.ee | `/{locale}?b={staff-slug}` | Step 1, that barber picked and first among the barbers, right under «any»; the others keep their order (round 19, as rempire.ee's links to Altegio do) |
 | Any other «book now», the installed app | `/{locale}` | Step 1, «Любой свободный барбер» picked (round 19); on a device that booked before, the barber of its last booking is picked instead, in his own place in the list |
+| «Повторить» in «Мои записи», a cancelled visit's notification | `/{locale}?b={staff-slug}&s={service ids}` | Step 3, that barber and those services chosen, when he still does them all; else step 1 with him picked |
 | The link in a confirmation, an SMS or a reminder | `/{locale}/visit/{token}` | The visit page |
 | «Перенести» on the visit page | `/{locale}/visit/{token}/move` | Step 3 alone, for that visit |
 | A shared or reloaded salon page | `/{locale}/about` | The salon's page, step 1 under it |
 | A shared or reloaded barber page | `/{locale}/barber/{staff-slug}` | The barber's page, step 1 under it. A barber who is not booked online (an old link): step 1 |
 
 `{locale}` is `ru`, `et` or `en`. The language button is top right on every
-step: Altegio has a client-account icon there, and we have no client
-accounts.
+step; on the first one the client-account icon is left of it, as Altegio
+has it: «Мои записи», `/{locale}/me` (29.12.2026; docs/client-app.md).
 
 ## Steps
 
@@ -392,7 +393,7 @@ more. The visit's page stays where the letters, the SMS and «Ваш визит�
 | Altegio | Ours | Why |
 |---|---|---|
 | Their texts; «Комментарий к записи» in Russian inside the English page | Our own texts in RU, ET, EN | Dim: our texts |
-| A client-account icon | The language button | No client accounts |
+| A client-account icon that opens their own app's account | The same icon opens «Мои записи» here | One place for his visits, no other app (29.12.2026) |
 | «Powered by Altegio» | Nothing | Never their name |
 | A «Service» category chip above the list | No chip | REMPIRE has one category; a chip that does nothing is noise |
 | The reminder: 16 choices, from 1 hour to 7 days | Five: 1, 2 or 3 hours before, the day before, none (and the salon's own time, when it is another); only those still ahead | Round 19: a short list. One SMS per visit, at the lead picked |

@@ -74,7 +74,7 @@ describe("the three languages say the same thing", () => {
     for (const l of LOCALES) {
       const text = strings(PRIVACY[l]).map(([, s]) => s).join("\n");
       expect(text, l).toContain(`«${COPY[l].remindNone}»`);
-      expect(text, l).toContain(`«${COPY[l].remind.off}»`);
+      for (const w of [COPY[l].remind.title, COPY[l].remind.set, COPY[l].me.title, COPY[l].me.signOut]) expect(text, l).toContain(`«${w}»`);
       expect(text, l).toContain(`«${COPY[l].yourVisit}»`);
     }
   });

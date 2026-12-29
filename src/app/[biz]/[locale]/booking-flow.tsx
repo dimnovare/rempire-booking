@@ -9,6 +9,8 @@
  *   /ru?b=<barber's slug>   opens with that barber picked and first in the
  *                           list, as the «book now» buttons on rempire.ee
  *                           do today.
+ *   /ru?b=…&s=<ids>         with his services too: straight to the times
+ *                           («Повторить» in «Мои записи»).
  *   /ru/visit/<token>/move  moves that visit (its own page renders this
  *                           flow with `moving`): the day and time step
  *                           alone, same barber and services, then back to
@@ -71,11 +73,14 @@ import {
   LogoMark,
   PencilIcon,
   PeopleIcon,
+  PersonIcon,
   PhoneIcon,
   PinIcon,
   PlusIcon,
   StarIcon,
 } from "@/components/brand";
+import type { PushTells } from "@/lib/admin/notifications";
+import type { KeptVisit } from "@/lib/kept-visit";
 import { phoneText } from "@/lib/phone";
 import type { Catalog, CatalogLocation, CatalogStaff } from "@/lib/catalog";
 import { initialOf, REMPIRE_BRAND, rebrand, type Brand } from "@/lib/brand";
@@ -99,12 +104,18 @@ type Props = {
   /** the salon's own reminder lead, in minutes before the visit: the one picked in the details' list when the form opens */
   reminderMin: number;
   demo: boolean;
-  /** the key a phone subscribes with, when the salon offers the reminder as a notification; "" when not */
+  /** the key a phone subscribes with, when the salon offers notifications; "" when not */
   pushKey: string;
+  /** what those notifications tell him (the line under the button, remind-me.tsx) */
+  pushTells?: PushTells | null;
+  /** his visit ahead as the server knows it from this browser's cookies (src/lib/kept-visit.ts): «Ваш визит» until the device's own memory says otherwise */
+  kept?: KeptVisit | null;
   /** WhatsApp first is on for reminders here (src/lib/whatsapp.ts, whatsappKinds): the details say «WhatsApp (or SMS)» */
   waReminder?: boolean;
   /** ?b=<slug>: the barber the link asked for */
   initialBarber: string | null;
+  /** ?s=<ids>: the services to repeat with him; the flow opens at the times when he still does them all */
+  initialServices?: string[];
   /** the visit being moved (/{locale}/visit/{token}/move); its barber and services stay */
   moving: Moving | null;
   /** /{locale}/about: the salon's page is open from the start, the first step under it */
@@ -254,7 +265,7 @@ function contactRows(l: CatalogLocation): ContactRow[] {
   return rows;
 }
 
-export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lateMin, reminderMin, demo, pushKey, waReminder = false, initialBarber, moving, about: aboutFirst = false, profile: profileFirst = null, brand = REMPIRE_BRAND, base: pathBase = "" }: Props) {
+export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lateMin, reminderMin, demo, pushKey, pushTells = null, kept = null, waReminder = false, initialBarber, initialServices, moving, about: aboutFirst = false, profile: profileFirst = null, brand = REMPIRE_BRAND, base: pathBase = "" }: Props) {
   const [lang, setLang] = useState<Locale>(locale);
   // REMPIRE's words as written; another business's name and staff word in them (src/lib/brand.ts)
   const c = useMemo(() => rebrand(COPY[lang], brand), [lang, brand]);
@@ -265,11 +276,16 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
   const LAST = brand.isDefault ? LAST_KEY : `${LAST_KEY}:${brand.slug}`;
   const VISIT = brand.isDefault ? VISIT_KEY : `${VISIT_KEY}:${brand.slug}`;
   const asked = useMemo(() => catalog.staff.find((s) => s.slug === initialBarber)?.id ?? null, [catalog.staff, initialBarber]);
-  const [screen, setScreen] = useState<Screen>(moving ? "time" : "barber");
+  // a visit repeated: that barber and those services, when he still does them all
+  const repeat = useMemo(() => {
+    const b = catalog.staff.find((s) => s.id === asked);
+    return b && initialServices?.length && initialServices.every((id) => b.offers[id]) ? initialServices : null;
+  }, [catalog.staff, asked, initialServices]);
+  const [screen, setScreen] = useState<Screen>(moving || repeat ? "time" : "barber");
   // staff id, "any", or null. «Any available barber» is picked from the start, as in the widget (Dim, round 19),
   // unless the link asked for a barber; with «Любой специалист» off there is nobody to pick for the client
   const [barber, setBarber] = useState<string | null>(moving ? moving.staffId : asked ?? (catalog.anyStaff ? "any" : null));
-  const [services, setServices] = useState<string[]>(moving ? moving.services : []);
+  const [services, setServices] = useState<string[]>(moving ? moving.services : repeat ?? []);
   // a pencil on the details: what it changes, and the visit as it was (null: the usual path)
   const [edit, setEdit] = useState<Edit | null>(null);
   // the time step was opened because the chosen time does not fit the changed services: one line says so
@@ -316,8 +332,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
   const [done, setDone] = useState<Done | null>(null);
   const [asking, setAsking] = useState(false); // «Cancel this visit?» is open on the done screen: the tab waits
   const [remembered, setRemembered] = useState(false);
-  const [mine, setMine] = useState<string | null>(null); // the latest visit's own link
-  const [next, setNext] = useState<NextVisit | null>(null); // that visit itself: «Ваш визит» on the first screen
+  const [mine, setMine] = useState<string | null>(kept?.url ?? null); // the latest visit's own link (or «Мои записи», for a client signed in)
+  const [next, setNext] = useState<NextVisit | null>(kept); // that visit itself: «Ваш визит» on the first screen
   const [calMonth, setCalMonth] = useState<string | null>(null); // "YYYY-MM" the calendar shows
   const [monthOpen, setMonthOpen] = useState(true); // the whole month, or the chosen day's week alone
   const [closed, setClosed] = useState<Record<string, boolean>>({}); // «Morning» and the like, folded
@@ -1402,6 +1418,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
   const barberScreen = () => (
     <>
       <div className="hero">
+        <a className="rbtn hero-me" href={`${pathBase}/${lang}/me`} aria-label={c.me.title}>
+          <PersonIcon size={24} />
+        </a>
         {langBtn}
         <div className="hero-panel">
           <LogoMark size={80} src={salonLogo} alt={salonName} initial={markInitial} />
@@ -2017,8 +2036,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
           {done.change !== "late" && <p className="note">{done.change === "call" ? c.tooLate(cutoffHours) : cutoffHours > 0 ? c.cutoff(cutoffHours) : c.anyTime}</p>}
           {fromSite && !asking && <p className="note">{c.closeSoon}</p>}
         </div>
-        {pushKey && token && <RemindMe token={token} publicKey={pushKey} c={c.remind} />}
-        <InstallOffer c={c.install} />
+        {pushKey && pushTells && token && <RemindMe token={token} publicKey={pushKey} tells={pushTells} settings={`${pathBase}/${lang}/me/notifications`} c={c.remind} install={c.install} />}
+        <InstallOffer c={c.install} iosShown={!!pushKey && !!pushTells && !!token} />
         <div className="tail" />
       </>
     );

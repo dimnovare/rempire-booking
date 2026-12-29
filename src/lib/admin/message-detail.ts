@@ -36,7 +36,7 @@ import { can, maskEmail, maskPhone, type Holder } from "../auth/rights";
 import { COPY, eur, INTL, isLocale, pick, type Locale } from "../i18n";
 import { clientHome, letterSubject, messageLetter, reviewFormUrl } from "../letters";
 import { clientReminderText, messageText } from "../outbox";
-import { clientPushText, pushText, type ClientPushKind } from "../push-kinds";
+import { clientPushText, clientVisitPushText, isClientVisitKind, pushText, type ClientPushKind } from "../push-kinds";
 import { siteUrl } from "../site";
 import { localParts } from "../tz";
 import { seenClientsSql } from "./client-scope";
@@ -185,6 +185,10 @@ export function messageBody(m: BodyInput): MessageBody {
   if (WRITTEN.has(m.kind)) return words ? { form: "push", title: str(p.subject) ?? "REMPIRE", text: words } : NONE;
   if (m.kind === "client_reminder") {
     const t = clientReminderText({ locale: L, payload: filled, appointment_id: null }, "");
+    return t ? { form: "push", title: t.title, text: t.body } : NONE;
+  }
+  if (isClientVisitKind(m.kind)) {
+    const t = clientVisitPushText(m.kind, { business, startsAt: startsAt ?? undefined, staff, fromStart: str(p.fromStart) ?? undefined, fromStaff: str(p.fromStaff) ?? undefined, tz }, L);
     return t ? { form: "push", title: t.title, text: t.body } : NONE;
   }
   if (isClientPush(m.kind)) {

@@ -371,6 +371,55 @@ export function clientPushText(
   return { title, body: w.noShow(`${at.date.slice(8, 10)}.${at.date.slice(5, 7)}`, at.time), url, tag: `no-show-${p.visitId ?? "x"}` };
 }
 
+/**
+ * What the salon did to his visit (Dim, 29.12.2026; board 3 of
+ * reports/booking-client-push-2026-12-29): wrote him in, moved it,
+ * cancelled it. The outbox kinds are the letters' own, by the channel
+ * «push» (src/lib/client-push.ts, queueClientPush). `url` opens the visit,
+ * or for a cancelled one the times of the same barber and services.
+ */
+export type ClientVisitKind = "confirmation" | "moved" | "cancelled";
+export const CLIENT_VISIT_KINDS: readonly ClientVisitKind[] = ["confirmation", "moved", "cancelled"];
+export const isClientVisitKind = (k: string): k is ClientVisitKind => (CLIENT_VISIT_KINDS as readonly string[]).includes(k);
+
+const VW = {
+  ru: {
+    confirmation: (v: string) => `Вы записаны: ${v}. Записал барбер.`,
+    moved: (from: string, to: string) => `Запись перенесена: ${from} → ${to}.`,
+    cancelled: (v: string) => `Запись отменена: ${v}. Нажмите, чтобы выбрать другое время.`,
+  },
+  et: {
+    confirmation: (v: string) => `Sinu aeg on kirjas: ${v}. Kirja pani barber.`,
+    moved: (from: string, to: string) => `Sinu aeg on muudetud: ${from} → ${to}.`,
+    cancelled: (v: string) => `Sinu aeg on tühistatud: ${v}. Puuduta, et valida uus aeg.`,
+  },
+  en: {
+    confirmation: (v: string) => `You are booked: ${v}. Added by your barber.`,
+    moved: (from: string, to: string) => `Your visit was moved: ${from} → ${to}.`,
+    cancelled: (v: string) => `Your visit was cancelled: ${v}. Tap to pick another time.`,
+  },
+} satisfies Record<Locale, unknown>;
+
+export function clientVisitPushText(
+  kind: ClientVisitKind,
+  p: { business?: string; startsAt?: string; staff?: string; fromStart?: string; fromStaff?: string; tz?: string; visitId?: string | null },
+  locale: Locale,
+  url = `/${locale}`,
+): PushText | null {
+  if (!p.startsAt || Number.isNaN(Date.parse(p.startsAt))) return null;
+  const w = VW[locale] ?? VW.ru;
+  const tz = p.tz || "Europe/Tallinn";
+  const at = when(p.startsAt, tz, locale);
+  const visit = [at, p.staff].filter(Boolean).join(", ");
+  const out = { title: p.business || "REMPIRE", url, tag: `visit-${p.visitId ?? "x"}` };
+  if (kind !== "moved") return { ...out, body: w[kind](visit) };
+  if (!p.fromStart || Number.isNaN(Date.parse(p.fromStart))) return { ...out, body: w.moved("…", visit) };
+  // the same time with another barber: only the names differ, so both are named
+  const sameTime = Date.parse(p.fromStart) === Date.parse(p.startsAt);
+  const was = when(p.fromStart, tz, locale);
+  return { ...out, body: sameTime && p.fromStaff ? w.moved(`${was}, ${p.fromStaff}`, p.staff ?? "") : w.moved(was, visit) };
+}
+
 function eur(cents: number) {
   const e = cents / 100;
   return `${Number.isInteger(e) ? e : e.toFixed(2)} €`;

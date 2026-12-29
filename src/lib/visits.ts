@@ -9,6 +9,7 @@ import type { Business } from "./availability";
 import { hashToken, queueChangeLetter } from "./booking";
 import { withTx, type Querier } from "./db";
 import { photoOk, type L10n } from "./catalog";
+import { defaultSlug } from "./default-slug";
 import { isLate } from "./late";
 import { pushVisitChange } from "./push";
 
@@ -80,6 +81,24 @@ export async function mintVisitLink(q: Querier, appointmentId: string, purpose: 
   const token = randomBytes(bytes).toString("base64url");
   await q("insert into visit_links (token_hash, appointment_id, purpose) values ($1, $2, $3)", [hashToken(token), appointmentId, purpose]);
   return token;
+}
+
+/**
+ * The booking page with this visit's barber and services chosen, to pick
+ * another time: /{locale}?b=<barber>&s=<service ids> (booking-page.tsx).
+ * A barber no longer offered, or a service gone, is left out there.
+ */
+export async function againPath(q: Querier, business: Pick<Business, "slug">, locale: string, v: Pick<VisitView, "staffId" | "services">): Promise<string> {
+  const [b] = await q<{ slug: string }>("select slug from staff where id = $1", [v.staffId]);
+  return againUrl(business, locale, b?.slug ?? null, v.services.map((s) => s.serviceId));
+}
+
+export function againUrl(business: Pick<Business, "slug">, locale: string, staffSlug: string | null, serviceIds: string[]): string {
+  const p = new URLSearchParams();
+  if (staffSlug) p.set("b", staffSlug);
+  if (serviceIds.length) p.set("s", serviceIds.join(","));
+  const base = business.slug === defaultSlug() ? "" : `/${business.slug}`;
+  return `${base}/${locale}${p.size ? `?${p}` : ""}`;
 }
 
 async function loadVisit(q: Querier, where: string, params: unknown[]): Promise<VisitView | null> {

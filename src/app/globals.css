@@ -84,6 +84,7 @@ a { color: inherit; }
 /* 1. the barber */
 .hero { position: relative; background: var(--ground); padding-top: calc(120px + var(--safe-t)); }
 .hero > .rbtn { position: absolute; top: calc(8px + var(--safe-t)); right: 8px; }
+.hero > .hero-me { right: 56px; }
 .hero-panel { position: relative; background: var(--surface); border-radius: 24px 24px 0 0; padding: 52px var(--gut-r) 0 var(--gut-l); }
 .hero-panel .mark-logo { position: absolute; left: var(--gut-l); top: -36px; }
 .hero-co { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -8px 0; font: inherit; }
@@ -222,10 +223,14 @@ textarea.input { height: auto; min-height: 84px; padding-block: 12px; resize: ve
 .mark + .t1 { margin-top: 16px; }
 .blk.top > .lead { margin-bottom: 20px; }
 .blk.top > .t1 + .lead { margin-top: 8px; }
-/* «Напомнить уведомлением» (remind-me.tsx) and the install offer (install-offer.tsx) */
+/* «Включить уведомления» (remind-me.tsx) and the install offer (install-offer.tsx) */
 .remind { background: var(--surface); border-radius: 24px; padding: 16px var(--gut-r) 16px var(--gut-l); display: flex; flex-direction: column; gap: 10px; }
-.remind p, .install p, .install ol { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
-.remind .remind-on { color: var(--ink); }
+.remind p, .remind ol, .install p, .install ol { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+/* on: a tick, the words, «Настроить»; and the iPhone block's head */
+.remind-row { display: flex; align-items: center; gap: 10px; }
+.remind-row .sum-ico { width: 36px; height: 36px; }
+.remind-on { flex: 1; min-width: 0; font-weight: 500; }
+.remind-set { flex: none; min-height: 44px; display: flex; align-items: center; font-size: 14px; line-height: 20px; }
 .remind .remind-err { color: var(--danger); }
 /* «Keep REMPIRE on your phone» (install-offer.tsx): one quiet line, the screen's last; a tap opens it in place (round 20) */
 .install { margin: 16px var(--gut-r) 0 var(--gut-l); border-top: 1px solid var(--line); }
@@ -241,7 +246,7 @@ textarea.input { height: auto; min-height: 84px; padding-block: 12px; resize: ve
 .install-step { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .install-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 8px; background: var(--fill); white-space: nowrap; }
 .install-chip > svg { flex: none; color: #007aff; }
-.install .install-more { margin-top: -4px; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.install .install-more, .remind .install-more { margin-top: -4px; font-size: 12px; line-height: 16px; color: var(--ink-3); }
 .install-add { min-height: 44px; }
 .install-later { align-self: stretch; min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 20px; color: var(--ink); }
 /* only on a phone (Dim, 17.12.2026): a computer, a fine pointer and a wide window, never gets it, whatever its browser
