@@ -34,7 +34,7 @@ a day off. Renat sees all of it in the admin.
 | Start now | **Yes**, while A7 and A8 wait on outside accounts |
 | Client phone | **Shown, tap to call**, for his own visits only |
 | Money | **Prices and his day's total** |
-| Other barbers | **Only his own column** |
+| Other barbers | **Only his own column**. Since round 20 (14.12.2026) he sees the whole salon, and since 29.12.2026 he moves any visit in it (Rules) |
 | Client notes | **One shared note** per client; all barbers and Renat see it |
 | Barber books visits | **Yes**, in his own column |
 | What he changes without Renat | **Ask Renat** (his question 2 on the questions page). Until he answers: time applies at once and prices wait for Renat's OK, as a switch |
@@ -80,9 +80,20 @@ Every change a barber makes writes an `audit` row, as the admin's do.
 
 ## Rules
 
-- **A barber sees and changes only his own visits and time**, enforced in
+- **A barber changes only his own visits and time**, enforced in
   the server actions and not just hidden in the screens
   (`requireStaff()` next to `requireAdmin()`).
+- **…but he moves anybody's** (Dim, 29.12.2026: the same as in Altegio, where
+  every barber has «Перенос записи»): to another time, day or barber, by a
+  finger or a mouse over «Весь салон», or by «Перенести». The columns are the
+  ones his login sees (`journal.staff`), the right is `journal.move` or
+  `visit.edit.staff_time`, and one marked «Пришёл» needs `visit.edit.arrived`.
+  A visit whose time has passed goes too, within `journal.history`; the client
+  hears only of a visit still ahead. With another barber it takes his time and
+  price, and «Вернуть» brings back what it was. Nothing else of a colleague's
+  visit is his: no phone, no money, no services, length, status, notes or
+  cancel (`byStaffId` in `src/lib/admin/visits.ts`, `placeOf` in
+  `src/lib/barber/book.ts`).
 - **Client data:** a barber sees what he needs for his visits. The phone
   number is a decision on the page. Nothing from other barbers' clients.
 - **Push text never carries the client's phone.** Lock screens are public.

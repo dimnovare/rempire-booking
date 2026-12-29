@@ -248,7 +248,7 @@ test.describe("the whole salon", () => {
     await saveRights(owner);
   }
 
-  test("barber switches to «Весь салон», sees colleagues' columns, opens one read-only", async ({ page, barber, browser }, info) => {
+  test("barber switches to «Весь салон», sees colleagues' columns, opens one: to look at, and to move", async ({ page, barber, browser }, info) => {
     const owner = await phoneOf(browser, info, "owner");
     try {
       await columnsOf(owner, barber, "all");
@@ -278,11 +278,11 @@ test.describe("the whole salon", () => {
       expect(await smallTargets(page)).toEqual([]);
       await shot(page, "grid");
 
-      // a colleague's visit: only to look at; his name and the client's, the time and the service, no phone
+      // a colleague's visit: his name and the client's, the time and the service, no phone
       const other = salon.locator(".cal-v.is-other").first();
       await other.click();
       const s = sheet(page);
-      await expect(s).toHaveAttribute("aria-label", new RegExp(`^${B.salon.at(".+")} · ${B.salon.readOnly}$`));
+      await expect(s).toHaveAttribute("aria-label", new RegExp(`^${B.salon.at("[^·]+")}$`));
       await expect(s.locator(".bx-ro-time")).toHaveText(/^\d\d:\d\d–\d\d:\d\d · \S/);
       const rows = s.locator(".bx-ro");
       await expect(rows).toContainText(B.salon.client);
@@ -291,8 +291,9 @@ test.describe("the whole salon", () => {
       await expect(rows).toContainText(B.salon.status);
       await expect(s).not.toContainText(/\d{3}[\s\d]{4,}/);
       await expect(s.locator('a[href^="tel:"]')).toHaveCount(0);
-      // nothing to change there: the X and «Закрыть», no status chips, no «Перенести»
-      await expect(s.getByRole("button")).toHaveCount(2);
+      // only its place changes there: the X, «Закрыть» and «Перенести», no status chips
+      await expect(s.getByRole("button")).toHaveCount(3);
+      await expect(s.getByRole("button", { name: B.vs.move, exact: true })).toBeVisible();
       await expect(s.getByRole("group", { name: B.vs.status })).toHaveCount(0);
       await shot(page, "sheet");
       await s.locator(".adm-bar").getByRole("button", { name: B.close, exact: true }).click();

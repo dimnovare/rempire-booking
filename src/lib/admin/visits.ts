@@ -28,7 +28,7 @@
  * answer depends on the visit as it is (its column, its day, «пришёл»).
  * Without `who` nothing is asked: the caller is the system or a test.
  */
-import { can, type Holder } from "../auth/rights";
+import { can, historyFrom, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import { queueChangeLetter, queueConfirmation } from "../booking";
 import { isAnonName } from "../client-anon";
@@ -225,6 +225,13 @@ async function wrap(fn: () => Promise<AdminOutcome>): Promise<AdminOutcome> {
  */
 export type Scope = {
   onlyStaffId?: string;
+  /**
+   * The barber who moves a visit from his own app, always with `who`. As in
+   * Altegio (Dim, 29.12.2026) he takes any visit of the columns his login
+   * sees to another time or barber, by «Перенос записи»; its services, its
+   * length and its notes only while the visit is his, before or after it.
+   */
+  byStaffId?: string;
   /** the login that asks: its rights are checked for what the change does */
   who?: Holder;
 };
@@ -373,14 +380,18 @@ export type VisitPatch = {
 type LoggedLine = { id: string; minutes: number; cents: number };
 const lineLog = (l: Line): LoggedLine => ({ id: l.serviceId, minutes: l.durationMin, cents: l.priceCents });
 
-/** The visit's lines before the last change of them, if this barber had it then. */
-async function linesBefore(tx: Querier, visitId: string, staffId: string): Promise<LoggedLine[]> {
-  const [row] = await tx<{ staff_id: string | null; lines: LoggedLine[] | null }>(
-    `select before ->> 'staff_id' as staff_id, before -> 'lines' as lines from audit
+/**
+ * The visit's lines before the last change of them, if this barber had it
+ * then; and how long it was with him, when that change made it `now` minutes.
+ */
+async function linesBefore(tx: Querier, visitId: string, staffId: string, now: number): Promise<{ lines: LoggedLine[]; minutes: number | null }> {
+  const [row] = await tx<{ staff_id: string | null; lines: LoggedLine[] | null; was: number | null; became: number | null }>(
+    `select before ->> 'staff_id' as staff_id, before -> 'lines' as lines, (before ->> 'minutes')::int as was, (after ->> 'minutes')::int as became from audit
       where entity = 'appointment' and entity_id = $1 and before ? 'lines' order by at desc, id desc limit 1`,
     [visitId],
   );
-  return row?.staff_id === staffId && Array.isArray(row.lines) ? row.lines : [];
+  if (row?.staff_id !== staffId || !Array.isArray(row.lines)) return { lines: [], minutes: null };
+  return { lines: row.lines, minutes: row.became === now ? row.was : null };
 }
 
 /** Move a visit (time, barber) or change its services, its length or notes, in one step. */
@@ -415,6 +426,8 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
       );
       const kept: Line[] = oldLines.map((l) => ({ serviceId: l.service_id, name: l.name, durationMin: l.duration_min, priceCents: l.price_cents, bufferMin: l.buffer_after_min }));
       const services = newIds !== null && newIds.join() !== kept.map((l) => l.serviceId).join();
+      const was = Math.round((new Date(cur.ends_at).getTime() - new Date(cur.starts_at).getTime()) / MIN);
+      let given: number | null = null;
       const requote = staffId !== cur.staff_id || services;
       let lines = kept;
       if (requote) {
@@ -424,7 +437,8 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
         const added = ids.filter((x) => !stay.some((l) => l.serviceId === x));
         const fresh = added.length ? await quoteLines(tx, business.id, staffId, added) : [];
         // one put back, or a visit given back to its barber («Вернуть», or by hand), is as it was before the last change
-        const before = added.length ? await linesBefore(tx, id, staffId) : [];
+        const { lines: before, minutes } = added.length ? await linesBefore(tx, id, staffId, was) : { lines: [], minutes: null };
+        if (!services) given = minutes;
         const lineOf = (x: string): Line => {
           const now = fresh.find((l) => l.serviceId === x)!;
           const old = before.find((l) => l.id === x);
@@ -433,8 +447,7 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
         lines = ids.map((x) => stay.find((l) => l.serviceId === x) ?? lineOf(x));
       }
       const sum = (a: Line[]) => a.reduce((n, l) => n + l.durationMin, 0);
-      const was = Math.round((new Date(cur.ends_at).getTime() - new Date(cur.starts_at).getTime()) / MIN);
-      const usual = usualLength({ now: was, kept: sum(kept), next: sum(lines), services, staff: staffId !== cur.staff_id });
+      const usual = given ?? usualLength({ now: was, kept: sum(kept), next: sum(lines), services, staff: staffId !== cur.staff_id });
       const duration = patch.durationMin ?? usual;
       const buffer = Math.max(0, ...lines.map((l) => l.bufferMin));
       const moved = staffId !== cur.staff_id || start !== new Date(cur.starts_at).getTime();
@@ -442,6 +455,13 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
       if (who) {
         const at = days(business, cur.starts_at);
         if (!can(who, "journal.staff", { staffId: cur.staff_id })) throw new Problem("not_found");
+        if (scope.byStaffId) {
+          const from = historyFrom(who, at.today);
+          if (from !== null && at.date < from) throw new Problem("not_found");
+          // a visit that is his neither before nor after: only its time and its barber
+          const his = [cur.staff_id, staffId].includes(scope.byStaffId);
+          if (!his && (newIds || patch.durationMin !== undefined || patch.staffNote != null || patch.comment != null)) throw new Problem("forbidden");
+        }
         const notes = (patch.staffNote != null && text(patch.staffNote, 2000) !== cur.staff_note) || (patch.comment != null && text(patch.comment, 1000) !== cur.client_comment);
         if (CAME.has(cur.status) && !can(who, "visit.edit.arrived", at)) throw new Problem("forbidden");
         // a move: by the calendar («Перенос записи») or from the window («Изменять сотрудника и время записи»)
@@ -471,13 +491,15 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
         await tx("delete from appointment_services where appointment_id = $1", [id]);
         await insertLines(tx, id, lines);
       }
+      // with another barber the length is kept in the log even when it is the same: «Вернуть» needs what it was
+      const timed = duration !== was || staffId !== cur.staff_id;
       await audit(
         tx,
         actor,
         id,
         moved ? "move" : "edit",
-        { staff_id: cur.staff_id, starts_at: new Date(cur.starts_at).toISOString(), total_cents: cur.total_cents, ...(duration !== was ? { minutes: was } : {}), ...(requote ? { lines: kept.map(lineLog) } : {}) },
-        { staff_id: staffId, starts_at: new Date(start).toISOString(), total_cents: total, forced: !!patch.force, ...(duration !== was ? { minutes: duration } : {}), ...(requote ? { lines: lines.map(lineLog) } : {}), ...(patch.late && moved ? { late: true } : {}) },
+        { staff_id: cur.staff_id, starts_at: new Date(cur.starts_at).toISOString(), total_cents: cur.total_cents, ...(timed ? { minutes: was } : {}), ...(requote ? { lines: kept.map(lineLog) } : {}) },
+        { staff_id: staffId, starts_at: new Date(start).toISOString(), total_cents: total, forced: !!patch.force, ...(timed ? { minutes: duration } : {}), ...(requote ? { lines: lines.map(lineLog) } : {}), ...(patch.late && moved ? { late: true } : {}) },
       );
       // a new time or barber for a visit still ahead: the client hears of it
       // (only at the address its confirmation went to; src/lib/booking.ts)
@@ -486,6 +508,7 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
         await queueChangeLetter(tx, business.id, id, "moved", { startsAt: new Date(cur.starts_at), staffId: cur.staff_id }, now);
       }
       if (moved) {
+        const [left] = staffId === cur.staff_id ? [] : await tx<{ name: string }>("select display_name as name from staff where id = $1", [cur.staff_id]);
         await pushVisitChange(tx, {
           businessId: business.id,
           appointmentId: id,
@@ -493,9 +516,9 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
           kind: "visit_moved",
           // Renat hears of a barber's own move, and of a client's (online,
           // src/lib/client-move.ts), as «Уведомления» says
-          owners: scope.onlyStaffId ? { kind: "own_barber", action: "moved" } : actor === "client" ? { kind: "own_client", action: "moved" } : null,
+          owners: scope.onlyStaffId || scope.byStaffId ? { kind: "own_barber", action: "moved" } : actor === "client" ? { kind: "own_client", action: "moved" } : null,
           actor,
-          extra: { fromStart: new Date(cur.starts_at).toISOString(), ...(patch.late ? { late: true } : {}) },
+          extra: { fromStart: new Date(cur.starts_at).toISOString(), ...(left ? { fromStaff: left.name } : {}), ...(patch.late ? { late: true } : {}) },
           now,
         });
       }

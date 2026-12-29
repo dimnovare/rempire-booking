@@ -209,8 +209,8 @@ describe("who may", () => {
     const me = barber();
     expect(await barberChange(demo.business, demo.staff.renat, me.id, id, { durationMin: 60 }, me)).toMatchObject({ ok: true, end: at("13:00") });
     expect(await barberChange(demo.business, demo.staff.renat, me.id, id, { serviceIds: [demo.services.clip, demo.services.grey] }, me)).toMatchObject({ ok: true, end: at("13:30") });
-    // somebody else's visit is not there for him
-    expect(await barberChange(demo.business, demo.staff.slava, me.id, id, { durationMin: 30 }, me)).toEqual({ ok: false, code: "not_found" });
+    // somebody else's visit he may only move (tests/barber-salon.test.ts)
+    expect(await barberChange(demo.business, demo.staff.slava, me.id, id, { durationMin: 30 }, me)).toEqual({ ok: false, code: "forbidden" });
     const no = barber(["visit.edit.duration"]);
     expect(await barberChange(demo.business, demo.staff.renat, no.id, id, { durationMin: 60 }, no)).toEqual({ ok: false, code: "forbidden" });
     // …but a move and a service carry the length with them, which is no change of it

@@ -12,8 +12,10 @@
  *           time on a wheel; the services with their prices, the sum, and
  *           one «Сохранить»;
  *   add     the barber's services, ticked on and off;
- *   when    a month whose days with room for this visit are bold, and the
- *           free times of a day. A tap on a time goes back to «edit».
+ *   when    whose visit it is to be, where the side hands in `barbers` (the
+ *           barber app; Dim, 29.12.2026: as in Altegio); a month whose days
+ *           with room for this visit are bold, and the free times of a day.
+ *           A tap on a time goes back to «edit».
  *
  * Nothing is written before «Сохранить». It writes nothing itself: each
  * side hands it what to look a day up with and how to save (`look`,
@@ -38,10 +40,15 @@ import "./visit-sheet.css";
 import "./edit-visit.css";
 
 /** What is changed: only what differs from the visit is there. */
-export type EditPatch = { start?: number; serviceIds?: string[]; durationMin?: number };
-/** What a day looks like for the visit as it is being changed. */
-export type DayLook = { starts: FreeStart[]; busy: Busy[]; tidy: number };
-type What = { serviceIds?: string[]; durationMin?: number };
+export type EditPatch = { staffId?: string; start?: number; serviceIds?: string[]; durationMin?: number };
+/**
+ * What a day looks like for the visit as it is being changed. `other`: with another barber, how long the visit is with
+ * him, and his own time and price for each service.
+ */
+export type DayLook = { starts: FreeStart[]; busy: Busy[]; tidy: number; other?: { minutes: number; lines: { id: string; minutes: number; cents: number }[] } };
+/** «not_offered»: that barber does not do one of its services. */
+export type Looked = DayLook | "not_offered" | null;
+export type What = { staffId?: string; serviceIds?: string[]; durationMin?: number };
 
 export type EditVisitProps = {
   lang: Locale;
@@ -59,13 +66,18 @@ export type EditVisitProps = {
   offers: SheetLine[] | null;
   canLength: boolean;
   canMove: boolean;
+  /** whose visit it is, and who it can go to; left out, it stays with its barber */
+  staffId?: string;
+  barbers?: { id: string; name: string }[];
+  /** a colleague's visit: where it stands and what it is, without money */
+  plain?: boolean;
   /** «Перенести» in the visit opens the day and time at once */
   first?: "edit" | "when";
-  look: (date: string, what: What) => Promise<DayLook | null>;
+  look: (date: string, what: What) => Promise<Looked>;
   freeDays: (month: string, what: What) => Promise<string[]>;
   save: (patch: EditPatch, force: boolean) => Promise<AdminOutcome>;
-  /** saved: what was written, and how the visit was before */
-  onSaved: (now: { start: number; end: number }, undo: EditPatch) => void;
+  /** saved: what was written, how the visit was before, and the barber it went to when that is another one */
+  onSaved: (now: { start: number; end: number }, undo: EditPatch, to?: string) => void;
   onClose: () => void;
 };
 
@@ -98,7 +110,8 @@ export function EditVisit(p: EditVisitProps) {
   const wasLen = Math.round((p.end - p.start) / MIN);
   const wasIds = p.lines.map((l) => l.id);
   const [scr, setScr] = useState<"edit" | "add" | "when">(p.first === "when" && p.canMove ? "when" : "edit");
-  const [d, setD] = useState({ start: p.start, len: wasLen, ids: wasIds });
+  const mine = p.staffId ?? "";
+  const [d, setD] = useState({ start: p.start, len: wasLen, ids: wasIds, sid: mine });
   const [wheel, setWheel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [warn, setWarn] = useState<string | null>(null);
@@ -109,24 +122,37 @@ export function EditVisit(p: EditVisitProps) {
     setProblem(null);
   };
 
-  const lineOf = (id: string): SheetLine => p.lines.find((l) => l.id === id) ?? p.offers?.find((o) => o.id === id) ?? { id, name: "", minutes: 0, cents: 0 };
+  const [looks, setLooks] = useState<Record<string, DayLook | "not_offered" | "failed">>({});
+  // another barber: his own time and price for each service, as the first day looked up with him said
+  const other = d.sid !== mine;
+  const forHim = `|${d.sid}|${d.ids.join()}|`;
+  const his = other ? Object.entries(looks).flatMap(([k, l]) => (k.includes(forHim) && typeof l === "object" && l.other ? [l.other] : []))[0] : undefined;
+  const lineOf = (id: string): SheetLine => {
+    const l = p.lines.find((x) => x.id === id) ?? p.offers?.find((o) => o.id === id) ?? { id, name: "", minutes: 0, cents: 0 };
+    const h = his?.lines.find((x) => x.id === id);
+    return h ? { ...l, minutes: h.minutes, cents: h.cents } : l;
+  };
   const lines = d.ids.map(lineOf);
   const usual = sum(lines);
   const sameIds = d.ids.join() === wasIds.join();
-  const what: What = { ...(sameIds ? {} : { serviceIds: d.ids }), ...(p.canLength ? { durationMin: d.len } : {}) };
+  // a length nobody set in this window follows the barber
+  const set = d.len !== wasLen && p.canLength;
+  const len = his && !set ? his.minutes : d.len;
+  const what: What = { ...(other ? { staffId: d.sid } : {}), ...(sameIds ? {} : { serviceIds: d.ids }), ...(p.canLength && (set || !other) ? { durationMin: d.len } : {}) };
+  // his list of services is not here: with another barber they stay as they are
+  const offers = other ? null : p.offers;
 
   /* ---- the days looked up: the free times for the visit as it is now, and who else is there ---- */
   const date = dayOf(tz, d.start);
   const [shown, setShown] = useState(date < p.today ? p.today : date);
-  const [looks, setLooks] = useState<Record<string, DayLook | "failed">>({});
   const wanted = scr === "when" ? shown : date;
-  const keyOf = (day: string) => `${day}|${d.ids.join()}|${d.len}`;
+  const keyOf = (day: string) => `${day}${forHim}${d.len}`;
   const wantedKey = keyOf(wanted);
   // the free times are for one length; who else is there, and the extra of a place, are the same for any: asked once
   const anyLook = (day: string): DayLook | null => {
     const l = looks[keyOf(day)];
-    if (l && l !== "failed") return l;
-    return (Object.entries(looks).find(([k, x]) => k.startsWith(`${day}|${d.ids.join()}|`) && x !== "failed")?.[1] as DayLook | undefined) ?? null;
+    if (typeof l === "object") return l;
+    return (Object.entries(looks).find(([k, x]) => k.startsWith(`${day}${forHim}`) && typeof x === "object")?.[1] as DayLook | undefined) ?? null;
   };
   const ask = scr === "when" ? !looks[wantedKey] : !anyLook(date) && !looks[wantedKey];
   const { look, freeDays } = p;
@@ -150,24 +176,27 @@ export function EditVisit(p: EditVisitProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask, wantedKey, whatKey]);
   // who else is there that day: the same whatever the visit's length is
-  const known = Object.entries(looks).filter(([k, l]) => k.startsWith(`${date}|`) && l !== "failed");
+  const known = Object.entries(looks).filter(([k, l]) => k.startsWith(`${date}|${d.sid}|`) && typeof l === "object");
   const last = known.at(-1)?.[1] as DayLook | undefined;
-  const around = last ?? (date === dayOf(tz, p.start) ? { busy: p.near, tidy: 0 } : null);
+  const around = last ?? (date === dayOf(tz, p.start) && !other ? { busy: p.near, tidy: 0 } : null);
   const room: Room | null = around && roomAt(d.start, around.busy, startOfDay(addDays(date, 1), tz), around.tidy);
-  const over = !!room && d.len > room.max;
+  const over = !!room && len > room.max;
 
-  const moved = d.start !== p.start;
+  const shifted = d.start !== p.start;
+  const moved = shifted || other;
   const same = !moved && d.len === wasLen && sameIds;
   // the special time's extra of the new place; for the same place and services it stays as it was booked
   const extra = !moved && sameIds ? p.extraCents : (anyLook(date)?.starts.find((s) => s.start === d.start)?.extraCents ?? (moved ? 0 : p.extraCents));
 
   const setIds = (ids: string[]) => put({ ids, len: lengthAfter(d.len, usual, sum(ids.map(lineOf))) });
+  const nameOf = (id: string) => p.barbers?.find((b) => b.id === id)?.name;
 
   const save = async (force: boolean) => {
     setBusy(true);
     setProblem(null);
     const patch: EditPatch = {
-      ...(moved ? { start: d.start } : {}),
+      ...(other ? { staffId: d.sid } : {}),
+      ...(shifted ? { start: d.start } : {}),
       ...(sameIds ? {} : { serviceIds: d.ids }),
       ...(p.canLength && (d.len !== wasLen || !sameIds) ? { durationMin: d.len } : {}),
     };
@@ -176,7 +205,13 @@ export function EditVisit(p: EditVisitProps) {
       if (r.ok)
         return p.onSaved(
           { start: r.start, end: r.end },
-          { ...(moved ? { start: p.start } : {}), ...(sameIds ? {} : { serviceIds: wasIds }), ...(p.canLength && (d.len !== wasLen || !sameIds) ? { durationMin: wasLen } : {}) },
+          {
+            ...(other ? { staffId: mine } : {}),
+            ...(shifted ? { start: p.start } : {}),
+            ...(sameIds ? {} : { serviceIds: wasIds }),
+            ...(p.canLength && (d.len !== wasLen || !sameIds || other) ? { durationMin: wasLen } : {}),
+          },
+          other ? nameOf(d.sid) : undefined,
         );
       const no = refusal(w, r);
       setWarn(no.warn ?? null);
@@ -247,6 +282,9 @@ export function EditVisit(p: EditVisitProps) {
         tz={tz}
         today={p.today}
         start={d.start}
+        barbers={p.barbers ?? []}
+        barber={d.sid}
+        onBarber={(sid) => put({ sid })}
         shown={shown}
         onShow={(day) => {
           setShown(day);
@@ -255,7 +293,7 @@ export function EditVisit(p: EditVisitProps) {
         }}
         look={looks[keyOf(shown)] ?? null}
         freeDays={(m) => freeDays(m, what)}
-        freeKey={`${d.ids.join()}|${d.len}`}
+        freeKey={`${forHim}${d.len}`}
         onPick={(start) => {
           put({ start });
           setScr("edit");
@@ -290,7 +328,7 @@ export function EditVisit(p: EditVisitProps) {
       </div>,
       <>
         <span className="ev-sum">
-          <small>{lengthText(w, d.len)}</small>
+          <small>{lengthText(w, len)}</small>
           <b>{eur(money)}</b>
         </span>
         <button type="button" className="ev-go is-dark" onClick={() => setScr("edit")}>
@@ -299,11 +337,12 @@ export function EditVisit(p: EditVisitProps) {
       </>,
     );
 
-  const range = `${timeOf(tz, d.start)}–${timeOf(tz, d.start + d.len * MIN)}`;
+  const range = `${timeOf(tz, d.start)}–${timeOf(tz, d.start + len * MIN)}`;
   const when = (
     <span className="ev-range">
       <b>{range}</b>
       <span>{cap(dayText(intl, date))}</span>
+      {(other || p.plain) && nameOf(d.sid) && <span className="ev-whose">{nameOf(d.sid)}</span>}
     </span>
   );
   return frame(
@@ -324,19 +363,19 @@ export function EditVisit(p: EditVisitProps) {
         ) : (
           <div className="ev-when">{when}</div>
         )}
-        <Strip w={w} tz={tz} date={date} start={d.start} len={d.len} name={p.clientName} busy={around?.busy ?? []} over={over} />
-        {p.canLength && <LengthRow w={w} len={d.len} usual={usual} max={room && !room.taken ? room.max : undefined} wheel={wheel} onWheel={setWheel} onChange={(len) => put({ len })} />}
-        <RoomNote w={w} tz={tz} len={d.len} room={room} />
+        <Strip w={w} tz={tz} date={date} start={d.start} len={len} name={p.clientName} busy={around?.busy ?? []} over={over} />
+        {p.canLength && <LengthRow w={w} len={len} usual={usual} max={room && !room.taken ? room.max : undefined} wheel={wheel} onWheel={setWheel} onChange={(len) => put({ len })} />}
+        <RoomNote w={w} tz={tz} len={len} room={room} />
       </div>
       <div className="vs-box">
         {lines.map((l) => (
           <div key={l.id} className="ev-line">
             <span className="txt">
               <b>{l.name}</b>
-              <small>{lengthText(w, l.minutes)}</small>
+              {!p.plain && <small>{lengthText(w, l.minutes)}</small>}
             </span>
-            <b className="sum">{eur(l.cents)}</b>
-            {p.offers && d.ids.length > 1 ? (
+            {!p.plain && <b className="sum">{eur(l.cents)}</b>}
+            {offers && d.ids.length > 1 ? (
               <button type="button" className="ev-x" aria-label={w.drop(l.name)} onClick={() => setIds(d.ids.filter((x) => x !== l.id))}>
                 <svg {...svg(18)}>
                   <path d="M6 6l12 12M18 6L6 18" />
@@ -347,14 +386,14 @@ export function EditVisit(p: EditVisitProps) {
             )}
           </div>
         ))}
-        {extra > 0 && (
+        {extra > 0 && !p.plain && (
           <div className="ev-line is-sp">
             <span className="txt">{w.special}</span>
             <b className="sum">+{eur(extra)}</b>
             <i className="ev-gap" />
           </div>
         )}
-        {p.offers && (
+        {offers && (
           <button type="button" className="ev-add" onClick={() => setScr("add")}>
             <svg {...svg(20, 2.3)}>
               <path d="M12 5v14M5 12h14" />
@@ -381,10 +420,12 @@ export function EditVisit(p: EditVisitProps) {
             {problem}
           </p>
         )}
-        <span className="ev-sum">
-          <small>{w.total}</small>
-          <b>{eur(money)}</b>
-        </span>
+        {!p.plain && (
+          <span className="ev-sum">
+            <small>{w.total}</small>
+            <b>{eur(money)}</b>
+          </span>
+        )}
         <button type="button" className="ev-go" disabled={busy || same || over} onClick={() => void save(false)}>
           {w.save}
         </button>
@@ -570,6 +611,9 @@ function When({
   tz,
   today,
   start,
+  barbers,
+  barber,
+  onBarber,
   shown,
   onShow,
   look,
@@ -582,9 +626,12 @@ function When({
   tz: string;
   today: string;
   start: number;
+  barbers: { id: string; name: string }[];
+  barber: string;
+  onBarber: (id: string) => void;
   shown: string;
   onShow: (date: string) => void;
-  look: DayLook | "failed" | null;
+  look: DayLook | "not_offered" | "failed" | null;
   freeDays: (month: string) => Promise<string[]>;
   freeKey: string;
   onPick: (start: number) => void;
@@ -614,9 +661,24 @@ function When({
   }, [month]);
   const weekdays = useMemo(() => Array.from({ length: 7 }, (_, i) => dayText(intl, addDays("2027-01-04", i), { weekday: "short" })), [intl]);
   const typed = minutesOf(time);
-  const starts = look && look !== "failed" ? look.starts : [];
+  const starts = typeof look === "object" && look ? look.starts : [];
   return (
     <>
+      {barbers.length > 1 && (
+        <label className="vs-box ev-barber">
+          <span>{w.barber}</span>
+          <select value={barber} onChange={(e) => onBarber(e.target.value)}>
+            {barbers.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+          <svg {...svg(18)}>
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </label>
+      )}
       <div className="vs-box ev-month">
         <div className="ev-month-head">
           <button type="button" aria-label={w.prevMonth} disabled={month <= monthOf(today)} onClick={() => setMonth(nextMonth(month, -1))}>
@@ -669,6 +731,10 @@ function When({
           <p className="ev-dim" role="alert">
             {w.error}
           </p>
+        ) : look === "not_offered" ? (
+          <p className="ev-dim" role="alert">
+            {w.notOffered}
+          </p>
         ) : starts.length === 0 ? (
           <p className="ev-dim">{w.noTimes}</p>
         ) : (
@@ -681,7 +747,7 @@ function When({
             ))}
           </div>
         )}
-        {other ? (
+        {look === "not_offered" ? null : other ? (
           <div className="ev-other">
             <input type="time" step={300} value={time} aria-label={w.otherTime} autoFocus onChange={(e) => setTime(e.target.value)} />
             <button type="button" className="ev-go" disabled={!Number.isFinite(typed)} onClick={() => onPick(momentAt(shown, typed, tz))}>

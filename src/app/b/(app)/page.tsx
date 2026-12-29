@@ -21,7 +21,7 @@ import { requireStaff } from "@/lib/auth/current";
 import { SALON_COOKIE } from "@/lib/auth/side";
 import { barberOffers } from "@/lib/barber/book";
 import { barberDaysFor, barberMay, loadBarberDays } from "@/lib/barber/day";
-import { salonDayFor, salonOffered } from "@/lib/barber/salon";
+import { salonBarbers, salonDayFor, salonOffered } from "@/lib/barber/salon";
 import { dbConfigured, query } from "@/lib/db";
 import { isLocalDate, todayIn } from "@/lib/tz";
 import { Wait } from "../lang";
@@ -53,9 +53,10 @@ async function Day({ searchParams }: { searchParams: PageProps<"/b">["searchPara
   const from = weekStart(date);
   const salonOk = salonOffered(user, staff.id);
   const salonOn = salonOk && (await cookies()).get(SALON_COOKIE)?.value === "1";
-  const [all, offers, cal] = await Promise.all([
+  const [all, offers, barbers, cal] = await Promise.all([
     loadBarberDays(query, business, staff.id, from, 7),
     barberOffers(query, business.id, staff.id),
+    salonBarbers(query, business.id, user),
     salonOn ? loadCalendar(query, business, from, 7) : null,
   ]);
   const days = barberDaysFor(user, staff.id, all, today);
@@ -71,6 +72,7 @@ async function Day({ searchParams }: { searchParams: PageProps<"/b">["searchPara
       tz={tz}
       step={business.settings.slot_step_min}
       offers={offers}
+      barbers={barbers}
       may={may}
       // an owner or the front desk on his own column: «Мой день», a tab of the one app (docs/apps.md)
       own={user.role !== "staff" && staff.id === user.staffId}

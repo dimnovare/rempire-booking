@@ -115,7 +115,7 @@ export function legacyRights(role: Role, switches: LegacySwitches | null | undef
   return normalizeRights({
     preset: "SP",
     on: [...lockedPart("SP"), groupKey("clients"), ...BARBER, ...(timeNow ? ["journal.schedule"] : []), ...(priceNow ? [groupKey("services"), "services.staff"] : [])],
-    // every column to look at (round 20, «Весь салон»; read only, cut on the server); his own clients only
+    // every column to look at (round 20, «Весь салон»), and to move visits between (29.12.2026, as in Altegio); his own clients only
     values: { ...presetRights("SP").values, "journal.staff": staffId ? "all" : [], "journal.history": null, "clients.show": mine },
   });
 }

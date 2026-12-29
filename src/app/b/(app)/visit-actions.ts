@@ -4,7 +4,9 @@
  * What a barber does to his own visits. Every action asks requireStaff()
  * which column this login may touch and passes it down: a visit id from
  * another barber's column is refused under the row lock, as if it did not
- * exist. The rules for a booking, a move and a cancel are the admin's
+ * exist. Only a move goes further, as in Altegio (Dim, 29.12.2026): any
+ * visit of the columns the login sees, to another time or barber
+ * (changeVisit, and the free times for it). The rules for a booking, a move and a cancel are the admin's
  * (src/lib/admin/visits.ts, via src/lib/barber/book.ts); the client gets
  * the same letters. The login goes down with each call: its rights are
  * asked where the change is made (src/lib/auth/rights.ts).
@@ -46,7 +48,8 @@ export async function setVisitServices(visitId: string, serviceIds: string[], fo
   return out;
 }
 
-export type FreeFor = { serviceIds?: string[]; visitId?: string; durationMin?: number };
+/** `staffId`: the barber the visit goes to, when it is another one. */
+export type FreeFor = { serviceIds?: string[]; visitId?: string; staffId?: string; durationMin?: number };
 
 /** What the browser asked for, checked; null: nothing a time can be found for. */
 function startsFor(what: FreeFor): StartsFor | null {
@@ -54,10 +57,11 @@ function startsFor(what: FreeFor): StartsFor | null {
   if (ids === null || (ids && !ids.every(isUuid))) return null;
   const length = what?.durationMin === undefined ? {} : { durationMin: Number(what.durationMin) };
   if (what?.visitId === undefined) return ids ? { serviceIds: ids, ...length } : null;
-  return isUuid(what.visitId) ? { visitId: what.visitId, ...(ids ? { serviceIds: ids } : {}), ...length } : null;
+  if (!isUuid(what.visitId) || (what.staffId !== undefined && !isUuid(what.staffId))) return null;
+  return { visitId: what.visitId, ...(what.staffId === undefined ? {} : { staffId: what.staffId }), ...(ids ? { serviceIds: ids } : {}), ...length };
 }
 
-/** Free start times on a day: for these services, or for one of his visits as it is being changed. */
+/** Free start times on a day: for these services, or for a visit as it is being changed. */
 export async function freeStarts(date: string, what: FreeFor): Promise<StartsAnswer> {
   const { user, business, staff } = await requireStaff();
   if (!can(user, "journal.staff", { staffId: staff.id })) return { ok: false, code: "not_found" };
@@ -69,7 +73,7 @@ export async function freeStarts(date: string, what: FreeFor): Promise<StartsAns
 export async function freeDays(month: string, what: FreeFor): Promise<string[]> {
   const { user, business, staff } = await requireStaff();
   const f = startsFor(what);
-  return f && can(user, "journal.staff", { staffId: staff.id }) ? barberFreeDays(query, business, staff.id, String(month), f) : [];
+  return f && can(user, "journal.staff", { staffId: staff.id }) ? barberFreeDays(query, business, staff.id, String(month), f, Date.now(), user) : [];
 }
 
 /** His own clients, by phone digits or name. */
@@ -86,14 +90,19 @@ export async function bookVisit(v: NewVisitInput): Promise<AdminOutcome> {
   return out;
 }
 
-/** «Изменить запись»: the time, the services and the length of one of his visits, in one step. */
+/**
+ * «Изменить запись», and a visit carried over the grid: the barber, the time, the services and the length, in one
+ * step. Of a colleague's visit only the first two. What a visit costs does not come back: it may be a colleague's.
+ */
 export async function changeVisit(visitId: string, c: VisitChange): Promise<AdminOutcome> {
   const { user, business, staff } = await requireStaff();
   if (!isUuid(String(visitId))) return { ok: false, code: "not_found" };
+  if (c?.staffId !== undefined && !isUuid(String(c.staffId))) return { ok: false, code: "invalid", field: "staff" };
   if (c?.serviceIds !== undefined && !(Array.isArray(c.serviceIds) && c.serviceIds.every((id) => isUuid(String(id))))) return { ok: false, code: "invalid", field: "services" };
   const out = await barberChange(business, staff.id, user.id, String(visitId), c, user);
-  if (out.ok) refresh();
-  return out;
+  if (!out.ok) return out;
+  refresh();
+  return { ...out, totalCents: 0, extraCents: 0 };
 }
 
 /** The emergency cancel, with a reason. */

@@ -33,9 +33,13 @@ export function SayToast({ text, bad, act, onAct }: { text: string; bad?: boolea
 }
 
 type Span = { start: number; end: number };
-/** What was written, in a line: the new time after a move, with the day when it is another one, else until when the visit is now. */
-export function savedText(lang: Locale, tz: string, name: string, before: Span, now: Span): string {
+/**
+ * What was written, in a line: the new time after a move, with the day when it is another one and the barber (`to`)
+ * when he is; else until when the visit is now.
+ */
+export function savedText(lang: Locale, tz: string, name: string, before: Span, now: Span, to?: string): string {
   const w = EDIT_WORDS[lang];
+  if (to) return w.moved(`${dayOf(tz, now.start) === dayOf(tz, before.start) ? "" : `${cap(fmt(INTL[lang], tz, { weekday: "short", day: "numeric", month: "long" }).format(now.start))}, `}${timeOf(tz, now.start)}, ${to}`);
   if (now.start === before.start) return w.saved(name, timeOf(tz, now.end));
   if (dayOf(tz, now.start) === dayOf(tz, before.start)) return w.moved(timeOf(tz, now.start));
   return w.moved(`${cap(fmt(INTL[lang], tz, { weekday: "short", day: "numeric", month: "long" }).format(now.start))}, ${timeOf(tz, now.start)}`);

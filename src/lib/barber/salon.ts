@@ -13,16 +13,19 @@
  * show them. His own visits open his own sheet, from his own day's data
  * (src/lib/barber/day.ts), which the page loads anyway.
  *
- * Nothing of a colleague can be changed from here: every barber action
- * works on his own column only (src/app/b/(app)/visit-actions.ts).
+ * What he may do with a colleague's visit is what Altegio's «Перенос записи»
+ * lets him (Dim, 29.12.2026): take it to another time or barber, among the
+ * columns he sees (src/app/b/(app)/visit-actions.ts, changeVisit). Every
+ * other barber action works on his own column only.
  *
- * No database here: the page hands in the salon's calendar
- * (src/lib/admin/calendar.ts, loadCalendar) and this cuts it.
+ * The day comes from the salon's calendar, which the page hands in
+ * (src/lib/admin/calendar.ts, loadCalendar), and this cuts it.
  */
 import { can, historyFrom, seenStaff, type Holder } from "../auth/rights";
 import type { L10n } from "../catalog";
 import type { CalendarData } from "../admin/calendar";
 import { dayStaff } from "../admin/journal";
+import type { Querier } from "../db";
 import type { Interval } from "../slots";
 import { addDays, startOfDay } from "../tz";
 
@@ -31,6 +34,8 @@ export type SalonVisit = {
   id: string;
   from: number;
   to: number;
+  /** until when its barber is busy with it: the end and the tidy-up */
+  busyTo: number;
   /** its services' names, in its order */
   services: L10n[];
   clientName: string;
@@ -74,6 +79,21 @@ export function salonOffered(who: Holder, staffId: string): boolean {
   return seen === "all" || seen.some((id) => id !== staffId);
 }
 
+/** A barber a visit can go to. */
+export type SalonBarber = { id: string; name: string };
+
+/**
+ * The barbers a visit can be moved to from the barber app: the salon's, in
+ * its order, whose columns the login sees. Empty when there is nobody but
+ * himself, or the login may not move a visit.
+ */
+export async function salonBarbers(q: Querier, businessId: string, who: Holder): Promise<SalonBarber[]> {
+  if (!can(who, "journal.move") && !can(who, "visit.edit.staff_time")) return [];
+  const rows = await q<{ id: string; name: string }>("select id, display_name as name from staff where business_id = $1 and active and bookable order by sort, display_name", [businessId]);
+  const seen = rows.filter((s) => can(who, "journal.staff", { staffId: s.id }));
+  return seen.length > 1 ? seen : [];
+}
+
 /**
  * One local day of the salon as `who`, the barber of `staffId`, may see it.
  * `today` is the salon's, for the login's history limit: a day before it
@@ -110,6 +130,7 @@ export function salonDayFor(who: Holder, staffId: string, data: CalendarData, da
             id: v.id,
             from: v.start,
             to: v.end,
+            busyTo: v.blockedUntil,
             services: v.services.map((s) => s.name),
             clientName: v.clientName,
             blacklisted: !!v.blacklist && can(who, "visit.client_data"),

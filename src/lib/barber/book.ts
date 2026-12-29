@@ -5,14 +5,17 @@
  * and cancel themselves go through src/lib/admin/visits.ts with that
  * column as the scope, so the rules are the admin's. The login (`who`) goes
  * with it: its rights are asked there (src/lib/auth/rights.ts).
+ *
+ * A move alone goes further than his column, as in Altegio (Dim,
+ * 29.12.2026): any visit of the columns his login sees, to any of them.
  */
 import { adminCancelVisit, adminCreateVisit, adminUpdateVisit, isUuid, type AdminOutcome } from "../admin/visits";
-import { can, maskPhone, seenClients, type Holder } from "../auth/rights";
+import { can, historyFrom, maskPhone, seenClients, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { L10n } from "../catalog";
 import { query, type Querier } from "../db";
 import { addDays, isLocalDate, localParts } from "../tz";
-import { isVisitLength, lengthAfter } from "../visit-length";
+import { isVisitLength, usualLength } from "../visit-length";
 import { barberDaysFor, loadBarberDays, type BDay } from "./day";
 import { freeGaps, startsIn, type FreeStart } from "./gaps";
 
@@ -33,19 +36,44 @@ export async function barberOffers(q: Querier, businessId: string, staffId: stri
 
 /** What else is in his column that day: another visit (with the client's name), or time off. */
 export type BusyPart = { from: number; to: number; name: string | null };
-export type StartsAnswer = { ok: true; durationMin: number; bufferMin: number; starts: FreeStart[]; busy: BusyPart[] } | { ok: false; code: "invalid" | "not_found" | "not_offered" };
+export type StartsAnswer =
+  | {
+      ok: true;
+      durationMin: number;
+      bufferMin: number;
+      starts: FreeStart[];
+      busy: BusyPart[];
+      /** the visit goes to another barber: his own time and price for each of its services */
+      lines?: { id: string; minutes: number; cents: number }[];
+    }
+  | { ok: false; code: "invalid" | "not_found" | "not_offered" };
 
 /**
  * What to find a time for: services for a new visit, or a visit being moved
  * with what it is being changed to at the same time (other services, a
- * length set by hand). Left out, the visit's own stay.
+ * length set by hand, another barber: `staffId`). Left out, the visit's own
+ * stay.
  */
-export type StartsFor = { serviceIds: string[]; durationMin?: number } | { visitId: string; serviceIds?: string[]; durationMin?: number };
+export type StartsFor = { serviceIds: string[]; durationMin?: number } | { visitId: string; staffId?: string; serviceIds?: string[]; durationMin?: number };
 
-type Need = { durationMin: number; bufferMin: number; baseCents: number; skip: string | null };
+type Need = { durationMin: number; bufferMin: number; baseCents: number; skip: string | null; lines: { id: string; minutes: number; cents: number }[] | null };
+
+/** The columns a move goes between; null: this barber's login may not move that visit there. */
+async function placeOf(q: Querier, business: Business, staffId: string, what: StartsFor, now: number, who?: Holder): Promise<{ from: string; to: string } | null> {
+  if (!("visitId" in what)) return { from: staffId, to: staffId };
+  const [v] = await q<{ staff_id: string; starts_at: Date }>("select staff_id, starts_at from appointments where id = $1 and business_id = $2", [what.visitId, business.id]);
+  if (!v) return null;
+  const to = what.staffId ?? v.staff_id;
+  if (v.staff_id === staffId && to === staffId) return { from: staffId, to };
+  if (!who || !(can(who, "journal.move") || can(who, "visit.edit.staff_time"))) return null;
+  if (![v.staff_id, to].every((id) => can(who, "journal.staff", { staffId: id }))) return null;
+  const early = historyFrom(who, localParts(now, business.timezone).date);
+  if (early !== null && localParts(new Date(v.starts_at).getTime(), business.timezone).date < early) return null;
+  return { from: v.staff_id, to };
+}
 
 /** How long the visit is, the tidy-up after it, and its price without a special-time extra. */
-async function needOf(q: Querier, business: Business, staffId: string, what: StartsFor): Promise<Need | "invalid" | "not_found" | "not_offered"> {
+async function needOf(q: Querier, business: Business, { from, to }: { from: string; to: string }, what: StartsFor): Promise<Need | "invalid" | "not_found" | "not_offered"> {
   if (what.durationMin !== undefined && !isVisitLength(what.durationMin)) return "invalid";
   const ids = what.serviceIds ? [...new Set(what.serviceIds.map(String))] : null;
   if (ids && (!ids.length || ids.length > 8)) return "invalid";
@@ -58,29 +86,35 @@ async function needOf(q: Querier, business: Business, staffId: string, what: Sta
               round(extract(epoch from a.ends_at - a.starts_at) / 60)::int as minutes
          from appointments a join appointment_services l on l.appointment_id = a.id join services sv on sv.id = l.service_id
         where a.id = $1 and a.business_id = $2 and a.staff_id = $3 and a.status <> 'cancelled'`,
-      [what.visitId, business.id, staffId],
+      [what.visitId, business.id, from],
     );
     if (!rows.length) return "not_found";
     booked = rows.map((r) => ({ id: r.service_id, durationMin: r.duration_min, priceCents: r.price_cents, bufferMin: r.buffer_after_min }));
     now = rows[0].minutes;
   }
+  const other = to !== from;
   let lines = booked;
-  if (ids) {
-    // a service the visit has already stays as it was booked; any other is at his own time and price
-    const offers = ids.every((id) => booked.some((b) => b.id === id)) ? [] : await barberOffers(q, business.id, staffId);
+  if (ids || other) {
+    // a service the visit has already stays as it was booked; any other, and all of them with another barber, are at
+    // the barber's own time and price
+    const stay = other ? [] : booked;
+    const want = ids ?? booked.map((b) => b.id);
+    const offers = want.every((id) => stay.some((b) => b.id === id)) ? [] : await barberOffers(q, business.id, to);
     lines = [];
-    for (const id of ids) {
-      const l = booked.find((b) => b.id === id) ?? offers.find((o) => o.id === id);
+    for (const id of want) {
+      const l = stay.find((b) => b.id === id) ?? offers.find((o) => o.id === id);
       if (!l) return "not_offered";
       lines.push(l);
     }
   }
   const sum = (a: Line[]) => a.reduce((n, l) => n + l.durationMin, 0);
+  const services = !!ids && ids.join() !== booked.map((b) => b.id).join();
   return {
-    durationMin: what.durationMin ?? (booked.length ? lengthAfter(now, sum(booked), sum(lines)) : sum(lines)),
+    durationMin: what.durationMin ?? (booked.length ? usualLength({ now, kept: sum(booked), next: sum(lines), services, staff: other }) : sum(lines)),
     bufferMin: Math.max(0, ...lines.map((l) => l.bufferMin)),
     baseCents: lines.reduce((n, l) => n + l.priceCents, 0),
     skip: "visitId" in what ? what.visitId : null,
+    lines: other ? lines.map((l) => ({ id: l.id, minutes: l.durationMin, cents: l.priceCents })) : null,
   };
 }
 
@@ -98,7 +132,9 @@ function startsOf(day: BDay, need: Need, now: number, stepMin: number): FreeStar
  * (his prices for the services; for a move, the lines as the visit keeps
  * them), the amount the booking or the move will then write. `busy`: what
  * else stands in his column that day, for the screen that shows it; with
- * `who` (a login) nothing of a day before its history limit.
+ * `who` (a login) nothing of a day before its history limit. With `who` also
+ * a colleague's visit, and a move to another barber: the times are that
+ * barber's.
  */
 export async function barberFreeStarts(
   q: Querier,
@@ -110,26 +146,30 @@ export async function barberFreeStarts(
   who?: Holder,
 ): Promise<StartsAnswer> {
   if (!isLocalDate(date)) return { ok: false, code: "invalid" };
-  const need = await needOf(q, business, staffId, what);
+  const place = await placeOf(q, business, staffId, what, now, who);
+  if (!place) return { ok: false, code: "not_found" };
+  const need = await needOf(q, business, place, what);
   if (typeof need === "string") return { ok: false, code: need };
-  const days = await loadBarberDays(q, business, staffId, date, 1);
-  const [day] = who ? barberDaysFor(who, staffId, days, localParts(now, business.timezone).date) : days;
+  const days = await loadBarberDays(q, business, place.to, date, 1);
+  const [day] = who ? barberDaysFor(who, place.to, days, localParts(now, business.timezone).date) : days;
   const busy: BusyPart[] = [
     ...day.visits.filter((v) => v.id !== need.skip).map((v) => ({ from: v.start, to: v.blockedUntil, name: v.clientName })),
     ...day.blocks.filter((b) => b.status !== "declined").map((b) => ({ from: b.from, to: b.to, name: null })),
   ].sort((x, y) => x.from - y.from);
-  return { ok: true, durationMin: need.durationMin, bufferMin: need.bufferMin, starts: startsOf(day, need, now, business.settings.slot_step_min), busy };
+  return { ok: true, durationMin: need.durationMin, bufferMin: need.bufferMin, starts: startsOf(day, need, now, business.settings.slot_step_min), busy, ...(need.lines ? { lines: need.lines } : {}) };
 }
 
 /** The days of a month («YYYY-MM») with a free start for this visit: the days the month calendar offers. None in the past. */
-export async function barberFreeDays(q: Querier, business: Business, staffId: string, month: string, what: StartsFor, now = Date.now()): Promise<string[]> {
+export async function barberFreeDays(q: Querier, business: Business, staffId: string, month: string, what: StartsFor, now = Date.now(), who?: Holder): Promise<string[]> {
   if (!/^\d{4}-\d{2}$/.test(month) || !isLocalDate(`${month}-01`)) return [];
-  const need = await needOf(q, business, staffId, what);
+  const place = await placeOf(q, business, staffId, what, now, who);
+  if (!place) return [];
+  const need = await needOf(q, business, place, what);
   if (typeof need === "string") return [];
   const today = localParts(now, business.timezone).date;
   const dates = Array.from({ length: 31 }, (_, i) => addDays(`${month}-01`, i)).filter((d) => d.startsWith(month) && d >= today);
   if (!dates.length) return [];
-  const days = await loadBarberDays(q, business, staffId, dates[0], dates.length);
+  const days = await loadBarberDays(q, business, place.to, dates[0], dates.length);
   return days.filter((d) => startsOf(d, need, now, business.settings.slot_step_min).length > 0).map((d) => d.date);
 }
 
@@ -223,26 +263,31 @@ export async function barberBook(business: Business, staffId: string, actor: str
   );
 }
 
-/** What a barber changes in one of his visits («Изменить запись»): its time, its services, how long it is. */
-export type VisitChange = { start?: number; serviceIds?: string[]; durationMin?: number; force?: boolean };
+/** What a barber changes in a visit («Изменить запись», or carried over the grid): its barber, its time, its services, how long it is. */
+export type VisitChange = { staffId?: string; start?: number; serviceIds?: string[]; durationMin?: number; force?: boolean };
 
-/** Change one of his visits, in one step; never to another barber. */
+/**
+ * Change a visit, in one step. His own as he may; a colleague's only to
+ * another time or barber, of the columns his login (`who`) sees. Without a
+ * login it is his own visit, in his own column.
+ */
 export async function barberChange(business: Business, staffId: string, actor: string, visitId: string, c: VisitChange, who?: Holder): Promise<AdminOutcome> {
   return adminUpdateVisit(
     business,
     String(visitId),
     {
+      ...(c?.staffId === undefined ? {} : { staffId: String(c.staffId) }),
       ...(c?.start === undefined ? {} : { start: Number(c.start) }),
       ...(c?.serviceIds === undefined ? {} : { serviceIds: Array.isArray(c.serviceIds) ? c.serviceIds.map(String) : [] }),
       ...(c?.durationMin === undefined ? {} : { durationMin: Number(c.durationMin) }),
       force: c?.force === true,
     },
     actor,
-    { onlyStaffId: staffId, who },
+    who ? { byStaffId: staffId, who } : { onlyStaffId: staffId },
   );
 }
 
-/** Move one of his visits to another time; never to another barber. */
+/** Move a visit to another time, as barberChange. */
 export async function barberMove(business: Business, staffId: string, actor: string, visitId: string, start: number, force = false, who?: Holder): Promise<AdminOutcome> {
   return barberChange(business, staffId, actor, visitId, { start: Number(start), force }, who);
 }

@@ -14,7 +14,8 @@
  *              cancelled or moved under his card (client-marks.tsx);
  *   edit       «Изменить» beside the time opens edit-visit.tsx (edit-sheet.tsx);
  *   foot       «Перенести» and «Отменить запись» (with a reason) for a visit
- *              still to come, «Записать снова».
+ *              still to come, «Записать снова». One the client has come to is
+ *              moved by «Изменить», or carried over the grid, as in Altegio.
  *
  * What the login may do comes from the day (may.tsx, barberMay); the server
  * asks the same rights again.
@@ -76,7 +77,7 @@ export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onEdit, on
     };
   }, [v.clientId, may.card]);
 
-  // a visit still to come can be moved or cancelled (one that took place is history)
+  // «Перенести» and «Отменить запись» in the foot: a visit still to come
   const ahead = st.status === "booked" || st.status === "pending";
   // a visit the client has come to has a right of its own
   const canEdit = may.edit && (!CAME.has(st.status) || may.editCame);
@@ -139,7 +140,7 @@ export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onEdit, on
       offers={canEdit && may.services && offers.length ? offers.map((o) => ({ id: o.id, name: name(o.name), cents: o.priceCents, minutes: o.durationMin })) : null}
       onServices={services}
       onMove={ahead && may.move ? onMove : undefined}
-      onEdit={canEdit && (may.length || (may.services && offers.length > 0) || (ahead && may.move)) ? onEdit : undefined}
+      onEdit={canEdit && (may.length || (may.services && offers.length > 0) || may.move) ? onEdit : undefined}
       onCancelOpen={ahead && may.cancel ? onCancel : undefined}
       onAgain={canBook ? onAgain : undefined}
       meta={`${B.visit.source[v.source] ?? v.source}${v.reminder ? "" : ` · ${B.visit.reminderOff}`}`}

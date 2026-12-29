@@ -4,8 +4,9 @@
  * before it leaves. His own column first, then the journal's order; only the
  * columns of «Просматривать расписание и записи сотрудников» (journal.staff);
  * a colleague's visit is its time, services, client's name and status, never
- * a phone; and nothing the barber app asks about a visit reaches a
- * colleague's. Fake people only; a fixed Tuesday, never today.
+ * a phone; and of all the barber app asks about a visit only a move reaches a
+ * colleague's (Dim, 29.12.2026: as in Altegio, by «Перенос записи»). Fake
+ * people only; a fixed Tuesday, never today.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { loadCalendar } from "@/lib/admin/calendar";
@@ -13,9 +14,9 @@ import { weekStart } from "@/lib/admin/grid";
 import { adminCreateVisit, adminSetStatus, addTimeOff, type AdminVisitInput } from "@/lib/admin/visits";
 import type { Holder } from "@/lib/auth/rights";
 import { legacyHolder } from "@/lib/auth/rights-store";
-import { barberCancel, barberMove } from "@/lib/barber/book";
+import { barberCancel, barberChange, barberFreeDays, barberFreeStarts, barberMove } from "@/lib/barber/book";
 import { clientCard, setVisitNote } from "@/lib/barber/clients";
-import { salonDayFor, salonOffered } from "@/lib/barber/salon";
+import { salonBarbers, salonDayFor, salonOffered } from "@/lib/barber/salon";
 import { closeDb, query } from "@/lib/db";
 import { addDays, zonedToUtc } from "@/lib/tz";
 import { freshDemo, type Demo } from "./helpers";
@@ -138,7 +139,7 @@ describe("«Весь салон»: what a colleague's visit carries", () => {
     const col = day.columns.find((c) => c.staffId === demo.staff.jevgeni)!;
     const v = col.visits[0];
     // «blacklisted»: the mark alone, as every barber is to see it (Renat, 23.12.2026)
-    expect(Object.keys(v).sort()).toEqual(["blacklisted", "clientName", "confirmed", "from", "id", "mine", "services", "source", "status", "to"]);
+    expect(Object.keys(v).sort()).toEqual(["blacklisted", "busyTo", "clientName", "confirmed", "from", "id", "mine", "services", "source", "status", "to"]);
     expect(v).toMatchObject({ id: jev.id, from: jev.start, to: jev.end, clientName: "Salon Client jevgeni", blacklisted: false, status: "booked", confirmed: false, source: "admin", mine: false });
     expect(v.services).toEqual([expect.objectContaining({ ru: expect.any(String), et: expect.any(String), en: expect.any(String) })]);
     // no phone, no notes, no comment, no money anywhere in what leaves
@@ -167,28 +168,151 @@ describe("«Весь салон»: what a colleague's visit carries", () => {
   });
 });
 
-describe("«Весь салон»: a colleague's visit is look, don't touch", () => {
+describe("«Весь салон»: a colleague's visit is only moved", () => {
   it("a visit sheet request for a column outside the scope → not found", async () => {
     const ids = await everyoneBooked();
     const me = valentin([demo.staff.valentin, demo.staff.jevgeni]);
     const day = salonDayFor(me, demo.staff.valentin, await week(), TUE, TUE);
     // Slava's visit is nowhere in his salon: there is nothing to open
     expect(day.columns.flatMap((c) => c.visits).map((v) => v.id)).not.toContain(ids.slava);
-    // and what the barber app asks about a visit is his own column's only: a colleague's, seen or not, is not found
+    // and what the barber app asks about a visit is his own column's only: a colleague's, seen or not, is not found;
+    // moved is only the one he sees
     for (const s of ["slava", "jevgeni"]) {
       const id = ids[s];
       expect(await adminSetStatus(demo.business, id, "arrived", "login-valentin", { onlyStaffId: demo.staff.valentin, who: me }), s).toBe(false);
-      expect(await barberMove(demo.business, demo.staff.valentin, "login-valentin", id, at(TUE, "15:00"), true, me), s).toMatchObject({ ok: false, code: "not_found" });
+      expect(await barberMove(demo.business, demo.staff.valentin, "login-valentin", id, at(TUE, "15:00"), true, me), s).toMatchObject(s === "slava" ? { ok: false, code: "not_found" } : { ok: true });
       expect(await barberCancel(demo.business, demo.staff.valentin, "login-valentin", id, "заболел", me), s).toBe("not_found");
       expect(await setVisitNote(demo.business, demo.staff.valentin, "login-valentin", id, "моё", me), s).toBe(false);
       const [{ client_id }] = await query<{ client_id: string }>("select client_id from appointments where id = $1", [id]);
       expect(await clientCard(query, demo.business, demo.staff.valentin, client_id, at(TUE, "09:00"), me), s).toBeNull();
     }
-    // nothing changed in either column
-    const rows = await query<{ status: string; staff_note: string; starts_at: Date }>("select status, staff_note, starts_at from appointments where id = any($1::uuid[])", [[ids.slava, ids.jevgeni]]);
-    expect(rows.map((r) => [r.status, r.staff_note, new Date(r.starts_at).getTime()])).toEqual([
-      ["booked", "", at(TUE, "12:00")],
-      ["booked", "", at(TUE, "12:00")],
-    ]);
+    // nothing else changed in either column
+    const rowOf = async (id: string) => (await query<{ status: string; staff_note: string; starts_at: Date }>("select status, staff_note, starts_at from appointments where id = $1", [id]))[0];
+    expect(await rowOf(ids.slava)).toEqual({ status: "booked", staff_note: "", starts_at: new Date(at(TUE, "12:00")) });
+    expect(await rowOf(ids.jevgeni)).toEqual({ status: "booked", staff_note: "", starts_at: new Date(at(TUE, "15:00")) });
+  });
+});
+
+describe("a visit goes to another barber from the barber app (as in Altegio)", () => {
+  type Row = { staff_id: string; starts_at: Date; ends_at: Date; status: string; total_cents: number };
+  const rowOf = async (id: string) => (await query<Row>("select staff_id, starts_at, ends_at, status, total_cents from appointments where id = $1", [id]))[0];
+  const ask = (me: Holder, id: string, c: Parameters<typeof barberChange>[4]) => barberChange(demo.business, demo.staff.valentin, "login-valentin", id, c, me);
+  /** `me` without one right. */
+  const without = (me: Holder, ...keys: string[]): Holder => ({ ...me, rights: { ...me.rights, on: new Set([...me.rights.on].filter((k) => !keys.includes(k as string))) as Holder["rights"]["on"] } });
+  const minutes = (r: Row) => (new Date(r.ends_at).getTime() - new Date(r.starts_at).getTime()) / 60_000;
+
+  it("his own to a colleague, a colleague's to himself, and between two colleagues; the time too", async () => {
+    const ids = await everyoneBooked();
+    const me = valentin("all");
+    expect(await ask(me, ids.valentin, { staffId: demo.staff.jevgeni, start: at(TUE, "14:00") })).toMatchObject({ ok: true, start: at(TUE, "14:00") });
+    expect((await rowOf(ids.valentin)).staff_id).toBe(demo.staff.jevgeni);
+    // Tuesday is Valentin's day off: asked first, as everywhere
+    expect(await ask(me, ids.slava, { staffId: demo.staff.valentin })).toMatchObject({ ok: false, code: "outside_hours" });
+    expect(await ask(me, ids.slava, { staffId: demo.staff.valentin, force: true })).toMatchObject({ ok: true, start: at(TUE, "12:00") });
+    expect((await rowOf(ids.slava)).staff_id).toBe(demo.staff.valentin);
+    expect(await ask(me, ids.milena, { staffId: demo.staff.slava, start: at(TUE, "16:00") })).toMatchObject({ ok: true });
+    expect((await rowOf(ids.milena)).staff_id).toBe(demo.staff.slava);
+    // the journal's rules hold: nothing on top of another visit
+    expect(await ask(me, ids.renat, { staffId: demo.staff.slava, start: at(TUE, "16:00") })).toEqual({ ok: false, code: "overlap", field: undefined });
+    expect((await rowOf(ids.renat)).staff_id).toBe(demo.staff.renat);
+  });
+
+  it("only among the columns his login sees, and only with the right to move", async () => {
+    const ids = await everyoneBooked();
+    const two = valentin([demo.staff.valentin, demo.staff.jevgeni]);
+    expect(await ask(two, ids.valentin, { staffId: demo.staff.slava, start: at(TUE, "14:00") })).toMatchObject({ ok: false, code: "forbidden" });
+    expect(await ask(two, ids.slava, { staffId: demo.staff.valentin, start: at(TUE, "14:00") })).toMatchObject({ ok: false, code: "not_found" });
+    expect(await ask(two, ids.valentin, { staffId: demo.staff.jevgeni, start: at(TUE, "14:00") })).toMatchObject({ ok: true });
+    const still = without(valentin("all"), "journal.move", "visit.edit.staff_time");
+    expect(await ask(still, ids.jevgeni, { start: at(TUE, "17:00") })).toMatchObject({ ok: false, code: "forbidden" });
+    expect(await ask(still, ids.jevgeni, { staffId: demo.staff.valentin })).toMatchObject({ ok: false, code: "forbidden" });
+    // a call without a login is his own column's, as before
+    expect(await barberChange(demo.business, demo.staff.valentin, "x", ids.jevgeni, { start: at(TUE, "17:00") })).toMatchObject({ ok: false, code: "not_found" });
+    expect(await barberChange(demo.business, demo.staff.renat, "x", ids.renat, { staffId: demo.staff.slava })).toMatchObject({ ok: false, code: "invalid", field: "staff" });
+  });
+
+  it("of a colleague's visit nothing but the time and the barber changes", async () => {
+    const ids = await everyoneBooked();
+    const me = valentin("all");
+    const before = await rowOf(ids.jevgeni);
+    expect(await ask(me, ids.jevgeni, { durationMin: 120 })).toMatchObject({ ok: false, code: "forbidden" });
+    expect(await ask(me, ids.jevgeni, { serviceIds: [demo.services.beard] })).toMatchObject({ ok: false });
+    expect(await ask(me, ids.jevgeni, { staffId: demo.staff.slava, start: at(TUE, "15:00"), durationMin: 120 })).toMatchObject({ ok: false, code: "forbidden" });
+    expect(await rowOf(ids.jevgeni)).toEqual(before);
+  });
+
+  it("a visit whose time has passed, and one marked «Пришёл», as Altegio's rights are set for these barbers", async () => {
+    const ids = await everyoneBooked();
+    const me = valentin("all");
+    await query("update appointments set status = 'arrived' where id = any($1::uuid[])", [[ids.jevgeni, ids.valentin]]);
+    expect(await ask(me, ids.jevgeni, { staffId: demo.staff.slava, start: at(TUE, "14:00") })).toMatchObject({ ok: true });
+    expect(await rowOf(ids.jevgeni)).toMatchObject({ staff_id: demo.staff.slava, status: "arrived" });
+    // without «Изменять записи со статусом «Клиент пришел»» it stays
+    expect(await ask(without(me, "visit.edit.arrived"), ids.valentin, { start: at(TUE, "15:00") })).toMatchObject({ ok: false, code: "forbidden" });
+    // and what his login may not look back at is not there
+    const short = valentin("all", { "journal.history": 1 });
+    const old = await book("slava", "18:00");
+    await query("update appointments set starts_at = now() - interval '5 days', ends_at = now() - interval '5 days' + interval '1 hour', blocked_until = now() - interval '5 days' + interval '1 hour' where id = $1", [old.id]);
+    expect(await ask(short, old.id, { start: at(TUE, "18:00") })).toMatchObject({ ok: false, code: "not_found" });
+  });
+
+  it("with a barber who has another time and price it takes his, and «Вернуть» brings back what it was, to the minute", async () => {
+    await query("update staff_services set duration_min = 30, price_cents = 1500 where staff_id = $1 and service_id = $2", [demo.staff.jevgeni, demo.services.clip]);
+    const v = await book("valentin", "12:00");
+    const me = valentin("all");
+    const was = await rowOf(v.id);
+    expect(await ask(me, v.id, { staffId: demo.staff.jevgeni })).toMatchObject({ ok: true });
+    const there = await rowOf(v.id);
+    expect([minutes(there), there.total_cents]).toEqual([30, 1500]);
+    expect(await ask(me, v.id, { staffId: demo.staff.valentin, start: at(TUE, "12:00"), force: true })).toMatchObject({ ok: true });
+    expect(await rowOf(v.id)).toEqual(was);
+    // set by hand to just that barber's usual time: it is still what it was before when it comes back
+    expect(await ask(me, v.id, { durationMin: 30 })).toMatchObject({ ok: true });
+    expect(await ask(me, v.id, { staffId: demo.staff.jevgeni })).toMatchObject({ ok: true });
+    expect(await ask(me, v.id, { staffId: demo.staff.valentin, force: true })).toMatchObject({ ok: true });
+    expect(minutes(await rowOf(v.id))).toBe(30);
+  });
+
+  it("a service the other barber does not do is refused", async () => {
+    await query("delete from staff_services where staff_id = $1 and service_id = $2", [demo.staff.slava, demo.services.clip]);
+    const v = await book("valentin", "12:00");
+    expect(await ask(valentin("all"), v.id, { staffId: demo.staff.slava, force: true })).toMatchObject({ ok: false, code: "not_offered" });
+    expect(await barberFreeStarts(query, demo.business, demo.staff.valentin, TUE, { visitId: v.id, staffId: demo.staff.slava }, at(TUE, "08:00"), valentin("all"))).toEqual({ ok: false, code: "not_offered" });
+  });
+
+  it("the free times for it are the other barber's, with his time and price; no phone in who else is there", async () => {
+    await query("update staff_services set duration_min = 30, price_cents = 1500 where staff_id = $1 and service_id = $2", [demo.staff.jevgeni, demo.services.clip]);
+    const ids = await everyoneBooked();
+    const me = valentin("all");
+    const now = at(TUE, "08:00");
+    await query("insert into staff_day_overrides (staff_id, day, intervals) values ($1, $2, '[[\"10:00\",\"20:00\"]]'::jsonb) on conflict (staff_id, day) do update set intervals = excluded.intervals", [demo.staff.valentin, TUE]);
+    const own = await barberFreeStarts(query, demo.business, demo.staff.valentin, TUE, { visitId: ids.valentin }, now, me);
+    expect(own.ok && own.starts.map((s) => s.start)).toContain(at(TUE, "12:00"));
+    expect(own.ok && own.lines).toBeUndefined();
+    const his = await barberFreeStarts(query, demo.business, demo.staff.valentin, TUE, { visitId: ids.valentin, staffId: demo.staff.jevgeni }, now, me);
+    if (!his.ok) throw new Error(his.code);
+    expect(his.starts.map((s) => s.start)).not.toContain(at(TUE, "12:00"));
+    expect(his.lines).toEqual([{ id: demo.services.clip, minutes: 30, cents: 1500 }]);
+    expect(his.durationMin).toBe(30);
+    expect(his.busy).toContainEqual(expect.objectContaining({ from: at(TUE, "12:00"), name: "Salon Client jevgeni" }));
+    expect(JSON.stringify(his)).not.toMatch(/3725555|phone/);
+    expect(await barberFreeDays(query, demo.business, demo.staff.valentin, TUE.slice(0, 7), { visitId: ids.valentin, staffId: demo.staff.jevgeni }, now, me)).toContain(TUE);
+    // a colleague's visit: its own barber's times, and nothing where he may not look or move
+    expect(await barberFreeStarts(query, demo.business, demo.staff.valentin, TUE, { visitId: ids.slava }, now, me)).toMatchObject({ ok: true });
+    for (const who of [valentin([demo.staff.valentin]), without(me, "journal.move", "visit.edit.staff_time")]) {
+      expect(await barberFreeStarts(query, demo.business, demo.staff.valentin, TUE, { visitId: ids.slava }, now, who)).toEqual({ ok: false, code: "not_found" });
+      expect(await barberFreeStarts(query, demo.business, demo.staff.valentin, TUE, { visitId: ids.valentin, staffId: demo.staff.slava }, now, who)).toEqual({ ok: false, code: "not_found" });
+      expect(await barberFreeDays(query, demo.business, demo.staff.valentin, TUE.slice(0, 7), { visitId: ids.slava }, now, who)).toEqual([]);
+    }
+  });
+
+  it("who it can go to: the working barbers his login sees; nobody without the right, or when he is the only one", async () => {
+    const names = async (me: Holder) => (await salonBarbers(query, demo.business.id, me)).map((b) => slugOf(b.id));
+    expect(await names(valentin("all"))).toEqual(["jevgeni", "slava", "renat", "valentin", "milena"]);
+    expect(await names(valentin([demo.staff.valentin, demo.staff.slava]))).toEqual(["slava", "valentin"]);
+    expect(await names(valentin([demo.staff.valentin]))).toEqual([]);
+    expect(await names(without(valentin("all"), "journal.move", "visit.edit.staff_time"))).toEqual([]);
+    await query("update staff set active = false where id = $1", [demo.staff.milena]);
+    expect(await names(valentin("all"))).not.toContain("milena");
   });
 });

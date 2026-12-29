@@ -39,7 +39,7 @@ export const ru = {
   /**
    * «Мой день | Весь салон» on top of a barber's day (round 20, item 7;
    * salon-view.tsx): the salon's columns, his first; a colleague's visit
-   * opens only to look at it.
+   * opens to look at it and to move it (`readOnly`: a login that may not).
    */
   salon: {
     view: "Мой день или весь салон",

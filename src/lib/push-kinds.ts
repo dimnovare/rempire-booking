@@ -76,7 +76,7 @@ export type VisitPayload = {
   client: string;
   services: Text3[];
   staff: string;
-  /** moved: where it was */
+  /** moved: where it was; the barber only when it is another one now */
   fromStart?: string;
   fromStaff?: string;
   /** own_client / own_barber: what happened */
@@ -293,7 +293,9 @@ export function pushText(kind: string, payload: Record<string, unknown>, locale:
   const mine = `/b?d=${date}`;
   const salon = `/admin?d=${date}`;
   const line = [at, client, services].filter(Boolean).join(" · ");
-  const moved = p.fromStart ? `${client}: ${when(p.fromStart, tz, locale)} → ${at}` : line;
+  // to another barber: both are named, as he reads it whose visit it was and he whose it is now
+  const [from, to] = p.fromStaff ? [`${p.fromStaff}, `, `${p.staff}, `] : ["", ""];
+  const moved = p.fromStart ? `${client}: ${from}${when(p.fromStart, tz, locale)} → ${to}${at}` : line;
   // «Клиент отменил запись · поздно»
   const t = (title: string) => (p.late === true ? `${title} · ${w.late}` : title);
   switch (kind) {

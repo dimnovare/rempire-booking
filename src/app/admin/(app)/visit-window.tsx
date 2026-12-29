@@ -1068,8 +1068,8 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
   const problemText = (code: string, field?: string) =>
     code === "overlap" ? A.visit.overlap : code === "not_offered" ? A.visit.notOffered : code === "invalid" ? A.visit.invalid(field) : code === "forbidden" ? A.rights.refused : A.error;
 
-  const ahead = st.status === "booked" || st.status === "pending";
-  const canPlace = ahead && canEdit && may.moveWindow;
+  // one the client has come to as well, as on the grid (canEdit asks the right for it)
+  const canPlace = canEdit && may.moveWindow;
   const canLength = canEdit && may.length;
   if (editing)
     return (

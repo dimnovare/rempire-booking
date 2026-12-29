@@ -114,7 +114,10 @@ describe("push: who gets what", () => {
     if (!r.ok) throw new Error(r.code);
     await adminUpdateVisit(demo.business, r.id, { staffId: demo.staff.jevgeni, start: at(DAY, "15:00") }, ids.owner);
     await adminCancelVisit(demo.business, r.id, ids.owner);
-    // moved to another barber: both columns hear; then the new one hears of the cancel
+    // moved to another barber: both columns hear, and from whom to whom; then the new one hears of the cancel
+    const moved = (await pushRows()).filter((x) => x.kind === "visit_moved");
+    expect(moved).toHaveLength(2);
+    for (const x of moved) expect(x.payload).toMatchObject({ fromStaff: "Valentin Nachinov", staff: expect.stringContaining("Jevgeni") });
     expect(who(await pushRows())).toEqual(["jevgeni:visit_cancelled", "jevgeni:visit_moved", "valentin:visit_moved", "valentin:visit_new"]);
   });
 
@@ -186,6 +189,8 @@ describe("push: the words", () => {
     expect(pushText("visit_new", payload, "ru")).toEqual({ title: "Новая запись", body: `вт ${DAY_DM}, 14:30 · Test Client · Стрижка`, url: `/b?d=${DAY}`, tag: "visit-v1" });
     expect(pushText("visit_new", payload, "en")?.body).toBe(`Tue ${DAY_DM}, 14:30 · Test Client · Haircut`);
     expect(pushText("visit_moved", { ...payload, fromStart: new Date(at(DAY, "12:00")).toISOString() }, "ru")?.body).toBe(`Test Client: вт ${DAY_DM}, 12:00 → вт ${DAY_DM}, 14:30`);
+    // to another barber, at the same time: who had it and who has it now
+    expect(pushText("visit_moved", { ...payload, fromStart: payload.startsAt, fromStaff: "Slava" }, "ru")?.body).toBe(`Test Client: Slava, вт ${DAY_DM}, 14:30 → Valentin, вт ${DAY_DM}, 14:30`);
     expect(pushText("own_barber", { ...payload, action: "cancelled", reason: "заболел" }, "ru")).toMatchObject({ title: "Valentin: отмена записи", url: `/admin?d=${DAY}` });
     expect(pushText("own_barber", { ...payload, action: "cancelled", reason: "заболел" }, "ru")?.body).toContain("«заболел»");
   });

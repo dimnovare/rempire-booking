@@ -27,7 +27,8 @@
  *
  * `salon`: «Мой день | Весь салон» under the bar of a barber whose login
  * sees a colleague (round 20; salon-view.tsx): the whole salon's columns
- * on the day chosen, his own first.
+ * on the day chosen, his own first. There any visit is carried to another
+ * time or barber, his or not, over or not, as in Altegio (Dim, 29.12.2026).
  */
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -35,10 +36,10 @@ import { daySpan, minutesInDay, momentAt, snap } from "@/lib/admin/grid";
 import type { Offer } from "@/lib/barber/book";
 import type { BDay, BMay, BVisit } from "@/lib/barber/day";
 import { COUNTED, coversDay, freeGaps, hoursText } from "@/lib/barber/gaps";
-import type { SalonDay } from "@/lib/barber/salon";
+import type { SalonBarber, SalonDay } from "@/lib/barber/salon";
 import { extraText } from "@/lib/slots";
 import { addDays, localParts } from "@/lib/tz";
-import { JournalGrid, minuteAt, PhoneBar, WeekStrip, type GridCol } from "../../admin/(app)/journal-grid";
+import { JournalGrid, minuteAt, PhoneBar, WeekStrip, type GridCol, type GridVisit } from "../../admin/(app)/journal-grid";
 import { BlackTag } from "../../admin/(app)/client-marks";
 import { SAID_MS, SayToast, UNDO_MS } from "../../admin/(app)/edit-toast";
 import { refusal, type EditPatch } from "../../admin/(app)/edit-visit";
@@ -53,13 +54,13 @@ import { cap, dateWords, eur, hm, minsText, pick3 } from "../copy.shared";
 import { useB, useTitle } from "../lang";
 import { CancelSheet, NewVisitSheet, type NewPrefill } from "./book-sheets";
 import { ClientSheet } from "./client-sheet";
-import { EditSheet } from "./edit-sheet";
+import { EditSheet, MoveSheet } from "./edit-sheet";
 import { HolidayTag } from "./holiday-tag";
 import { MayProvider } from "./may";
 import { OwnSeg } from "./own-head";
 import { BSheet } from "./sheet";
 import "./day-grid.css";
-import { rememberSalon, SalonGrid, SalonSwitch } from "./salon-view";
+import { rememberSalon, SalonGrid, SalonSwitch, useSalon } from "./salon-view";
 import { changeVisit } from "./visit-actions";
 import { VisitSheet } from "./visit-sheet";
 
@@ -75,6 +76,8 @@ type Props = {
   tz: string;
   step: number;
   offers: Offer[];
+  /** who a visit can be moved to; empty: it stays with him */
+  barbers: SalonBarber[];
   may: BMay;
   own?: boolean;
   /** whose column it is: the row above the grid */
@@ -85,8 +88,10 @@ type Props = {
 /** «Мой день» is 60px an hour (board 11; day-grid.css, --ppm): a visit under 45 minutes is one line. */
 const SHORT_MIN = 45;
 
-/** What is open over the day: a visit, a new visit, or a visit being changed, moved or cancelled. */
-type Open = { kind: "visit" | "edit" | "move" | "cancel" | "client"; id: string } | { kind: "new"; prefill: NewPrefill };
+/** A visit as it is carried: his own, or any in «Весь салон». */
+type Card = GridVisit & { clientName: string };
+/** What is open over the day: a visit, a new visit, or a visit being changed, moved or cancelled; `carry`: a colleague's being moved. */
+type Open = { kind: "visit" | "edit" | "move" | "cancel" | "client" | "carry"; id: string } | { kind: "new"; prefill: NewPrefill };
 /** The toast; `back`: «Вернуть» puts that visit back as it was. */
 type Toast = { text: string; bad?: boolean; back?: { id: string; patch: EditPatch } };
 /** «Всё равно?» after a visit was dragged or pulled past his hours or over his break. */
@@ -111,7 +116,7 @@ export function DayView(props: Props) {
   );
 }
 
-function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = false, me, salon = null }: Props) {
+function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may, own = false, me, salon = null }: Props) {
   const B = useB();
   useTitle(own ? B.own.title : B.nav.day);
   const router = useRouter();
@@ -193,7 +198,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
   };
   const dateOf = (ms: number) => localParts(ms, tz).date;
   /** A change made here and now (a drag, a pull, «Вернуть»): written, or asked once more, or the reason why not. */
-  const change = async (v: BVisit, patch: EditPatch, said: (now: { start: number; end: number }) => string, back?: EditPatch, force = false): Promise<void> => {
+  const change = async (v: Card | BVisit, patch: EditPatch, said: (now: { start: number; end: number }) => string, back?: EditPatch, force = false): Promise<void> => {
     try {
       const r = await changeVisit(v.id, { ...patch, force });
       if (r.ok) return done(said(r), dateOf(r.start), back && { id: v.id, patch: back });
@@ -245,29 +250,35 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
   const busyMin = day.visits.filter((v) => COUNTED.has(v.status)).reduce((n, v) => n + (v.end - v.start) / MIN, 0);
   const load = workMin ? Math.min(100, Math.round((busyMin / workMin) * 100)) : 0;
   // a mouse: a visit still to come is dragged to another time, and any visit's bottom edge is pulled
-  const editable = (v: BVisit) => may.edit && (!CAME.has(v.status) || may.editCame);
-  const ahead = (v: BVisit) => v.status === "booked" || v.status === "pending";
+  const editable = (v: { status: string }) => may.edit && (!CAME.has(v.status) || may.editCame);
+  const movable = (v: { status: string }) => editable(v) && may.move;
+  // what is carried: his own visits in his column, or in «Весь салон» anybody's among the columns there. One whose time
+  // has passed as well, as in Altegio; the client hears only of a visit still ahead (src/lib/admin/visits.ts)
+  const everyone = useSalon((inSalon && salon?.days?.find((d) => d.date === sel)) || null, sel, tz);
+  const cards: Card[] = inSalon ? everyone.visits : visits;
+  const cardCols = inSalon ? everyone.cols : [col];
+  /** Where it goes: the time, and the barber when he is another one. */
+  const place = (v: Card, sid: string, start: number) => [hm(start, tz), sid === v.staffId ? "" : (everyone.columns.find((c) => c.staffId === sid)?.name ?? "")].filter(Boolean).join(", ");
+  const carry = async (v: Card, sid: string, start: number) => {
+    if (sid === v.staffId && start === v.start) return;
+    await change(v, { ...(sid === v.staffId ? {} : { staffId: sid }), ...(start === v.start ? {} : { start }) }, () => w.carried(v.clientName, place(v, sid, start)), { staffId: v.staffId, start: v.start });
+  };
   const drag = useVisitDrag({
-    cols: [col],
-    visits,
-    lo,
-    hi,
+    cols: cardCols,
+    visits: cards,
+    lo: inSalon ? everyone.lo : lo,
+    hi: inSalon ? everyone.hi : hi,
     step,
     tz,
-    can: (v) => editable(v) && may.move && ahead(v),
-    onDrop: (v, _, start) => void (start !== v.start && change(v, { start }, () => w.carried(v.clientName, hm(start, tz)), { start: v.start })),
+    can: movable,
+    onDrop: (v, sid, start) => void carry(v, sid, start),
     onNoRoom: () => setToast({ text: w.overlap, bad: true }),
   });
-  // a finger: held on a visit it lifts it; carried to another time it is written with «Сохранить» (use-lift.ts). In
-  // «Весь салон» the same, in his own column (its key there is his id: salon-view.tsx)
-  const lift = useVisitLift({
-    cols: [inSalon ? { ...col, key: me.id } : col],
-    visits,
-    tz,
-    can: (v) => editable(v) && may.move && ahead(v),
-    onSave: (v, _, start) => change(v, { start }, () => w.carried(v.clientName, hm(start, tz)), { start: v.start }),
-  });
-  const liftedVisit = lift.on && visits.find((v) => v.id === lift.on!.id);
+  // a finger: held on a visit it lifts it; carried to another time it is written with «Сохранить» (use-lift.ts)
+  const lift = useVisitLift({ cols: cardCols, visits: cards, tz, can: movable, onSave: carry });
+  const liftedVisit = lift.on && cards.find((v) => v.id === lift.on!.id);
+  // a colleague's visit being moved by «Перенести»
+  const carried = sheet?.kind === "carry" ? (everyone.visits.find((v) => v.id === sheet.id) ?? null) : null;
   useEffect(() => setLifting(lift.on !== null), [lift.on]);
   const marked = sheet?.kind === "new" && sheet.prefill.date === sel && sheet.prefill.start ? sheet.prefill.start : null;
   // who is next (round 22, board 17): today, his first visit still to begin; a tap opens it
@@ -371,7 +382,20 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
       </section>
 
       {inSalon ? (
-        <SalonGrid day={salon?.days?.find((d) => d.date === sel) ?? null} date={sel} tz={tz} today={today} now={now} step={step} onOwn={openVisit} lift={lift.grid} />
+        <SalonGrid
+          salon={everyone}
+          date={sel}
+          tz={tz}
+          today={today}
+          now={now}
+          step={step}
+          onOwn={openVisit}
+          onMove={(v) => setSheet({ kind: "carry", id: v.id })}
+          canMove={movable}
+          lift={lift.grid}
+          drag={drag}
+          freshId={toast?.back?.id}
+        />
       ) : (
         <div ref={gridRef}>
           <JournalGrid
@@ -472,7 +496,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
 
       {lift.on && liftedVisit ? (
         // a visit is lifted: «Отмена» and «Сохранить» stand where the week was
-        <LiftBar w={w} said={w.carried(liftedVisit.clientName, hm(lift.on.start, tz))} bad={!!lift.on.bad} saving={lift.saving} onCancel={lift.drop} onSave={() => void lift.save()} />
+        <LiftBar w={w} said={w.carried(liftedVisit.clientName, place(liftedVisit, lift.on.staffId, lift.on.start))} bad={!!lift.on.bad} saving={lift.saving} onCancel={lift.drop} onSave={() => void lift.save()} />
       ) : (
         <WeekStrip
           days={days.map((d) => d.date)}
@@ -522,6 +546,8 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
         <EditSheet
           key={sheet.kind}
           v={open}
+          staffId={me.id}
+          barbers={barbers}
           day={days.find((d) => d.visits.some((v) => v.id === open.id)) ?? day}
           tz={tz}
           today={today}
@@ -529,6 +555,20 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, may, own = f
           first={sheet.kind === "move" ? "when" : "edit"}
           onClose={() => openVisit(open.id)}
           onDone={(text, start, patch) => done(text, dateOf(start), { id: open.id, patch })}
+        />
+      )}
+      {carried && (
+        <MoveSheet
+          v={carried}
+          barbers={barbers}
+          near={[
+            ...everyone.visits.filter((x) => x.staffId === carried.staffId && x.id !== carried.id).map((x) => ({ from: x.start, to: x.end, name: x.clientName })),
+            ...everyone.blocks.filter((b) => b.staffId === carried.staffId).map((b) => ({ from: b.from, to: b.to, name: null })),
+          ]}
+          tz={tz}
+          today={today}
+          onClose={() => setSheet(null)}
+          onDone={(text, start, patch) => done(text, dateOf(start), { id: carried.id, patch })}
         />
       )}
       {open && sheet?.kind === "cancel" && <CancelSheet v={open} tz={tz} onClose={() => openVisit(open.id)} onDone={(t) => done(t)} />}

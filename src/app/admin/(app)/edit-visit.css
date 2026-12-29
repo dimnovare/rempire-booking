@@ -18,6 +18,7 @@
 .ev-range { flex: 1 0 auto; max-width: 100%; display: flex; flex-direction: column; }
 .ev-range b { font: 700 26px/32px var(--body); letter-spacing: -.4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ev-range > span { font-size: 15px; line-height: 21px; color: #5f6475; }
+.ev-range > .ev-whose { color: #22222e; font-weight: 600; overflow-wrap: anywhere; }
 .ev-chip { flex: none; height: 44px; padding: 0 13px 0 11px; border-radius: 12px; background: #f1f3f7; display: flex; align-items: center; gap: 7px; font: 600 14px/1 var(--body); }
 
 .ev-strip { padding: 0 16px 10px; }
@@ -95,6 +96,12 @@
 .ev-err { flex: 1 0 100%; margin: 0; font: 600 14px/20px var(--body); color: #a3231a; }
 
 /* «День и время» */
+/* whose visit it is to be: the phone's own list, over the whole row */
+.ev-barber { position: relative; min-height: 52px; box-sizing: border-box; padding: 0 14px 0 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.ev-barber > span { flex: none; font-size: 15px; line-height: 20px; color: #5f6475; }
+.ev-barber select { flex: 1; min-width: 0; height: 52px; padding: 0 28px 0 0; margin-right: -28px; border: 0; background: transparent; color: #22222e; font: 600 16px/20px var(--body); text-align: right; text-align-last: right; text-overflow: ellipsis; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.ev-barber select:focus-visible { outline: 2px solid #7f8e00; outline-offset: -2px; border-radius: 12px; }
+.ev-barber svg { flex: none; pointer-events: none; color: #5f6475; }
 .ev-month { padding: 4px 8px 10px; }
 .ev-month-head { display: flex; align-items: center; justify-content: space-between; }
 .ev-month-head button { width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: #22222e; display: grid; place-items: center; }

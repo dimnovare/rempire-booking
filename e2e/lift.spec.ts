@@ -6,7 +6,7 @@ import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, 
 
 /**
  * A visit held by a finger lifts and is carried to another time (use-lift.ts; the barbers' video of Altegio's
- * phone app, Dim 29.12.2026). On Android the finger is a real touch through the DevTools protocol, so the page's
+ * phone app, Dim 29.12.2026), his own or, in «Весь салон», anybody's, to any barber there. On Android the finger is a real touch through the DevTools protocol, so the page's
  * own scrolling, its pull-to-refresh and the phone's long press are in play; WebKit has no such door, so there
  * the pointer events are sent, and a touchmove to see that the page would stay.
  *
@@ -246,26 +246,209 @@ test.describe("the barber's phone", () => {
     await cancel(page, who);
   });
 
-  test("«Весь салон»: his own visit in his own column, never a colleague's", async ({ page, barber }, info) => {
-    const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 190 : 180));
+  /* ---- «Весь салон»: any visit, to any of the columns there (Dim, 29.12.2026: as in Altegio) ---- */
+  const cols = (page: Page) => page.locator(".bx-cal.is-salon .cal-col");
+  const inCol = (page: Page, n: number, who: string) => cols(page).nth(n).locator(".cal-v:not([data-lifted])", { hasText: who });
+  const nameOf = (page: Page, n: number) => page.locator(".bx-cal.is-salon .cal-head").nth(n).getAttribute("title");
+  const toSalon = async (page: Page) => {
+    await page.getByRole("button", { name: B.salon.all, exact: true }).click();
+    await expect(cols(page).first()).toBeVisible();
+    await expect(toast(page)).toHaveCount(0, { timeout: 12_000 });
+  };
+  /** Hold it, carry it into that column at that minute, let go. */
+  async function carry(page: Page, f: Finger, on: Locator, from: number, to: Locator, min: number) {
+    const p = await f.hold(on);
+    await expect(lifted(page)).toBeVisible();
+    const t = (await to.boundingBox())!;
+    await f.to(t.x + t.width / 2, p.y + (await yOf(to, min)) - (await yOf(to, from)), 10);
+    await f.stays();
+    await expect(to.locator("[data-lifted]")).toHaveCount(1);
+  }
+  /** A barber may not work that day: then it is asked first. */
+  async function save(page: Page, said: string) {
+    await press(page, E.save);
+    const ask = page.getByRole("dialog").filter({ hasText: E.outside });
+    await expect(toast(page).filter({ hasText: said }).or(ask)).toBeVisible();
+    if (await ask.isVisible()) await ask.getByRole("button", { name: E.anyway, exact: true }).click();
+    await expect(toast(page)).toContainText(said);
+    await expect(bar(page)).toHaveCount(0);
+  }
+
+  test("«Весь салон»: his own visit to a colleague, from him to another, and back", async ({ page, barber }, info) => {
+    // a day when two of his colleagues work too
+    let date = "";
+    for (let n = info.project.name === "iphone" ? 190 : 180; ; n = Math.round((Date.parse(date) - Date.parse(tallinnDate(0))) / 86_400_000) + 1) {
+      date = workdayFrom(barber.slug, tallinnDate(n));
+      await page.goto(`/b?d=${date}`);
+      await hydrated(page);
+      await page.getByRole("button", { name: B.salon.all, exact: true }).click();
+      await expect(cols(page).first()).toBeVisible();
+      const there = await cols(page).count();
+      await page.getByRole("button", { name: B.salon.mine, exact: true }).click();
+      if (there > 2) break;
+    }
     const who = `Salon ${info.project.name}`;
     await book(page, date, who, "11:00");
-    await page.getByRole("button", { name: B.salon.all, exact: true }).click();
-    const own = page.locator(".cal-col[data-mine]");
-    const c = own.locator(".cal-v:not([data-lifted])", { hasText: who });
-    await expect(c).toBeVisible();
+    await toSalon(page);
     const f = new Finger(page, info);
-    const p = await f.hold(c);
-    await expect(lifted(page)).toBeVisible();
-    // carried sideways it stays in his column
-    await f.to(p.x + 110, p.y + (await yOf(own, 12 * 60 + 30)) - (await yOf(own, 11 * 60)));
+    const [one, two] = [(await nameOf(page, 1))!, (await nameOf(page, 2))!];
+
+    // in his own column, as before
+    await carry(page, f, inCol(page, 0, who), 11 * 60, cols(page).nth(0), 12 * 60 + 30);
     await expect(tag(page)).toHaveText("12:30");
-    await expect(own.locator("[data-lifted]")).toHaveCount(1);
+    await f.up();
+    await save(page, E.carried(who, "12:30"));
+
+    // to the colleague beside him; the toast names him, «Вернуть» brings it back
+    await carry(page, f, inCol(page, 0, who), 12 * 60 + 30, cols(page).nth(1), 13 * 60);
+    await expect(tag(page)).toHaveText("13:00");
     await shot(page, info, "salon");
     await f.up();
+    await expect(bar(page).locator("p")).toHaveText(E.carried(who, `13:00, ${one}`));
+    await expectNoSideScroll(page);
+    await save(page, E.carried(who, `13:00, ${one}`));
+    await expect(inCol(page, 1, who)).toHaveAccessibleName(/^13:00–/);
+    await expect(inCol(page, 0, who)).toHaveCount(0);
+    await shot(page, info, "salon-gone");
+    await toast(page).getByRole("button", { name: E.undo }).click();
+    await expect(inCol(page, 0, who)).toHaveAccessibleName(/^12:30–/);
+    await expect(inCol(page, 1, who)).toHaveCount(0);
+
+    // a colleague's visit is carried too: on to a third barber, and then to himself
+    await expect(toast(page)).toHaveCount(0, { timeout: 12_000 });
+    await carry(page, f, inCol(page, 0, who), 12 * 60 + 30, cols(page).nth(1), 12 * 60);
+    await f.up();
+    await save(page, E.carried(who, `12:00, ${one}`));
+    await carry(page, f, inCol(page, 1, who), 12 * 60, cols(page).nth(2), 13 * 60);
+    await f.up();
+    await save(page, E.carried(who, `13:00, ${two}`));
+    await expect(inCol(page, 2, who)).toHaveAccessibleName(/^13:00–/);
+    await page.reload();
+    await hydrated(page);
+    await expect(inCol(page, 2, who)).toHaveAccessibleName(/^13:00–/);
+    // it is not in his day meanwhile
+    await page.getByRole("button", { name: B.salon.mine, exact: true }).click();
+    await expect(card(page, who)).toHaveCount(0);
+    await toSalon(page);
+    await carry(page, f, inCol(page, 2, who), 13 * 60, cols(page).nth(0), 11 * 60);
+    await f.up();
+    await save(page, E.carried(who, "11:00"));
+    await expect(inCol(page, 0, who)).toHaveAccessibleName(/^11:00–/);
+    await page.getByRole("button", { name: B.salon.mine, exact: true }).click();
+    await cancel(page, who);
+  });
+
+  test("a visit marked «Пришёл» is carried as well; «Изменить» has «Перенести» for it", async ({ page, barber }, info) => {
+    const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 214 : 206));
+    const who = `Came ${info.project.name}`;
+    await book(page, date, who, "11:00");
+    const mark = async (chip: string) => {
+      await card(page, who).click();
+      await sheet(page).getByRole("group", { name: B.vs.status }).getByRole("button", { name: chip, exact: true }).click();
+      await expect(sheet(page).getByRole("button", { name: chip, exact: true })).toHaveAttribute("aria-pressed", "true");
+    };
+    await mark(B.vs.chips.arrived);
+    // the foot keeps «Перенести» for the visits ahead, the window has it for this one too
+    await expect(sheet(page).locator(".vs-foot").getByRole("button", { name: B.vs.move, exact: true })).toHaveCount(0);
+    await sheet(page).getByRole("button", { name: E.edit, exact: true }).click();
+    await expect(page.locator(".ev-when").getByText(E.move)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const f = new Finger(page, info);
+    const p = await f.hold(card(page, who));
+    await expect(lifted(page)).toBeVisible();
+    await f.to(p.x, p.y + (await yOf(col(page), 12 * 60)) - (await yOf(col(page), 11 * 60)));
+    await f.up();
     await press(page, E.save);
-    await expect(toast(page)).toContainText(E.carried(who, "12:30"));
-    await expect(c.locator(".t span").first()).toHaveText("12:30");
+    await expect(toast(page)).toContainText(E.carried(who, "12:00"));
+    await expect(times(page, who)).toHaveText("12:00–13:00");
+    await mark(B.vs.chips.booked);
+    await page.keyboard.press("Escape");
+    await cancel(page, who);
+  });
+
+  test("«День и время»: another barber is chosen there, for his own visit and for a colleague's", async ({ page, barber }, info) => {
+    const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 230 : 222));
+    const who = `Pick ${info.project.name}`;
+    await book(page, date, who, "11:00");
+    const w = page.locator(".ev");
+    const barberOf = w.getByRole("combobox", { name: E.barber });
+    await card(page, who).click();
+    await sheet(page).getByRole("button", { name: B.vs.move, exact: true }).click();
+    // his own name is chosen; the list has everybody he sees
+    await expect(barberOf.locator("option:checked")).toHaveText(barber.name);
+    const names = await barberOf.locator("option").allInnerTexts();
+    expect(names.length).toBeGreaterThan(2);
+    const [first, second] = names.filter((n) => n !== barber.name);
+    await barberOf.selectOption({ label: first });
+    await expectNoSideScroll(page);
+    expect(await smallTargets(page)).toEqual([]);
+    await shot(page, info, "when");
+    // a time of his: any day he works in that month
+    await expect(w.locator(".ev-days.is-asking")).toHaveCount(0);
+    await w.locator(".ev-days .is-free").last().click();
+    await w.locator(".ev-times button").first().click();
+    await expect(w.locator(".ev-whose")).toHaveText(first);
+    await expect(w.getByRole("button", { name: E.add, exact: true })).toHaveCount(0);
+    await expectNoSideScroll(page);
+    await shot(page, info, "chosen");
+    await w.getByRole("button", { name: E.save, exact: true }).click();
+    await expect(toast(page)).toContainText(first);
+    await expect(card(page, who)).toHaveCount(0);
+
+    // there it is a colleague's: his sheet has the time, the service, the name and «Перенести»; no money in the window
+    await toSalon(page);
+    const his = page.locator(".bx-cal.is-salon .cal-v.is-other", { hasText: who });
+    await his.click();
+    await sheet(page).getByRole("button", { name: B.vs.move, exact: true }).click();
+    await expect(barberOf.locator("option:checked")).toHaveText(first);
+    await barberOf.selectOption({ label: second });
+    await expect(w.locator(".ev-days.is-asking")).toHaveCount(0);
+    await w.locator(".ev-days .is-free").last().click();
+    await w.locator(".ev-times button").first().click();
+    await expect(w.locator(".ev-whose")).toHaveText(second);
+    await expect(w).not.toContainText("€");
+    await shot(page, info, "colleague");
+    await w.getByRole("button", { name: E.save, exact: true }).click();
+    await expect(toast(page)).toContainText(second);
+
+    // and to himself again: it is his to cancel
+    await his.click();
+    await sheet(page).getByRole("button", { name: B.vs.move, exact: true }).click();
+    await barberOf.selectOption({ label: barber.name });
+    await expect(w.locator(".ev-days.is-asking")).toHaveCount(0);
+    await w.locator(".ev-days .is-free").last().click();
+    await w.locator(".ev-times button").first().click();
+    await w.getByRole("button", { name: E.save, exact: true }).click();
+    await expect(toast(page)).toContainText(barber.name);
+    await page.getByRole("button", { name: B.salon.mine, exact: true }).click();
+    await cancel(page, who);
+  });
+
+  test("on a computer a mouse drops it at a colleague at once", async ({ page, barber }, info) => {
+    const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 246 : 238));
+    const who = `Mouse ${info.project.name}`;
+    await book(page, date, who, "11:00");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await toSalon(page);
+    const one = (await nameOf(page, 1))!;
+    const from = (await inCol(page, 0, who).boundingBox())!;
+    const to = (await cols(page).nth(1).boundingBox())!;
+    const down = (await yOf(cols(page).nth(1), 14 * 60)) - (await yOf(cols(page).nth(1), 11 * 60));
+    await page.mouse.move(from.x + 30, from.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 30, from.y + 12 + down, { steps: 8 });
+    await expect(cols(page).nth(1).locator(".cal-ghost")).toBeVisible();
+    await page.mouse.up();
+    const ask = page.getByRole("dialog").filter({ hasText: E.outside });
+    await expect(toast(page).or(ask)).toBeVisible();
+    if (await ask.isVisible()) await ask.getByRole("button", { name: E.anyway, exact: true }).click();
+    await expect(toast(page)).toContainText(E.carried(who, `14:00, ${one}`));
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(inCol(page, 1, who)).toHaveAccessibleName(/^14:00–/);
+    await toast(page).getByRole("button", { name: E.undo }).click();
+    await expect(inCol(page, 0, who)).toHaveAccessibleName(/^11:00–/);
     await page.getByRole("button", { name: B.salon.mine, exact: true }).click();
     await cancel(page, who);
   });
