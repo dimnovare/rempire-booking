@@ -17,7 +17,12 @@ export function Sheet({ title, onClose, bar, children, alert }: { title: string;
   const A = useA();
   const { box, pull } = usePull<HTMLDivElement>(onClose);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // or Chrome would close the visit under it with the same key (use-closer.ts)
+      e.preventDefault();
+      onClose();
+    };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);

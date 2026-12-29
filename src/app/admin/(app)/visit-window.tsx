@@ -68,6 +68,7 @@ import { EditVisit, LengthRow } from "./edit-visit";
 import { savedText } from "./edit-toast";
 import { EDIT_WORDS, lengthText } from "./edit-words";
 import { useWide } from "./tab-state";
+import { useCloser } from "./use-closer";
 import { roomAt, type Busy } from "./visit-room";
 import { VisitSheetView } from "./visit-sheet";
 import { backOf, type VisitBack } from "./visit-undo";
@@ -1158,7 +1159,7 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
   return (
     <>
       {page}
-      {moving && <MoveForm v={v} data={data} onBack={() => setMoving(false)} onClose={onClose} onDone={onDone} problemText={problemText} />}
+      {moving && <MoveForm v={v} data={data} onBack={() => setMoving(false)} onDone={onDone} problemText={problemText} />}
       {editing && (
         <EditVisit
           lang={A.lang}
@@ -1199,14 +1200,12 @@ function MoveForm({
   v,
   data,
   onBack,
-  onClose,
   onDone,
   problemText,
 }: {
   v: CalVisit;
   data: CalendarData;
   onBack: () => void;
-  onClose: () => void;
   onDone: PanelProps["onDone"];
   problemText: (code: string, field?: string) => string;
 }) {
@@ -1219,6 +1218,8 @@ function MoveForm({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [warn, setWarn] = useState<string | null>(null);
+  // Back on Android, as from the other windows over the visit; the sheet has Escape itself
+  useCloser(onBack, false);
   const save = async (force: boolean) => {
     const m = minutesOf(time);
     if (!Number.isFinite(m)) return setProblem(A.visit.invalid("start"));
@@ -1238,7 +1239,7 @@ function MoveForm({
   return (
     <Sheet
       title={shownName(v.clientName, A.clients.anonName)}
-      onClose={onClose}
+      onClose={onBack}
       bar={
         <>
           <BarNote problem={problem} warn={warn} />

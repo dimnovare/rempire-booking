@@ -545,6 +545,14 @@ test.describe("records", () => {
     await expect(visit).toBeVisible();
     await expect(visit.locator(".vs-staff")).toContainText(barber.name);
     await expectNoSideScroll(page);
+    // «Перенести» is a form here, no grid being under it; its ✕ and Escape go back to the visit
+    for (const leave of [() => page.getByRole("dialog").getByRole("button", { name: A.close }).click(), () => page.keyboard.press("Escape")]) {
+      await visit.getByRole("button", { name: A.vs.move, exact: true }).click();
+      await expect(page.getByRole("dialog").getByLabel(A.visit.date)).toBeVisible();
+      await leave();
+      await expect(page.getByLabel(A.visit.date)).toHaveCount(0);
+      await expect(visit).toBeVisible();
+    }
     await visit.getByRole("button", { name: A.close }).click();
     await expect(visit).toHaveCount(0);
   });
