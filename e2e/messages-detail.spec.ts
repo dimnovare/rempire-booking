@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, hydrated, postBooking, tallinnDate, test } from "./helpers";
+import { A, asOwner, demoId, expect, hydrated, postBooking, still, tallinnDate, test } from "./helpers";
 
 /**
  * «Сообщения»: a row opens its message (round 23, board 2;
@@ -171,6 +171,7 @@ test.describe("«Сообщения»: a row opens its message", () => {
     await expect(page).toHaveURL(new RegExp(`[?&]m=${id}`));
     // from below, across the phone
     const vp = page.viewportSize()!;
+    await still(page);
     const box = (await sheet.boundingBox())!;
     expect(Math.round(box.y + box.height)).toBe(vp.height);
     expect(box.width).toBeGreaterThan(vp.width - 2);

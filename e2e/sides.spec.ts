@@ -2,7 +2,7 @@ import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { PRESETS } from "../src/lib/auth/rights-catalogue";
 import { authFile, E2E_URL, OUT } from "./env";
-import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, loginByCode, morePages, nextWorkday, phoneOf, setSwitch, sheet, smallTargets, tapMore, test, toast, TZ } from "./helpers";
+import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, loginByCode, morePages, nextWorkday, phoneOf, setSwitch, sheet, smallTargets, still, tapMore, test, toast, TZ } from "./helpers";
 
 /**
  * One staff app (docs/apps.md, «One app for Renat»): «Мой день» is a tab,
@@ -238,6 +238,7 @@ test.describe("an owner who cuts too, on a phone", () => {
     await expect(teamSheet.getByRole("link")).toHaveText([A.nav.staffList, A.nav.schedule]);
     await page.waitForURL(/\/admin\/more\?g=team$/);
     expect(await tops()).toEqual(before);
+    await still(page);
     const [sheetBox, rowBox] = await Promise.all([teamSheet.boundingBox(), teamSheet.getByRole("link").first().boundingBox()]);
     expect(Math.round(sheetBox!.y + sheetBox!.height)).toBe(page.viewportSize()!.height);
     expect(rowBox!.height).toBeGreaterThanOrEqual(48);

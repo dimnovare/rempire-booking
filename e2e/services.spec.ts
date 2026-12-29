@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { eur } from "../src/app/admin/copy.shared";
 import { DEMO } from "../tools/demo-structure.mjs";
 import { OUT } from "./env";
-import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, smallTargets, test } from "./helpers";
+import { A, asOwner, demoId, expect, expectNoSideScroll, hydrated, smallTargets, still, test } from "./helpers";
 
 /**
  * «Услуги» as the table of the admin we follow (Dim, decisions round 11;
@@ -361,6 +361,7 @@ test.describe("«Услуги»", () => {
     const p = pane(page, CUTBEARD);
     await expect(p).toBeVisible();
     const vp0 = page.viewportSize()!;
+    await still(page);
     const pb = (await p.boundingBox())!;
     expect(Math.round(pb.y + pb.height)).toBe(vp0.height);
     await expect(p.locator(".sv-plist li")).toHaveCount(5);

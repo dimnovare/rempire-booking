@@ -5,7 +5,7 @@
  * 29.12.2026: the page «seems to lag»; the server's answer takes a third of
  * a second, on a phone's connection more).
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Chip } from "./visit-kit";
 
 type Writes = {
@@ -44,11 +44,16 @@ export function statusLine({ write, show, said }: Writes): (c: Chip) => Promise<
 /** The status pressed and not yet written (null: none), and what a press does. */
 export function useStatus(write: Writes["write"], said: Writes["said"]): [Chip | null, (c: Chip) => void] {
   const [pressed, setPressed] = useState<Chip | null>(null);
+  // written a moment after the press: by the page as it is then
+  const now = useRef({ write, said });
+  useEffect(() => {
+    now.current = { write, said };
+  });
   const line = useRef<((c: Chip) => Promise<void>) | null>(null);
   return [
     pressed,
     (c) => {
-      line.current ??= statusLine({ write, show: setPressed, said });
+      line.current ??= statusLine({ write: (x) => now.current.write(x), show: setPressed, said: (x) => now.current.said(x) });
       void line.current(c);
     },
   ];

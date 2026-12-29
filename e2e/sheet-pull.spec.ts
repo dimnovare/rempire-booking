@@ -86,6 +86,7 @@ test.describe("a sheet is pulled down to close: the barber", () => {
     await s.getByRole("button", { name: B.vs.card }).click();
     const call = s.getByRole("link", { name: B.vs.call, exact: true });
     await expect(call).toHaveAttribute("href", /^tel:\+/);
+    await still(page);
     const cb = (await call.boundingBox())!;
     expect(cb.height).toBeGreaterThanOrEqual(44);
     expect(await call.evaluate((a) => getComputedStyle(a).borderTopWidth)).not.toBe("0px");
