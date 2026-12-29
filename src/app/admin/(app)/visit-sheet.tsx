@@ -37,11 +37,12 @@
  */
 import Link from "next/link";
 import { phoneText } from "@/lib/phone";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { eur, minsText } from "../copy.shared";
 import { Ava, XIcon } from "../icons";
 import { usePageLock } from "./page-lock";
 import { Find, FootSum, found, Go, OfferRow, SheetFrame, svg } from "./sheet-frame";
+import { useCloser } from "./use-closer";
 import { usePull } from "./use-pull";
 import { cap, CHIPS, fmt, MIN, timeOf, type Chip } from "./visit-kit";
 import "./visit-sheet.css";
@@ -215,19 +216,12 @@ export function VisitSheetView(p: VisitSheetViewProps) {
     setCur(p.chip);
   }
 
-  // Escape closes the window on top; the page under them stays put
+  // Escape and the phone's Back close the window on top; the page under them stays put
   const { onClose } = p;
   const under = !!p.under || over !== null;
   const { box, pull } = usePull<HTMLDivElement>(onClose);
   usePageLock();
-  useEffect(() => {
-    if (under) return;
-    const k = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [under, onClose]);
+  useCloser(onClose, !under);
 
   const chip = async (c: Chip) => {
     if (!p.onChip || c === cur || busy) return;

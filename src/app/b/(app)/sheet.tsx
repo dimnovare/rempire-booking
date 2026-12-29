@@ -5,8 +5,8 @@
  * same classes from admin.css, the same pull down to close), with the barber
  * app's words.
  */
-import { useEffect } from "react";
 import { usePageLock } from "../../admin/(app)/page-lock";
+import { useCloser } from "../../admin/(app)/use-closer";
 import { usePull } from "../../admin/(app)/use-pull";
 import { XIcon } from "../../admin/icons";
 import { useB } from "../lang";
@@ -15,11 +15,7 @@ export function BSheet({ title, onClose, bar, children }: { title: string; onClo
   const B = useB();
   const { box, pull } = usePull<HTMLDivElement>(onClose);
   usePageLock();
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+  useCloser(onClose);
   return (
     <div className="adm-sheet-wrap bx-sheet-wrap" onClick={onClose}>
       <div ref={box} className="adm-sheet bx-sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>

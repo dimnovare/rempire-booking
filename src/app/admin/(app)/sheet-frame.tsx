@@ -7,9 +7,10 @@
  * (or an arrow back) on the left with the title beside it, the body, and one
  * foot. From 600px it stands in the middle of the screen.
  */
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { XIcon } from "../icons";
 import { usePageLock } from "./page-lock";
+import { useCloser } from "./use-closer";
 import { usePull } from "./use-pull";
 import "./visit-sheet.css";
 
@@ -26,10 +27,10 @@ export const Go = () => (
 export type SheetFrameProps = {
   title: string;
   sub?: string | null;
-  /** the words of ✕, and what it, Escape, the pull and a tap beside the sheet do */
+  /** the words of ✕, and what it, Escape, the phone's Back, the pull and a tap beside the sheet do */
   close: string;
   onClose: () => void;
-  /** an arrow back instead of ✕; Escape goes back too */
+  /** an arrow back instead of ✕; Escape and the phone's Back go back too */
   back?: { label: string; go: () => void } | null;
   /** no head but the strip: a short list or a question */
   bare?: boolean;
@@ -44,15 +45,8 @@ export type SheetFrameProps = {
 
 export function SheetFrame({ title, sub, close, onClose, back, bare, head, foot, className, screen, children }: SheetFrameProps) {
   const { box, pull } = usePull<HTMLDivElement>(onClose);
-  const goBack = back?.go;
   usePageLock();
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.key === "Escape") (goBack ?? onClose)();
-    };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [goBack, onClose]);
+  useCloser(back?.go ?? onClose);
   return (
     <div className="vs-wrap" onClick={onClose}>
       <div ref={box} className={`vs-sheet${bare ? " is-bare" : ""}${className ? ` ${className}` : ""}`} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>

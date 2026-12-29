@@ -2,7 +2,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { EDIT_WORDS } from "../src/app/admin/(app)/edit-words";
 import { OUT } from "./env";
-import { A, asBarber, B, demoId, expect, expectNoSideScroll, hydrated, phoneOf, setRight, smallTargets, tallinnDate, test, toast, workdayFrom } from "./helpers";
+import { A, asBarber, B, demoId, expect, expectNoSideScroll, hydrated, phoneOf, setRight, sheet, smallTargets, tallinnDate, test, toast, workdayFrom } from "./helpers";
 
 /**
  * One visit page for Renat's phone and the barber app (decision round 11;
@@ -132,6 +132,63 @@ test.describe("the visit sheet", () => {
     await c.getByRole("group", { name: B.book.reason }).getByRole("button", { name: B.book.reasons[0] }).click();
     await c.getByRole("button", { name: B.book.cancelGo }).click();
     await expect(toast(page)).toContainText(B.book.cancelled);
+    await expect(page.locator(".bx-cal .cal-v", { hasText: who })).toHaveCount(0);
+  });
+
+  test("Android's Back: from a screen to the one before, from the window to the visit, from the visit to the day", async ({ page, barber }, info) => {
+    test.skip(info.project.name !== "android", "only Android has the button");
+    // the button itself is not to be had here: Chrome asks the newest watcher to close, and so does this
+    await page.addInitScript(() => {
+      type W = { requestClose(): void; destroy(): void; addEventListener(type: string, f: () => void): void };
+      const w = window as unknown as { CloseWatcher: new () => W; back: () => number };
+      const Real = w.CloseWatcher;
+      const live: W[] = [];
+      const drop = (x: W) => live.includes(x) && live.splice(live.indexOf(x), 1);
+      w.CloseWatcher = class extends Real {
+        constructor() {
+          super();
+          live.push(this);
+          this.addEventListener("close", () => drop(this));
+        }
+        destroy() {
+          drop(this);
+          super.destroy();
+        }
+      };
+      w.back = () => (live.at(-1)?.requestClose(), live.length);
+    });
+    const back = () => page.evaluate(() => (window as unknown as { back: () => number }).back());
+    await page.goto(`/b?d=${day(barber.slug, "android")}`);
+    await hydrated(page);
+    const who = `Back ${barber.name}`;
+    await book(page, day(barber.slug, "android"), who);
+    const url = page.url();
+    const s = await openIn(page, who);
+    await s.getByRole("button", { name: B.vs.edit, exact: true }).click();
+    await sheet(page).getByRole("button", { name: new RegExp(`^${E.services}`) }).click();
+    await sheet(page).getByRole("button", { name: E.add }).click();
+    for (const title of [E.services, E.title]) {
+      await back();
+      await expect(sheet(page).getByRole("heading", { name: title })).toBeVisible();
+    }
+    await back();
+    await expect(s).toBeVisible();
+    await s.getByRole("button", { name: B.vs.more }).click();
+    await expect(page.getByRole("dialog", { name: B.vs.more })).toBeVisible();
+    await back();
+    await expect(s).toBeVisible();
+    // Escape closes one window too, not two
+    await s.getByRole("button", { name: B.vs.edit, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(s).toBeVisible();
+    await back();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(page.url()).toBe(url);
+    await page.locator(".bx-cal .cal-v", { hasText: who }).click();
+    await s.getByRole("button", { name: B.book.cancel }).click();
+    const c = page.getByRole("dialog", { name: B.book.cancelTitle });
+    await c.getByRole("group", { name: B.book.reason }).getByRole("button", { name: B.book.reasons[0] }).click();
+    await c.getByRole("button", { name: B.book.cancelGo }).click();
     await expect(page.locator(".bx-cal .cal-v", { hasText: who })).toHaveCount(0);
   });
 

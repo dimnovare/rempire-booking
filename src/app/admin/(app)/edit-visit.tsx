@@ -578,7 +578,8 @@ function Price({ w, name, cents, onChange }: { w: EditWords; name: string; cents
         onBlur={() => setText(null)}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== "Escape") return;
-          // Escape leaves the box, not the window
+          // Escape leaves the box, not the window (use-closer.ts)
+          e.preventDefault();
           e.stopPropagation();
           e.nativeEvent.stopImmediatePropagation();
           e.currentTarget.blur();
