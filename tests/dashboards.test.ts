@@ -155,6 +155,24 @@ describe("«Посещаемость»", () => {
     expect(A.fresh.cur + A.regular.cur).toBe(A.clients.cur);
   });
 
+  it("a client who came over from the old programme is not new: in the numbers, the chart and the names (Dim, 29.12.2026)", async () => {
+    const c = await fixture();
+    await query("update clients set source = 'import' where id = $1", [c.a]);
+    const r = await report();
+    expect(r.attendance.fresh.cur).toBe(0);
+    expect(r.attendance.regular.cur).toBe(2);
+    expect(r.attendance.days.find((d) => d.date === "2026-11-02")).toEqual({ date: "2026-11-02", fresh: 0, regular: 1 });
+    const list = async (kind: string) => (await kpiClients(query, demo.business, { kind }, undefined, NOW))!;
+    expect((await list("fresh")).total).toBe(0);
+    expect((await list("regular")).rows.map((x) => x.id)).toEqual([c.a, c.b]);
+    // nor is the card such a one was merged into
+    await query("update clients set source = 'online' where id = $1", [c.a]);
+    expect((await report()).attendance.fresh.cur).toBe(1);
+    await query("update clients set source = 'import', merged_into = $2 where id = $1", [c.f, c.a]);
+    expect((await report()).attendance.fresh.cur).toBe(0);
+    expect((await list("fresh")).total).toBe(0);
+  });
+
   it(`lost: the ${LOST_DAYS} days after the last visit ran out inside the period`, async () => {
     await fixture();
     expect((await report()).attendance.lost).toEqual({ cur: 1, prev: 1, change: 0 });

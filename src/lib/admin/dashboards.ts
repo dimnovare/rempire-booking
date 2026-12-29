@@ -76,6 +76,7 @@ import { listParam } from "../list-param";
 import { mergeIntervals, subtractIntervals, workWindows, type HoursRow, type Interval } from "../slots";
 import { addDays, isLocalDate, startOfDay, todayIn } from "../tz";
 import { calendarFor, calendarMay, loadVisitData } from "./calendar";
+import { CAME_OVER_SQL } from "./came-over";
 import { seenClientsSql } from "./client-scope";
 import { cleanRecords } from "./record-filter";
 import { recordWhere, type RecordMaker, type VisitForSheet } from "./records";
@@ -242,7 +243,7 @@ export type KpiReport = {
   };
 };
 
-type VisitRow = { day: string; status: string; source: string; client_id: string; total_cents: number; min: number; first_day: string | null };
+type VisitRow = { day: string; status: string; source: string; client_id: string; total_cents: number; min: number; /** his first visit here; null: he did not come, or he came over from the old programme (not new) */ first_day: string | null };
 type GoodsRow = { day: string; cents: number; n: number };
 
 /** The staff part of a WHERE over `alias`, its value pushed by `p`. */
@@ -265,10 +266,10 @@ async function loadVisitRows(q: Querier, business: Business, from: string, to: s
   const rows = await q<VisitRow>(
     `select to_char(a.starts_at at time zone $4::text, 'YYYY-MM-DD') as day, a.status, a.source, a.client_id, a.total_cents,
             (extract(epoch from (a.ends_at - a.starts_at)) / 60)::int as min,
-            case when a.status in ('arrived', 'done') then (
+            case when a.status in ('arrived', 'done') and not ${CAME_OVER_SQL} then (
               select to_char(min(b.starts_at) at time zone $4::text, 'YYYY-MM-DD') from appointments b
                where b.business_id = $1 and b.client_id = a.client_id and b.status in ('arrived', 'done')${whoB}) end as first_day
-       from appointments a
+       from appointments a join clients c on c.id = a.client_id
       where a.business_id = $1 and a.starts_at >= $2 and a.starts_at < $3${who}`,
     params,
   );
@@ -539,7 +540,7 @@ export async function kpiClients(q: Querier, business: Business, raw: KpiQuery &
                from appointments a
               where a.business_id = $1 and a.status in ('arrived', 'done') and a.starts_at >= ${start} and a.starts_at < ${end}${who2}
               group by a.client_id`;
-    cond = kind === "fresh" ? ` and x.first >= ${start}` : kind === "regular" ? ` and x.first < ${start}` : "";
+    cond = kind === "fresh" ? ` and x.first >= ${start} and not ${CAME_OVER_SQL}` : kind === "regular" ? ` and (x.first < ${start} or ${CAME_OVER_SQL})` : "";
   }
   const scope = seenClientsSql(who, p);
   const from = `from (${inner}) x join clients c on c.id = x.client_id where c.business_id = $1${cond}${scope}`;

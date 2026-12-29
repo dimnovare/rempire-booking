@@ -36,6 +36,7 @@
  * the same code before it asks.
  */
 import { addDays, isLocalDate, startOfDay, todayIn } from "../tz";
+import { CAME_OVER_SQL } from "./came-over";
 
 export const VISIT_CONDS = ["hasVisits", "visitStatus", "visitCount", "period", "barber", "services", "serviceSum"] as const;
 export const CLIENT_CONDS = ["gender", "category", "sold", "importance", "birthday", "age", "massSent", "noOnline"] as const;
@@ -416,6 +417,9 @@ export const SEGMENT_DAYS = { recent: 30, lost: 60 };
  *   new        a visit in the last 30 days and none before them;
  *   returning  a visit in the last 30 days and one before them;
  *   lost       has visits, none in the last 60 days and none ahead.
+ *
+ * Who came over from the old programme had his visits there: `segmentsSql`
+ * takes him out of «new» and into «returning» (came-over.ts).
  */
 export function segmentConds(segment: Segment, today: string): CondInput[] {
   const recent = addDays(today, -SEGMENT_DAYS.recent);
@@ -454,6 +458,11 @@ export function cleanSegments(raw: unknown): Segment[] {
 export function segmentsSql(segments: readonly Segment[], x: SqlCtx): string {
   if (!segments.length) return "";
   const today = todayIn(x.tz, x.now);
-  const one = (s: Segment) => `(${cleanConds(segmentConds(s, today)).map((c) => `(${condSql(c, x)})`).join(" and ")})`;
+  const one = (s: Segment) => {
+    const [first, second] = cleanConds(segmentConds(s, today)).map((c) => `(${condSql(c, x)})`);
+    if (s === "new") return `(${first} and ${second} and not ${CAME_OVER_SQL})`;
+    if (s === "returning") return `(${first} and (${second} or ${CAME_OVER_SQL}))`;
+    return `(${first} and ${second})`;
+  };
   return ` and (${segments.map(one).join(" or ")})`;
 }

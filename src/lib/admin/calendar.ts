@@ -13,6 +13,7 @@ import { BLACKLIST_COLS, blacklistOf, clientCounts, type Blacklisted, type Black
 import type { Querier } from "../db";
 import { workWindows, type HoursRow, type Interval } from "../slots";
 import { addDays, startOfDay } from "../tz";
+import { CAME_OVER_SQL } from "./came-over";
 import { seenClientsSql } from "./client-scope";
 
 export type CalStaff = {
@@ -104,12 +105,10 @@ const ms = (v: unknown) => (v instanceof Date ? v.getTime() : Date.parse(String(
  * (visit-window.ts, clientNumbers). One subquery in the visits' own read,
  * on appointments_client_idx (001), not a read per tile.
  *
- * Never a client who came over from the old programme, nor a card such a one
- * was merged into (Dim, 29.12.2026): his visits stayed there, so every
+ * Never a client who came over from the old programme (came-over.ts): every
  * regular would be «new» in his first week here. Needs the client as `c`.
  */
-const FIRST_VISIT_SQL = `(c.source <> 'import'
-         and c.id not in (select m.merged_into from clients m where m.source = 'import' and m.merged_into is not null)
+const FIRST_VISIT_SQL = `(not ${CAME_OVER_SQL}
          and not exists (
          select 1 from appointments p
           where p.business_id = a.business_id and p.client_id = a.client_id and p.starts_at < a.starts_at

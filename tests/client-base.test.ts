@@ -203,7 +203,7 @@ describe("a condition is cleaned before it asks", () => {
     params.length = 0;
     expect(segmentsSql([], x)).toBe("");
     const segs = segmentsSql(["new", "lost"], x);
-    expect(segs).toMatch(/^ and \(\(\(.+\) and \(.+\)\) or \(\(.+\) and \(.+\)\)\)$/);
+    expect(segs).toMatch(/^ and \(\(\([^]+\) and \([^]+\)\) or \(\([^]+\) and \([^]+\)\)\)$/);
     expect(segs).not.toMatch(/\d{4}-\d\d-\d\d/);
   });
 });
@@ -458,6 +458,21 @@ describe("the segments", () => {
     expect(await seg("lost")).toEqual([]);
     await adminCancelVisit(demo.business, ahead.id, ACTOR);
     expect(await seg("lost")).toEqual(["Lena Lost"]);
+  });
+
+  it("a client who came over from the old programme is returning from his first visit here, never new (Dim, 29.12.2026)", async () => {
+    await seven();
+    const nina = (await list({ q: "Nina" })).rows[0].id;
+    await query("update clients set source = 'import' where id = $1", [nina]);
+    expect(await names({ segments: ["new"] })).toEqual(["Nora New"]);
+    expect(await names({ segments: ["returning"] })).toEqual(["Nina New", "Rita Returning"]);
+    expect(await names({ segments: ["lost"] })).toEqual(["Lena Lost"]);
+    // the numbers on the chips say the same
+    expect(await segmentCounts(query, demo.business.id, NOW, TZ)).toMatchObject({ new: 1, returning: 2, lost: 1 });
+    // no visit here yet: in no segment, as anybody without one
+    const zero = (await list({ q: "Zero" })).rows[0].id;
+    await query("update clients set source = 'import' where id = $1", [zero]);
+    expect(await names({ segments: SEGMENTS })).toEqual(["Lena Lost", "Nina New", "Nora New", "Rita Returning"]);
   });
 
   it("two segments are the clients in either; none is everybody; one not known is left out", async () => {
