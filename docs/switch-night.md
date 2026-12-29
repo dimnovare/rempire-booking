@@ -84,7 +84,9 @@ It converts, dry-runs, waits for a typed YES, imports, then the reviews.
 
 Blocked time does not come over: the report lists it under «blocked time», and
 Claude enters it by hand («Перерыв» in the journal). January's was entered on
-29.12 after the rehearsal; on the night only what changed since.
+29.12 after the rehearsal (19 blocks). **Before the import** the night's list
+is compared with ours: a block Altegio no longer has is removed first, as a
+visit under a block is not imported. *Check:* the dry run's «clashes» is empty.
 *Check:* clients read = Altegio's count; visits from 03.01 = Altegio's;
 unknown barbers and services 0.
 

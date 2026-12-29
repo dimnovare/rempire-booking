@@ -51,6 +51,9 @@ import { InstallOffer } from "./install-offer";
 import { DESK_QUERY, RemindField, useMedia } from "./remind-field";
 import { RemindMe } from "./remind-me";
 import { ReviewCard, ReviewSheet } from "./salon-review";
+import { cancelVisit } from "./visit/[token]/actions";
+import { ChangeButtons } from "./visit/[token]/change-buttons";
+import { changeWords } from "./visit/[token]/change-words";
 import "./salon-page.css";
 import "./barber-page.css";
 import "./booking-details.css";
@@ -77,6 +80,7 @@ import type { Catalog, CatalogLocation, CatalogStaff } from "@/lib/catalog";
 import { initialOf, REMPIRE_BRAND, rebrand, type Brand } from "@/lib/brand";
 import { FROM_SITE_KEY, takeFromSite, websiteUrl } from "@/lib/from-site";
 import { COPY, duration, eur, euroRange, INTL, LOCALES, pick, type Locale } from "@/lib/i18n";
+import { isLate } from "@/lib/late";
 import { reminderLeads } from "@/lib/reminder-leads";
 import type { SalonReview } from "@/lib/reviews";
 import { monthEnd, monthStep, pageToAsk, SLOT_PAGE } from "@/lib/slot-pages";
@@ -89,6 +93,8 @@ type Props = {
   horizonDays: number;
   /** 0 = a client moves or cancels at any time before the visit */
   cutoffHours: number;
+  /** less than this many minutes before the visit, a move or a cancel first asks to call the salon (src/lib/late.ts) */
+  lateMin: number;
   /** the salon's own reminder lead, in minutes before the visit: the one picked in the details' list when the form opens */
   reminderMin: number;
   demo: boolean;
@@ -130,9 +136,10 @@ type NextVisit = { url: string; start: number; end: number; staffId: string; ser
 /**
  * `lead`: the reminder the visit was booked with. `sms`: what the done screen promises about it: «at» its
  * time; «soon», as its time had passed already when the visit was booked (the planner sends it at once,
- * src/lib/outbox.ts); null, none (no reminder, or a visit too close for any SMS).
+ * src/lib/outbox.ts); null, none (no reminder, or a visit too close for any SMS). `change`: how it can be
+ * moved or cancelled from there: «ok»; «late», after being asked to call first; «call», past the salon's cutoff.
  */
-type Done = { start: number; end: number; staffId: string; totalCents: number; extraCents: number; manageUrl: string | null; lead: number | null; sms: "at" | "soon" | null };
+type Done = { start: number; end: number; staffId: string; totalCents: number; extraCents: number; manageUrl: string | null; lead: number | null; sms: "at" | "soon" | null; change: "ok" | "late" | "call" };
 /**
  * The code on its way: to which number (E.164), and when «Send again» opens. `via` «whatsapp»: it went by
  * WhatsApp first (src/lib/whatsapp.ts), at `sentAt`; `sms`: the same code went by SMS after it; `settled`:
@@ -251,7 +258,7 @@ function contactRows(l: CatalogLocation): ContactRow[] {
   return rows;
 }
 
-export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, reminderMin, demo, pushKey, waReminder = false, initialBarber, moving, about: aboutFirst = false, profile: profileFirst = null, brand = REMPIRE_BRAND, base: pathBase = "" }: Props) {
+export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lateMin, reminderMin, demo, pushKey, waReminder = false, initialBarber, moving, about: aboutFirst = false, profile: profileFirst = null, brand = REMPIRE_BRAND, base: pathBase = "" }: Props) {
   const [lang, setLang] = useState<Locale>(locale);
   // REMPIRE's words as written; another business's name and staff word in them (src/lib/brand.ts)
   const c = useMemo(() => rebrand(COPY[lang], brand), [lang, brand]);
@@ -311,6 +318,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const codeTried = useRef("");
   const codeGo = useRef(false);
   const [done, setDone] = useState<Done | null>(null);
+  const [asking, setAsking] = useState(false); // «Cancel this visit?» is open on the done screen: the tab waits
   const [remembered, setRemembered] = useState(false);
   const [mine, setMine] = useState<string | null>(null); // the latest visit's own link
   const [next, setNext] = useState<NextVisit | null>(null); // that visit itself: «Ваш визит» on the first screen
@@ -1039,7 +1047,10 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
         const booked = typeof ask.body.reminderMin === "number" ? ask.body.reminderMin : null;
         const now = Date.now();
         const sms = booked === null ? null : start - booked * 60_000 >= now ? "at" : start - now > SMS_NONE_WITHIN_MS ? "soon" : null;
-        setDone({ start, end, staffId: j.visit.staffId, totalCents: j.visit.totalCents, extraCents: j.visit.extraCents ?? 0, manageUrl: j.manageUrl, lead: booked, sms });
+        // booked for soon: its page would ask to call the salon first, or leave it to the salon; so does this screen
+        const change = start - now < cutoffHours * 3_600_000 ? "call" : isLate(start, { late_change_min: lateMin }, now) ? "late" : "ok";
+        setAsking(false);
+        setDone({ start, end, staffId: j.visit.staffId, totalCents: j.visit.totalCents, extraCents: j.visit.extraCents ?? 0, manageUrl: j.manageUrl, lead: booked, sms, change });
         setSlot({ t: start, staffId: j.visit.staffId, extra: j.visit.extraCents ?? 0 });
         setAvail(null); // the chair is taken now
         setCodeTo(null);
@@ -1195,7 +1206,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
     finishRef.current = finish;
   });
   useEffect(() => {
-    if (screen !== "done" || !fromSite) return;
+    if (screen !== "done" || !fromSite || asking) return;
     let timer = setTimeout(() => finishRef.current(), SITE_CLOSE_MS);
     const wait = () => {
       clearTimeout(timer);
@@ -1208,7 +1219,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
       clearTimeout(timer);
       for (const s of signs) window.removeEventListener(s, wait, { capture: true });
     };
-  }, [screen, fromSite]);
+  }, [screen, fromSite, asking]);
 
   /* ---------- pieces ---------- */
   const face = (s: CatalogStaff) =>
@@ -1969,6 +1980,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
   const doneScreen = () => {
     if (!done) return null;
     const token = done.manageUrl?.split("/").pop();
+    const salonPhone = catalog.location.phone.replace(/[^\d+]/g, "");
     return (
       <>
         <div className="blk top">
@@ -1987,16 +1999,27 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, rem
               {c.addCal}
             </a>
           )}
-          {done.manageUrl && (
-            <a className="btn btn-soft" href={inLang(done.manageUrl, lang)}>
-              {c.changeCancel}
+          {/* moved or cancelled from here: the visit's page, with the same buttons once more, is not between (Dim, 29.12.2026) */}
+          {done.manageUrl && token && done.change !== "call" && (
+            <ChangeButtons
+              cancel={cancelVisit.bind(null, lang, token, done.change === "late")}
+              moveHref={`${inLang(done.manageUrl, lang)}/move`}
+              late={done.change === "late"}
+              phone={salonPhone}
+              onAsk={(a) => setAsking(a !== null)}
+              w={changeWords(c, Math.max(1, Math.round(lateMin / 60)))}
+            />
+          )}
+          {done.change === "call" && salonPhone && (
+            <a className="btn btn-soft" href={`tel:${salonPhone}`}>
+              {c.callSalon}
             </a>
           )}
           <button type="button" className="btn btn-text" onClick={again}>
             {c.again}
           </button>
-          <p className="note">{cutoffHours > 0 ? c.cutoff(cutoffHours) : c.anyTime}</p>
-          {fromSite && <p className="note">{c.closeSoon}</p>}
+          {done.change !== "late" && <p className="note">{done.change === "call" ? c.tooLate(cutoffHours) : cutoffHours > 0 ? c.cutoff(cutoffHours) : c.anyTime}</p>}
+          {fromSite && !asking && <p className="note">{c.closeSoon}</p>}
         </div>
         {pushKey && token && <RemindMe token={token} publicKey={pushKey} c={c.remind} />}
         <InstallOffer c={c.install} />

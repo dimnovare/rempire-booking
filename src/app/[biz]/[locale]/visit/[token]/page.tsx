@@ -37,6 +37,7 @@ import { SALON_FALLBACK } from "@/lib/salon-fallback";
 import { canChange, findVisit } from "@/lib/visits";
 import { cancelVisit } from "./actions";
 import { ChangeButtons } from "./change-buttons";
+import { changeWords } from "./change-words";
 import { VisitLang } from "./visit-lang";
 import { InstallOffer } from "../../install-offer";
 import { RemindMe } from "../../remind-me";
@@ -210,19 +211,7 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
                     late={late}
                     phone={phone}
                     ask={ask}
-                    w={{
-                      move: c.moveBtn,
-                      cancel: c.cancel,
-                      sure: c.cancelSure,
-                      yes: c.cancelYes,
-                      keep: c.keep,
-                      call: c.callSalon,
-                      lateTitle: c.lateTitle(lateHours),
-                      lateMove: c.lateMove,
-                      lateCancel: c.lateCancel,
-                      moveAnyway: c.moveAnyway,
-                      cancelAnyway: c.cancelAnyway,
-                    }}
+                    w={changeWords(c, lateHours)}
                   />
                   {!late && <p className="note">{hours > 0 ? c.cutoff(hours) : c.anyTime}</p>}
                 </>

@@ -325,9 +325,9 @@ test.describe("the salon's rules, where the client meets them", () => {
     // without the ban the very same booking goes through; then cancelled again
     const r = await tryBooking();
     await expect(r.booked).toBeVisible();
-    await page.getByRole("link", { name: c.changeCancel }).click();
-    await page.waitForURL((u) => /^\/ru\/visit\//.test(u.pathname));
-    await cancelOnPage(page, new URL(page.url()).pathname);
+    await page.getByRole("button", { name: c.cancel }).click();
+    await page.getByRole("button", { name: c.cancelYes }).click();
+    await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
   });
 
   test.describe("services, on a wide screen", () => {

@@ -359,6 +359,11 @@ REMPIRE on your phone» line. A cancelled visit has a grey band with
 «Перенесён». Both show «Записаться снова» first.
 
 
+Both buttons stand on the booking's last screen too («Вы записаны»; Dim,
+29.12.2026): «Перенести» opens the times at once, «Отменить визит» asks
+there. Before, one link led from it to this page, with the same choice once
+more. The visit's page stays where the letters, the SMS and «Ваш визит» lead.
+
 - **«Перенести»** opens `/{locale}/visit/{token}/move`: the day and time
   step alone. The barber and the services stay as booked; the visit's own
   time does not stand in its way; the time it has now is greyed. «Перенести

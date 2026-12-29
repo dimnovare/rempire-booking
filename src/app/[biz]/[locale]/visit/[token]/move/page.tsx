@@ -59,6 +59,7 @@ async function Move({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/vi
       tz={business.timezone}
       horizonDays={business.settings.horizon_days}
       cutoffHours={Math.round(business.settings.cancel_cutoff_min / 60)}
+      lateMin={business.settings.late_change_min}
       reminderMin={business.settings.reminder_min}
       demo={dbKind() === "pglite"}
       pushKey=""

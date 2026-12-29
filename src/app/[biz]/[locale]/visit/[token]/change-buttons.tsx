@@ -1,7 +1,9 @@
 "use client";
 
 /**
- * «Move to another time» and «Cancel the visit» on the client's own page.
+ * «Move to another time» and «Cancel the visit» on the client's own page,
+ * and on the booking's last screen («You're booked»): there they stand
+ * themselves, not behind a link to this page (Dim, 29.12.2026).
  *
  * In good time the first is a plain link and the second asks once («Cancel
  * this visit?»). Less than late_change_min before the visit (2 hours;
@@ -12,20 +14,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
+import type { ChangeWords } from "./change-words";
 
-export type ChangeWords = {
-  move: string;
-  cancel: string;
-  sure: string;
-  yes: string;
-  keep: string;
-  call: string;
-  lateTitle: string;
-  lateMove: string;
-  lateCancel: string;
-  moveAnyway: string;
-  cancelAnyway: string;
-};
 export type Asking = "move" | "cancel" | null;
 
 function Confirm({ yes }: { yes: string }) {
@@ -43,6 +33,7 @@ export function ChangeButtons({
   late,
   phone,
   ask = null,
+  onAsk,
   w,
 }: {
   cancel: () => Promise<void>;
@@ -53,9 +44,15 @@ export function ChangeButtons({
   phone: string;
   /** the panel open from the start: he was sent back here to be asked (actions.ts, move/page.tsx) */
   ask?: Asking;
+  /** a question opened, or closed again */
+  onAsk?: (asking: Asking) => void;
   w: ChangeWords;
 }) {
-  const [asking, setAsking] = useState<Asking>(ask);
+  const [asking, setOpen] = useState<Asking>(ask);
+  const setAsking = (a: Asking) => {
+    setOpen(a);
+    onAsk?.(a);
+  };
   const box = useRef<HTMLFormElement>(null);
   // The question opens below the fold on a phone, under the browser's own
   // bar (real iPhone and Galaxy, 23.11): bring it up, or the first tap

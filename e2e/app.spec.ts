@@ -218,6 +218,40 @@ test.describe("the client app", () => {
 });
 
 test.describe("moving a visit", () => {
+  test("from the last screen of the booking: straight to the times, and «cancel» asks there; no page with the same buttons between (Dim, 29.12.2026)", async ({ page }, info) => {
+    const iphone = info.project.name === "iphone";
+    await bookMilena(page, `+372 5555 04${iphone ? "84" : "83"}`, 6);
+    // the visit's own buttons, not a link to them
+    await expect(page.getByRole("link", { name: c.changeCancel })).toHaveCount(0);
+    const move = page.getByRole("link", { name: c.moveBtn, exact: true });
+    const cancel = page.getByRole("button", { name: c.cancel });
+    await expect(move).toBeVisible();
+
+    // «cancel» asks on this screen, in view; «keep» puts the buttons back, still booked
+    await cancel.click();
+    await expect(page.getByRole("heading", { name: c.cancelSure })).toBeInViewport();
+    await expect(page.getByRole("heading", { level: 1, name: c.booked })).toHaveCount(1);
+    await expectNoSideScroll(page);
+    await shot(page, "booked-cancel");
+    await page.getByRole("button", { name: c.keep }).click();
+    await expect(page.getByRole("heading", { name: c.cancelSure })).toHaveCount(0);
+
+    // one tap and the times are here
+    await move.click();
+    await page.waitForURL((u) => /^\/ru\/visit\//.test(u.pathname));
+    expect(new URL(page.url()).pathname).toMatch(/^\/ru\/visit\/[^/]+\/move$/);
+    await hydrated(page);
+    await expect(page.getByRole("heading", { name: c.movingTitle })).toBeVisible();
+    await page.locator(".slots .slot:not([disabled])").last().click();
+    await page.getByRole("button", { name: c.moveHere }).click();
+    await page.waitForURL((u) => u.searchParams.get("moved") === "1");
+    await hydrated(page);
+    await expect(page.locator(".vb-chip")).toHaveText(c.movedChip);
+    await page.getByRole("button", { name: c.cancel }).click();
+    await page.getByRole("button", { name: c.cancelYes }).click();
+    await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
+  });
+
   test("from its own link: another time, the same barber; then its page says so", async ({ page }, info) => {
     const iphone = info.project.name === "iphone";
     await bookMilena(page, `+372 5555 04${iphone ? "06" : "05"}`, 5);

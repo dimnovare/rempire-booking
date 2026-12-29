@@ -436,9 +436,6 @@ test.describe("the booking form, round 19", () => {
     await expect(who(page)).toHaveText(nameOf("milena"));
 
     // and cancelled, so Milena's day is as the other specs expect it
-    await page.getByRole("link", { name: c.changeCancel }).click();
-    await page.waitForURL((u) => /^\/ru\/visit\//.test(u.pathname));
-    await hydrated(page);
     await page.getByRole("button", { name: c.cancel }).click();
     await page.getByRole("button", { name: c.cancelYes }).click();
     await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
@@ -483,11 +480,13 @@ test.describe("the booking form, round 19", () => {
     await expect(who(page)).toHaveText(first);
 
     // and cancelled, so the day is as the other specs expect it
-    await page.getByRole("link", { name: c.changeCancel }).click();
-    await page.waitForURL((u) => /^\/ru\/visit\//.test(u.pathname));
-    await hydrated(page);
+    // an hour to go: this screen too asks to call the salon first, as the visit's page does (Renat, 23.12.2026)
     await page.getByRole("button", { name: c.cancel }).click();
-    await page.getByRole("button", { name: c.cancelYes }).click();
+    await expect(page.getByRole("heading", { name: c.lateTitle(2) })).toBeVisible();
+    await expect(page.locator('form.taken a[href^="tel:"]')).toHaveText(c.callSalon);
+    await expect(page.getByText(c.anyTime)).toHaveCount(0);
+    await shot(page, "7-booked-late");
+    await page.getByRole("button", { name: c.cancelAnyway }).click();
     await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
   });
 });
