@@ -172,9 +172,12 @@
 @media (max-width: 599px) {
   .vs-sheet { transition: transform .18s ease-out; }
   .vs-head, .vs-top { touch-action: none; }
-  /* «Пришёл», said over the page: above its foot, not on it */
+  /* «Пришёл», said over the page: above its foot, not on it; and at the top while a window lies over the page */
   :root:has(.vs-visit) .adm-toast:not(.has-act) { bottom: calc(97px + env(safe-area-inset-bottom, 0px)); }
+  :root:has(.vs-wrap[inert]) .adm-toast:not(.has-act) { top: calc(10px + env(safe-area-inset-top, 0px)); bottom: auto; box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), 0 10px 28px rgba(0, 0, 0, .35); }
 }
+/* what is only said never takes a tap meant for the button under it */
+:root:has(.vs-visit) .adm-toast:not(:has(button)) { pointer-events: none; }
 /* 360px and less: four words side by side, two services' names beside their prices */
 @media (max-width: 374px) {
   .vs-chips button { font-size: 12.5px; letter-spacing: -.2px; }

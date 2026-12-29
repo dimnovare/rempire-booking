@@ -178,6 +178,8 @@ test.describe("the barber's phone", () => {
     const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 142 : 135));
     const who = `Strip ${info.project.name}`;
     await book(page, date, who, "11:00");
+    // what is still said about the booking is not in the way of the window's buttons
+    await expect(toast(page)).toBeVisible();
     const s = await edit(page, who);
     await s.getByRole("button", { name: E.longer }).click();
     await s.getByRole("button", { name: E.save, exact: true }).click();
