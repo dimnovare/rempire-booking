@@ -74,10 +74,11 @@ test.describe("on a phone", () => {
     test.skip(info.project.name !== "android", "one browser is enough for the measures");
     await page.goto("/admin");
     await hydrated(page);
-    // five past the second hour of the day, whatever the clock says now
+    // five past the second hour shown, whatever the clock says now and wherever the day begins (the demo's can begin at 0:30)
     const seen = await page.locator(".cal-gutter:visible").first().evaluate((el) => {
-      (el as HTMLElement).style.setProperty("--now", "65");
-      return [...el.querySelectorAll(".cal-tick")].slice(0, 3).map((x) => getComputedStyle(x).opacity);
+      const ticks = [...el.querySelectorAll<HTMLElement>(".cal-tick")].slice(0, 3);
+      (el as HTMLElement).style.setProperty("--now", String(Number(ticks[1].style.getPropertyValue("--t")) + 5));
+      return ticks.map((x) => getComputedStyle(x).opacity);
     });
     expect(seen).toEqual(["1", "0", "1"]);
 

@@ -753,7 +753,8 @@ test.describe("the visit page: the install card only on a phone", () => {
     test("never shown", async ({ page }, info) => {
       await openVisit(page, info.project.name, true);
       // the browser still calls itself a phone here (the project's device), so the card is made; the screen hides it
-      await expect(page.locator(".install")).toHaveCount(1);
+      // (an iPhone's, with push keys, is in the notifications' block instead)
+      await expect(page.locator(".install")).toHaveCount(stepsAbove(info) ? 0 : 1);
       await expect(page.locator(".install")).toBeHidden();
       await expect(page.getByRole("region", { name: c.install.title })).toHaveCount(0);
       await cancel(page);
