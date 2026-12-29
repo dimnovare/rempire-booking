@@ -59,7 +59,7 @@ import { cancelVisit, remindNowAction, setVisitStatus, updateVisit, visitFreeDay
 import { addCommentAction } from "./clients/actions";
 import { useFrame } from "./frame";
 import { findProductsAction, sellAction, type FrameProduct } from "./frame-actions";
-import { BlackBand, CountChips } from "./client-marks";
+import { BlackBand, CountChips, countWords } from "./client-marks";
 import { euro } from "./journal-bar";
 import { NewTag } from "./new-tag";
 import { newRef } from "./sale-drawer";
@@ -1004,14 +1004,15 @@ function AddNote({ clientId, onAdded }: { clientId: string; onAdded: () => void 
 /* ---------- a phone: the one visit sheet (visit-sheet.tsx) ---------- */
 
 /**
- * Renat's phone: the visit sheet the barber's day has too (visit-sheet.tsx),
- * with the calendar's data and the admin's actions. The chips, a service
- * added or taken away and the visit's note are written at once, and the
- * sheet stays open; a cancel or a move closes it. «Изменить» is the window
- * of the time, the length and the services (edit-visit.tsx). «Перенести»
- * takes the journal's grid, where another barber can be picked too; where
- * there is none («Записи», «Визиты») it is a form of the barber, the day and
- * the time, as before.
+ * Renat's phone: the visit page the barber's day has too (visit-sheet.tsx),
+ * with the calendar's data and the admin's actions. The status, a service
+ * added and the visit's note are written at once, and the page stays open; a
+ * cancel or a move closes it. «Изменить» is the window of the services, the
+ * time and the length (edit-visit.tsx), over the page. «Перенести» takes the
+ * journal's grid, where another barber can be picked too; where there is none
+ * («Записи», «Визиты») it is a form of the barber, the day and the time, as
+ * before. Neither it nor the cancel is there once the client has come, as in
+ * the barber's app (Dim, 29.12.2026): the change moves such a visit.
  */
 function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps) {
   const A = useA();
@@ -1029,15 +1030,15 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
     setSt(fresh());
   }
   const [moving, setMoving] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<"edit" | "services" | null>(null);
 
-  // «Карточка клиента» and his visits: the window's own read
-  const [extras, setExtras] = useState<VisitExtras | null>(null);
+  // «Карточка клиента» and his visits: the window's own read; undefined until it is here
+  const [extras, setExtras] = useState<VisitExtras | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
     visitWindowAction(v.id).then(
       (r) => live && setExtras(r),
-      () => {},
+      () => live && setExtras(null),
     );
     return () => {
       live = false;
@@ -1048,9 +1049,10 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
   const gone = st.status === "cancelled";
   const came = CAME.has(st.status);
   const canEdit = !gone && may.edit && (!came || may.editCame);
-  const canGrid = !gone && !!onMove && may.move && (!came || may.editCame);
-  const canForm = !gone && !onMove && canEdit && may.moveWindow;
-  const canCancel = !gone && (came ? may.cancelCame : may.cancel);
+  const ahead = !gone && !came;
+  const canGrid = ahead && !!onMove && may.move;
+  const canForm = ahead && !onMove && canEdit && may.moveWindow;
+  const canCancel = ahead && may.cancel;
   const staff = data.staff.find((s) => s.id === v.staffId);
   const phone = v.clientPhone;
 
@@ -1071,40 +1073,8 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
   // one the client has come to as well, as on the grid (canEdit asks the right for it)
   const canPlace = canEdit && may.moveWindow;
   const canLength = canEdit && may.length;
-  if (editing)
-    return (
-      <EditVisit
-        lang={A.lang}
-        tz={tz}
-        today={dayOf(tz, Date.now())}
-        clientName={shownName(v.clientName, A.clients.anonName)}
-        start={v.start}
-        end={st.end}
-        lines={st.ids.map(lineOf)}
-        extraCents={st.extraCents}
-        near={data.visits
-          .filter((o) => o.id !== v.id && o.staffId === v.staffId && dayOf(tz, o.start) === dayOf(tz, v.start))
-          .map((o): Busy => ({ from: o.start, to: o.end, name: shownName(o.clientName, A.clients.anonName) }))
-          .concat(data.blocks.filter((b) => b.staffId === v.staffId).map((b) => ({ from: b.from, to: b.to, name: null })))}
-        offers={offers}
-        canLength={canLength}
-        canMove={canPlace}
-        canPrice={canEdit && may.price}
-        look={async (date, what) => {
-          const r = await visitStarts(v.id, date, what);
-          return r.ok ? { starts: r.starts, busy: r.busy, tidy: r.bufferMin } : null;
-        }}
-        freeDays={(month, what) => visitFreeDays(v.id, month, what)}
-        save={(patch, force) => updateVisit(v.id, { ...patch, force })}
-        onSaved={(now, back) => onDone(savedText(A.lang, tz, shownName(v.clientName, A.clients.anonName), { start: v.start, end: st.end }, now), back)}
-        onClose={() => setEditing(false)}
-      />
-    );
-
-  if (moving) return <MoveForm v={v} data={data} onBack={() => setMoving(false)} onClose={onClose} onDone={onDone} problemText={problemText} />;
-
   const client = extras?.client ?? null;
-  return (
+  const page = (
     <VisitSheetView
       w={A.vs}
       intl={A.intl}
@@ -1113,13 +1083,13 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
       nameTag={v.firstVisit ? <NewTag /> : null}
       start={v.start}
       end={st.end}
-      staffName={staff?.name}
+      staff={staff ? { name: staff.name, photoUrl: staff.photoUrl } : null}
       phone={phone}
       callable={!!phone && may.call && !phone.includes("•")}
       phoneUnconfirmed={v.phoneUnconfirmed}
-      card={client?.card ? { href: `/admin/clients/${v.clientId}`, visits: client.stats?.visits ?? null } : null}
+      card={extras === undefined ? {} : client?.card ? { href: `/admin/clients/${v.clientId}`, visits: client.stats?.visits ?? null } : null}
       band={v.blacklist && <BlackBand w={A.marks} intl={A.intl} tz={tz} b={v.blacklist} />}
-      counts={v.counts && <CountChips w={A.marks} c={v.counts} />}
+      marks={v.counts ? { noShows: v.counts.noShows, rest: countWords(A.marks, v.counts) } : client?.stats ? { noShows: client.stats.noShows, rest: [] } : null}
       clientNote={v.clientNote}
       comment={v.comment}
       staffNote={st.staffNote}
@@ -1163,7 +1133,8 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
         return { ok: false, problem: problemText(r.code, r.field) };
       }}
       onMove={canGrid ? onMove : canForm ? () => setMoving(true) : undefined}
-      onEdit={canPlace || canLength || !!offers?.length ? () => setEditing(true) : undefined}
+      onEdit={canPlace || canLength || !!offers?.length || (canEdit && may.price) ? () => setEditing("edit") : undefined}
+      onLines={!!offers?.length || (canEdit && may.price) ? () => setEditing("services") : undefined}
       onCancelYes={
         canCancel
           ? async () => {
@@ -1177,10 +1148,49 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
             }
           : undefined
       }
-      meta={`${A.visit.source[v.source] ?? v.source}${v.anyStaff ? ` · ${A.visit.anyStaff}` : ""}${v.reminder ? ` · ${A.visit.sms}` : ""}`}
+      source={A.visit.source[v.source] ?? v.source}
+      meta={[v.anyStaff && A.visit.anyStaff, v.reminder && A.visit.sms].filter(Boolean).join(" · ")}
+      under={!!editing || moving}
       onClose={onClose}
       say={frame.say}
     />
+  );
+  return (
+    <>
+      {page}
+      {moving && <MoveForm v={v} data={data} onBack={() => setMoving(false)} onClose={onClose} onDone={onDone} problemText={problemText} />}
+      {editing && (
+        <EditVisit
+          lang={A.lang}
+          vs={A.vs}
+          tz={tz}
+          today={dayOf(tz, Date.now())}
+          clientName={shownName(v.clientName, A.clients.anonName)}
+          start={v.start}
+          end={st.end}
+          lines={st.ids.map(lineOf)}
+          extraCents={st.extraCents}
+          near={data.visits
+            .filter((o) => o.id !== v.id && o.staffId === v.staffId && dayOf(tz, o.start) === dayOf(tz, v.start))
+            .map((o): Busy => ({ from: o.start, to: o.end, name: shownName(o.clientName, A.clients.anonName) }))
+            .concat(data.blocks.filter((b) => b.staffId === v.staffId).map((b) => ({ from: b.from, to: b.to, name: null })))}
+          offers={offers}
+          canLength={canLength}
+          canMove={canPlace}
+          canPrice={canEdit && may.price}
+          staff={staff ? { id: staff.id, name: staff.name, photoUrl: staff.photoUrl } : null}
+          first={editing}
+          look={async (date, what) => {
+            const r = await visitStarts(v.id, date, what);
+            return r.ok ? { starts: r.starts, busy: r.busy, tidy: r.bufferMin } : null;
+          }}
+          freeDays={(month, what) => visitFreeDays(v.id, month, what)}
+          save={(patch, force) => updateVisit(v.id, { ...patch, force })}
+          onSaved={(now, back) => onDone(savedText(A.lang, tz, shownName(v.clientName, A.clients.anonName), { start: v.start, end: st.end }, now), back)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
   );
 }
 

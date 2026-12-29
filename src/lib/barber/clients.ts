@@ -49,6 +49,8 @@ export type ClientCard = {
   /** all of them, cancelled ones left out */
   count: number;
   noShows: number;
+  /** the two counts are his whole history; false: the login may see only what is ahead */
+  history: boolean;
 };
 
 export const PAST_MAX = 20;
@@ -93,6 +95,7 @@ export async function clientCard(q: Querier, business: Business, staffId: string
     past: history ? visits.filter((v) => !isAhead(v)).slice(0, PAST_MAX) : [],
     count: history ? visits.length : ahead.length,
     noShows: history ? visits.filter((v) => v.status === "no_show").length : 0,
+    history,
   };
 }
 

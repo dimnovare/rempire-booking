@@ -133,16 +133,16 @@ test.describe("«new» on a client's first visit", () => {
     await page.keyboard.press("Escape");
     await expect(win2).toHaveCount(0);
 
-    /* ---- on a phone: the bottom sheet has it after the name, the close button still at the end ---- */
+    /* ---- on a phone: the visit page has it after the name, before what is done with the client ---- */
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, first);
     await expect(tileOf(page, first).locator(".jr-new")).toHaveText(C.newTag);
     await tileOf(page, first).click();
     const sheet = page.getByRole("dialog", { name: CLIENT });
     await expect(sheet.getByRole("heading", { level: 2 })).toHaveText(CLIENT);
-    const sheetTag = sheet.locator(".vs-title").getByRole("img", { name: C.newTagLabel });
+    const sheetTag = sheet.locator(".vs-name").getByRole("img", { name: C.newTagLabel });
     await expect(sheetTag).toHaveText(C.newTag);
-    const [h, s, x] = [(await sheet.getByRole("heading", { level: 2 }).boundingBox())!, (await sheetTag.boundingBox())!, (await sheet.getByRole("button", { name: A.close }).boundingBox())!];
+    const [h, s, x] = [(await sheet.getByRole("heading", { level: 2 }).boundingBox())!, (await sheetTag.boundingBox())!, (await sheet.getByRole("button", { name: A.vs.more }).boundingBox())!];
     expect(s.x).toBeGreaterThanOrEqual(h.x + h.width);
     expect(s.x - (h.x + h.width)).toBeLessThanOrEqual(8);
     expect(s.x + s.width).toBeLessThanOrEqual(x.x);

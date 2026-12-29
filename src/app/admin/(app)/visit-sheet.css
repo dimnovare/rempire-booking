@@ -1,34 +1,161 @@
-/* A visit on a phone (visit-sheet.tsx): the design boards «Visit sheet» and «Visit sheet: add»,
-   one look for Renat's phone journal and the barber's day. Measured from the boards (390px wide). */
+/* A visit on a phone and a tablet (visit-sheet.tsx) and the white sheets that open over it (sheet-frame.tsx,
+   edit-visit.tsx): the design board «Visit page, calmer», B1 (Dim, 29.12.2026). Measured from the board, 390px wide:
+   one colour, lime, for the status that is on and the one button; everything else is ink, grey and hairlines. */
 .vs-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgba(18, 18, 26, .55); }
-.vs-wrap-add { z-index: 51; background: rgba(18, 18, 26, .45); }
-.vs-sheet { width: 100%; max-width: 560px; max-height: calc(100dvh - 40px - env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; overflow: hidden; background: #f7f9fc; color: #22222e; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, .18); font-family: var(--body); }
+.vs-sheet { --in-l: max(16px, env(safe-area-inset-left, 0px)); --in-r: max(16px, env(safe-area-inset-right, 0px)); width: 100%; max-width: 560px; max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; overflow: hidden; background: #fff; color: #22222e; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, .18); font-family: var(--body); font-variant-numeric: tabular-nums; }
 .vs-sheet button, .vs-sheet input, .vs-sheet textarea { font-family: inherit; }
-.vs-add-sheet { height: min(80dvh, 680px); box-shadow: 0 -8px 28px rgba(0, 0, 0, .22); }
+.vs-sheet button { cursor: pointer; }
+.vs-sheet button:disabled { cursor: default; opacity: 1; }
+.vs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.vs-i { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: inherit; display: grid; place-items: center; }
+.vs-go { flex: none; color: #8a8f9c; }
+.vs-lead { flex: none; width: 40px; height: 40px; border-radius: 11px; background: #f1f3f7; display: grid; place-items: center; }
+.vs-sheet .adm-ava { width: 40px; height: 40px; border-radius: 50%; }
+.vs-sheet .adm-ava img { object-position: 50% 0; }
 
-/* the head: the client, the time and the day, the barber */
-.vs-head { flex: none; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px)); background: #fff; border-bottom: 1px solid #e3e6ee; }
+/* ---- the visit's own page: on a phone the whole screen ---- */
+.vs-visit { height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; }
+
+/* the head: dark, as the app's own; the day, the time, where it came from, the statuses */
+.vs-top { flex: none; padding: env(safe-area-inset-top, 0px) 0 16px; background: #22222e; color: #fff; }
+.vs-top .vs-grab { height: 14px; align-items: flex-end; }
+.vs-top .vs-grab::before { background: #565867; }
+.vs-top-row { display: flex; align-items: center; gap: 4px; padding: 2px max(6px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); }
+.vs-day { flex: 1; min-width: 0; font: 500 16px/22px var(--body); color: #b9bcca; }
+.vs-when { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px var(--in-r) 14px var(--in-l); }
+.vs-time { font: 700 34px/42px var(--body); letter-spacing: -.8px; white-space: nowrap; }
+.vs-source { min-width: 0; font: 500 15px/20px var(--body); color: #b9bcca; text-align: right; }
+.vs-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 var(--in-r) 0 var(--in-l); padding: 3px; border-radius: 12px; background: #34343f; }
+.vs-chips button { height: 44px; min-width: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: #e3e5ec; font: 500 13px/16px var(--body); letter-spacing: -.1px; text-align: center; white-space: nowrap; }
+.vs-chips button[aria-pressed="true"] { background: var(--lime); color: #22222e; font-weight: 600; }
+.vs-chips button:disabled:not([aria-pressed="true"]) { color: #b9bcca; }
+.vs-top :focus-visible { outline-color: #fff; }
+.vs-gone { margin: 0 var(--in-r) 0 var(--in-l); padding: 11px 14px; border-radius: 12px; background: #34343f; font: 600 16px/22px var(--body); }
+/* who cancelled it and when, under «Запись отменена» */
+.vs-gone-by { display: block; margin-top: 1px; font: 400 14px/20px var(--body); color: #b9bcca; overflow-wrap: anywhere; }
+
+.vs-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 0 var(--in-r) 12px var(--in-l); }
+.vs-body > * { flex-shrink: 0; }
+.vs-sheet:not(:has(> .vs-foot)) > .vs-body { padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+
+/* the client: his name whole, his number, and what is done with them */
+.vs-body > .cm-band { margin-top: 14px; padding: 11px 14px; border: 0; border-radius: 12px; background: #f1f3f7; }
+.vs-body > .cm-band b { font-size: 15px; }
+.vs-body > .cm-band small { font-size: 13px; }
+.vs-client { display: flex; align-items: center; gap: 8px; padding: 16px 0 10px; }
+.vs-client > .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.vs-name { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; min-width: 0; }
+.vs-name h2 { min-width: 0; margin: 0; font: 700 21px/28px var(--body); letter-spacing: -.2px; overflow-wrap: anywhere; }
+.vs-number { font-size: 15px; line-height: 21px; color: #5f6475; white-space: nowrap; }
+.vs-unconf { font-size: 13px; line-height: 18px; color: #5f6475; }
+.vs-tile { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 11px; background: #f1f3f7; color: #22222e; display: grid; place-items: center; }
+.vs-counts { width: 100%; min-height: 44px; margin-bottom: 8px; padding: 0; border: 0; background: none; color: #22222e; display: flex; align-items: center; flex-wrap: wrap; gap: 0 18px; text-align: left; text-decoration: none; position: relative; }
+.vs-counts.vs-card { padding-right: 26px; box-sizing: border-box; }
+.vs-counts .vs-go { position: absolute; right: 0; top: 50%; margin-top: -9px; }
+.vs-count { font-size: 14px; line-height: 22px; color: #5f6475; white-space: nowrap; }
+.vs-count b { font: 700 16px/22px var(--body); color: #22222e; }
+
+/* the notes: the client's and his comment on one grey ground, the visit's own under the services */
+.vs-notes { margin-bottom: 16px; padding: 0 14px; border-radius: 12px; background: #f1f3f7; }
+.vs-notes > * + * { border-top: 1px solid #e0e3eb; }
+.vs-client + .vs-notes { margin-top: 4px; }
+.vs-note { display: flex; align-items: center; gap: 8px; padding: 10px 0 11px; }
+.vs-note > .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.vs-note small { font-size: 13px; line-height: 18px; color: #5f6475; }
+.vs-note p { margin: 0; font: 500 16px/22px var(--body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.vs-note:has(> .is-empty) { padding: 0; }
+.vs-link { flex: none; width: 44px; height: 44px; margin: -4px -12px -4px 0; padding: 0; border: 0; background: none; color: #5f6475; display: grid; place-items: center; }
+.vs-link.is-empty { width: 100%; min-height: 48px; height: auto; margin: 0; color: #22222e; display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 500 15px/20px var(--body); text-align: left; }
+.vs-link.is-empty span { flex: none; font-weight: 400; color: #5f6475; }
+.vs-note.is-open { display: block; padding: 10px 0 12px; }
+.vs-note textarea, .vs-own { display: block; width: 100%; box-sizing: border-box; min-height: 84px; margin-top: 6px; padding: 9px 11px; border: 2px solid #22222e; border-radius: 10px; background: #fff; color: #22222e; font-size: 16px; line-height: 22px; resize: vertical; }
+.vs-note textarea:focus-visible, .vs-own:focus-visible { outline: none; }
+.vs-hint { display: block; margin-top: 6px; }
+.vs-note-btns { display: flex; gap: 8px; margin-top: 10px; }
+.vs-note.is-visit .vs-btn.is-plain { background: #f1f3f7; }
+
+.vs-cut { width: calc(100% + var(--in-l) + var(--in-r)); height: 8px; margin: 0 calc(-1 * var(--in-r)) 0 calc(-1 * var(--in-l)); border: 0; background: #f4f5f9; }
+
+/* the visit: the barber, the services, «+ Добавить услугу» */
+.vs-staff { min-height: 60px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #e9ebf1; }
+.vs-staff b { min-width: 0; font: 600 16px/22px var(--body); overflow-wrap: anywhere; }
+.vs-line { width: 100%; min-height: 60px; box-sizing: border-box; padding: 8px 0; border: 0; border-bottom: 1px solid #e9ebf1; background: none; color: #22222e; display: flex; align-items: center; gap: 8px; text-align: left; }
+.vs-line .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vs-line .txt b { font: 500 16px/22px var(--body); overflow-wrap: anywhere; }
+.vs-line .txt small { font-size: 14px; line-height: 20px; color: #5f6475; }
+.vs-line .sum { flex: none; font: 700 17px/22px var(--body); white-space: nowrap; }
+.vs-line.is-sp { min-height: 48px; }
+.vs-line.has-go { padding-right: 26px; }
+.vs-add { width: 100%; min-height: 48px; padding: 0; border: 0; border-bottom: 1px solid #e9ebf1; background: none; color: #22222e; display: flex; align-items: center; gap: 10px; font: 500 15px/20px var(--body); text-align: left; }
+.vs-meta { margin: 0; padding: 8px 0; font-size: 13px; line-height: 18px; color: #5f6475; }
+
+/* the foot: the sum, and one button */
+.vs-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px var(--in-r) calc(18px + env(safe-area-inset-bottom, 0px)) var(--in-l); background: #fff; border-top: 1px solid #e9ebf1; }
+.vs-foot:has(> .vs-btn + .vs-btn) { gap: 10px; }
+.vs-total { flex: none; display: flex; flex-direction: column; }
+.vs-total small { font-size: 13px; line-height: 18px; color: #5f6475; white-space: nowrap; }
+.vs-total b { font: 600 22px/28px var(--body); white-space: nowrap; }
+.vs-btn { flex: 1; min-width: 0; min-height: 54px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 13px; background: var(--lime); color: #22222e; font: 600 17px/22px var(--body); text-align: center; }
+.vs-btn.is-plain { background: #f1f3f7; }
+.vs-btn.is-red { background: #d13438; color: #fff; }
+.vs-btn.is-dark { background: #22222e; color: #fff; }
+.vs-btn.is-small { min-height: 44px; border-radius: 11px; font-size: 15px; }
+.vs-btn.is-small.is-plain { background: #fff; }
+.vs-btn:disabled { background: #eef0f4; color: #6b7080; }
+.vs-ask { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+.vs-ask p { grid-column: 1 / -1; margin: 0; font: 500 16px/22px var(--body); }
+
+/* ---- the white sheets over it ---- */
+.vs-head { flex: none; padding: 0 max(6px, env(safe-area-inset-right, 0px)) 8px max(6px, env(safe-area-inset-left, 0px)); }
 .vs-grab { height: 18px; display: flex; align-items: center; justify-content: center; }
 .vs-grab::before { content: ""; width: 36px; height: 5px; border-radius: 3px; background: #d5d8e0; }
-.vs-title { display: flex; align-items: center; gap: 12px; min-height: 44px; }
-.vs-title h2 { flex: 1; min-width: 0; margin: 0; font: 700 22px/28px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vs-add-sheet .vs-title h2 { font-size: 20px; line-height: 26px; }
-.vs-x { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #f1f3f7; color: #22222e; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.vs-when { margin-top: 4px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.vs-time { min-width: 0; font: 600 16px/22px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vs-staff { flex: none; display: flex; align-items: center; gap: 7px; font-size: 14px; line-height: 20px; color: #5f6475; }
-.vs-staff i { width: 22px; height: 22px; border-radius: 50%; background: #3a3a46; color: #fff; font: normal 600 11px/22px var(--body); text-align: center; }
-.vs-lead { margin: 0; font-size: 13px; line-height: 18px; color: #5f6475; }
+.vs-title { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.vs-ttl { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vs-ttl h2 { margin: 0; font: 600 18px/24px var(--body); overflow-wrap: anywhere; }
+.vs-ttl small { font-size: 14px; line-height: 20px; color: #5f6475; overflow-wrap: anywhere; }
+.is-bare > .vs-head { padding-bottom: 0; }
 
-/* the body: cards on the light ground */
-.vs-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 9px; padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
-.vs-body > * { flex-shrink: 0; }
+/* «…»: his card, «Записать снова» */
+.vs-act { width: 100%; min-height: 62px; padding: 0; border: 0; background: none; color: #22222e; display: flex; align-items: center; gap: 12px; text-align: left; text-decoration: none; }
+.vs-act + .vs-act { border-top: 1px solid #e9ebf1; }
+.vs-act b { flex: 1; min-width: 0; font: 500 16px/22px var(--body); }
+.vs-act small { flex: none; font-size: 14px; line-height: 20px; color: #5f6475; }
+
+/* «Отменить эту запись?», and the barber's cancel with its reason */
+.vs-sure { margin: 0; padding: 6px 0 4px; display: flex; flex-direction: column; gap: 2px; }
+.vs-sure b { font: 600 18px/24px var(--body); }
+.vs-sure small { font-size: 14px; line-height: 20px; color: #5f6475; overflow-wrap: anywhere; }
+.vs-foot:has(> .is-red) { border-top: 0; }
+.vs-say { margin: 0; padding: 4px 0; font-size: 14px; line-height: 20px; color: #5f6475; }
+.vs-say ~ .vs-say { padding-top: 12px; }
+.vs-pick { width: 100%; min-height: 54px; padding: 0; border: 0; border-bottom: 1px solid #e9ebf1; background: none; color: #22222e; display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 500 16px/22px var(--body); text-align: left; }
+.vs-pick i { flex: none; width: 24px; height: 24px; box-sizing: border-box; border: 1.5px solid #868c9b; border-radius: 50%; }
+.vs-pick[aria-pressed="true"] { font-weight: 600; }
+.vs-pick[aria-pressed="true"] i { border: 7px solid #22222e; }
+.vs-own { margin-top: 12px; min-height: 66px; }
+
+/* «Добавить услугу» */
+.vs-add-sheet { height: min(724px, calc(100dvh - 24px - env(safe-area-inset-top, 0px))); }
+.vs-find { height: 44px; box-sizing: border-box; margin: 8px 10px 0; padding: 0 14px; border-radius: 12px; background: #f1f3f7; display: flex; align-items: center; gap: 8px; color: #5f6475; }
+.vs-find input { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; outline: 0; background: transparent; color: #22222e; font-size: 16px; }
+.vs-find input::placeholder { color: #5f6475; opacity: 1; }
+.vs-find:focus-within { box-shadow: inset 0 0 0 2px #22222e; }
+.vs-offer { width: 100%; min-height: 62px; box-sizing: border-box; padding: 9px 0; border: 0; border-bottom: 1px solid #e9ebf1; background: none; color: #22222e; display: flex; align-items: center; gap: 12px; text-align: left; }
+.vs-offer .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vs-offer b { font: 500 15px/20px var(--body); overflow-wrap: anywhere; }
+.vs-offer small { font-size: 13px; line-height: 18px; color: #5f6475; }
+.vs-offer .sum { flex: none; font: 600 15px/20px var(--body); white-space: nowrap; }
+.vs-offer .mark { flex: none; width: 28px; height: 28px; box-sizing: border-box; border: 1.5px solid #cfd3dc; border-radius: 50%; color: #5f6475; display: grid; place-items: center; }
+.vs-offer.is-on b { font-weight: 600; }
+.vs-offer.is-on .mark { border: 0; background: #22222e; color: var(--lime); }
+.vs-offer.is-there { color: #6b7080; }
+.vs-offer.is-there .mark { border-color: transparent; }
+
+/* the number and «Позвонить» on his card in the barber app (client-sheet.tsx, PhoneRow) */
 .vs-box { background: #fff; border: 1px solid #e3e6ee; border-radius: 12px; overflow: hidden; }
-
 .vs-phone { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 0 7px 0 14px; }
 .vs-phone .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .vs-phone small { font-size: 12px; line-height: 16px; color: #5f6475; }
-.vs-unconf { align-self: flex-start; margin-top: 2px; padding: 0 6px; border-radius: 4px; background: #fff3d6; color: #8a5a00; font: 500 11px/16px var(--body); white-space: nowrap; }
 .vs-phone b { font: 600 16px/22px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* a number from abroad stays whole beside the two buttons on a 360px phone */
 .vs-phone b.is-long { font-size: 14px; }
@@ -40,110 +167,36 @@
   .vs-call.is-wa { padding: 0; }
 }
 @media (max-width: 349px) { .vs-call:not(.is-wa) { width: 44px; box-sizing: border-box; padding: 0; justify-content: center; gap: 0; font-size: 0; } }
-.vs-card { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 10px 0 14px; border: 0; background: #fff; color: #22222e; font: 500 15px/20px var(--body); text-align: left; text-decoration: none; cursor: pointer; }
-.vs-phone + .vs-card { border-top: 1px solid #eceef3; }
-.vs-card .n { flex: 1; min-width: 0; }
-.vs-card small { font-size: 13px; color: #5f6475; white-space: nowrap; }
-
-/* the notes: the client's with a lime edge, the client's comment, the visit's own */
-.vs-note-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; margin-bottom: 4px; }
-.vs-label { font-size: 12px; line-height: 16px; color: #5f6475; }
-.vs-note.is-comment .vs-label { display: block; margin-bottom: 4px; }
-.vs-link { min-height: 32px; margin: -6px -4px -6px 0; padding: 0 4px; border: 0; background: none; font: 600 13px/1 var(--body); color: #22222e; text-decoration: underline; text-decoration-color: var(--lime-line); text-decoration-thickness: 2px; text-underline-offset: 3px; cursor: pointer; }
-.vs-note-text { margin: 0; padding: 7px 12px; background: #fff; border-left: 3px solid var(--lime-line); border-radius: 0 8px 8px 0; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.vs-note.is-comment .vs-note-text, .vs-note.is-visit .vs-note-text { border-left-color: #c3c8d4; }
-.vs-note textarea { width: 100%; box-sizing: border-box; min-height: 76px; padding: 8px 12px; border: 1px solid #e0e3eb; border-radius: 10px; background: #fff; color: #22222e; font-size: 15px; line-height: 20px; resize: vertical; }
-.vs-hint { display: block; margin-top: 4px; font-size: 12px; line-height: 16px; color: #5f6475; }
-.vs-note-btns { display: flex; gap: 8px; margin-top: 8px; }
-.vs-note-btns .vs-btn { flex: 1; }
-
-/* the four chips */
-.vs-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid #e0e3eb; border-radius: 12px; overflow: hidden; background: #fff; }
-.vs-chips button { height: 52px; min-width: 0; padding: 0 2px; border: 0; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 500 12.5px/15px var(--body); color: #22222e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.vs-chips button + button { border-left: 1px solid #e0e3eb; }
-@media (max-width: 359.98px) { .vs-chips button { font-size: 11.5px; letter-spacing: -.02em; } }
-.vs-chips button[aria-pressed="true"] { font-weight: 600; color: #fff; }
-.vs-chips .c-booked[aria-pressed="true"] { background: #676b75; }
-.vs-chips .c-arrived[aria-pressed="true"] { background: #0c8263; }
-.vs-chips .c-no_show[aria-pressed="true"] { background: #d13438; }
-.vs-chips .c-confirmed[aria-pressed="true"] { background: #2f6fe0; }
-.vs-chips button:disabled { cursor: default; }
-.vs-chips button:disabled:not([aria-pressed="true"]) { color: #767a85; }
-
-.vs-gone { margin: 0; padding: 12px 14px; border: 1px solid #f3c4c5; border-radius: 12px; background: #fdeeee; color: #b42318; font: 600 14px/20px var(--body); text-align: center; }
-/* who cancelled it and when, under «Запись отменена» */
-.vs-gone-by { display: block; margin-top: 2px; font: 400 13px/18px var(--body); overflow-wrap: anywhere; }
-
-/* the visit's services and «+ Добавить услугу» */
-.vs-line + .vs-line, .vs-line + .vs-add { border-top: 1px solid #eceef3; }
-.vs-line-main { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 14px; box-sizing: border-box; border: 0; background: #fff; color: #22222e; text-align: left; }
-button.vs-line-main { cursor: pointer; }
-.vs-line .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.vs-line b { font: 500 15px/20px var(--body); }
-.vs-line small { font-size: 13px; line-height: 18px; color: #5f6475; }
-.vs-line .sum { flex: none; font: 600 15px/20px var(--body); white-space: nowrap; }
-.vs-line.is-sp b, .vs-line.is-sp .sum { color: #5f6475; font-weight: 500; }
-.vs-line.is-open .vs-line-main { background: #f7f9fc; }
-.vs-line-more { display: flex; justify-content: flex-end; padding: 0 14px 10px; background: #f7f9fc; }
-.vs-add { width: 100%; height: 50px; padding: 0 14px; border: 0; background: #fff; display: flex; align-items: center; gap: 12px; font: 600 15px/1 var(--body); color: #22222e; cursor: pointer; }
-.vs-add .plus { width: 32px; height: 32px; border-radius: 50%; background: var(--lime); color: #22222e; display: flex; align-items: center; justify-content: center; }
-
-.vs-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 2px; }
-.vs-total span { font: 700 18px/24px var(--body); }
-.vs-total small { font-size: 13px; font-weight: 500; color: #5f6475; }
-.vs-total b { font: 700 20px/24px var(--body); white-space: nowrap; }
-
-/* the foot: «Перенести», «Отменить запись», the cancel question, «Записать снова» */
-.vs-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.vs-foot.is-one { grid-template-columns: 1fr; }
-.vs-btn { min-height: 44px; padding: 0 8px; border: 1px solid #e0e3eb; border-radius: 10px; background: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; font: 600 15px/1.2 var(--body); color: #22222e; white-space: nowrap; cursor: pointer; }
-.vs-btn:disabled { opacity: .55; cursor: default; }
-.vs-btn-warn { color: #c9292f; }
-.vs-btn-warnfill { border-color: #d13438; background: #d13438; color: #fff; }
-.vs-btn-main { border-color: var(--lime); background: var(--lime); color: #22222e; }
-.vs-ask { padding: 12px; border: 1px solid #f3c4c5; border-radius: 12px; background: #fff5f5; }
-.vs-ask p { margin: 0 0 10px; font: 600 15px/20px var(--body); color: #b42318; }
-.vs-again { width: 100%; }
-.vs-meta { margin: 0; padding: 0 2px; font-size: 12px; line-height: 16px; color: var(--dim); }
-
-/* «Добавить услугу» */
-.vs-find { margin-top: 10px; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #e0e3eb; border-radius: 10px; background: #fff; display: flex; align-items: center; gap: 8px; color: #8a8f9c; }
-.vs-find input { flex: 1; min-width: 0; height: 42px; padding: 0; border: 0; outline: 0; background: transparent; color: #22222e; font-size: 15px; }
-.vs-find input::placeholder { color: #8a8f9c; }
-.vs-find:focus-within { border-color: #22222e; }
-.vs-add-body { gap: 0; }
-.vs-offer { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 7px 12px 7px 14px; box-sizing: border-box; border: 0; background: #fff; color: #22222e; text-align: left; cursor: pointer; }
-.vs-offer + .vs-offer { border-top: 1px solid #eceef3; }
-.vs-offer .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.vs-offer b { font: 500 15px/20px var(--body); }
-.vs-offer small { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: #5f6475; }
-.vs-offer em { padding: 0 6px; border-radius: 6px; background: #eef0f4; font: normal 11px/16px var(--body); color: #5f6475; }
-.vs-offer .sum { flex: none; font: 600 15px/20px var(--body); white-space: nowrap; }
-.vs-offer .mark { flex: none; width: 30px; height: 30px; box-sizing: border-box; border: 1.5px solid #d5d8e0; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #5f6475; }
-.vs-offer.is-on { background: var(--lime-bg); }
-.vs-offer.is-on::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--lime-line); }
-.vs-offer.is-on b { font-weight: 600; }
-.vs-offer.is-on .mark { border: 0; background: var(--lime); color: #22222e; }
-.vs-offer.is-there { cursor: default; }
-.vs-offer.is-there .mark { color: #8a8f9c; }
-.vs-add-foot { flex: none; padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: #fff; border-top: 1px solid #e3e6ee; box-shadow: 0 -4px 14px rgba(34, 34, 46, .07); }
-.vs-add-row { display: flex; align-items: center; gap: 12px; }
-.vs-add-row .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.vs-add-row b { font: 700 17px/22px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vs-add-row small { font-size: 12px; line-height: 16px; color: #5f6475; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vs-add-go { flex: none; min-height: 48px; padding: 0 24px; font-size: 16px; }
-.vs-warn { margin: 0 0 10px; font-size: 13px; line-height: 18px; color: #b42318; }
 
 /* a phone: pulled down by its head (use-pull.ts) it follows the finger, and goes back when let go too soon */
 @media (max-width: 599px) {
   .vs-sheet { transition: transform .18s ease-out; }
-  .vs-head { touch-action: none; }
+  .vs-head, .vs-top { touch-action: none; }
+  /* «Пришёл», said over the page: above its foot, not on it */
+  :root:has(.vs-visit) .adm-toast:not(.has-act) { bottom: calc(97px + env(safe-area-inset-bottom, 0px)); }
+}
+/* 360px and less: four words side by side, two services' names beside their prices */
+@media (max-width: 374px) {
+  .vs-chips button { font-size: 12.5px; letter-spacing: -.2px; }
+}
+@media (max-width: 349px) {
+  .vs-chips button { font-size: 11.5px; letter-spacing: -.35px; }
+  .vs-time { font-size: 30px; }
+  .vs-client { gap: 6px; }
 }
 
-/* a wider screen (the barber app on a tablet): the sheets in the middle */
+/* a wider screen: the same page as a window in the middle, and what opens from it over it */
 @media (min-width: 600px) {
   .vs-wrap { align-items: center; padding: 16px; }
-  .vs-sheet { border-radius: 16px; max-height: 88dvh; }
-  .vs-grab { height: 10px; }
+  .vs-sheet { border-radius: 16px; max-height: 94dvh; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+  .vs-visit { height: auto; }
+  .vs-grab { height: 12px; }
+  .vs-top .vs-grab { height: 6px; }
   .vs-grab::before { display: none; }
+}
+/* a phone on its side: the head and the foot leave no room for the middle, so all of it scrolls together */
+@media (max-height: 479px) {
+  .vs-visit { height: auto; max-height: calc(100dvh - 8px); overflow: auto; overscroll-behavior: contain; }
+  .vs-visit > .vs-body { flex: none; overflow: visible; }
+  .vs-visit > .vs-foot { position: sticky; bottom: 0; }
 }

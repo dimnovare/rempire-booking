@@ -66,6 +66,7 @@ test.describe("a client", () => {
     const visit = page.locator(".bx-cal .cal-v", { hasText: "Demo client" }).first();
     const client = (await visit.locator(".bx-cv-txt b").innerText()).trim();
     await visit.click();
+    await sheet(page).getByRole("button", { name: B.vs.more, exact: true }).click();
     await sheet(page).getByRole("button", { name: B.book.again }).click();
     const s = sheet(page);
     await expect(s.getByRole("heading", { name: B.book.new })).toBeVisible();

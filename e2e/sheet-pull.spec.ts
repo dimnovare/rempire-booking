@@ -56,7 +56,7 @@ test.describe("a sheet is pulled down to close: the barber", () => {
     const visit = page.locator(".bx-cal .cal-v", { hasText: "Demo client" }).first();
     await visit.click();
     const s = sheet(page);
-    await expect(s.locator(".vs-head")).toBeVisible();
+    await expect(s.locator(".vs-top")).toBeVisible();
     // no payment in a visit (Renat, 16.12.2026: only for the barbers who ask for it)
     await expect(s.getByRole("button", { name: /Наличные|Карта$/ })).toHaveCount(0);
     await expect(s.getByText(/согласован/)).toHaveCount(0);
@@ -64,7 +64,7 @@ test.describe("a sheet is pulled down to close: the barber", () => {
 
     // slow and short: back in its place
     const y = await top(s);
-    await finger(page, info, s.locator(".vs-head"), 40, 600);
+    await finger(page, info, s.locator(".vs-top"), 40, 600);
     await expect.poll(() => top(s)).toBe(y);
     await expect(s).toBeVisible();
     // far enough: closed, and the day is as it was
@@ -73,8 +73,8 @@ test.describe("a sheet is pulled down to close: the barber", () => {
     await expect(visit).toBeVisible();
     // a short quick flick closes too
     await visit.click();
-    await expect(s.locator(".vs-head")).toBeVisible();
-    await finger(page, info, s.locator(".vs-head"), 60, 40);
+    await expect(s.locator(".vs-top")).toBeVisible();
+    await finger(page, info, s.locator(".vs-top"), 60, 40);
     await expect(s).toHaveCount(0);
 
     // the client's card: a button to call, and the same pull
@@ -89,7 +89,11 @@ test.describe("a sheet is pulled down to close: the barber", () => {
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
     await shot(page, info, "card");
+    // it goes, and the visit it was opened from is still there
     await finger(page, info, s.locator(".adm-grab"), 140);
+    await expect(call).toHaveCount(1);
+    await expect(s.locator(".vs-time")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(s).toHaveCount(0);
   });
 
@@ -103,9 +107,10 @@ test.describe("a sheet is pulled down to close: the barber", () => {
     const body = s.locator(".vs-body");
     await expect(body).toBeVisible();
     const y = await top(s);
-    await body.evaluate((el) => el.scrollTo(0, 200));
+    const from = await body.evaluate((el) => (el.scrollTo(0, 200), el.scrollTop));
+    expect(from).toBeGreaterThan(60);
     await finger(page, info, body, 120);
-    await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeLessThan(200);
+    await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeLessThan(from);
     await expect(s).toBeVisible();
     expect(await top(s)).toBe(y);
   });
@@ -126,9 +131,9 @@ test.describe("a sheet is pulled down to close: the barber", () => {
     await hydrated(page);
     await page.locator(".bx-cal .cal-v:visible", { hasText: "Demo client" }).first().click();
     const s = sheet(page);
-    await expect(s.locator(".vs-head")).toBeVisible();
+    await expect(s.locator(".vs-top")).toBeVisible();
     const y = await top(s);
-    await finger(page, info, s.locator(".vs-title"), 140);
+    await finger(page, info, s.locator(".vs-top"), 140);
     await expect(s).toBeVisible();
     expect(await top(s)).toBe(y);
   });
@@ -152,7 +157,7 @@ test.describe("a sheet is pulled down to close: the admin on a phone", () => {
     await finger(page, info, add.locator(".vs-title"), 140);
     await expect(add).toHaveCount(0);
     await expect(visit).toBeVisible();
-    await finger(page, info, visit.locator(".vs-title"), 140);
+    await finger(page, info, visit.locator(".vs-top"), 140);
     await expect(visit).toHaveCount(0);
   });
 

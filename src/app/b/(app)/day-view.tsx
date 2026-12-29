@@ -93,7 +93,7 @@ const SHORT_MIN = 45;
 /** A visit as it is carried: his own, or any in «Весь салон». */
 type Card = GridVisit & { clientName: string };
 /** What is open over the day: a visit, a new visit, or a visit being changed, moved or cancelled. */
-type Open = { kind: "visit" | "edit" | "move" | "cancel" | "client"; id: string } | { kind: "new"; prefill: NewPrefill };
+type Open = { kind: "visit" | "edit" | "move" | "lines" | "cancel" | "client"; id: string } | { kind: "new"; prefill: NewPrefill };
 /** The toast; `back`: «Вернуть» puts that visit back as it was. */
 type Toast = { text: string; bad?: boolean; back?: { id: string; patch: EditPatch } };
 /** «Всё равно?» after a visit was dragged or pulled past his hours or over his break. */
@@ -199,6 +199,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
   const theirs = his && typeof his === "object" ? his : null;
   const open = mineOpen ?? theirs?.v ?? null;
   const openVisit = (id: string) => setSheet({ kind: "visit", id });
+  const photoOf = (staffId: string) => salonDays?.flatMap((d) => d.columns).find((c) => c.staffId === staffId)?.photoUrl ?? null;
   // the server lists a start only where the visit and its tidy-up fit (startsIn)
   const shortest = offers.length ? Math.min(...offers.map((o) => o.durationMin + o.bufferMin)) * MIN : Infinity;
   const book = (prefill: Partial<NewPrefill>) => setSheet({ kind: "new", prefill: { date: sel < today ? today : sel, ...prefill } });
@@ -538,16 +539,21 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
         </button>
       )}
 
-      {open && sheet?.kind === "visit" && (
+      {/* the visit's page stays under what opens from it */}
+      {open && sheet && sheet.kind !== "new" && (
         <VisitSheet
+          key={open.id}
+          under={sheet.kind !== "visit"}
           v={open}
           tz={tz}
           offers={theirs?.offers ?? offers}
-          colleague={theirs?.staffName}
+          staff={theirs ? { name: theirs.staffName, photoUrl: photoOf(theirs.staffId) } : me}
+          colleague={!!theirs}
           canBook={canBook && !theirs}
           onClose={() => setSheet(null)}
           onMove={() => setSheet({ kind: "move", id: open.id })}
           onEdit={() => setSheet({ kind: "edit", id: open.id })}
+          onLines={() => setSheet({ kind: "lines", id: open.id })}
           onCancel={() => setSheet({ kind: "cancel", id: open.id })}
           onAgain={() => again(open)}
           onClient={() => setSheet({ kind: "client", id: open.id })}
@@ -561,24 +567,24 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
           from={theirs && { visitId: open.id, barber: theirs.staffName }}
           tz={tz}
           canBook={canBook && !theirs}
-          onClose={() => setSheet(null)}
+          onClose={() => openVisit(open.id)}
           onBack={() => openVisit(open.id)}
           onAgain={() => again(open)}
           onSaved={(text) => setToast({ text })}
         />
       )}
-      {open && (sheet?.kind === "edit" || sheet?.kind === "move") && (
+      {open && (sheet?.kind === "edit" || sheet?.kind === "move" || sheet?.kind === "lines") && (
         <EditSheet
           key={sheet.kind}
           v={open}
-          staffId={theirs?.staffId ?? me.id}
+          staff={theirs ? { id: theirs.staffId, name: theirs.staffName, photoUrl: photoOf(theirs.staffId) } : me}
+          own={!theirs}
           barbers={barbers}
-          named={!!theirs}
           near={theirs?.near ?? nearOf(days.find((d) => d.visits.some((v) => v.id === open.id)) ?? day, open.id)}
           tz={tz}
           today={today}
           offers={theirs?.offers ?? offers}
-          first={sheet.kind === "move" ? "when" : "edit"}
+          first={sheet.kind === "move" ? "when" : sheet.kind === "lines" ? "services" : "edit"}
           onClose={() => openVisit(open.id)}
           onDone={(text, start, patch) => done(text, dateOf(start), { id: open.id, patch })}
         />

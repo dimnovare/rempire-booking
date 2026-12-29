@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { asBarber, B, expect, expectNoSideScroll, hydrated, phoneOf, smallTargets, tallinnDate, test, workdayFrom } from "./helpers";
+import { asBarber, B, expect, expectNoSideScroll, hydrated, phoneOf, sheet, smallTargets, tallinnDate, test, workdayFrom } from "./helpers";
 import { MARK_WORDS } from "../src/lib/client-marks-text";
 
 /**
@@ -41,7 +41,7 @@ test.describe("the blacklist", () => {
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
     await page.getByRole("button", { name: W.go, exact: true }).click();
-    await expect(page.locator(".cm-band")).toContainText(REASON);
+    await expect(sheet(page).locator(".cm-band")).toContainText(REASON);
     await expect(page.getByRole("button", { name: W.remove })).toBeVisible();
 
     // his day and the visit

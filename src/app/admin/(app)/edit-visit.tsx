@@ -1,22 +1,25 @@
 "use client";
 
 /**
- * «Изменить запись» on a phone (Renat, 28.12.2026: as in Altegio, where a
- * pencil opens the time, the length and the services of a visit together;
- * Dim approved the drawing the same day). One window for the barber's day
- * and Renat's phone journal, in three screens:
+ * «Изменить запись» (Renat, 28.12.2026: as in Altegio, where the services,
+ * the specialist, the time and the length of a visit are a list; the list as
+ * Dim approved it on 29.12.2026, the design board «Visit page, calmer», B1).
+ * One window for the barber's day and Renat's phone journal, over the
+ * visit's page. Its screens:
  *
- *   edit    the time as it will be, with «Перенести»; a strip of the day
- *           with who is before and after; «Длительность» − and + by 15
- *           minutes (+ stops at the next client), a tap on it for the exact
- *           time on a wheel; the services with their prices (a tap on one
- *           types another for this visit, where the login may; Dim,
- *           29.12.2026: as in Altegio), the sum, and one «Сохранить»;
- *   add     the barber's services, ticked on and off;
- *   when    whose visit it is to be, where the side hands in `barbers` (the
- *           barber app; Dim, 29.12.2026: as in Altegio); a month whose days
- *           with room for this visit are bold, and the free times of a day.
- *           A tap on a time goes back to «edit».
+ *   edit      the list: «Услуги», «Специалист», «День и время», each opening
+ *             its own screen, and «Длительность» with − and + by 15 minutes
+ *             (+ stops at the next client; beside it, how far it can go);
+ *   services  the visit's services: a tap on a price types another for this
+ *             visit, where the login may (Dim, 29.12.2026: as in Altegio), ✕
+ *             takes one out, «+ Добавить услугу» opens «add». A tap on a
+ *             service in the visit opens this screen at once;
+ *   length    the exact length on a wheel, over a strip of the day with who
+ *             is before and after;
+ *   who       whose visit it is to be, where the side hands in `barbers`
+ *             (the barber app; Dim, 29.12.2026: as in Altegio);
+ *   when      a month whose days with room for this visit are bold, and the
+ *             free times of a day. A tap on a time goes back to the list.
  *
  * Nothing is written before «Сохранить». It writes nothing itself: each
  * side hands it what to look a day up with and how to save (`look`,
@@ -31,13 +34,12 @@ import { INTL, type Locale } from "@/lib/i18n";
 import { addDays, startOfDay } from "@/lib/tz";
 import { lengthAfter, longer, MIN_VISIT_MIN, shorter } from "@/lib/visit-length";
 import { eur } from "../copy.shared";
-import { XIcon } from "../icons";
+import { Ava, XIcon } from "../icons";
 import { EDIT_WORDS, lengthText, type EditWords } from "./edit-words";
-import { usePull } from "./use-pull";
+import { FootSum, Go, SheetFrame, svg } from "./sheet-frame";
 import { cap, dayOf, MIN, minutesOf, timeOf } from "./visit-kit";
 import { roomAt, type Busy, type Room } from "./visit-room";
-import type { SheetLine } from "./visit-sheet";
-import "./visit-sheet.css";
+import { AddSheet, type SheetLine, type SheetWords } from "./visit-sheet";
 import "./edit-visit.css";
 
 /** What is changed: only what differs from the visit is there. */
@@ -51,8 +53,13 @@ export type DayLook = { starts: FreeStart[]; busy: Busy[]; tidy: number; other?:
 export type Looked = DayLook | "not_offered" | null;
 export type What = { staffId?: string; serviceIds?: string[]; durationMin?: number; prices?: Record<string, number> };
 
+type Barber = { id: string; name: string; photoUrl: string | null };
+type Screen = "edit" | "services" | "add" | "length" | "who" | "when";
+
 export type EditVisitProps = {
   lang: Locale;
+  /** the visit's own words, for «Добавить услугу» */
+  vs: SheetWords;
   tz: string;
   today: string;
   clientName: string;
@@ -69,13 +76,13 @@ export type EditVisitProps = {
   canMove: boolean;
   /** what a service costs in this visit, typed over the price */
   canPrice?: boolean;
-  /** whose visit it is, and who it can go to; left out, it stays with its barber */
-  staffId?: string;
-  barbers?: { id: string; name: string }[];
-  /** a colleague's visit: his name stands with its time */
-  named?: boolean;
-  /** «Перенести» in the visit opens the day and time at once */
-  first?: "edit" | "when";
+  /** whose visit it is; `own`: the login's */
+  staff: Barber | null;
+  own?: boolean;
+  /** who it can go to; left out, it stays with its barber */
+  barbers?: Barber[];
+  /** «Перенести» in the visit opens the day and time at once, a tap on a service the services */
+  first?: "edit" | "when" | "services";
   look: (date: string, what: What) => Promise<Looked>;
   freeDays: (month: string, what: What) => Promise<string[]>;
   save: (patch: EditPatch, force: boolean) => Promise<AdminOutcome>;
@@ -84,13 +91,6 @@ export type EditVisitProps = {
   onClose: () => void;
 };
 
-const svg = (size: number, width = 2.2) =>
-  ({ width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: width, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }) as const;
-const Back = () => (
-  <svg {...svg(22)}>
-    <path d="M15 5l-7 7 7 7" />
-  </svg>
-);
 const sum = (a: SheetLine[]) => a.reduce((n, l) => n + l.minutes, 0);
 const monthOf = (date: string) => date.slice(0, 7);
 const nextMonth = (m: string, by: 1 | -1) => monthOf(addDays(`${m}-01`, by > 0 ? 31 : -1));
@@ -112,11 +112,14 @@ export function EditVisit(p: EditVisitProps) {
   const { tz } = p;
   const wasLen = Math.round((p.end - p.start) / MIN);
   const wasIds = p.lines.map((l) => l.id);
-  const [scr, setScr] = useState<"edit" | "add" | "when">(p.first === "when" && p.canMove ? "when" : "edit");
-  const mine = p.staffId ?? "";
+  // the screen it goes back to in the end: a tap on a service opened the services alone
+  const root: Screen = p.first === "services" ? "services" : "edit";
+  const [scr, setScr] = useState<Screen>(p.first === "when" && p.canMove ? "when" : root);
+  /** «Специалист» was opened from the list, or from «День и время» */
+  const [whoFrom, setWhoFrom] = useState<"edit" | "when">("edit");
+  const mine = p.staff?.id ?? "";
   // `typed`: the prices set by hand here, by service; with another barber they are his own again
   const [d, setD] = useState({ start: p.start, len: wasLen, ids: wasIds, sid: mine, typed: {} as Record<string, number> });
-  const [wheel, setWheel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [warn, setWarn] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -194,6 +197,10 @@ export function EditVisit(p: EditVisitProps) {
   const room: Room | null = around && roomAt(d.start, around.busy, startOfDay(addDays(date, 1), tz), around.tidy);
   const over = !!room && len > room.max;
 
+  // another barber: whether he does these services, how long and for how much, is known once his day is looked up
+  const state = looks[wantedKey];
+  const unsure = other && !his ? (state === "not_offered" ? w.notOffered : state === "failed" ? w.error : "") : null;
+
   const shifted = d.start !== p.start;
   const moved = shifted || other;
   const same = !moved && d.len === wasLen && sameIds && !repriced;
@@ -201,7 +208,8 @@ export function EditVisit(p: EditVisitProps) {
   const extra = !moved && sameIds ? p.extraCents : (lastLook(date)?.starts.find((s) => s.start === d.start)?.extraCents ?? (moved ? 0 : p.extraCents));
 
   const setIds = (ids: string[]) => put({ ids, len: lengthAfter(d.len, usual, sum(ids.map(lineOf))) });
-  const nameOf = (id: string) => p.barbers?.find((b) => b.id === id)?.name;
+  const barberOf = (id: string) => p.barbers?.find((b) => b.id === id) ?? (id === mine ? p.staff : null);
+  const many = p.canMove && (p.barbers?.length ?? 0) > 1;
 
   const save = async (force: boolean) => {
     setBusy(true);
@@ -227,7 +235,7 @@ export function EditVisit(p: EditVisitProps) {
             ...(p.canLength && (d.len !== wasLen || !sameIds || other) ? { durationMin: wasLen } : {}),
             ...(Object.keys(wasPrices).length ? { prices: wasPrices } : {}),
           },
-          other ? nameOf(d.sid) : undefined,
+          other ? barberOf(d.sid)?.name : undefined,
         );
       const no = refusal(w, r);
       setWarn(no.warn ?? null);
@@ -239,151 +247,151 @@ export function EditVisit(p: EditVisitProps) {
     }
   };
 
-  /* ---- the frame: Escape and the arrow go one screen back, the page under it stays put ---- */
+  /* ---- the screens ---- */
   const { onClose } = p;
-  const { box, pull } = usePull<HTMLDivElement>(onClose);
-  useEffect(() => {
-    const k = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (scr === "edit") onClose();
-      else setScr("edit");
-    };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [scr, onClose]);
-  useEffect(() => {
-    const html = document.documentElement;
-    const before = html.style.overflow;
-    html.style.overflow = "hidden";
-    return () => {
-      html.style.overflow = before;
-    };
-  }, []);
+  const go = (to: Screen) => {
+    // what did not load is asked again
+    setLooks((all) => (Object.values(all).includes("failed") ? Object.fromEntries(Object.entries(all).filter(([, l]) => l !== "failed")) : all));
+    setScr(to);
+  };
+  const toWho = (from: "edit" | "when") => {
+    setWhoFrom(from);
+    go("who");
+  };
+  const backTo: Partial<Record<Screen, Screen>> = { services: root, add: "services", length: "edit", who: whoFrom, when: "edit" };
+  const back = scr === root ? null : { label: w.back, go: () => go(backTo[scr] ?? root) };
+  const frame = { close: w.closeNoSave, onClose, back, screen: scr };
 
-  const frame = (title: string, sub: string | null, body: ReactNode, foot: ReactNode) => (
-    <div className="vs-wrap" onClick={onClose}>
-      <div ref={box} className={`vs-sheet ev is-${scr}`} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <header className="vs-head" {...pull}>
-          <div className="vs-grab" aria-hidden="true" />
-          <div className="vs-title">
-            {scr !== "edit" && (
-              <button type="button" className="ev-back" aria-label={w.back} onClick={() => setScr("edit")}>
-                <Back />
-              </button>
-            )}
-            <span className="ev-ttl">
-              <h2>{title}</h2>
-              {sub && <small>{sub}</small>}
-            </span>
-            {scr === "edit" && (
-              <button type="button" className="vs-x" aria-label={w.closeNoSave} onClick={onClose}>
-                <XIcon />
-              </button>
-            )}
-          </div>
-        </header>
-        <div className="vs-body">{body}</div>
-        {foot && <footer className="ev-foot">{foot}</footer>}
-      </div>
+  const money = lines.reduce((n, l) => n + l.cents, 0) + extra;
+  const total = <FootSum label={w.total} sum={eur(money)} />;
+  const why = problem ?? (unsure || (over && scr === "services" ? (room.taken ? w.taken : w.over(timeOf(tz, room.next!))) : null));
+  const saving = warn ? (
+    <div className="vs-ask" role="alert">
+      <p>{warn}</p>
+      <button type="button" className="vs-btn is-plain" onClick={() => setWarn(null)}>
+        {w.cancel}
+      </button>
+      <button type="button" className="vs-btn" disabled={busy} onClick={() => void save(true)}>
+        {w.anyway}
+      </button>
     </div>
+  ) : (
+    <>
+      {why && (
+        <p className="ev-err" role="alert">
+          {why}
+        </p>
+      )}
+      {total}
+      <button type="button" className="vs-btn" disabled={busy || same || over || unsure !== null} onClick={() => void save(false)}>
+        {w.save}
+      </button>
+    </>
+  );
+  const done = (
+    <button type="button" className="vs-btn" onClick={() => go(root)}>
+      {w.done}
+    </button>
   );
 
   if (scr === "when")
-    return frame(
-      w.when,
-      null,
-      <When
-        w={w}
-        intl={intl}
-        tz={tz}
-        today={p.today}
-        start={d.start}
-        barbers={p.barbers ?? []}
-        barber={d.sid}
-        onBarber={(sid) => put({ sid, typed: {} })}
-        shown={shown}
-        onShow={(day) => {
-          setShown(day);
-          // a day that did not load is asked again by a tap on it
-          setLooks((all) => Object.fromEntries(Object.entries(all).filter(([, l]) => l !== "failed")));
-        }}
-        look={looks[keyOf(shown)] ?? null}
-        freeDays={(m) => freeDays(m, what)}
-        freeKey={`${forHim}${d.len}`}
-        onPick={(start) => {
-          put({ start });
-          setScr("edit");
-        }}
-      />,
-      null,
+    return (
+      <SheetFrame key="w" {...frame} className="ev is-tall" title={w.when} sub={p.clientName}>
+        <When
+          w={w}
+          intl={intl}
+          tz={tz}
+          today={p.today}
+          start={d.start}
+          barber={many ? barberOf(d.sid) : null}
+          onBarber={() => toWho("when")}
+          shown={shown}
+          onShow={(day) => {
+            setShown(day);
+            // a day that did not load is asked again by a tap on it
+            setLooks((all) => Object.fromEntries(Object.entries(all).filter(([, l]) => l !== "failed")));
+          }}
+          look={looks[keyOf(shown)] ?? null}
+          freeDays={(m) => freeDays(m, what)}
+          freeKey={`${forHim}${d.len}`}
+          onPick={(start) => {
+            put({ start });
+            go("edit");
+          }}
+        />
+      </SheetFrame>
     );
 
-  const money = lines.reduce((n, l) => n + l.cents, 0) + extra;
-  if (scr === "add")
-    return frame(
-      w.add,
-      null,
-      <div className="vs-box">
-        {(p.offers ?? []).map((o) => {
-          const on = d.ids.includes(o.id);
-          return (
-            <button key={o.id} type="button" className={`ev-offer${on ? " is-on" : ""}`} aria-pressed={on} disabled={on && d.ids.length === 1} onClick={() => setIds(on ? d.ids.filter((x) => x !== o.id) : [...d.ids, o.id])}>
-              <span className="txt">
-                <b>{o.name}</b>
-                <small>{lengthText(w, lineOf(o.id).minutes)}</small>
-              </span>
-              <span className="sum">{eur(d.typed[o.id] ?? lineOf(o.id).cents)}</span>
-              <span className="mark" aria-hidden="true">
-                <svg {...svg(16, 2.6)}>
-                  <path d={on ? "M5 12.5l4.5 4.5L19 7.5" : "M5 12h14M12 5v14"} />
+  if (scr === "who")
+    return (
+      <SheetFrame key="w" {...frame} className="ev" title={w.barber} sub={p.clientName}>
+        <div role="group" aria-label={w.barber}>
+          {(p.barbers ?? []).map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              className="ev-who"
+              aria-pressed={b.id === d.sid}
+              onClick={() => {
+                if (b.id !== d.sid) put({ sid: b.id, typed: {} });
+                go(whoFrom);
+              }}
+            >
+              <Ava src={b.photoUrl} name={b.name} />
+              <b>{b.name}</b>
+              {b.id === d.sid ? (
+                <svg {...svg(22, 2.4)}>
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
                 </svg>
-              </span>
+              ) : (
+                <Go />
+              )}
             </button>
-          );
-        })}
-      </div>,
-      <>
-        <span className="ev-sum">
-          <small>{lengthText(w, len)}</small>
-          <b>{eur(money)}</b>
-        </span>
-        <button type="button" className="ev-go is-dark" onClick={() => setScr("edit")}>
-          {w.done}
-        </button>
-      </>,
+          ))}
+        </div>
+      </SheetFrame>
     );
 
-  const range = `${timeOf(tz, d.start)}–${timeOf(tz, d.start + len * MIN)}`;
-  const when = (
-    <span className="ev-range">
-      <b>{range}</b>
-      <span>{cap(dayText(intl, date))}</span>
-      {(other || p.named) && nameOf(d.sid) && <span className="ev-whose">{nameOf(d.sid)}</span>}
-    </span>
-  );
-  return frame(
-    w.title,
-    p.clientName,
-    <>
-      <div className="vs-box ev-time">
-        {p.canMove ? (
-          <button type="button" className="ev-when" onClick={() => setScr("when")}>
-            {when}
-            <span className="ev-chip">
-              <svg {...svg(18, 2)}>
-                <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />
-              </svg>
-              {w.move}
-            </span>
-          </button>
-        ) : (
-          <div className="ev-when">{when}</div>
-        )}
-        <Strip w={w} tz={tz} date={date} start={d.start} len={len} name={p.clientName} busy={around?.busy ?? []} over={over} />
-        {p.canLength && <LengthRow w={w} len={len} usual={usual} max={room && !room.taken ? room.max : undefined} wheel={wheel} onWheel={setWheel} onChange={(len) => put({ len })} />}
-        <RoomNote w={w} tz={tz} len={len} room={room} />
-      </div>
-      <div className="vs-box">
+  if (scr === "add")
+    return (
+      <AddSheet
+        key="add"
+        w={p.vs}
+        mins={(n) => lengthText(w, n)}
+        offers={p.offers ?? []}
+        have={d.ids}
+        staffName={p.own ? "" : (p.staff?.name ?? "")}
+        totalCents={money}
+        minutes={len}
+        back={back ?? undefined}
+        onClose={onClose}
+        onAdd={(ids) => {
+          setIds([...d.ids, ...ids]);
+          go("services");
+          return Promise.resolve({ ok: true });
+        }}
+      />
+    );
+
+  if (scr === "services")
+    return (
+      <SheetFrame
+        key="w"
+        {...frame}
+        className="ev"
+        title={w.services}
+        sub={p.clientName}
+        foot={
+          root === "services" ? (
+            saving
+          ) : (
+            <>
+              {total}
+              {done}
+            </>
+          )
+        }
+      >
         {lines.map((l) => (
           <div key={l.id} className="ev-line">
             <span className="txt">
@@ -399,14 +407,10 @@ export function EditVisit(p: EditVisitProps) {
             ) : (
               <b className="sum">{eur(l.cents)}</b>
             )}
-            {offers && d.ids.length > 1 ? (
+            {offers && d.ids.length > 1 && (
               <button type="button" className="ev-x" aria-label={w.drop(l.name)} onClick={() => setIds(d.ids.filter((x) => x !== l.id))}>
-                <svg {...svg(18)}>
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
+                <XIcon size={18} />
               </button>
-            ) : (
-              <i className="ev-gap" />
             )}
           </div>
         ))}
@@ -414,45 +418,122 @@ export function EditVisit(p: EditVisitProps) {
           <div className="ev-line is-sp">
             <span className="txt">{w.special}</span>
             <b className="sum">+{eur(extra)}</b>
-            <i className="ev-gap" />
           </div>
         )}
         {offers && (
-          <button type="button" className="ev-add" onClick={() => setScr("add")}>
-            <svg {...svg(20, 2.3)}>
+          <button type="button" className="ev-add" onClick={() => go("add")}>
+            <svg {...svg(20, 2)}>
               <path d="M12 5v14M5 12h14" />
             </svg>
             {w.add}
           </button>
         )}
-      </div>
-    </>,
-    warn ? (
-      <div className="ev-ask" role="alert">
-        <p>{warn}</p>
-        <button type="button" className="ev-go is-plain" onClick={() => setWarn(null)}>
-          {w.cancel}
-        </button>
-        <button type="button" className="ev-go" disabled={busy} onClick={() => void save(true)}>
-          {w.anyway}
-        </button>
-      </div>
-    ) : (
-      <>
-        {problem && (
-          <p className="ev-err" role="alert">
-            {problem}
-          </p>
-        )}
-        <span className="ev-sum">
-          <small>{w.total}</small>
-          <b>{eur(money)}</b>
-        </span>
-        <button type="button" className="ev-go" disabled={busy || same || over} onClick={() => void save(false)}>
-          {w.save}
-        </button>
-      </>
-    ),
+      </SheetFrame>
+    );
+
+  if (scr === "length")
+    return (
+      <SheetFrame key="w" {...frame} className="ev" title={w.length} sub={`${timeOf(tz, d.start)}–${timeOf(tz, d.start + len * MIN)}, ${w.usually(lengthText(w, usual))}`} foot={done}>
+        <Strip w={w} tz={tz} date={date} start={d.start} len={len} name={p.clientName} busy={around?.busy ?? []} over={over} />
+        <RoomNote w={w} tz={tz} len={len} room={room} />
+        <Wheel w={w} len={len} onChange={(len) => put({ len })} row={40} />
+      </SheetFrame>
+    );
+
+  const who = barberOf(d.sid);
+  const down = shorter(len);
+  const up = longer(len, room && !room.taken ? room.max : undefined);
+  const full = !!room && !over && len === room.max && room.next !== null;
+  const free = room && (room.taken ? w.taken : over ? w.noFit : full ? w.noMore : room.next === null ? w.open : w.upTo(lengthText(w, room.max)));
+  return (
+    <SheetFrame key="w" {...frame} className="ev" title={w.title} sub={p.clientName} foot={saving}>
+      <Row
+        label={w.services}
+        value={lines.map((l) => l.name).join(", ")}
+        lead={
+          <svg {...svg(20)}>
+            <circle cx="6.5" cy="7" r="2.5" />
+            <circle cx="6.5" cy="17" r="2.5" />
+            <path d="M8.6 8.4L20 17.5M8.6 15.6L20 6.5" />
+          </svg>
+        }
+        onClick={offers || p.canPrice ? () => go("services") : undefined}
+      />
+      {who && <Row label={w.barber} value={who.name} photo={who} onClick={many ? () => toWho("edit") : undefined} />}
+      <Row
+        label={w.when}
+        value={`${cap(dayText(intl, date))}, ${timeOf(tz, d.start)}`}
+        lead={
+          <svg {...svg(20)}>
+            <path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5" />
+          </svg>
+        }
+        onClick={p.canMove ? () => go("when") : undefined}
+      />
+      {p.canLength ? (
+        <div className="ev-row ev-long" role="group" aria-label={w.length}>
+          <span className="vs-lead">
+            <svg {...svg(20)}>
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7.5V12l3 2" />
+            </svg>
+          </span>
+          <span className="txt">
+            <small>{w.length}</small>
+            <span className={`ev-room${over || full || room?.taken ? " is-stop" : ""}`} role="status">
+              {free ?? w.usually(lengthText(w, usual))}
+            </span>
+          </span>
+          <span className="ev-by">
+            <button type="button" aria-label={w.shorter} disabled={down === len} onClick={() => put({ len: down })}>
+              <svg {...svg(20, 2)}>
+                <path d="M5 12h14" />
+              </svg>
+            </button>
+            <button type="button" className="val" aria-label={w.exact(lengthText(w, len))} onClick={() => go("length")}>
+              <span>{lengthText(w, len)}</span>
+            </button>
+            <button type="button" aria-label={w.longer} disabled={up === len} onClick={() => put({ len: up })}>
+              <svg {...svg(20, 2)}>
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          </span>
+        </div>
+      ) : (
+        <Row
+          label={w.length}
+          value={lengthText(w, len)}
+          lead={
+            <svg {...svg(20)}>
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7.5V12l3 2" />
+            </svg>
+          }
+        />
+      )}
+    </SheetFrame>
+  );
+}
+
+/** A row of the list: what it is, what it is now; without a handler it is only read. */
+function Row({ label, value, lead, photo, onClick }: { label: string; value: string; lead?: ReactNode; photo?: Barber; onClick?: () => void }) {
+  const body = (
+    <>
+      {photo ? <Ava src={photo.photoUrl} name={photo.name} /> : <span className="vs-lead">{lead}</span>}
+      <span className="txt">
+        <small>{label}</small>
+        <b>{value}</b>
+      </span>
+    </>
+  );
+  return onClick ? (
+    <button type="button" className="ev-row" onClick={onClick}>
+      {body}
+      <Go />
+    </button>
+  ) : (
+    <div className="ev-row">{body}</div>
   );
 }
 
@@ -472,6 +553,9 @@ function Price({ w, name, cents, onChange }: { w: EditWords; name: string; cents
     return (
       <button type="button" className="ev-price" aria-label={w.price(name, eur(cents))} onClick={() => setText(cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100))}>
         <b>{eur(cents)}</b>
+        <svg {...svg(16)}>
+          <path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5 4 20zM14.5 6l3.5 3.5" />
+        </svg>
       </button>
     );
   return (
@@ -560,7 +644,7 @@ export function RoomNote({ w, tz, len, room }: { w: EditWords; tz: string; len: 
   const text = room.taken ? w.taken : room.next === null ? w.free : over ? w.over(t) : full ? w.full(t) : w.room(lengthText(w, room.max - len));
   return (
     <p className={`ev-note${over ? " is-over" : full && room.next !== null ? " is-full" : ""}`} role="status">
-      <svg {...svg(16)}>
+      <svg {...svg(16, 2.2)}>
         <circle cx="12" cy="12" r="8.5" />
         <path d="M12 7.5V12l3 2" />
       </svg>
@@ -621,11 +705,7 @@ export function LengthRow({
         </span>
       </div>
       {wheel && !disabled && (
-        <div className="ev-wheel">
-          <i aria-hidden="true" />
-          <Spin label={w.hours} unit={w.h} rows={HOURS} value={Math.floor(len / 60)} onChange={(h) => onChange(Math.max(MIN_VISIT_MIN, h * 60 + (h === 12 ? 0 : len % 60)))} />
-          <Spin label={w.minutes} unit={w.min} rows={MINUTES} value={Math.floor((len % 60) / 5) * 5} onChange={(m) => onChange(Math.max(MIN_VISIT_MIN, Math.min(720, Math.floor(len / 60) * 60 + m)))} />
-        </div>
+        <Wheel w={w} len={len} onChange={onChange} />
       )}
     </div>
   );
@@ -635,23 +715,34 @@ const HOURS = Array.from({ length: 13 }, (_, i) => i);
 const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
 const ROW = 34;
 
+/** The two columns: the hours and the minutes, by five. `row`: how tall a row is, in px. */
+function Wheel({ w, len, onChange, row = ROW }: { w: EditWords; len: number; onChange: (len: number) => void; row?: number }) {
+  return (
+    <div className={`ev-wheel${row > ROW ? " is-big" : ""}`}>
+      <i aria-hidden="true" />
+      <Spin label={w.hours} unit={w.h} rows={HOURS} row={row} value={Math.floor(len / 60)} onChange={(h) => onChange(Math.max(MIN_VISIT_MIN, h * 60 + (h === 12 ? 0 : len % 60)))} />
+      <Spin label={w.minutes} unit={w.min} rows={MINUTES} row={row} value={Math.floor((len % 60) / 5) * 5} onChange={(m) => onChange(Math.max(MIN_VISIT_MIN, Math.min(720, Math.floor(len / 60) * 60 + m)))} />
+    </div>
+  );
+}
+
 /** One column of the wheel: turned with a finger, a tap on a row, or the arrow keys. */
-function Spin({ label, unit, rows, value, onChange }: { label: string; unit: string; rows: number[]; value: number; onChange: (n: number) => void }) {
+function Spin({ label, unit, rows, row, value, onChange }: { label: string; unit: string; rows: number[]; row: number; value: number; onChange: (n: number) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const at = Math.max(0, rows.indexOf(value));
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   // turned by − and +, or by the other column's change: the row follows without a turn of its own
   useEffect(() => {
     const el = ref.current;
-    if (el && Math.round(el.scrollTop / ROW) !== at) el.scrollTop = at * ROW;
-  }, [at]);
+    if (el && Math.round(el.scrollTop / row) !== at) el.scrollTop = at * row;
+  }, [at, row]);
   useEffect(() => () => void (settle.current && clearTimeout(settle.current)), []);
   const turned = () => {
     if (settle.current) clearTimeout(settle.current);
     settle.current = setTimeout(() => {
       const el = ref.current;
       if (!el) return;
-      const i = Math.max(0, Math.min(rows.length - 1, Math.round(el.scrollTop / ROW)));
+      const i = Math.max(0, Math.min(rows.length - 1, Math.round(el.scrollTop / row)));
       if (i !== at) onChange(rows[i]);
     }, 90);
   };
@@ -682,7 +773,6 @@ function When({
   tz,
   today,
   start,
-  barbers,
   barber,
   onBarber,
   shown,
@@ -697,9 +787,9 @@ function When({
   tz: string;
   today: string;
   start: number;
-  barbers: { id: string; name: string }[];
-  barber: string;
-  onBarber: (id: string) => void;
+  /** whose visit it is to be, where it can be another's */
+  barber: Barber | null;
+  onBarber: () => void;
   shown: string;
   onShow: (date: string) => void;
   look: DayLook | "not_offered" | "failed" | null;
@@ -735,29 +825,15 @@ function When({
   const starts = typeof look === "object" && look ? look.starts : [];
   return (
     <>
-      {barbers.length > 1 && (
-        <label className="vs-box ev-barber">
-          <span>{w.barber}</span>
-          <select value={barber} onChange={(e) => onBarber(e.target.value)}>
-            {barbers.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-          <svg {...svg(18)}>
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </label>
-      )}
-      <div className="vs-box ev-month">
+      {barber && <Row label={w.barber} value={barber.name} photo={barber} onClick={onBarber} />}
+      <div className="ev-month">
         <div className="ev-month-head">
           <button type="button" aria-label={w.prevMonth} disabled={month <= monthOf(today)} onClick={() => setMonth(nextMonth(month, -1))}>
             <svg {...svg(20)}>
               <path d="M15 5l-7 7 7 7" />
             </svg>
           </button>
-          <b aria-live="polite">{cap(dayText(intl, `${month}-01`, { month: "long", year: "numeric" }))}</b>
+          <b aria-live="polite">{cap(dayText(intl, `${month}-01`, { month: "long", year: "numeric" })).replace(/ г\.$/, "")}</b>
           <button type="button" aria-label={w.nextMonth} onClick={() => setMonth(nextMonth(month, 1))}>
             <svg {...svg(20)}>
               <path d="M9 5l7 7-7 7" />
@@ -821,12 +897,16 @@ function When({
         {look === "not_offered" ? null : other ? (
           <div className="ev-other">
             <input type="time" step={300} value={time} aria-label={w.otherTime} autoFocus onChange={(e) => setTime(e.target.value)} />
-            <button type="button" className="ev-go" disabled={!Number.isFinite(typed)} onClick={() => onPick(momentAt(shown, typed, tz))}>
+            <button type="button" className="vs-btn" disabled={!Number.isFinite(typed)} onClick={() => onPick(momentAt(shown, typed, tz))}>
               {w.done}
             </button>
           </div>
         ) : (
           <button type="button" className="ev-link" onClick={() => setOther(true)}>
+            <svg {...svg(20)}>
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7.5V12l3 2" />
+            </svg>
             {w.otherTime}
           </button>
         )}

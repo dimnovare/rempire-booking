@@ -345,7 +345,7 @@ test.describe("the barber's phone", () => {
     await cancel(page, who);
   });
 
-  test("a visit marked «Пришёл» is carried as well; «Изменить» has «Перенести» for it", async ({ page, barber }, info) => {
+  test("a visit marked «Пришёл» is carried as well; «Изменить» has its day and time", async ({ page, barber }, info) => {
     const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 214 : 206));
     const who = `Came ${info.project.name}`;
     await book(page, date, who, "11:00");
@@ -355,10 +355,10 @@ test.describe("the barber's phone", () => {
       await expect(sheet(page).getByRole("button", { name: chip, exact: true })).toHaveAttribute("aria-pressed", "true");
     };
     await mark(B.vs.chips.arrived);
-    // the foot keeps «Перенести» for the visits ahead, the window has it for this one too
-    await expect(sheet(page).locator(".vs-foot").getByRole("button", { name: B.vs.move, exact: true })).toHaveCount(0);
+    // «Перенести» in the head is for the visits ahead, the window has the day and time for this one too
+    await expect(sheet(page).getByRole("button", { name: B.vs.move, exact: true })).toHaveCount(0);
     await sheet(page).getByRole("button", { name: E.edit, exact: true }).click();
-    await expect(page.locator(".ev-when").getByText(E.move)).toBeVisible();
+    await expect(sheet(page).getByRole("button", { name: new RegExp(`^${E.when}`) })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -380,15 +380,23 @@ test.describe("the barber's phone", () => {
     const who = `Pick ${info.project.name}`;
     await book(page, date, who, "11:00");
     const w = page.locator(".ev");
-    const barberOf = w.getByRole("combobox", { name: E.barber });
+    const barberOf = w.getByRole("button", { name: new RegExp(`^${E.barber}`) });
+    const choose = async (name: string) => {
+      await barberOf.click();
+      await w.locator(".ev-who", { hasText: name }).click();
+      await expect(barberOf).toContainText(name);
+    };
     await card(page, who).click();
     await sheet(page).getByRole("button", { name: B.vs.move, exact: true }).click();
     // his own name is chosen; the list has everybody he sees
-    await expect(barberOf.locator("option:checked")).toHaveText(barber.name);
-    const names = await barberOf.locator("option").allInnerTexts();
+    await expect(barberOf).toContainText(barber.name);
+    await barberOf.click();
+    await expect(w.locator('.ev-who[aria-pressed="true"]')).toHaveText(barber.name);
+    const names = (await w.locator(".ev-who b").allInnerTexts()).map((n) => n.trim());
     expect(names.length).toBeGreaterThan(2);
+    await w.getByRole("button", { name: E.back }).click();
     const [first, second] = names.filter((n) => n !== barber.name);
-    await barberOf.selectOption({ label: first });
+    await choose(first);
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
     await shot(page, info, "when");
@@ -396,8 +404,12 @@ test.describe("the barber's phone", () => {
     await expect(w.locator(".ev-days.is-asking")).toHaveCount(0);
     await w.locator(".ev-days .is-free").last().click();
     await w.locator(".ev-times button").first().click();
-    await expect(w.locator(".ev-whose")).toHaveText(first);
+    await expect(barberOf).toContainText(first);
+    // his list of services is not here: they stay as they are
+    await w.getByRole("button", { name: new RegExp(`^${E.services}`) }).click();
+    await expect(w.locator(".ev-line")).toHaveCount(1);
     await expect(w.getByRole("button", { name: E.add, exact: true })).toHaveCount(0);
+    await w.getByRole("button", { name: E.done }).click();
     await expectNoSideScroll(page);
     await shot(page, info, "chosen");
     await w.getByRole("button", { name: E.save, exact: true }).click();
@@ -409,12 +421,12 @@ test.describe("the barber's phone", () => {
     const his = page.locator(".bx-cal.is-salon .cal-v.is-other", { hasText: who });
     await his.click();
     await sheet(page).getByRole("button", { name: B.vs.move, exact: true }).click();
-    await expect(barberOf.locator("option:checked")).toHaveText(first);
-    await barberOf.selectOption({ label: second });
+    await expect(barberOf).toContainText(first);
+    await choose(second);
     await expect(w.locator(".ev-days.is-asking")).toHaveCount(0);
     await w.locator(".ev-days .is-free").last().click();
     await w.locator(".ev-times button").first().click();
-    await expect(w.locator(".ev-whose")).toHaveText(second);
+    await expect(barberOf).toContainText(second);
     await shot(page, info, "colleague");
     await w.getByRole("button", { name: E.save, exact: true }).click();
     await expect(toast(page)).toContainText(second);
@@ -422,7 +434,7 @@ test.describe("the barber's phone", () => {
     // and to himself again: it is his to cancel
     await his.click();
     await sheet(page).getByRole("button", { name: B.vs.move, exact: true }).click();
-    await barberOf.selectOption({ label: barber.name });
+    await choose(barber.name);
     await expect(w.locator(".ev-days.is-asking")).toHaveCount(0);
     await w.locator(".ev-days .is-free").last().click();
     await w.locator(".ev-times button").first().click();

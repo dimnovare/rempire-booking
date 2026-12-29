@@ -6,6 +6,7 @@
  * app's words.
  */
 import { useEffect } from "react";
+import { usePageLock } from "../../admin/(app)/page-lock";
 import { usePull } from "../../admin/(app)/use-pull";
 import { XIcon } from "../../admin/icons";
 import { useB } from "../lang";
@@ -13,17 +14,11 @@ import { useB } from "../lang";
 export function BSheet({ title, onClose, bar, children }: { title: string; onClose: () => void; bar?: React.ReactNode; children: React.ReactNode }) {
   const B = useB();
   const { box, pull } = usePull<HTMLDivElement>(onClose);
+  usePageLock();
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
-    // the page under the sheet stays put
-    const html = document.documentElement;
-    const before = html.style.overflow;
-    html.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", k);
-      html.style.overflow = before;
-    };
+    return () => window.removeEventListener("keydown", k);
   }, [onClose]);
   return (
     <div className="adm-sheet-wrap bx-sheet-wrap" onClick={onClose}>

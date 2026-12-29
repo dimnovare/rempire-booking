@@ -11,10 +11,8 @@
 .vw-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .vw-name b { min-width: 0; }
 
-/* on a phone's visit sheet (visit-sheet.tsx): right after the name (6px, not the title's 12px), the close button
-   still at the end */
-.vs-title:has(> .jr-new) h2 { flex: 0 1 auto; }
-.vs-title > .jr-new { margin: 0 auto 0 -6px; }
+/* on a phone's visit page (visit-sheet.tsx): right after the name, larger, as the name is */
+.vs-name > .jr-new { height: 20px; padding: 0 7px; border-radius: 6px; font-size: 12px; line-height: 20px; }
 
 /* from 900px the tile's name line is 11px tall (+2px above): the chip is drawn as tall as its line,
    with a pixel of the tile under it, so a tagged tile keeps every other tile's height and a 30-minute visit clips nothing */

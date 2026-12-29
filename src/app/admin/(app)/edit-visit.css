@@ -1,35 +1,34 @@
-/* «Изменить запись» on a phone (edit-visit.tsx), on the visit sheet's frame (visit-sheet.css).
-   Measured from the drawing Dim approved on 28.12.2026 (390px wide). */
-.ev { font-variant-numeric: tabular-nums; }
-.ev button { cursor: pointer; }
-.ev button:disabled { cursor: default; }
-.ev .vs-head { padding-bottom: 10px; }
-.ev.is-add .vs-head, .ev.is-when .vs-head { padding-left: max(6px, env(safe-area-inset-left, 0px)); }
-.ev .vs-title { gap: 2px; }
-.ev .vs-title h2 { font-size: 20px; line-height: 26px; }
-.ev-ttl { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ev-ttl small { font-size: 14px; line-height: 18px; color: #5f6475; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ev-back { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: #22222e; display: grid; place-items: center; }
-.ev .vs-body { gap: 12px; }
-.ev .vs-box { border-radius: 14px; }
+/* «Изменить запись» (edit-visit.tsx), on the sheets' frame (visit-sheet.css): the design board «Visit page, calmer»,
+   B1 (Dim, 29.12.2026), measured at 390px; and a visit's length wherever else it is set (LengthRow), as drawn on 28.12.2026. */
 
-/* the time, the strip, the length */
-.ev-when { width: 100%; box-sizing: border-box; padding: 13px 14px 12px 16px; border: 0; background: transparent; color: #22222e; text-align: left; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.ev-range { flex: 1 0 auto; max-width: 100%; display: flex; flex-direction: column; }
-.ev-range b { font: 700 26px/32px var(--body); letter-spacing: -.4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ev-range > span { font-size: 15px; line-height: 21px; color: #5f6475; }
-.ev-range > .ev-whose { color: #22222e; font-weight: 600; overflow-wrap: anywhere; }
-.ev-chip { flex: none; height: 44px; padding: 0 13px 0 11px; border-radius: 12px; background: #f1f3f7; display: flex; align-items: center; gap: 7px; font: 600 14px/1 var(--body); }
+/* the list: what it is, small, and what it is now */
+.ev-row { width: 100%; min-height: 74px; box-sizing: border-box; padding: 9px 0; border: 0; background: none; color: #22222e; display: flex; align-items: center; gap: 12px; text-align: left; }
+.ev-row + .ev-row { border-top: 1px solid #e9ebf1; }
+.ev-row .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ev-row .txt small { font-size: 13px; line-height: 18px; color: #5f6475; }
+.ev-row .txt b { font: 600 16px/22px var(--body); overflow-wrap: anywhere; }
+.ev-room { font-size: 14px; line-height: 20px; }
+.ev-room.is-stop { font-weight: 600; }
+.ev-long { flex-wrap: wrap; }
+/* the word is never cut: with enlarged text the buttons take a line of their own */
+.ev-long .txt { flex: 1 1 88px; min-width: min-content; }
+.ev-by { flex: none; display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.ev-by button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: #f1f3f7; color: #22222e; display: grid; place-items: center; }
+.ev-by button:disabled { color: #a3a8b4; }
+.ev-by button:not(:disabled):active { background: #e0e3eb; }
+.ev-by .val, .ev-by .val:not(:disabled):active { width: auto; min-width: 60px; padding: 0 4px; background: none; font: 700 16px/22px var(--body); letter-spacing: -.2px; }
+.ev-by .val span { white-space: nowrap; text-decoration: underline; text-decoration-color: #c3c8d4; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 
-.ev-strip { padding: 0 16px 10px; }
-.ev-strip .bar { position: relative; height: 40px; border-radius: 9px; overflow: hidden; background: #f1f3f7; }
-.ev-strip .bar > * { position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; padding: 0 7px; border-radius: 6px; font: 500 12px/34px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ev-strip .bar > .tick { top: 0; bottom: 0; width: 1px; padding: 0; border-radius: 0; background: #d9dee7; }
-.ev-strip .who { background: #cfd4df; color: #3f4452; }
+/* the exact length: the strip of the day, what stops it, the wheel */
+.ev-strip { padding: 6px 0 0; }
+.ev-strip .bar { position: relative; height: 34px; border-radius: 9px; overflow: hidden; background: #f1f3f7; }
+.ev-strip .bar > * { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding: 0 8px; border-radius: 8px; font: 500 12px/34px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-strip .bar > .tick { width: 1px; padding: 0; border-radius: 0; background: #e0e3eb; }
+.ev-strip .who { background: #d9dde6; color: #3f4452; }
 .ev-strip .off { background: repeating-linear-gradient(135deg, #d9dde6 0 4px, #e9ecf2 4px 8px); }
-.ev-strip .me { padding: 0 8px; background: #5fd3ba; color: #0c3a31; font-weight: 700; transition: width .2s ease-out, left .2s ease-out; }
-.ev-strip .me.is-over { background: #f7b5a8; }
-.ev-strip .hours { position: relative; height: 16px; margin-top: 4px; font-size: 11px; line-height: 16px; color: #5f6475; }
+.ev-strip .me { background: #22222e; color: #fff; font-weight: 600; transition: width .2s ease-out, left .2s ease-out; }
+.ev-strip .me.is-over { background: #d13438; }
+.ev-strip .hours { position: relative; height: 18px; margin-top: 4px; font-size: 12px; line-height: 18px; color: #5f6475; }
 .ev-strip .hours span { position: absolute; transform: translateX(-50%); }
 .ev-strip .hours span:first-child { transform: none; }
 .ev-strip .hours span:last-child { transform: translateX(-100%); }
@@ -63,91 +62,74 @@
 .ev-note svg { flex: none; }
 .ev-note.is-full { background: #fff6dd; color: #744b00; }
 .ev-note.is-over { background: #fdeeeb; color: #a3231a; }
+.ev .ev-note, .ev .ev-note.is-full, .ev .ev-note.is-over { min-height: 0; padding: 8px 0; border: 0; background: none; color: #5f6475; font: 400 14px/20px var(--body); }
+.ev .ev-note.is-full, .ev .ev-note.is-over { color: #22222e; font-weight: 600; }
+.ev .ev-note svg { display: none; }
+.ev .ev-wheel { height: 200px; margin: 6px 0; border: 0; background: none; gap: 12px; }
+.ev .ev-wheel > i { left: 0; right: 0; top: 80px; height: 40px; border-radius: 10px; background: #f1f3f7; }
+.ev .ev-spin { height: 200px; padding: 80px 0; }
+.ev .ev-spin > div { height: 40px; font-size: 17px; line-height: 40px; }
+.ev .ev-spin > .is-on { font-size: 20px; line-height: 40px; }
 
 /* the services */
-.ev-line { display: flex; align-items: center; gap: 4px; min-height: 56px; box-sizing: border-box; padding: 7px 0 7px 16px; }
-.ev-line + .ev-line, .ev-line + .ev-add { border-top: 1px solid #eceef3; }
-.ev-line .txt, .ev-offer .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ev-line .txt b, .ev-offer .txt b { font: 500 15px/20px var(--body); overflow-wrap: anywhere; }
-.ev-line .txt small, .ev-offer .txt small { font-size: 13px; line-height: 18px; color: #5f6475; }
-.ev-line .sum, .ev-offer .sum { flex: none; font: 600 15px/20px var(--body); white-space: nowrap; }
-/* the price of one service, where it may be changed: underlined as the length above; a tap makes it a box */
-.ev-price { flex: none; display: flex; align-items: center; justify-content: flex-end; min-width: 56px; min-height: 44px; margin: -4px 0; padding: 0 2px 0 8px; border: 0; background: none; color: #22222e; cursor: pointer; }
-.ev-price b { padding-bottom: 1px; border-bottom: 2px solid var(--lime-line); font: 600 15px/20px var(--body); white-space: nowrap; }
-.ev-price.is-on { min-height: 40px; margin: -2px 0; padding: 0 10px; gap: 4px; box-sizing: border-box; border: 2px solid #22222e; border-radius: 10px; background: #fff; font: 600 16px/20px var(--body); cursor: text; }
+.ev-line { display: flex; align-items: center; gap: 10px; min-height: 76px; box-sizing: border-box; padding: 10px 0; border-bottom: 1px solid #e9ebf1; }
+.ev-line .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ev-line .txt b { font: 600 16px/22px var(--body); overflow-wrap: anywhere; }
+.ev-line .txt small { font-size: 14px; line-height: 20px; color: #5f6475; }
+.ev-line .sum { flex: none; font: 700 16px/22px var(--body); white-space: nowrap; }
+/* the price of one service, where it may be changed: a tile with a pencil; a tap makes it a box to type in */
+.ev-price { flex: none; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 11px; background: #f1f3f7; color: #22222e; display: flex; align-items: center; gap: 8px; font: 700 16px/22px var(--body); white-space: nowrap; }
+.ev-price b { font: inherit; }
+.ev-price svg { flex: none; color: #5f6475; }
+.ev-price.is-on { gap: 4px; border: 2px solid #22222e; background: #fff; cursor: text; }
 .ev-price input { min-width: 2ch; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
 /* the box itself is the focus mark */
 .ev-price.is-on input:focus-visible { outline: none; box-shadow: none; }
-.ev-line.is-sp { color: #5f6475; font-size: 15px; }
-.ev-gap { flex: none; width: 12px; }
-.ev-x { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: #5f6475; display: grid; place-items: center; }
-.ev-add { width: 100%; height: 52px; padding: 0 16px; border: 0; background: transparent; color: #22222e; font: 600 15px/1 var(--body); display: flex; align-items: center; gap: 11px; }
-.ev-offer { width: 100%; min-height: 62px; box-sizing: border-box; padding: 8px 14px 8px 16px; border: 0; background: #fff; color: #22222e; text-align: left; display: flex; align-items: center; gap: 12px; }
-.ev-offer + .ev-offer { border-top: 1px solid #eceef3; }
-.ev-offer .mark { flex: none; width: 30px; height: 30px; box-sizing: border-box; border: 1.5px solid #c9cedb; border-radius: 50%; color: #5f6475; display: grid; place-items: center; }
-.ev-offer.is-on { background: #f8fbdc; }
-.ev-offer.is-on .txt b { font-weight: 600; }
-.ev-offer.is-on .mark { border: 0; background: #e9fc53; color: #22222e; }
+.ev-line.is-sp { min-height: 52px; font: 500 16px/22px var(--body); }
+.ev-x { flex: none; width: 44px; height: 44px; margin: 0 -13px 0 -8px; padding: 0; border: 0; background: transparent; color: #6b7080; display: grid; place-items: center; }
+.ev-add { width: 100%; min-height: 52px; padding: 0; border: 0; background: transparent; color: #22222e; font: 500 15px/20px var(--body); display: flex; align-items: center; gap: 10px; text-align: left; }
+.ev-err { flex: 1 0 100%; margin: 0; font: 600 14px/20px var(--body); color: #b42318; }
 
-/* the foot: the sum and one button; the «anyway» question instead of them */
-.ev-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: #fff; border-top: 1px solid #e3e6ee; }
-.ev-sum { flex: none; display: flex; flex-direction: column; }
-.ev-sum small { font-size: 13px; line-height: 17px; color: #5f6475; }
-.ev-sum b { font: 700 22px/27px var(--body); white-space: nowrap; }
-.ev-go { flex: 1; min-height: 54px; padding: 0 14px; border: 0; border-radius: 13px; background: #e9fc53; color: #22222e; font: 700 17px/1.2 var(--body); text-align: center; }
-.ev-go.is-dark { background: #22222e; color: #fff; }
-.ev-go.is-plain { background: #f1f3f7; }
-.ev-go:disabled { background: #eceef3; color: #6b7080; }
-.ev-ask { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.ev-ask p { grid-column: 1 / -1; margin: 0; font: 600 15px/20px var(--body); color: #744b00; }
-.ev-err { flex: 1 0 100%; margin: 0; font: 600 14px/20px var(--body); color: #a3231a; }
+/* «Специалист» */
+.ev-who { width: 100%; min-height: 62px; padding: 0; border: 0; background: none; color: #22222e; display: flex; align-items: center; gap: 12px; text-align: left; }
+.ev-who + .ev-who { border-top: 1px solid #e9ebf1; }
+.ev-who b { flex: 1; min-width: 0; font: 500 16px/22px var(--body); overflow-wrap: anywhere; }
+.ev-who[aria-pressed="true"] b { font-weight: 700; }
 
 /* «День и время» */
-/* whose visit it is to be: the phone's own list, over the whole row */
-.ev-barber { position: relative; min-height: 52px; box-sizing: border-box; padding: 0 14px 0 16px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.ev-barber > span { flex: none; font-size: 15px; line-height: 20px; color: #5f6475; }
-.ev-barber select { flex: 1; min-width: 0; height: 52px; padding: 0 28px 0 0; margin-right: -28px; border: 0; background: transparent; color: #22222e; font: 600 16px/20px var(--body); text-align: right; text-align-last: right; text-overflow: ellipsis; appearance: none; -webkit-appearance: none; cursor: pointer; }
-.ev-barber select:focus-visible { outline: 2px solid #7f8e00; outline-offset: -2px; border-radius: 12px; }
-.ev-barber svg { flex: none; pointer-events: none; color: #5f6475; }
-.ev-month { padding: 4px 8px 10px; }
+.ev.is-tall { height: min(790px, calc(100dvh - 24px - env(safe-area-inset-top, 0px))); }
+@media (min-width: 600px) { .ev.is-tall { height: min(860px, 94dvh); } }
+.ev-row + .ev-month { border-top: 1px solid #e9ebf1; }
+.ev-month { padding: 6px 0 0; }
 .ev-month-head { display: flex; align-items: center; justify-content: space-between; }
-.ev-month-head button { width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: #22222e; display: grid; place-items: center; }
-.ev-month-head button:disabled { color: #c3c8d4; }
+.ev-month-head button { width: 44px; height: 44px; margin: 0 -10px; padding: 0; border: 0; background: transparent; color: #22222e; display: grid; place-items: center; }
+.ev-month-head button:disabled { color: #a3a8b4; }
 .ev-month-head b { font: 600 16px/22px var(--body); }
 .ev-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; }
-.ev-days span { font-size: 12px; line-height: 22px; color: #5f6475; }
-.ev-days button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #7a8090; font: 400 16px/1 var(--body); font-variant-numeric: tabular-nums; text-align: center; }
+.ev-days span { font-size: 12px; line-height: 28px; color: #5f6475; }
+.ev-days button { position: relative; z-index: 0; width: 100%; height: 40px; padding: 0; border: 0; background: transparent; color: #6b7080; font: 400 15px/1 var(--body); text-align: center; }
 .ev-days .is-free { font-weight: 600; color: #22222e; }
 .ev-days.is-asking button { color: #5f6475; }
-.ev-days button:disabled { color: #b4b9c6; }
-.ev-days button[aria-pressed="true"] { background: #e9fc53; color: #22222e; font-weight: 700; }
-.ev-times-box { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 2px; }
-.ev-free { font: 600 15px/20px var(--body); }
+.ev-days button:disabled { color: #a9aeba; }
+.ev-days button[aria-pressed="true"] { color: var(--lime); font-weight: 700; }
+.ev-days button[aria-pressed="true"]::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 2px; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%; background: #22222e; }
+.ev-times-box { display: flex; flex-direction: column; align-items: flex-start; padding: 12px 0 0; }
+.ev-free { margin-bottom: 10px; font: 600 15px/20px var(--body); }
 .ev-times { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.ev-times button { height: 48px; padding: 0; border: 1px solid #d4d8e2; border-radius: 11px; background: #fff; color: #22222e; display: flex; flex-direction: column; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
-.ev-times button b { font: 600 16px/18px var(--body); }
-.ev-times button small { font: 600 11px/14px var(--body); color: #5a6400; }
-.ev-times button[aria-pressed="true"] { border-color: #22222e; background: #e9fc53; }
-.ev-times button:not([aria-pressed="true"]):active { background: #f8fbdc; }
-.ev-link { min-height: 44px; padding: 0; border: 0; background: none; color: #22222e; font: 600 14px/20px var(--body); text-decoration: underline; text-decoration-color: #7f8e00; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-.ev-other { width: 100%; display: flex; gap: 8px; }
-.ev-other input { flex: 1; min-width: 0; height: 54px; box-sizing: border-box; padding: 0 14px; border: 1px solid #d4d8e2; border-radius: 13px; background: #fff; color: #22222e; font: 600 18px/1 var(--body); }
-.ev-other .ev-go { flex: 1; }
+.ev-times button { height: 46px; padding: 0; border: 0; border-radius: 11px; background: #f1f3f7; color: #22222e; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ev-times button b { font: 600 15px/19px var(--body); }
+.ev-times button small { font: 500 11px/14px var(--body); color: #5f6475; }
+.ev-times button[aria-pressed="true"] { background: #22222e; color: #fff; }
+.ev-times button[aria-pressed="true"] small { color: #b9bcca; }
+.ev-times button:not([aria-pressed="true"]):active { background: #e0e3eb; }
+.ev-link { width: 100%; min-height: 48px; margin: 4px 0; padding: 0; border: 0; background: none; color: #22222e; display: flex; align-items: center; gap: 10px; font: 500 15px/20px var(--body); text-align: left; }
+.ev-other { width: 100%; display: flex; gap: 8px; margin: 12px 0; }
+.ev-other input { flex: 1; min-width: 0; height: 54px; box-sizing: border-box; padding: 0 14px; border: 2px solid #22222e; border-radius: 13px; background: #fff; color: #22222e; font: 600 18px/1 var(--body); }
+.ev-other input:focus-visible { outline: none; }
 .ev-dim { margin: 0; font-size: 13px; line-height: 18px; color: #5f6475; }
-
-/* the visit's window: the time large, and «Изменить» beside it */
-.vs-when.has-edit { margin-top: 8px; }
-.vs-when .big { min-width: 0; display: flex; flex-direction: column; }
-.vs-when .big b { font: 600 18px/24px var(--body); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.vs-when .big small { font-size: 14px; line-height: 20px; color: #5f6475; }
-.vs-when .big .vs-staff { margin-top: 4px; }
-.vs-edit { flex: none; height: 48px; padding: 0 18px 0 15px; border: 0; border-radius: 12px; background: #e9fc53; color: #22222e; display: flex; align-items: center; gap: 9px; font: 600 16px/1 var(--body); cursor: pointer; }
 
 /* the visit just changed: a lime ring while «Вернуть» is there */
 .cal-v.is-fresh { z-index: 4; box-shadow: 0 0 0 2px #7f8e00, 0 0 0 7px rgba(233, 252, 83, .75); }
-
-/* most phones up to 360px: the word is enough, and the two stay on one line */
-@media (max-width: 374px) { .ev-chip svg { display: none; } .ev-chip { padding: 0 13px; } }
 
 /* most Android phones (360px) and the small iPhones (375px): «Длительность» and its three buttons on one line */
 @media (max-width: 389px) {
@@ -159,11 +141,9 @@
 
 /* a narrow phone (320px): the length's three buttons take a line of their own */
 @media (max-width: 359px) {
-  .ev-range b { font-size: 24px; }
   .ev-len-row { padding-right: 12px; }
   .ev-step { flex: 1 0 100%; box-sizing: border-box; }
-  .ev-days button { width: 38px; height: 40px; }
-  .vs-edit { padding: 0 12px 0 10px; font-size: 15px; }
+  .ev-price { padding: 0 9px; gap: 5px; }
 }
 
 /* a new visit's length, on the booking sheets' own ground */

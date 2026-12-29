@@ -1,25 +1,25 @@
 "use client";
 
 /**
- * A visit's sheet in the barber's day (B2, B3, B6) and in «Мой день» of an
- * owner who cuts: the one visit sheet of the app (the admin's
- * visit-sheet.tsx; Dim, decision round 11), with the barber app's words
- * and his own actions (visit-actions.ts). A colleague's visit from «Весь
- * салон» opens in it too, whole, as in Altegio (Dim, 29.12.2026): with
- * `colleague`, whose name stands under the time, and without «Записать
- * снова», which books into his own column.
+ * A visit in the barber's day and in «Мой день» of an owner who cuts: the
+ * one visit page of the app (the admin's visit-sheet.tsx; Dim, decision
+ * round 11; as in Altegio, 29.12.2026), with the barber app's words and his
+ * own actions (visit-actions.ts). A colleague's visit from «Весь салон»
+ * opens in it too, whole, as in Altegio (Dim, 29.12.2026): with that
+ * barber's photo and name, and without «Записать снова», which books into
+ * his own column.
  *
- *   chips      Ожидание · Пришёл · Не пришёл · Подтвердил, written at once;
- *   services   «+ Добавить услугу» from his own services, «Убрать услугу»;
+ *   head       «Перенести» and «Отменить запись» (with a reason) for a visit
+ *              still to come. One the client has come to is moved by
+ *              «Изменить», or carried over the grid, as in Altegio;
+ *   statuses   Ожидание · Пришёл · Не пришёл · Подтвердил, written at once;
+ *   client     his card (client-sheet.tsx), the blacklist's band, how often
+ *              he came and did not come (client-marks.tsx);
  *   notes      the client's shared note and this visit's own, changed in place;
- *   card       «Карточка клиента» opens his card (client-sheet.tsx);
- *   marks      the blacklist's band on top, and how often he did not come,
- *              cancelled or moved under his card (client-marks.tsx);
- *   edit       «Изменить» beside the time opens edit-visit.tsx (edit-sheet.tsx);
- *   foot       «Перенести» and «Отменить запись» (with a reason) for a visit
- *              still to come, «Записать снова». One the client has come to is
- *              moved by «Изменить», or carried over the grid, as in Altegio.
+ *   services   from his own list; a tap on one opens its price (edit-sheet.tsx);
+ *   foot       «Изменить» opens edit-visit.tsx (edit-sheet.tsx).
  *
+ * What opens from it lies over it (`under`): the page stays where it was.
  * What the login may do comes from the day (may.tsx, barberMay); the server
  * asks the same rights again.
  */
@@ -27,7 +27,7 @@ import { useEffect, useState } from "react";
 import type { Offer } from "@/lib/barber/book";
 import { INTL } from "@/lib/i18n";
 import type { BVisit } from "@/lib/barber/day";
-import { BlackBand, CountChips } from "../../admin/(app)/client-marks";
+import { BlackBand, countWords } from "../../admin/(app)/client-marks";
 import { CAME, CHIP, chipOf } from "../../admin/(app)/visit-kit";
 import { VisitSheetView, type SheetAnswer } from "../../admin/(app)/visit-sheet";
 import { pick3 } from "../copy.shared";
@@ -40,13 +40,17 @@ export type VisitSheetProps = {
   tz: string;
   /** its barber's services, with his prices and times: what «+ Добавить услугу» offers */
   offers: Offer[];
-  /** a colleague's visit: his name */
-  colleague?: string | null;
+  /** whose visit it is; `colleague`: not the login's own */
+  staff: { name: string; photoUrl: string | null };
+  colleague?: boolean;
+  /** another window lies over it */
+  under: boolean;
   canBook: boolean;
   onClose: () => void;
   onMove: () => void;
-  /** «Изменить»: the time, the length and the services together */
+  /** «Изменить»: the time, the length and the services together; a tap on a service: the services alone */
   onEdit: () => void;
+  onLines: () => void;
   onCancel: () => void;
   onAgain: () => void;
   onClient: () => void;
@@ -54,7 +58,7 @@ export type VisitSheetProps = {
   onSaved: (text: string, bad?: boolean) => void;
 };
 
-export function VisitSheet({ v, tz, offers, colleague = null, canBook, onClose, onMove, onEdit, onCancel, onAgain, onClient, onSaved }: VisitSheetProps) {
+export function VisitSheet({ v, tz, offers, staff, colleague = false, under, canBook, onClose, onMove, onEdit, onLines, onCancel, onAgain, onClient, onSaved }: VisitSheetProps) {
   const B = useB();
   const may = useMay();
 
@@ -68,22 +72,22 @@ export function VisitSheet({ v, tz, offers, colleague = null, canBook, onClose, 
     setSt(fresh());
   }
 
-  // «12 визитов» beside «Карточка клиента»: this barber's visits with the client
+  // «8 визитов», «0 неявок»: this barber's visits with the client; undefined until they are here
   const from = colleague ? v.id : undefined;
-  const [count, setCount] = useState<number | null>(null);
+  const [card, setCard] = useState<{ count: number; noShows: number; history: boolean } | null | undefined>(undefined);
   useEffect(() => {
     if (!may.card) return;
     let live = true;
     loadClientCard(v.clientId, from).then(
-      (c) => live && setCount(c?.count ?? null),
-      () => {},
+      (c) => live && setCard(c),
+      () => live && setCard(null),
     );
     return () => {
       live = false;
     };
   }, [v.clientId, from, may.card]);
 
-  // «Перенести» and «Отменить запись» in the foot: a visit still to come
+  // «Перенести» and «Отменить запись» in the head: a visit still to come
   const ahead = st.status === "booked" || st.status === "pending";
   // a visit the client has come to has a right of its own
   const canEdit = may.edit && (!CAME.has(st.status) || may.editCame);
@@ -116,14 +120,16 @@ export function VisitSheet({ v, tz, offers, colleague = null, canBook, onClose, 
       clientName={v.clientName}
       start={v.start}
       end={st.end}
-      staffName={colleague}
+      staff={staff}
+      own={!colleague}
       phone={v.clientPhone}
       callable={!!v.clientPhone && may.call}
       phoneUnconfirmed={v.phoneUnconfirmed}
       showNoPhone={may.card}
-      card={may.card ? { open: onClient, visits: count } : null}
+      card={may.card ? { open: onClient, visits: card && (card.history ? card.count : null) } : null}
       band={v.blacklist && <BlackBand w={B.marks} intl={INTL[B.lang]} tz={tz} b={v.blacklist} />}
-      counts={v.counts && <CountChips w={B.marks} c={v.counts} />}
+      // over the whole salon where the day says so (client-marks.ts); a client with nothing to count is not in it
+      marks={v.counts ? { noShows: v.counts.noShows, rest: countWords(B.marks, v.counts) } : card?.history ? { noShows: card.noShows, rest: [] } : null}
       clientNote={v.clientNote}
       saveClientNote={may.card && may.clientNote ? (text) => saveClientNote(v.clientId, text, from) : undefined}
       comment={v.comment}
@@ -148,9 +154,12 @@ export function VisitSheet({ v, tz, offers, colleague = null, canBook, onClose, 
       onServices={services}
       onMove={ahead && may.move ? onMove : undefined}
       onEdit={canEdit && (may.length || (may.services && offers.length > 0) || may.move || may.price) ? onEdit : undefined}
+      onLines={canEdit && ((may.services && offers.length > 0) || may.price) ? onLines : undefined}
       onCancelOpen={ahead && may.cancel ? onCancel : undefined}
       onAgain={canBook ? onAgain : undefined}
-      meta={`${B.visit.source[v.source] ?? v.source}${v.reminder ? "" : ` · ${B.visit.reminderOff}`}`}
+      source={B.visit.source[v.source] ?? v.source}
+      meta={v.reminder ? "" : B.visit.reminderOff}
+      under={under}
       onClose={onClose}
       say={onSaved}
     />

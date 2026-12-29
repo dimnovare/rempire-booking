@@ -4,10 +4,10 @@
  * «Изменить запись» in the barber's day: the app's one window of a visit's
  * time, length, services and their prices (the admin's edit-visit.tsx) with
  * his own actions (visit-actions.ts). «Перенести» in the visit opens the same
- * window at its day and time, where the visit can go to another barber too.
- * One of a colleague's, opened in «Весь салон», is changed here the same way
- * (Dim, 29.12.2026: as in Altegio): `staffId`, `offers` and `near` are then
- * that barber's.
+ * window at its day and time, a tap on a service at its services. One of a
+ * colleague's, opened in «Весь салон», is changed here the same way (Dim,
+ * 29.12.2026: as in Altegio): `staff`, `offers` and `near` are then that
+ * barber's.
  */
 import type { Offer } from "@/lib/barber/book";
 import type { BVisit } from "@/lib/barber/day";
@@ -33,9 +33,9 @@ const look =
 
 export function EditSheet({
   v,
-  staffId,
+  staff,
+  own,
   barbers,
-  named,
   near,
   tz,
   today,
@@ -45,17 +45,16 @@ export function EditSheet({
   onDone,
 }: {
   v: BVisit;
-  /** whose day it is, and who the visit can go to */
-  staffId: string;
+  /** whose visit it is, and who it can go to; `own`: the login's */
+  staff: SalonBarber;
+  own: boolean;
   barbers: SalonBarber[];
-  /** a colleague's: his name stands with the time */
-  named: boolean;
   /** what else stands in that column that day, for who is before and after */
   near: Busy[];
   tz: string;
   today: string;
   offers: Offer[];
-  first: "edit" | "when";
+  first: "edit" | "when" | "services";
   onClose: () => void;
   onDone: Done;
 }) {
@@ -65,6 +64,7 @@ export function EditSheet({
   return (
     <EditVisit
       lang={B.lang}
+      vs={B.vs}
       tz={tz}
       today={today}
       clientName={v.clientName}
@@ -77,8 +77,8 @@ export function EditSheet({
       canLength={canEdit && may.length}
       canMove={canEdit && may.move}
       canPrice={canEdit && may.price}
-      named={named}
-      staffId={staffId}
+      staff={staff}
+      own={own}
       barbers={barbers}
       first={first}
       look={look(v.id)}

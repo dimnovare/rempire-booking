@@ -167,6 +167,20 @@ export function BlacklistCard({
   );
 }
 
+/** What else he did, for the visit's page: «Отменял: 2», «Переносил: 1», «Поздно: 1»; how often he did not come stands apart there. */
+export const countWords = (w: MarkWords, c: ClientCounts | null): string[] =>
+  c
+    ? (
+        [
+          [c.cancelled, w.cancelled],
+          [c.moved, w.moved],
+          [c.late, w.late],
+        ] as const
+      )
+        .filter(([n]) => n > 0)
+        .map(([n, say]) => say(n))
+    : [];
+
 export function CountChips({ w, c }: { w: MarkWords; c: ClientCounts | null }) {
   const chips: [string, boolean][] = c
     ? ([

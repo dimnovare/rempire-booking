@@ -85,7 +85,7 @@ export function salonOffered(who: Holder, staffId: string): boolean {
 }
 
 /** A barber a visit can go to. */
-export type SalonBarber = { id: string; name: string };
+export type SalonBarber = { id: string; name: string; photoUrl: string | null };
 
 /**
  * The barbers a visit can be moved to from the barber app: those who work
@@ -95,7 +95,7 @@ export type SalonBarber = { id: string; name: string };
  */
 export async function salonBarbers(q: Querier, businessId: string, who: Holder): Promise<SalonBarber[]> {
   if (!can(who, "journal.move") && !can(who, "visit.edit.staff_time")) return [];
-  const rows = await q<{ id: string; name: string }>("select id, display_name as name from staff where business_id = $1 and active order by sort, display_name", [businessId]);
+  const rows = await q<SalonBarber>("select id, display_name as name, photo_url as \"photoUrl\" from staff where business_id = $1 and active order by sort, display_name", [businessId]);
   const seen = rows.filter((s) => can(who, "journal.staff", { staffId: s.id }));
   return seen.length > 1 ? seen : [];
 }

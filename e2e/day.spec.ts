@@ -305,8 +305,13 @@ test.describe("the whole salon", () => {
       const digits = (await call.getAttribute("href"))!.replace(/\D/g, "");
       await expect(s.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", `https://wa.me/${digits}`);
       for (const b of [B.vs.edit, B.vs.move]) await expect(s.getByRole("button", { name: b, exact: true })).toBeVisible();
-      // a new visit goes into his own column: not offered here
-      await expect(s.getByRole("button", { name: B.vs.again, exact: true })).toHaveCount(0);
+      // «…»: the client's card, and no «Записать снова»: a new visit goes into his own column
+      await s.getByRole("button", { name: B.vs.more, exact: true }).click();
+      const menu = page.getByRole("dialog", { name: B.vs.more });
+      await expect(menu.getByRole("button", { name: new RegExp(`^${B.vs.card}`) })).toBeVisible();
+      await expect(menu.getByRole("button", { name: B.vs.again })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
       await expectNoSideScroll(page);
       expect(await smallTargets(page)).toEqual([]);
       await shot(page, "sheet");

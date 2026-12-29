@@ -19,6 +19,7 @@ import { addDays, localParts, startOfDay } from "@/lib/tz";
 import { lengthAfter } from "@/lib/visit-length";
 import { LengthRow, RoomNote } from "../../admin/(app)/edit-visit";
 import { EDIT_WORDS } from "../../admin/(app)/edit-words";
+import { SheetFrame } from "../../admin/(app)/sheet-frame";
 import { roomAt, type Busy } from "../../admin/(app)/visit-room";
 import { NextIcon, PrevIcon, TickIcon } from "../../admin/icons";
 import { cap, dateWords, eur, hm, minsText, pick3 } from "../copy.shared";
@@ -415,12 +416,15 @@ export function NewVisitSheet({
   );
 }
 
+/** «Отменить запись»: the reason first, one of three or his own; the owner reads it. Over the visit's page. */
 export function CancelSheet({ v, tz, onClose, onDone }: { v: BVisit; tz: string; onClose: () => void; onDone: (text: string) => void }) {
   const B = useB();
-  const [reason, setReason] = useState("");
+  /** the reason chosen; `null`: «Своя причина», written below */
+  const [pick, setPick] = useState<string | null | undefined>(undefined);
+  const [own, setOwn] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const ok = reason.trim().length >= 3;
+  const reason = (pick === null ? own : (pick ?? "")).trim();
 
   const cancel = async () => {
     setBusy(true);
@@ -437,43 +441,35 @@ export function CancelSheet({ v, tz, onClose, onDone }: { v: BVisit; tz: string;
   };
 
   return (
-    <BSheet
+    <SheetFrame
       title={B.book.cancelTitle}
+      sub={`${v.clientName} · ${cap(dateWords(localParts(v.start, tz).date, B.lang, { weekday: "short", day: "numeric", month: "long" }))}, ${hm(v.start, tz)}`}
+      close={B.close}
       onClose={onClose}
-      bar={
+      foot={
         <>
           {problem && (
-            <p className="adm-err" role="alert">
+            <p className="ev-err" role="alert">
               {problem}
             </p>
           )}
-          <button type="button" className="adm-btn adm-btn-warnfill" disabled={busy || !ok} onClick={() => void cancel()}>
+          <button type="button" className="vs-btn is-red" disabled={busy || reason.length < 3} onClick={() => void cancel()}>
             {B.book.cancelGo}
           </button>
         </>
       }
     >
-      <p className="adm-time">
-        <b>
-          {hm(v.start, tz)}–{hm(v.end, tz)}
-        </b>
-        <span>
-          {v.clientName} · {cap(dateWords(localParts(v.start, tz).date, B.lang))}
-        </span>
-      </p>
-      <div className="adm-field">
-        <span>{B.book.reason}</span>
-        <div className="bx-reasons" role="group" aria-label={B.book.reason}>
-          {B.book.reasons.map((r) => (
-            <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)}>
-              {r}
-            </button>
-          ))}
-        </div>
-        <textarea rows={2} maxLength={300} value={reason} aria-label={B.book.reason} onChange={(e) => setReason(e.target.value)} />
-        <small className="adm-meta">{B.book.reasonHint}</small>
+      <p className="vs-say">{B.book.reasonHint}</p>
+      <div role="group" aria-label={B.book.reason}>
+        {[...B.book.reasons, null].map((r) => (
+          <button key={r ?? ""} type="button" className="vs-pick" aria-pressed={pick === r} onClick={() => setPick(r)}>
+            {r ?? B.book.ownReason}
+            <i aria-hidden="true" />
+          </button>
+        ))}
       </div>
-      <p className="adm-meta">{B.book.letterHint}</p>
-    </BSheet>
+      {pick === null && <textarea className="vs-own" rows={2} maxLength={300} value={own} aria-label={B.book.ownReason} autoFocus onChange={(e) => setOwn(e.target.value)} />}
+      <p className="vs-say">{B.book.letterHint}</p>
+    </SheetFrame>
   );
 }

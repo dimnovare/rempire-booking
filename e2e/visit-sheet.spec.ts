@@ -1,18 +1,20 @@
 import path from "node:path";
 import type { Page } from "@playwright/test";
+import { EDIT_WORDS } from "../src/app/admin/(app)/edit-words";
 import { OUT } from "./env";
 import { A, asBarber, B, demoId, expect, expectNoSideScroll, hydrated, phoneOf, setRight, smallTargets, tallinnDate, test, toast, workdayFrom } from "./helpers";
 
 /**
- * One visit sheet for Renat's phone and the barber app (decision round 11,
- * boards Visit-Sheet and Visit-Sheet-Add): four chips that write at a tap,
- * no «Готово», «+ Добавить услугу» for whoever may change the services,
- * cash and card greyed until Renat answers about payment.
+ * One visit page for Renat's phone and the barber app (decision round 11;
+ * drawn calmer on 29.12.2026, as in Altegio): four statuses that write at a
+ * tap, no «Готово», «+ Добавить услугу» for whoever may change the
+ * services, a tap on a service to take it out, and no payment.
  *
  * Each phone books its own walk-in far ahead, on a day no other test goes
  * to, and cancels it again; the barber's right to change services (his
  * since 28.12.2026) is switched off for a moment and on again.
  */
+const E = EDIT_WORDS.ru;
 const shot = async (page: Page, name: string) => {
   const file = `${test.info().project.name}-vs-${name}.png`;
   const body = await page.screenshot({ path: path.join(OUT, "screens", file) });
@@ -91,7 +93,7 @@ test.describe("the visit sheet", () => {
       await expect(add.locator(".vs-offer.is-there")).toBeDisabled();
       await expect(add.locator(".vs-add-go")).toBeDisabled();
       await add.locator(".vs-offer:not([disabled])").first().click();
-      await expect(add.locator(".vs-add-row small")).toContainText("+");
+      await expect(add.locator(".vs-total b")).not.toHaveText(total);
       await shot(page, "add");
       await add.locator(".vs-add-go").click();
       await expect(toast(page)).toHaveText(B.vs.added);
@@ -99,10 +101,16 @@ test.describe("the visit sheet", () => {
       await expect(s.locator(".vs-line")).toHaveCount(2);
       await expect(s.locator(".vs-total b")).not.toHaveText(total);
 
-      // and taken out again
-      await s.locator(".vs-line-main").last().click();
-      await s.getByRole("button", { name: B.vs.remove }).click();
-      await expect(toast(page)).toHaveText(B.vs.removed);
+      // and taken out again: a tap on it opens the services of the visit
+      await s.locator("button.vs-line").last().click();
+      const lines = page.getByRole("dialog", { name: E.services });
+      await expect(lines.locator(".ev-line")).toHaveCount(2);
+      await expect(lines.getByRole("button", { name: E.save, exact: true })).toBeDisabled();
+      await lines.getByRole("button", { name: new RegExp(`^${E.drop("")}`) }).last().click();
+      await expect(lines.locator(".ev-line")).toHaveCount(1);
+      await lines.getByRole("button", { name: E.save, exact: true }).click();
+      await expect(toast(page)).toContainText(E.undo);
+      s = await openIn(page, who);
       await expect(s.locator(".vs-line")).toHaveCount(1);
       await expect(s.locator(".vs-total b")).toHaveText(total);
     } finally {
@@ -110,12 +118,13 @@ test.describe("the visit sheet", () => {
       await owner.context().close();
     }
 
-    // «Пришёл», then back to «Ожидание», and cancelled
+    // «Пришёл»: nothing left to move or cancel; then back to «Ожидание», and cancelled
     s = page.getByRole("dialog", { name: who, exact: true });
     const pressed = (name: string) => s.getByRole("group", { name: B.vs.status }).getByRole("button", { name, exact: true });
     await pressed(B.vs.chips.arrived).click();
     await expect(pressed(B.vs.chips.arrived)).toHaveAttribute("aria-pressed", "true");
     await expect(pressed(B.vs.chips.confirmed)).toHaveAttribute("aria-pressed", "false");
+    for (const b of [B.vs.move, B.vs.cancelVisit]) await expect(s.getByRole("button", { name: b, exact: true })).toHaveCount(0);
     await pressed(B.vs.chips.booked).click();
     await expect(pressed(B.vs.chips.booked)).toHaveAttribute("aria-pressed", "true");
     await s.getByRole("button", { name: B.book.cancel }).click();
@@ -172,7 +181,7 @@ test.describe("the visit sheet", () => {
       await chip(A.vs.chips.booked).click();
       await expect(chip(A.vs.chips.booked)).toHaveAttribute("aria-pressed", "true");
       await s.getByRole("button", { name: A.vs.cancelVisit }).click();
-      await s.getByRole("button", { name: A.vs.cancelYes }).click();
+      await owner.getByRole("dialog", { name: A.vs.cancelSure }).getByRole("button", { name: A.vs.cancelYes }).click();
       await expect(s).toHaveCount(0);
       await expect(owner.locator(".cal:visible").getByRole("button", { name: new RegExp(who) })).toHaveCount(0);
     } finally {
