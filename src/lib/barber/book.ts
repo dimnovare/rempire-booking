@@ -170,7 +170,7 @@ export async function barberFreeStarts(
   if (!place) return { ok: false, code: "not_found" };
   const need = await needOf(q, business, place, what);
   if (typeof need === "string") return { ok: false, code: need };
-  const days = await loadBarberDays(q, business, place.to, date, 1);
+  const days = await loadBarberDays(q, business, place.to, date, 1, false);
   const [day] = who ? barberDaysFor(who, place.to, days, localParts(now, business.timezone).date) : days;
   const busy: BusyPart[] = [
     ...day.visits.filter((v) => v.id !== need.skip).map((v) => ({ from: v.start, to: v.blockedUntil, name: v.clientName })),
@@ -190,7 +190,7 @@ export async function barberFreeDays(q: Querier, business: Business, staffId: st
   const today = localParts(now, business.timezone).date;
   const dates = Array.from({ length: 31 }, (_, i) => addDays(`${month}-01`, i)).filter((d) => d.startsWith(month) && d >= today);
   if (!dates.length) return [];
-  const days = await loadBarberDays(q, business, place.to, dates[0], dates.length);
+  const days = await loadBarberDays(q, business, place.to, dates[0], dates.length, false);
   return days.filter((d) => startsOf(d, need, now, business.settings.slot_step_min).length > 0).map((d) => d.date);
 }
 

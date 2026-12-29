@@ -30,7 +30,8 @@
  * on the day chosen, his own first. There any visit is opened, changed and
  * carried to another time or barber, his or not, over or not, as in Altegio
  * (Dim, 29.12.2026). A colleague's comes whole from the server when it is
- * opened (`other`; src/lib/barber/salon.ts, openVisit).
+ * opened (`other`; src/lib/barber/salon.ts, openVisit); its page opens at
+ * once with what its block says (`blockOnly`).
  */
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -179,7 +180,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
   const openId = sheet && sheet.kind !== "new" ? sheet.id : null;
   const mineOpen = openId ? visitOf(openId) : null;
   // a colleague's visit, whole: loaded when it is opened, and again when the salon's data comes anew (after a change, or
-  // by itself); until then the sheet says what the block did
+  // by itself); until then its page shows what the block says
   const [other, setOther] = useState<{ id: string; got: OpenVisit | "gone" | "failed" } | null>(null);
   const otherId = openId && !mineOpen ? openId : null;
   const salonDays = salon?.days;
@@ -302,8 +303,10 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
   // a finger: held on a visit it lifts it; carried to another time it is written with «Сохранить» (use-lift.ts)
   const lift = useVisitLift({ cols: cardCols, visits: cards, tz, can: movable, onSave: carry });
   const liftedVisit = lift.on && cards.find((v) => v.id === lift.on!.id);
-  // a colleague's visit on its way from the server: what its block says
+  // a colleague's visit on its way from the server: what its block says; `lost`: it did not come
   const waiting: SVisit | null = otherId && !theirs ? (everyone.visits.find((v) => v.id === otherId) ?? null) : null;
+  const lost = his === "gone" || his === "failed";
+  const page = open ?? (waiting && !lost ? blockOnly(waiting) : null);
   useEffect(() => setLifting(lift.on !== null), [lift.on]);
   const marked = sheet?.kind === "new" && sheet.prefill.date === sel && sheet.prefill.start ? sheet.prefill.start : null;
   // who is next (round 22, board 17): today, his first visit still to begin; a tap opens it
@@ -540,23 +543,25 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
       )}
 
       {/* the visit's page stays under what opens from it */}
-      {open && sheet && sheet.kind !== "new" && (
+      {page && sheet && sheet.kind !== "new" && (
         <VisitSheet
-          key={open.id}
-          under={sheet.kind !== "visit"}
-          v={open}
+          key={page.id}
+          under={sheet.kind !== "visit" && !!open}
+          coming={!open}
+          v={page}
           tz={tz}
-          offers={theirs?.offers ?? offers}
-          staff={theirs ? { name: theirs.staffName, photoUrl: photoOf(theirs.staffId) } : me}
-          colleague={!!theirs}
-          canBook={canBook && !theirs}
+          offers={mineOpen ? offers : (theirs?.offers ?? [])}
+          staff={mineOpen ? me : theirs ? { name: theirs.staffName, photoUrl: photoOf(theirs.staffId) } : { name: waiting?.who ?? "", photoUrl: waiting && photoOf(waiting.staffId) }}
+          colleague={!mineOpen}
+          canBook={canBook && !!mineOpen}
           onClose={() => setSheet(null)}
-          onMove={() => setSheet({ kind: "move", id: open.id })}
-          onEdit={() => setSheet({ kind: "edit", id: open.id })}
-          onLines={() => setSheet({ kind: "lines", id: open.id })}
-          onCancel={() => setSheet({ kind: "cancel", id: open.id })}
-          onAgain={() => again(open)}
-          onClient={() => setSheet({ kind: "client", id: open.id })}
+          // one pressed while the visit is on its way opens when it is here
+          onMove={() => setSheet({ kind: "move", id: page.id })}
+          onEdit={() => setSheet({ kind: "edit", id: page.id })}
+          onLines={() => setSheet({ kind: "lines", id: page.id })}
+          onCancel={() => setSheet({ kind: "cancel", id: page.id })}
+          onAgain={() => again(page)}
+          onClient={() => setSheet({ kind: "client", id: page.id })}
           onSaved={(text, bad) => setToast({ text, bad })}
         />
       )}
@@ -589,13 +594,13 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
           onDone={(text, start, patch) => done(text, dateOf(start), { id: open.id, patch })}
         />
       )}
-      {waiting && (
+      {waiting && lost && (
         <BSheet title={B.salon.at(waiting.who.trim().split(/\s+/)[0] || waiting.who)} onClose={() => setSheet(null)}>
           <p className="bx-ro-time">
             {hm(waiting.start, tz)}–{hm(waiting.end, tz)} · {waiting.clientName}
           </p>
           <p className="adm-meta" role="status">
-            {his === "gone" ? B.salon.gone : his === "failed" ? (online ? B.error : B.offline) : B.loading}
+            {his === "gone" ? B.salon.gone : online ? B.error : B.offline}
           </p>
         </BSheet>
       )}
@@ -636,6 +641,30 @@ const nearOf = (day: BDay, id: string) => [
   ...day.visits.filter((x) => x.id !== id).map((x) => ({ from: x.start, to: x.end, name: x.clientName })),
   ...day.blocks.map((b) => ({ from: b.from, to: b.to, name: null })),
 ];
+
+/** A colleague's visit as its block has it, for its page while the rest is on its way. */
+const blockOnly = (s: SVisit): BVisit => ({
+  id: s.id,
+  start: s.start,
+  end: s.end,
+  blockedUntil: s.blockedUntil,
+  status: s.status,
+  confirmed: s.v.confirmed,
+  source: s.source,
+  clientId: "",
+  clientName: s.clientName,
+  clientPhone: s.v.phone,
+  clientNote: "",
+  blacklist: null,
+  counts: null,
+  clientVisits: null,
+  comment: "",
+  staffNote: "",
+  reminder: true,
+  totalCents: 0,
+  extraCents: 0,
+  services: s.v.services.map((name, i) => ({ serviceId: String(i), name, durationMin: 0, priceCents: 0 })),
+});
 
 const services = (v: BVisit, lang: Parameters<typeof pick3>[1]) => v.services.map((s) => pick3(s.name, lang)).join(" + ");
 

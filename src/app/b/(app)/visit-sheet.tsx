@@ -23,17 +23,18 @@
  * What the login may do comes from the day (may.tsx, barberMay); the server
  * asks the same rights again.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Offer } from "@/lib/barber/book";
 import { INTL } from "@/lib/i18n";
 import type { BVisit } from "@/lib/barber/day";
 import { BlackBand, countWords } from "../../admin/(app)/client-marks";
+import { useStatus } from "../../admin/(app)/use-status";
 import { CAME, CHIP, chipOf } from "../../admin/(app)/visit-kit";
 import { VisitSheetView, type SheetAnswer } from "../../admin/(app)/visit-sheet";
 import { pick3 } from "../copy.shared";
 import { useB } from "../lang";
 import { useMay } from "./may";
-import { loadClientCard, saveClientNote, saveVisitNote, setVisitServices, setVisitStatus } from "./visit-actions";
+import { saveClientNote, saveVisitNote, setVisitServices, setVisitStatus } from "./visit-actions";
 
 export type VisitSheetProps = {
   v: BVisit;
@@ -45,6 +46,8 @@ export type VisitSheetProps = {
   colleague?: boolean;
   /** another window lies over it */
   under: boolean;
+  /** a colleague's visit on its way from the server: `v` is what its block says (day-view.tsx, `blockOnly`) */
+  coming?: boolean;
   canBook: boolean;
   onClose: () => void;
   onMove: () => void;
@@ -58,7 +61,7 @@ export type VisitSheetProps = {
   onSaved: (text: string, bad?: boolean) => void;
 };
 
-export function VisitSheet({ v, tz, offers, staff, colleague = false, under, canBook, onClose, onMove, onEdit, onLines, onCancel, onAgain, onClient, onSaved }: VisitSheetProps) {
+export function VisitSheet({ v, tz, offers, staff, colleague = false, under, coming = false, canBook, onClose, onMove, onEdit, onLines, onCancel, onAgain, onClient, onSaved }: VisitSheetProps) {
   const B = useB();
   const may = useMay();
 
@@ -72,25 +75,24 @@ export function VisitSheet({ v, tz, offers, staff, colleague = false, under, can
     setSt(fresh());
   }
 
-  // «8 визитов», «0 неявок»: this barber's visits with the client; undefined until they are here
-  const from = colleague ? v.id : undefined;
-  const [card, setCard] = useState<{ count: number; noShows: number; history: boolean } | null | undefined>(undefined);
-  useEffect(() => {
-    if (!may.card) return;
-    let live = true;
-    loadClientCard(v.clientId, from).then(
-      (c) => live && setCard(c),
-      () => live && setCard(null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [v.clientId, from, may.card]);
+  // a status pressed shows at once
+  const [pressed, press] = useStatus(
+    async (c) => {
+      const [status, confirmed] = CHIP[c];
+      if (!(await setVisitStatus(v.id, status, confirmed))) return false;
+      setSt((x) => ({ ...x, status, confirmed }));
+      return true;
+    },
+    (c) => (c ? onSaved(B.vs.chips[c]) : onSaved(B.vs.error, true)),
+  );
+  const [status, confirmed] = pressed ? CHIP[pressed] : [st.status, st.confirmed];
 
+  /** whose client he is: of the barber of a colleague's visit */
+  const from = colleague ? v.id : undefined;
   // «Перенести» and «Отменить запись» in the head: a visit still to come
-  const ahead = st.status === "booked" || st.status === "pending";
+  const ahead = status === "booked" || status === "pending";
   // a visit the client has come to has a right of its own
-  const canEdit = may.edit && (!CAME.has(st.status) || may.editCame);
+  const canEdit = may.edit && (!CAME.has(status) || may.editCame);
   const name = (n: BVisit["services"][number]["name"]) => pick3(n, B.lang);
   const lineOf = (id: string) => {
     const booked = v.services.find((s) => s.serviceId === id);
@@ -126,40 +128,33 @@ export function VisitSheet({ v, tz, offers, staff, colleague = false, under, can
       callable={!!v.clientPhone && may.call}
       phoneUnconfirmed={v.phoneUnconfirmed}
       showNoPhone={may.card}
-      card={may.card ? { open: onClient, visits: card && (card.history ? card.count : null) } : null}
+      // «8 визитов»: with this barber; it comes with the day, so the row stands there when the visit opens
+      card={may.card ? (coming ? {} : { open: onClient, visits: v.clientVisits }) : null}
       band={v.blacklist && <BlackBand w={B.marks} intl={INTL[B.lang]} tz={tz} b={v.blacklist} />}
       // over the whole salon where the day says so (client-marks.ts); a client with nothing to count is not in it
-      marks={v.counts ? { noShows: v.counts.noShows, rest: countWords(B.marks, v.counts) } : card?.history ? { noShows: card.noShows, rest: [] } : null}
+      marks={v.counts ? { noShows: v.counts.noShows, rest: countWords(B.marks, v.counts) } : v.clientVisits !== null ? { noShows: 0, rest: [] } : null}
       clientNote={v.clientNote}
       saveClientNote={may.card && may.clientNote ? (text) => saveClientNote(v.clientId, text, from) : undefined}
       comment={v.comment}
       staffNote={v.staffNote}
       saveStaffNote={canEdit && may.note ? (text) => saveVisitNote(v.id, text) : undefined}
       gone={false}
-      chip={chipOf(st.status, st.confirmed)}
-      onChip={
-        canEdit
-          ? async (c) => {
-              const [status, confirmed] = CHIP[c];
-              if (!(await setVisitStatus(v.id, status, confirmed))) return false;
-              setSt((x) => ({ ...x, status, confirmed }));
-              return true;
-            }
-          : undefined
-      }
+      chip={chipOf(status, confirmed)}
+      onChip={canEdit ? press : undefined}
       lines={st.ids.map(lineOf)}
       extraCents={st.extraCents}
       totalCents={st.totalCents}
-      offers={canEdit && may.services && offers.length ? offers.map((o) => ({ id: o.id, name: name(o.name), cents: o.priceCents, minutes: o.durationMin })) : null}
+      offers={canEdit && may.services && (offers.length || coming) ? offers.map((o) => ({ id: o.id, name: name(o.name), cents: o.priceCents, minutes: o.durationMin })) : null}
       onServices={services}
       onMove={ahead && may.move ? onMove : undefined}
-      onEdit={canEdit && (may.length || (may.services && offers.length > 0) || may.move || may.price) ? onEdit : undefined}
+      onEdit={canEdit && (may.length || (may.services && (offers.length > 0 || coming)) || may.move || may.price) ? onEdit : undefined}
       onLines={canEdit && ((may.services && offers.length > 0) || may.price) ? onLines : undefined}
       onCancelOpen={ahead && may.cancel ? onCancel : undefined}
       onAgain={canBook ? onAgain : undefined}
       source={B.visit.source[v.source] ?? v.source}
       meta={v.reminder ? "" : B.visit.reminderOff}
       under={under}
+      coming={coming}
       onClose={onClose}
       say={onSaved}
     />

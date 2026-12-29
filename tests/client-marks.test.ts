@@ -20,7 +20,7 @@ import { salonDayFor } from "@/lib/barber/salon";
 import { REASON_MAX, setBlacklist } from "@/lib/blacklist";
 import { book } from "@/lib/booking";
 import { moveByClient } from "@/lib/client-move";
-import { clientCounts } from "@/lib/client-marks";
+import { clientCounts, clientVisits } from "@/lib/client-marks";
 import { MARK_WORDS } from "@/lib/client-marks-text";
 import { closeDb, query } from "@/lib/db";
 import { isLate } from "@/lib/late";
@@ -220,6 +220,32 @@ describe("how often he did not come, cancelled or moved", () => {
     await visit("jevgeni", "2026-11-19", "12:00", "+372 5555 0912", "New Client");
     const other = (await loadCalendar(query, demo.business, "2026-11-19", 1)).visits.find((x) => x.clientName === "New Client")!;
     expect(other.counts).toBeNull();
+  });
+
+  it("«8 визитов» comes with the day: the barber's own with him there, the whole salon's in the journal, no cancelled one; only with the right to his history", async () => {
+    const phone = "+372 5555 0921";
+    const first = await visit("slava", "2026-11-12", "12:00", phone);
+    await visit("jevgeni", "2026-11-13", "12:00", phone);
+    const off = await visit("slava", "2026-11-14", "12:00", phone);
+    await adminCancelVisit(demo.business, off.id, desk.id);
+    await visit("slava", "2026-11-19", "12:00", phone);
+    expect((await clientVisits(query, demo.business.id, [first.client, first.client])).get(first.client)).toBe(3);
+    expect((await clientVisits(query, demo.business.id, [])).size).toBe(0);
+
+    const days = await loadBarberDays(query, demo.business, demo.staff.slava, "2026-11-19", 1);
+    expect(barberDaysFor(slava, demo.staff.slava, days, DAY)[0].visits[0].clientVisits).toBe(2);
+    // the same number as on the client's card
+    expect((await clientCard(query, demo.business, demo.staff.slava, first.client, NOW, slava))!.count).toBe(2);
+    expect(barberDaysFor(without(slava, "clients.history"), demo.staff.slava, days, DAY)[0].visits[0].clientVisits).toBeNull();
+    expect(barberDaysFor(without(slava, "visit.client_data"), demo.staff.slava, days, DAY)[0].visits[0].clientVisits).toBeNull();
+    // who only looks for free time does not ask
+    expect((await loadBarberDays(query, demo.business, demo.staff.slava, "2026-11-19", 1, false))[0].visits[0]).toMatchObject({ clientVisits: null, counts: null });
+
+    const cal = await loadCalendar(query, demo.business, "2026-11-19", 1);
+    expect(calendarFor(owner, cal, DAY).visits[0].clientVisits).toBe(3);
+    expect(calendarFor(without(desk, "clients.history"), cal, DAY).visits[0].clientVisits).toBeNull();
+    const one = (await loadVisitData(query, demo.business, first.id))!;
+    expect(calendarFor(owner, one, DAY).visits[0].clientVisits).toBe(3);
   });
 });
 

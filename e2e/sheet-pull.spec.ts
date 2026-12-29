@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { OUT } from "./env";
-import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, nextWorkday, phoneOf, sheet, smallTargets, test } from "./helpers";
+import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, nextWorkday, phoneOf, sheet, smallTargets, still, test } from "./helpers";
 
 /**
  * A sheet from the bottom is pulled down by its strip or its head to close it (use-pull.ts; Dim, 27.12.2026),
@@ -10,6 +10,7 @@ import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, 
  * such door, so there the pointer events are sent to the head.
  */
 async function finger(page: Page, info: TestInfo, on: Locator, dy: number, ms = 400) {
+  await still(page);
   const b = (await on.boundingBox())!;
   const x = Math.round(b.x + b.width / 3);
   const y = Math.round(b.y + Math.min(12, b.height / 2));
@@ -45,7 +46,10 @@ async function finger(page: Page, info: TestInfo, on: Locator, dy: number, ms = 
 /** A picture for Dim, in e2e/.out/screens. */
 const shot = (page: Page, info: TestInfo, name: string) => page.screenshot({ path: path.join(OUT, "screens", `sheet-pull-${name}-${info.project.name}.png`) });
 
-const top = async (s: Locator) => Math.round((await s.boundingBox())!.y);
+const top = async (s: Locator) => {
+  await still(s.page());
+  return Math.round((await s.boundingBox())!.y);
+};
 
 test.describe("a sheet is pulled down to close: the barber", () => {
   test.use(asBarber);

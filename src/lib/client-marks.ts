@@ -30,6 +30,24 @@ export const blacklistOf = (r: BlacklistRow): Blacklisted | null =>
 
 export type ClientCounts = { noShows: number; cancelled: number; moved: number; late: number };
 
+/**
+ * How many visits these clients have had, by client id, the cancelled ones
+ * left out: with one barber, or in the whole salon. The «8 визитов» of a
+ * visit's page; it comes with the day too, so opening a visit asks for
+ * nothing (Dim, 29.12.2026: the page must not lag).
+ */
+export async function clientVisits(q: Querier, businessId: string, clientIds: readonly string[], staffId: string | null = null): Promise<Map<string, number>> {
+  const ids = [...new Set(clientIds)];
+  if (!ids.length) return new Map();
+  const rows = await q<{ client_id: string; visits: number }>(
+    `select client_id, count(*)::int as visits from appointments
+      where business_id = $1 and client_id = any($2::uuid[]) and status <> 'cancelled' and ($3::uuid is null or staff_id = $3::uuid)
+      group by client_id`,
+    [businessId, ids, staffId],
+  );
+  return new Map(rows.map((r) => [r.client_id, r.visits]));
+}
+
 /** The counts of these clients, by client id; a client with nothing to count is not in it. */
 export async function clientCounts(q: Querier, businessId: string, clientIds: readonly string[]): Promise<Map<string, ClientCounts>> {
   const ids = [...new Set(clientIds)];

@@ -7,7 +7,7 @@
  * (or an arrow back) on the left with the title beside it, the body, and one
  * foot. From 600px it stands in the middle of the screen.
  */
-import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { XIcon } from "../icons";
 import { usePageLock } from "./page-lock";
 import { useCloser } from "./use-closer";
@@ -38,30 +38,63 @@ export type SheetFrameProps = {
   head?: ReactNode;
   foot?: ReactNode;
   className?: string;
-  /** another screen of the same window: its body starts at the top */
+  /** another screen of the same window: its body starts at the top, and comes from the side it lies on */
   screen?: string;
+  /** another window lies over it: it is only seen */
+  under?: boolean;
   children?: ReactNode;
 };
 
-export function SheetFrame({ title, sub, close, onClose, back, bare, head, foot, className, screen, children }: SheetFrameProps) {
+/**
+ * A window at the bottom of a phone whose next screen is taller rises to its
+ * new height, and sinks to a shorter one, instead of jumping there.
+ */
+function useRise(box: RefObject<HTMLElement | null>, screen: string | undefined) {
+  const was = useRef(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const by = el && was.current ? el.offsetHeight - was.current : 0;
+    if (!el?.parentElement || !by || !getComputedStyle(el.parentElement).alignItems.endsWith("end")) return;
+    // sinking, it stands higher than its own foot for a moment: white below it
+    if (by < 0) el.style.boxShadow = `0 ${-by / 2}px 0 #fff, 0 ${-by}px 0 #fff`;
+    const move = el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.32, .72, 0, 1)" });
+    move.onfinish = move.oncancel = () => {
+      el.style.boxShadow = "";
+    };
+  }, [box, screen]);
+  // after the movement was started: how tall it is now, for the next one
+  useEffect(() => {
+    was.current = box.current?.offsetHeight ?? 0;
+  });
+}
+
+export function SheetFrame({ title, sub, close, onClose, back, bare, head, foot, className, screen, under = false, children }: SheetFrameProps) {
   const { box, pull } = usePull<HTMLDivElement>(onClose);
   usePageLock();
-  useCloser(back?.go ?? onClose);
+  useCloser(back?.go ?? onClose, !under);
+  useRise(box, screen);
+  // the first screen comes with the window itself
+  const [was, setWas] = useState(screen);
+  const [turned, setTurned] = useState(false);
+  if (was !== screen) {
+    setWas(screen);
+    setTurned(true);
+  }
   return (
-    <div className="vs-wrap" onClick={onClose}>
+    <div className="vs-wrap" inert={under} aria-hidden={under || undefined} onClick={onClose}>
       <div ref={box} className={`vs-sheet${bare ? " is-bare" : ""}${className ? ` ${className}` : ""}`} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <header className="vs-head" {...pull}>
           <div className="vs-grab" aria-hidden="true" />
           {!bare && (
             <div className="vs-title">
               {back ? (
-                <button type="button" className="vs-i" aria-label={back.label} onClick={back.go}>
+                <button key="back" type="button" className="vs-i" aria-label={back.label} onClick={back.go}>
                   <svg {...svg(24, 2)}>
                     <path d="M15 5l-7 7 7 7" />
                   </svg>
                 </button>
               ) : (
-                <button type="button" className="vs-i" aria-label={close} onClick={onClose}>
+                <button key="close" type="button" className="vs-i" aria-label={close} onClick={onClose}>
                   <XIcon />
                 </button>
               )}
@@ -73,7 +106,7 @@ export function SheetFrame({ title, sub, close, onClose, back, bare, head, foot,
           )}
           {head}
         </header>
-        <div key={screen} className="vs-body">
+        <div key={screen} className={`vs-body${!turned ? "" : back ? " is-next" : " is-prev"}`}>
           {children}
         </div>
         {foot && <footer className="vs-foot">{foot}</footer>}

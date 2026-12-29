@@ -181,9 +181,9 @@ export async function openVisit(q: Querier, business: Business, who: Holder, vis
   const v = day.visits.find((x) => x.id === visitId);
   if (!v || !st) return null;
   // «Визитов: N»: of the client of a visit he has open, whoever's client he is
-  const counts = can(who, "visit.client_data") && can(who, "clients.history") ? (all[0].visits.find((x) => x.id === visitId)?.counts ?? null) : null;
+  const whole = can(who, "visit.client_data") && can(who, "clients.history") ? all[0].visits.find((x) => x.id === visitId) : null;
   return {
-    v: { ...v, counts },
+    v: { ...v, counts: whole?.counts ?? null, clientVisits: whole?.clientVisits ?? null },
     staffId: at.staffId,
     staffName: st.name,
     offers,

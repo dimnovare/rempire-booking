@@ -69,6 +69,7 @@ import { savedText } from "./edit-toast";
 import { EDIT_WORDS, lengthText } from "./edit-words";
 import { useWide } from "./tab-state";
 import { useCloser } from "./use-closer";
+import { useStatus } from "./use-status";
 import { roomAt, type Busy } from "./visit-room";
 import { VisitSheetView } from "./visit-sheet";
 import { backOf, type VisitBack } from "./visit-undo";
@@ -1032,10 +1033,26 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
   }
   const [moving, setMoving] = useState(false);
   const [editing, setEditing] = useState<"edit" | "services" | null>(null);
+  // a status pressed shows at once
+  const [pressed, press] = useStatus(
+    async (c) => {
+      const [status, confirmed] = CHIP[c];
+      if (!(await setVisitStatus(v.id, status, confirmed))) return false;
+      setSt((x) => ({ ...x, status, confirmed }));
+      onChanged?.();
+      return true;
+    },
+    (c) => (c ? frame.say(A.vs.chips[c]) : frame.say(A.vs.error, true)),
+  );
+  const [status, confirmed] = pressed ? CHIP[pressed] : [st.status, st.confirmed];
 
-  // «Карточка клиента» and his visits: the window's own read; undefined until it is here
+  // «Карточка клиента» and his visits come with the journal, so the row stands there when the visit opens. Read apart,
+  // as the window reads them, only where that says nothing (a login shown some barbers' clients, and who cancelled it);
+  // undefined until it is here
+  const counted = may.card && v.clientVisits !== null && v.status !== "cancelled";
   const [extras, setExtras] = useState<VisitExtras | null | undefined>(undefined);
   useEffect(() => {
+    if (counted) return;
     let live = true;
     visitWindowAction(v.id).then(
       (r) => live && setExtras(r),
@@ -1044,11 +1061,11 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
     return () => {
       live = false;
     };
-  }, [v.id]);
+  }, [v.id, counted]);
 
   // a cancelled visit («Записи» opens one) is only shown; a visit the client has come to has rights of its own
-  const gone = st.status === "cancelled";
-  const came = CAME.has(st.status);
+  const gone = status === "cancelled";
+  const came = CAME.has(status);
   const canEdit = !gone && may.edit && (!came || may.editCame);
   const ahead = !gone && !came;
   const canGrid = ahead && !!onMove && may.move;
@@ -1088,9 +1105,9 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
       phone={phone}
       callable={!!phone && may.call && !phone.includes("•")}
       phoneUnconfirmed={v.phoneUnconfirmed}
-      card={extras === undefined ? {} : client?.card ? { href: `/admin/clients/${v.clientId}`, visits: client.stats?.visits ?? null } : null}
+      card={counted ? { href: `/admin/clients/${v.clientId}`, visits: v.clientVisits } : extras === undefined ? {} : client?.card ? { href: `/admin/clients/${v.clientId}`, visits: client.stats?.visits ?? null } : null}
       band={v.blacklist && <BlackBand w={A.marks} intl={A.intl} tz={tz} b={v.blacklist} />}
-      marks={v.counts ? { noShows: v.counts.noShows, rest: countWords(A.marks, v.counts) } : client?.stats ? { noShows: client.stats.noShows, rest: [] } : null}
+      marks={v.counts ? { noShows: v.counts.noShows, rest: countWords(A.marks, v.counts) } : counted ? { noShows: 0, rest: [] } : client?.stats ? { noShows: client.stats.noShows, rest: [] } : null}
       clientNote={v.clientNote}
       comment={v.comment}
       staffNote={st.staffNote}
@@ -1107,18 +1124,8 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
       }
       gone={gone}
       goneNote={gone ? cancelledNote(extras?.log, A.lang, A.intl, tz, A.marks.lateWord) : ""}
-      chip={chipOf(st.status, st.confirmed)}
-      onChip={
-        canEdit
-          ? async (c) => {
-              const [status, confirmed] = CHIP[c];
-              if (!(await setVisitStatus(v.id, status, confirmed))) return false;
-              setSt((x) => ({ ...x, status, confirmed }));
-              onChanged?.();
-              return true;
-            }
-          : undefined
-      }
+      chip={chipOf(status, confirmed)}
+      onChip={canEdit ? press : undefined}
       lines={st.ids.map(lineOf)}
       extraCents={st.extraCents}
       totalCents={st.totalCents}

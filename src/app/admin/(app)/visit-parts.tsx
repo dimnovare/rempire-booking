@@ -19,7 +19,7 @@ import { CHIPS, type Chip } from "./visit-kit";
 export { CAME, cap, CHIP, CHIPS, chipOf, dayOf, fmt, MIN, minutesOf, timeOf, type Chip } from "./visit-kit";
 
 /** What this login may do in the calendar, for the sheets and the window. */
-const May = createContext<CalMay>({ create: true, newClient: true, pickClient: true, edit: true, editCame: true, moveWindow: true, services: true, length: true, price: true, note: true, move: true, cancel: true, cancelCame: true, schedule: true, stats: true, sell: true, call: true, from: null });
+const May = createContext<CalMay>({ create: true, newClient: true, pickClient: true, edit: true, editCame: true, moveWindow: true, services: true, length: true, price: true, note: true, move: true, cancel: true, cancelCame: true, schedule: true, stats: true, sell: true, call: true, card: true, from: null });
 export const MayProvider = May.Provider;
 export const useMay = () => useContext(May);
 

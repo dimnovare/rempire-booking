@@ -259,8 +259,10 @@ export function EditVisit(p: EditVisitProps) {
     go("who");
   };
   const backTo: Partial<Record<Screen, Screen>> = { services: root, add: "services", length: "edit", who: whoFrom, when: "edit" };
-  const back = scr === root ? null : { label: w.back, go: () => go(backTo[scr] ?? root) };
-  const frame = { close: w.closeNoSave, onClose, back, screen: scr };
+  const backFrom = (from: Screen) => (from === root ? null : { label: w.back, go: () => go(backTo[from] ?? root) });
+  // «Добавить услугу» is a window over the services, which stay as they were
+  const under: Screen = scr === "add" ? "services" : scr;
+  const frame = { close: w.closeNoSave, onClose, back: backFrom(under), screen: under, under: scr === "add" };
 
   const money = lines.reduce((n, l) => n + l.cents, 0) + extra;
   const total = <FootSum label={w.total} sum={eur(money)} />;
@@ -352,83 +354,86 @@ export function EditVisit(p: EditVisitProps) {
       </SheetFrame>
     );
 
-  if (scr === "add")
-    return (
-      <AddSheet
-        key="add"
-        w={p.vs}
-        mins={(n) => lengthText(w, n)}
-        offers={p.offers ?? []}
-        have={d.ids}
-        staffName={p.own ? "" : (p.staff?.name ?? "")}
-        totalCents={money}
-        minutes={len}
-        back={back ?? undefined}
-        onClose={onClose}
-        onAdd={(ids) => {
-          setIds([...d.ids, ...ids]);
-          go("services");
-          return Promise.resolve({ ok: true });
-        }}
-      />
-    );
-
-  if (scr === "services")
-    return (
-      <SheetFrame
-        key="w"
-        {...frame}
-        className="ev"
-        title={w.services}
-        sub={p.clientName}
-        foot={
-          root === "services" ? (
-            saving
+  const services = (
+    <SheetFrame
+      key="w"
+      {...frame}
+      className="ev"
+      title={w.services}
+      sub={p.clientName}
+      foot={
+        root === "services" ? (
+          saving
+        ) : (
+          <>
+            {total}
+            {done}
+          </>
+        )
+      }
+    >
+      {lines.map((l) => (
+        <div key={l.id} className="ev-line">
+          <span className="txt">
+            <b>{l.name}</b>
+            <small>
+              {lengthText(w, l.minutes)}
+              {p.canPrice && listed(l.id) !== undefined && listed(l.id) !== l.cents && ` · ${w.listed(eur(listed(l.id)!))}`}
+            </small>
+          </span>
+          {p.canPrice ? (
+            // the key: another barber, or «Сохранить» refused, never leaves an old number in the box
+            <Price key={`${l.id}${d.sid}`} w={w} name={l.name} cents={l.cents} onChange={(cents) => put({ typed: cents === null ? Object.fromEntries(Object.entries(d.typed).filter(([id]) => id !== l.id)) : { ...d.typed, [l.id]: cents } })} />
           ) : (
-            <>
-              {total}
-              {done}
-            </>
-          )
-        }
-      >
-        {lines.map((l) => (
-          <div key={l.id} className="ev-line">
-            <span className="txt">
-              <b>{l.name}</b>
-              <small>
-                {lengthText(w, l.minutes)}
-                {p.canPrice && listed(l.id) !== undefined && listed(l.id) !== l.cents && ` · ${w.listed(eur(listed(l.id)!))}`}
-              </small>
-            </span>
-            {p.canPrice ? (
-              // the key: another barber, or «Сохранить» refused, never leaves an old number in the box
-              <Price key={`${l.id}${d.sid}`} w={w} name={l.name} cents={l.cents} onChange={(cents) => put({ typed: cents === null ? Object.fromEntries(Object.entries(d.typed).filter(([id]) => id !== l.id)) : { ...d.typed, [l.id]: cents } })} />
-            ) : (
-              <b className="sum">{eur(l.cents)}</b>
-            )}
-            {offers && d.ids.length > 1 && (
-              <button type="button" className="ev-x" aria-label={w.drop(l.name)} onClick={() => setIds(d.ids.filter((x) => x !== l.id))}>
-                <XIcon size={18} />
-              </button>
-            )}
-          </div>
-        ))}
-        {extra > 0 && (
-          <div className="ev-line is-sp">
-            <span className="txt">{w.special}</span>
-            <b className="sum">+{eur(extra)}</b>
-          </div>
+            <b className="sum">{eur(l.cents)}</b>
+          )}
+          {offers && d.ids.length > 1 && (
+            <button type="button" className="ev-x" aria-label={w.drop(l.name)} onClick={() => setIds(d.ids.filter((x) => x !== l.id))}>
+              <XIcon size={18} />
+            </button>
+          )}
+        </div>
+      ))}
+      {extra > 0 && (
+        <div className="ev-line is-sp">
+          <span className="txt">{w.special}</span>
+          <b className="sum">+{eur(extra)}</b>
+        </div>
+      )}
+      {offers && (
+        <button type="button" className="ev-add" onClick={() => go("add")}>
+          <svg {...svg(20, 2)}>
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          {w.add}
+        </button>
+      )}
+    </SheetFrame>
+  );
+  if (scr === "services" || scr === "add")
+    return (
+      <>
+        {services}
+        {scr === "add" && (
+          <AddSheet
+            key="add"
+            w={p.vs}
+            mins={(n) => lengthText(w, n)}
+            offers={p.offers ?? []}
+            have={d.ids}
+            staffName={p.own ? "" : (p.staff?.name ?? "")}
+            totalCents={money}
+            minutes={len}
+            back={backFrom("add") ?? undefined}
+            onClose={onClose}
+            onAdd={(ids) => {
+              setIds([...d.ids, ...ids]);
+              go("services");
+              return Promise.resolve({ ok: true });
+            }}
+          />
         )}
-        {offers && (
-          <button type="button" className="ev-add" onClick={() => go("add")}>
-            <svg {...svg(20, 2)}>
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            {w.add}
-          </button>
-        )}
-      </SheetFrame>
+      </>
     );
 
   if (scr === "length")

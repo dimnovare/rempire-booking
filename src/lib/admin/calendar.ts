@@ -6,10 +6,10 @@
  * The grid maths that needs no database (bounds, snapping, the week) is in
  * src/lib/admin/grid.ts, so the browser uses the same rules.
  */
-import { can, historyFrom, maskEmail, maskPhone, seenClients, seenStaff, type Holder } from "../auth/rights";
+import { can, canGroup, historyFrom, maskEmail, maskPhone, seenClients, seenStaff, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { L10n } from "../catalog";
-import { BLACKLIST_COLS, blacklistOf, clientCounts, type Blacklisted, type BlacklistRow, type ClientCounts } from "../client-marks";
+import { BLACKLIST_COLS, blacklistOf, clientCounts, clientVisits, type Blacklisted, type BlacklistRow, type ClientCounts } from "../client-marks";
 import type { Querier } from "../db";
 import { workWindows, type HoursRow, type Interval } from "../slots";
 import { addDays, startOfDay } from "../tz";
@@ -61,6 +61,8 @@ export type CalVisit = {
   blacklist: Blacklisted | null;
   /** how often he did not come, cancelled or moved, in the whole salon; null: never, or no right to his history */
   counts: ClientCounts | null;
+  /** his visits in the whole salon, the cancelled ones left out; null: no right to his history */
+  clientVisits: number | null;
   comment: string;
   staffNote: string;
   reminder: boolean;
@@ -208,7 +210,8 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
     ),
   ]);
 
-  const counts = await clientCounts(q, business.id, visitRows.map((v) => v.client_id));
+  const clients = visitRows.map((v) => v.client_id);
+  const [counts, came] = await Promise.all([clientCounts(q, business.id, clients), clientVisits(q, business.id, clients)]);
 
   const busyStaff = new Set(visitRows.map((v) => v.staff_id));
   const staff = staffRows
@@ -266,6 +269,7 @@ export async function loadCalendar(q: Querier, business: Business, from: string,
       clientNote: v.client_note,
       blacklist: blacklistOf(v),
       counts: counts.get(v.client_id) ?? null,
+      clientVisits: came.get(v.client_id) ?? null,
       comment: v.client_comment,
       staffNote: v.staff_note,
       reminder: v.reminder_min != null,
@@ -327,8 +331,9 @@ export async function loadVisitData(q: Querier, business: Business, id: string):
     [id, business.id, tz],
   );
   if (!v) return null;
-  const [counts, staffRows, serviceRows, offerRows, lines] = await Promise.all([
+  const [counts, came, staffRows, serviceRows, offerRows, lines] = await Promise.all([
     clientCounts(q, business.id, [v.client_id]),
+    clientVisits(q, business.id, [v.client_id]),
     q<{ id: string; display_name: string; role: L10n; photo_url: string | null; sort: number; bookable: boolean; active: boolean }>(
       "select id, display_name, role, photo_url, sort, bookable, active from staff where business_id = $1 order by sort, display_name",
       [business.id],
@@ -382,6 +387,7 @@ export async function loadVisitData(q: Querier, business: Business, id: string):
         clientNote: v.client_note,
         blacklist: blacklistOf(v),
         counts: counts.get(v.client_id) ?? null,
+        clientVisits: came.get(v.client_id) ?? null,
         comment: v.client_comment,
         staffNote: v.staff_note,
         reminder: v.reminder_min != null,
@@ -431,6 +437,8 @@ export type CalMay = {
   sell: boolean;
   /** the phone is shown in full, so it can be called */
   call: boolean;
+  /** «Карточка клиента» opens from a visit */
+  card: boolean;
   /** the earliest day the login may look at; null: no limit */
   from: string | null;
 };
@@ -454,6 +462,7 @@ export function calendarMay(who: Holder, today: string): CalMay {
     stats: can(who, "journal.stats"),
     sell: can(who, "visit.sell") && can(who, "visit.sell.create"),
     call: can(who, "visit.client_data") && can(who, "journal.phones"),
+    card: can(who, "visit.client_data") && canGroup(who, "clients"),
     from: historyFrom(who, today),
   };
 }
@@ -501,6 +510,7 @@ export function calendarFor(who: Holder, data: CalendarData, today: string): Cal
         clientNote: note ? v.clientNote : "",
         blacklist: clientData ? v.blacklist : null,
         counts: history && (clients === "all" || clients.includes(v.staffId)) ? v.counts : null,
+        clientVisits: history && (clients === "all" || clients.includes(v.staffId)) ? v.clientVisits : null,
       })),
     blocks: data.blocks.filter((b) => sees(b.staffId) && (fromMs === null || b.to > fromMs)),
     special: data.special.filter((x) => sees(x.staffId) && (fromMs === null || x.to > fromMs)),

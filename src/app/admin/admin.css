@@ -611,6 +611,7 @@ button.cal-head:hover b { color: var(--accent); }
 .cal-v.is-moving { outline: 2px dashed var(--sel); outline-offset: 1px; opacity: .55; }
 .cal-v.is-open { outline: 2px solid var(--sel); outline-offset: 1px; z-index: 3; }
 .cal-v:hover { filter: brightness(.96); }
+.cal-v:active { filter: brightness(.9); }
 .cal-ghost { left: 3px; right: 3px; z-index: 4; border: 2px dashed var(--sel); border-radius: 4px; background: rgba(233, 252, 83, .5); color: var(--accent); font-size: 11px; padding: 2px 4px; pointer-events: none; }
 .cal-now { left: 0; right: 0; z-index: 3; height: 0; border-top: 1px solid #2b3134; pointer-events: none; }
 @media (max-width: 899px) {
@@ -798,7 +799,9 @@ button.cal-head:hover b { color: var(--accent); }
 }
 
 /* ---------- sheets: from the bottom on phones, a panel on the right on wide screens ---------- */
-.adm-sheet-wrap { position: fixed; inset: 0; z-index: 50; background: rgba(34, 34, 46, .45); display: flex; align-items: flex-end; justify-content: center; }
+.adm-sheet-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+/* the dark behind it: a layer of its own, so it comes in while the sheet moves */
+.adm-sheet-wrap::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(34, 34, 46, .45); }
 .adm-sheet { width: 100%; max-width: 560px; max-height: 92dvh; display: flex; flex-direction: column; background: var(--raise); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 32px rgba(34, 34, 46, .18); overflow: hidden; }
 /* the strip: the 40×4 bar, in a row as wide as the sheet, so a thumb finds it (use-pull.ts) */
 .adm-grab { flex: none; height: 12px; display: flex; align-items: flex-end; justify-content: center; }
@@ -826,17 +829,41 @@ button.cal-head:hover b { color: var(--accent); }
   .adm-grab { display: none; }
 }
 @media (min-width: 900px) {
-  .adm-sheet-wrap { top: var(--head-h); left: auto; width: var(--panel-w); background: none; align-items: stretch; }
+  .adm-sheet-wrap { top: var(--head-h); left: auto; width: var(--panel-w); align-items: stretch; }
+  .adm-sheet-wrap::before { display: none; }
   .adm-sheet { max-width: none; max-height: none; height: 100%; border-radius: 0; box-shadow: none; border-left: 1px solid var(--line-2); }
   .adm-grab { display: none; }
   .adm-sheet-head { padding-top: 12px; }
+}
+
+/* how a sheet comes and goes (use-pull.ts; Dim, 29.12.2026): up from the bottom, as a phone's own sheets, and down
+   again a little quicker; where it stands in the middle it fades. The admin's panel at the side does not move. Only
+   what the screen can move by itself (transform, opacity), so it stays smooth while the page is busy. */
+:root { --sheet-ease: cubic-bezier(.32, .72, 0, 1); }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-down { from { transform: translateY(var(--from, 0)); } to { transform: translateY(100%); } }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes sheet-out { to { opacity: 0; } }
+@keyframes sheet-dim { from { opacity: 0; } }
+.adm-sheet-wrap.is-leaving, .vs-wrap.is-leaving { pointer-events: none; }
+/* what is inside it has come already: put back into the page, it would come once more */
+.is-leaving > * * { animation: none !important; }
+@media (max-width: 899px) {
+  .adm-sheet-wrap::before { animation: sheet-dim .28s var(--sheet-ease); }
+  .adm-sheet { animation: sheet-up .28s var(--sheet-ease); }
+  .adm-sheet-wrap.is-leaving::before { animation: sheet-out .2s var(--sheet-ease) both; }
+  .is-leaving > .adm-sheet { animation: sheet-down .2s var(--sheet-ease) both; }
+}
+@media (min-width: 700px) and (max-width: 899px) {
+  .adm-sheet { animation: sheet-in .2s var(--sheet-ease); }
+  .is-leaving > .adm-sheet { animation: sheet-out .15s ease-out both; }
 }
 
 /* a pane: a sheet on phones (shown when opened); from 900px a card that is
    always open in the page, so nothing slides in and nothing moves */
 .adm-pane-wrap:not(.is-open) { display: none; }
 @media (min-width: 900px) {
-  .adm-pane-wrap, .adm-pane-wrap:not(.is-open) { display: block; position: static; width: auto; min-width: 0; background: none; z-index: auto; }
+  .adm-pane-wrap, .adm-pane-wrap:not(.is-open) { display: block; position: static; width: auto; min-width: 0; z-index: auto; }
   .adm-pane { height: auto; border: 1px solid var(--line-2); border-radius: 12px; }
   .adm-pane > .adm-sheet-head { padding: 14px 16px 12px; }
   .adm-pane > .adm-sheet-head h2 { font-size: 16px; line-height: 1.1; white-space: normal; }
@@ -1072,7 +1099,7 @@ button.cal-head:hover b { color: var(--accent); }
 .adm-frame-toast > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* a phone with a sheet or a drawer open: the toast goes to the top, so it never covers the sheet's last rows or the drawer's button (25.11) */
 @media (max-width: 899px) {
-  :root:has(.adm-sheet-wrap:not(.adm-pane-wrap), .adm-pane-wrap.is-open, .dw-wrap) .adm-frame-toast { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; }
+  :root:has(.adm-sheet-wrap:not(.adm-pane-wrap, .is-leaving), .adm-pane-wrap.is-open, .dw-wrap) .adm-frame-toast { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; }
 }
 .ac-av { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fg); color: #fff; font: 600 13px/1 var(--display); }
 .ac-row.is-off .ac-av { background: #eef1f6; color: var(--mute); }

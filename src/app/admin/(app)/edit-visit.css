@@ -81,12 +81,14 @@
 .ev-price { flex: none; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 11px; background: #f1f3f7; color: #22222e; display: flex; align-items: center; gap: 8px; font: 700 16px/22px var(--body); white-space: nowrap; }
 .ev-price b { font: inherit; }
 .ev-price svg { flex: none; color: #5f6475; }
+.ev-price:not(.is-on):active { background: #dfe3eb; }
 .ev-price.is-on { gap: 4px; border: 2px solid #22222e; background: #fff; cursor: text; }
 .ev-price input { min-width: 2ch; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
 /* the box itself is the focus mark */
 .ev-price.is-on input:focus-visible { outline: none; box-shadow: none; }
 .ev-line.is-sp { min-height: 52px; font: 500 16px/22px var(--body); }
 .ev-x { flex: none; width: 44px; height: 44px; margin: 0 -13px 0 -8px; padding: 0; border: 0; background: transparent; color: #6b7080; display: grid; place-items: center; }
+.ev-x:active { border-radius: 50%; background: #e9ecf3; }
 .ev-add { width: 100%; min-height: 52px; padding: 0; border: 0; background: transparent; color: #22222e; font: 500 15px/20px var(--body); display: flex; align-items: center; gap: 10px; text-align: left; }
 .ev-err { flex: 1 0 100%; margin: 0; font: 600 14px/20px var(--body); color: #b42318; }
 
@@ -104,6 +106,7 @@
 .ev-month-head { display: flex; align-items: center; justify-content: space-between; }
 .ev-month-head button { width: 44px; height: 44px; margin: 0 -10px; padding: 0; border: 0; background: transparent; color: #22222e; display: grid; place-items: center; }
 .ev-month-head button:disabled { color: #a3a8b4; }
+.ev-month-head button:not(:disabled):active { border-radius: 50%; background: #e9ecf3; }
 .ev-month-head b { font: 600 16px/22px var(--body); }
 .ev-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; }
 .ev-days span { font-size: 12px; line-height: 28px; color: #5f6475; }
@@ -111,6 +114,7 @@
 .ev-days .is-free { font-weight: 600; color: #22222e; }
 .ev-days.is-asking button { color: #5f6475; }
 .ev-days button:disabled { color: #a9aeba; }
+.ev-days button:not(:disabled, [aria-pressed="true"]):active { border-radius: 10px; background: #e9ecf3; }
 .ev-days button[aria-pressed="true"] { color: var(--lime); font-weight: 700; }
 .ev-days button[aria-pressed="true"]::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 2px; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%; background: #22222e; }
 .ev-times-box { display: flex; flex-direction: column; align-items: flex-start; padding: 12px 0 0; }

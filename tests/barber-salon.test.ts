@@ -191,6 +191,8 @@ describe("«Весь салон»: a colleague's visit opens and changes like hi
     expect(o!.offers.find((x) => x.id === demo.services.clip)!.priceCents).toBe(4100);
     expect(o!.near).toContainEqual(expect.objectContaining({ from: at(TUE, "14:00"), name: "Next Client" }));
     expect(o!.near.some((x) => x.from === jev.start)).toBe(false);
+    // «1 визит»: with the visit's own barber
+    expect(o!.v.clientVisits).toBe(1);
   });
 
   it("only as much as his login sees: no number without «Показывать номера телефонов», no client without his data", async () => {
@@ -199,6 +201,8 @@ describe("«Весь салон»: a colleague's visit opens and changes like hi
     const bare = (await openVisit(query, demo.business, without(me(), "visit.client_data"), jev.id, NOW))!;
     expect(JSON.stringify(bare)).not.toMatch(/3725555/);
     expect(bare.v.counts).toBeNull();
+    expect(bare.v.clientVisits).toBeNull();
+    expect((await openVisit(query, demo.business, without(me(), "clients.history"), jev.id, NOW))!.v.clientVisits).toBeNull();
   });
 
   it("a column he does not see, a day before his limit, or a visit that is gone: nothing to open", async () => {

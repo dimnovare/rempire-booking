@@ -557,6 +557,11 @@ export async function hydrated(page: Page): Promise<void> {
   });
 }
 
+/** Nothing moves any more: a sheet comes up in a quarter of a second (admin.css, «how a sheet comes and goes»), and is measured where it stands. */
+export async function still(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity));
+}
+
 /** The toast or status line after an action. */
 export function toast(page: Page) {
   return page.locator(".adm-toast");

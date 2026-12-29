@@ -161,7 +161,7 @@ export function ClientDrawer(p: DrawerProps) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
-      if (document.querySelector(".cc-ask-wrap, .adm-sheet-wrap:not(.adm-pane-wrap), .dw-wrap")) return;
+      if (document.querySelector(".cc-ask-wrap, .adm-sheet-wrap:not(.adm-pane-wrap, .is-leaving), .dw-wrap")) return;
       close();
     };
     window.addEventListener("keydown", k);

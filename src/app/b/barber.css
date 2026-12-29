@@ -88,7 +88,11 @@
 
 /* sheets: a centred card on a wide screen too (no side panel in a phone app) */
 @media (min-width: 900px) {
-  .bx-sheet-wrap { top: 0; left: 0; width: auto; background: rgba(34, 34, 46, .45); align-items: center; }
+  .bx-sheet-wrap { top: 0; left: 0; width: auto; align-items: center; }
+  .bx-sheet-wrap::before { display: block; animation: sheet-dim .2s var(--sheet-ease); }
+  .bx-sheet-wrap.is-leaving::before { animation: sheet-out .15s ease-out both; }
+  .bx-sheet { animation: sheet-in .2s var(--sheet-ease); }
+  .is-leaving > .bx-sheet { animation: sheet-out .15s ease-out both; }
   .bx-sheet { max-width: 560px; height: auto; max-height: 88dvh; border: 1px solid var(--line-2); border-radius: 16px; }
   .bx .adm-toast { left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom, 0px)); margin: 0 auto; }
 }

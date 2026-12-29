@@ -31,7 +31,8 @@
  * On a phone it is pulled down by its head to close it (use-pull.ts).
  *
  * It reads and writes nothing itself: each side hands it the visit as it
- * has it, its own words and handlers, and a handler left out is a control
+ * has it (a status as it was pressed, use-status.ts), its own words and
+ * handlers, and a handler left out is a control
  * not drawn (a chip without one cannot be pressed). What the login may do
  * is the side's to decide; the server asks the same rights again.
  */
@@ -139,8 +140,8 @@ export type VisitSheetViewProps = {
   /** under «Запись отменена»: who cancelled it and when («Отменил: Слава (администратор) · 12.12 14:03»); the side's own words */
   goneNote?: string;
   chip: Chip;
-  /** a chip pressed: true once written */
-  onChip?: (c: Chip) => Promise<boolean>;
+  /** a chip pressed: the side shows it at once and writes it (use-status.ts) */
+  onChip?: (c: Chip) => void;
   lines: SheetLine[];
   extraCents: number;
   totalCents: number;
@@ -163,6 +164,8 @@ export type VisitSheetViewProps = {
   meta?: string;
   /** another window lies over it (its change, its cancel): it is only seen */
   under?: boolean;
+  /** the rest is on its way (a colleague's visit): the page stands with what is known, and what comes takes its place without a jump */
+  coming?: boolean;
   onClose: () => void;
   /** a toast: the side's own */
   say: (text: string, bad?: boolean) => void;
@@ -208,13 +211,6 @@ export function VisitSheetView(p: VisitSheetViewProps) {
   /** what lies over the page: the services to add, «…», the cancel question */
   const [over, setOver] = useState<"add" | "more" | "sure" | null>(null);
   const [busy, setBusy] = useState(false);
-  // the chip as it is now: written here at once, and taken anew when the visit comes again
-  const [cur, setCur] = useState(p.chip);
-  const [seen, setSeen] = useState(p.chip);
-  if (seen !== p.chip) {
-    setSeen(p.chip);
-    setCur(p.chip);
-  }
 
   // Escape and the phone's Back close the window on top; the page under them stays put
   const { onClose } = p;
@@ -222,21 +218,6 @@ export function VisitSheetView(p: VisitSheetViewProps) {
   const { box, pull } = usePull<HTMLDivElement>(onClose);
   usePageLock();
   useCloser(onClose, !under);
-
-  const chip = async (c: Chip) => {
-    if (!p.onChip || c === cur || busy) return;
-    setBusy(true);
-    try {
-      if (await p.onChip(c)) {
-        setCur(c);
-        p.say(w.chips[c]);
-      } else p.say(w.error, true);
-    } catch {
-      p.say(w.error, true);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const add = async (ids: string[], force: boolean): Promise<SheetAnswer> => {
     if (!p.onServices) return { ok: false, problem: w.error };
@@ -314,7 +295,7 @@ export function VisitSheetView(p: VisitSheetViewProps) {
             ) : (
               <div className="vs-chips" role="group" aria-label={w.status}>
                 {CHIPS.map((c) => (
-                  <button key={c} type="button" aria-pressed={cur === c} disabled={!p.onChip || busy} onClick={() => void chip(c)}>
+                  <button key={c} type="button" aria-pressed={p.chip === c} disabled={!p.onChip} onClick={() => c !== p.chip && p.onChip?.(c)}>
                     {w.chips[c]}
                   </button>
                 ))}
@@ -374,7 +355,7 @@ export function VisitSheetView(p: VisitSheetViewProps) {
             )}
             {(p.saveClientNote || p.clientNote || p.comment) && (
               <div className="vs-notes">
-                <Note w={w} kind="client" label={w.clientNote} hint={w.clientNoteHint} text={p.clientNote} save={p.saveClientNote} say={p.say} />
+                <Note w={w} kind="client" label={w.clientNote} hint={w.clientNoteHint} text={p.clientNote} save={p.saveClientNote} say={p.say} coming={p.coming} />
                 {p.comment && (
                   <div className="vs-note is-comment">
                     <span className="txt">
@@ -399,12 +380,12 @@ export function VisitSheetView(p: VisitSheetViewProps) {
                   <>
                     <span className="txt">
                       <b>{l.name}</b>
-                      <small>{mins(l.minutes)}</small>
+                      <small>{p.coming ? "\u00a0" : mins(l.minutes)}</small>
                     </span>
-                    <span className="sum">{eur(l.cents)}</span>
+                    {!p.coming && <span className="sum">{eur(l.cents)}</span>}
                   </>
                 );
-                return canLines ? (
+                return canLines && !p.coming ? (
                   <button key={l.id} type="button" className="vs-line" aria-label={`${w.lineOf(l.name)}, ${mins(l.minutes)}, ${eur(l.cents)}`} onClick={p.onLines}>
                     {body}
                     <Go />
@@ -424,7 +405,7 @@ export function VisitSheetView(p: VisitSheetViewProps) {
                 </div>
               )}
               {canChange && (
-                <button type="button" className="vs-add" onClick={() => setOver("add")}>
+                <button type="button" className="vs-add" disabled={p.coming} onClick={() => setOver("add")}>
                   <svg {...svg(20, 2)}>
                     <path d="M12 5v14M5 12h14" />
                   </svg>
@@ -432,12 +413,12 @@ export function VisitSheetView(p: VisitSheetViewProps) {
                 </button>
               )}
             </div>
-            <Note w={w} kind="visit" label={w.staffNote} text={p.staffNote} save={p.saveStaffNote} say={p.say} />
+            <Note w={w} kind="visit" label={w.staffNote} text={p.staffNote} save={p.saveStaffNote} say={p.say} coming={p.coming} />
             {p.meta && <p className="vs-meta">{p.meta}</p>}
           </div>
 
           <footer className="vs-foot">
-            <FootSum label={`${w.total} · ${mins(length)}`} sum={eur(p.totalCents)} />
+            <FootSum label={`${w.total} · ${mins(length)}`} sum={p.coming ? "\u00a0" : eur(p.totalCents)} />
             {p.onEdit && !p.gone && (
               <button type="button" className="vs-btn vs-edit" onClick={p.onEdit}>
                 {w.edit}
@@ -546,7 +527,7 @@ function ToCard({ card, className, label, onGo, children }: { card: VisitSheetVi
 }
 
 /** A note: shown, and with `save` changed in place. Nothing at all when there is none and it cannot be written. */
-function Note({ w, kind, label, hint, text, save, say }: { w: SheetWords; kind: "client" | "visit"; label: string; hint?: string; text: string; save?: (t: string) => Promise<boolean>; say: (t: string, bad?: boolean) => void }) {
+function Note({ w, kind, label, hint, text, save, say, coming = false }: { w: SheetWords; kind: "client" | "visit"; label: string; hint?: string; text: string; save?: (t: string) => Promise<boolean>; say: (t: string, bad?: boolean) => void; coming?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   const [busy, setBusy] = useState(false);
@@ -588,8 +569,8 @@ function Note({ w, kind, label, hint, text, save, say }: { w: SheetWords; kind: 
   if (!text)
     return (
       <div className={`vs-note is-${kind}`}>
-        <button type="button" className="vs-link is-empty" onClick={write}>
-          {label} <span>{w.addNote}</span>
+        <button type="button" className="vs-link is-empty" disabled={coming} onClick={write}>
+          {label} {!coming && <span>{w.addNote}</span>}
         </button>
       </div>
     );

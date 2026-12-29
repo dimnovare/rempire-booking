@@ -14,7 +14,7 @@
 import { can, historyFrom, maskPhone, seenClients, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { L10n } from "../catalog";
-import { BLACKLIST_COLS, blacklistOf, clientCounts, type Blacklisted, type BlacklistRow, type ClientCounts } from "../client-marks";
+import { BLACKLIST_COLS, blacklistOf, clientCounts, clientVisits, type Blacklisted, type BlacklistRow, type ClientCounts } from "../client-marks";
 import type { Querier } from "../db";
 import { workWindows, type HoursRow, type Interval } from "../slots";
 import { addDays, startOfDay } from "../tz";
@@ -38,6 +38,8 @@ export type BVisit = {
   blacklist: Blacklisted | null;
   /** how often he did not come, cancelled or moved, in the whole salon; null: never, or no right to his history */
   counts: ClientCounts | null;
+  /** his visits with this barber, the cancelled ones left out («8 визитов»); null: no right to his history */
+  clientVisits: number | null;
   /** what the client wrote when booking */
   comment: string;
   /** appointments.staff_note: this visit's own note */
@@ -149,15 +151,18 @@ export function barberDaysFor(who: Holder, staffId: string, days: BDay[], today:
     if (!sees || (from !== null && d.date < from)) return { ...d, windows: [], visits: [], blocks: [], special: [], count: 0, totalCents: 0 };
     return {
       ...d,
-      visits: d.visits.map((v) => ({ ...v, clientPhone: !clientData ? null : phones ? v.clientPhone : maskPhone(v.clientPhone), clientNote: note ? v.clientNote : "", blacklist: clientData ? v.blacklist : null, counts: history ? v.counts : null })),
+      visits: d.visits.map((v) => ({ ...v, clientPhone: !clientData ? null : phones ? v.clientPhone : maskPhone(v.clientPhone), clientNote: note ? v.clientNote : "", blacklist: clientData ? v.blacklist : null, counts: history ? v.counts : null, clientVisits: history ? v.clientVisits : null })),
       totalCents: stats ? d.totalCents : 0,
     };
   });
 }
 
-
-/** `days` local days from `from` (a month at most), for one barber. */
-export async function loadBarberDays(q: Querier, business: Business, staffId: string, from: string, days: number): Promise<BDay[]> {
+/**
+ * `days` local days from `from` (a month at most), for one barber.
+ * `history` false: without what his clients did before (`counts`,
+ * `clientVisits`), for who only looks for free time.
+ */
+export async function loadBarberDays(q: Querier, business: Business, staffId: string, from: string, days: number, history = true): Promise<BDay[]> {
   const tz = business.timezone;
   const n = Math.max(1, Math.min(days, 31));
   const dates = Array.from({ length: n }, (_, i) => addDays(from, i));
@@ -230,7 +235,8 @@ export async function loadBarberDays(q: Querier, business: Business, staffId: st
     ),
   ]);
 
-  const counts = await clientCounts(q, business.id, visitRows.map((v) => v.client_id));
+  const clients = history ? visitRows.map((v) => v.client_id) : [];
+  const [counts, came] = await Promise.all([clientCounts(q, business.id, clients), clientVisits(q, business.id, clients, staffId)]);
 
   const linesBy = new Map<string, BVisit["services"]>();
   for (const l of lines) {
@@ -252,6 +258,7 @@ export async function loadBarberDays(q: Querier, business: Business, staffId: st
     clientNote: v.client_note,
     blacklist: blacklistOf(v),
     counts: counts.get(v.client_id) ?? null,
+    clientVisits: came.get(v.client_id) ?? null,
     comment: v.client_comment,
     staffNote: v.staff_note,
     reminder: v.reminder_min != null,
