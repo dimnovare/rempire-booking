@@ -311,6 +311,12 @@ test.describe("the barber's phone", () => {
     await expect(inCol(page, 1, who)).toHaveAccessibleName(/^13:00–/);
     await expect(inCol(page, 0, who)).toHaveCount(0);
     await shot(page, info, "salon-gone");
+    // a visit opened meanwhile is not covered by it; closed again, it is still there
+    await inCol(page, 1, who).click();
+    await expect(sheet(page)).toBeVisible();
+    await expect(toast(page)).toBeHidden();
+    await sheet(page).getByRole("button", { name: B.close, exact: true }).last().click();
+    await expect(toast(page)).toBeVisible();
     await toast(page).getByRole("button", { name: E.undo }).click();
     await expect(inCol(page, 0, who)).toHaveAccessibleName(/^12:30–/);
     await expect(inCol(page, 1, who)).toHaveCount(0);

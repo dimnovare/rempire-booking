@@ -168,6 +168,9 @@
 .adm-toast.has-act > svg { flex: none; color: #e9fc53; }
 .adm-toast.has-act > span { flex: 1; min-width: 0; padding: 7px 0; overflow-wrap: anywhere; }
 .adm-toast.has-act .adm-toast-act { min-height: 48px; padding: 0 14px; border-radius: 10px; }
+/* another visit opened before it is gone: on a phone it would lie over that window; closed in time, it is back */
+.bx:has([role="dialog"]) .adm-toast.has-act { visibility: hidden; }
+@media (max-width: 899px) { .cal:has([role="dialog"]) .adm-toast.has-act { visibility: hidden; } }
 @media (min-width: 900px) {
   .adm-toast.has-act { left: calc(var(--side-w, 0px) + (100vw - var(--side-w, 0px)) / 2); width: max-content; max-width: min(640px, calc(100vw - var(--side-w, 0px) - 48px)); transform: translateX(-50%); }
   /* the barber app is one column in the middle of the screen, and has no sidebar */
