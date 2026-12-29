@@ -83,13 +83,14 @@ export function salonOffered(who: Holder, staffId: string): boolean {
 export type SalonBarber = { id: string; name: string };
 
 /**
- * The barbers a visit can be moved to from the barber app: the salon's, in
- * its order, whose columns the login sees. Empty when there is nobody but
+ * The barbers a visit can be moved to from the barber app: those who work
+ * in the salon, in its order, whose columns the login sees (one who is only
+ * off the online booking too). Empty when there is nobody but
  * himself, or the login may not move a visit.
  */
 export async function salonBarbers(q: Querier, businessId: string, who: Holder): Promise<SalonBarber[]> {
   if (!can(who, "journal.move") && !can(who, "visit.edit.staff_time")) return [];
-  const rows = await q<{ id: string; name: string }>("select id, display_name as name from staff where business_id = $1 and active and bookable order by sort, display_name", [businessId]);
+  const rows = await q<{ id: string; name: string }>("select id, display_name as name from staff where business_id = $1 and active order by sort, display_name", [businessId]);
   const seen = rows.filter((s) => can(who, "journal.staff", { staffId: s.id }));
   return seen.length > 1 ? seen : [];
 }

@@ -312,7 +312,28 @@ describe("a visit goes to another barber from the barber app (as in Altegio)", (
     expect(await names(valentin([demo.staff.valentin, demo.staff.slava]))).toEqual(["slava", "valentin"]);
     expect(await names(valentin([demo.staff.valentin]))).toEqual([]);
     expect(await names(without(valentin("all"), "journal.move", "visit.edit.staff_time"))).toEqual([]);
+    // off the online booking he still works; switched off he does not
+    await query("update staff set bookable = false where id = $1", [demo.staff.renat]);
     await query("update staff set active = false where id = $1", [demo.staff.milena]);
-    expect(await names(valentin("all"))).not.toContain("milena");
+    expect(await names(valentin("all"))).toEqual(["jevgeni", "slava", "renat", "valentin"]);
+    const v = await book("valentin", "12:00");
+    const me = valentin("all");
+    expect(await ask(me, v.id, { staffId: demo.staff.milena, force: true })).toEqual({ ok: false, code: "invalid", field: "staff" });
+    expect(await barberFreeStarts(query, demo.business, demo.staff.valentin, TUE, { visitId: v.id, staffId: demo.staff.milena }, at(TUE, "08:00"), me)).toEqual({ ok: false, code: "not_found" });
+    expect(await ask(me, v.id, { staffId: demo.staff.renat, force: true })).toMatchObject({ ok: true });
+  });
+
+  it("time off a colleague has only asked for is not shown, and no start is offered over it", async () => {
+    const v = await book("valentin", "12:00");
+    const me = valentin("all");
+    for (const [status, from, to] of [["requested", "13:00", "14:00"], ["approved", "16:00", "17:00"]] as const)
+      await query("insert into time_off (staff_id, starts_at, ends_at, kind, status, note) values ($1, $2, $3, 'block', $4, 'private')", [demo.staff.jevgeni, new Date(at(TUE, from)), new Date(at(TUE, to)), status]);
+    const his = await barberFreeStarts(query, demo.business, demo.staff.valentin, TUE, { visitId: v.id, staffId: demo.staff.jevgeni }, at(TUE, "08:00"), me);
+    if (!his.ok) throw new Error(his.code);
+    expect(his.busy).toEqual([{ from: at(TUE, "16:00"), to: at(TUE, "17:00"), name: null }]);
+    const starts = his.starts.map((s) => s.start);
+    expect(starts).not.toContain(at(TUE, "13:00"));
+    expect(starts).not.toContain(at(TUE, "16:00"));
+    expect(starts).toContain(at(TUE, "14:00"));
   });
 });

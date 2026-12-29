@@ -58,7 +58,7 @@ export type StartsFor = { serviceIds: string[]; durationMin?: number } | { visit
 
 type Need = { durationMin: number; bufferMin: number; baseCents: number; skip: string | null; lines: { id: string; minutes: number; cents: number }[] | null };
 
-/** The columns a move goes between; null: this barber's login may not move that visit there. */
+/** The columns a move goes between; null: this barber's login may not move that visit there, or nobody works there any more. */
 async function placeOf(q: Querier, business: Business, staffId: string, what: StartsFor, now: number, who?: Holder): Promise<{ from: string; to: string } | null> {
   if (!("visitId" in what)) return { from: staffId, to: staffId };
   const [v] = await q<{ staff_id: string; starts_at: Date }>("select staff_id, starts_at from appointments where id = $1 and business_id = $2", [what.visitId, business.id]);
@@ -69,6 +69,7 @@ async function placeOf(q: Querier, business: Business, staffId: string, what: St
   if (![v.staff_id, to].every((id) => can(who, "journal.staff", { staffId: id }))) return null;
   const early = historyFrom(who, localParts(now, business.timezone).date);
   if (early !== null && localParts(new Date(v.starts_at).getTime(), business.timezone).date < early) return null;
+  if (to !== v.staff_id && !(await q("select 1 from staff where id = $1 and business_id = $2 and active", [to, business.id])).length) return null;
   return { from: v.staff_id, to };
 }
 
@@ -154,7 +155,8 @@ export async function barberFreeStarts(
   const [day] = who ? barberDaysFor(who, place.to, days, localParts(now, business.timezone).date) : days;
   const busy: BusyPart[] = [
     ...day.visits.filter((v) => v.id !== need.skip).map((v) => ({ from: v.start, to: v.blockedUntil, name: v.clientName })),
-    ...day.blocks.filter((b) => b.status !== "declined").map((b) => ({ from: b.from, to: b.to, name: null })),
+    // time off a colleague has only asked for is his to know (salonDayFor); no start is offered over it, as online
+    ...day.blocks.filter((b) => (place.to === staffId ? b.status !== "declined" : b.status === "approved")).map((b) => ({ from: b.from, to: b.to, name: null })),
   ].sort((x, y) => x.from - y.from);
   return { ok: true, durationMin: need.durationMin, bufferMin: need.bufferMin, starts: startsOf(day, need, now, business.settings.slot_step_min), busy, ...(need.lines ? { lines: need.lines } : {}) };
 }

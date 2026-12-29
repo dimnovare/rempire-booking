@@ -6,9 +6,10 @@ import { A, asBarber, asOwner, B, demoId, expect, expectNoSideScroll, hydrated, 
 
 /**
  * A visit held by a finger lifts and is carried to another time (use-lift.ts; the barbers' video of Altegio's
- * phone app, Dim 29.12.2026), his own or, in «Весь салон», anybody's, to any barber there. On Android the finger is a real touch through the DevTools protocol, so the page's
- * own scrolling, its pull-to-refresh and the phone's long press are in play; WebKit has no such door, so there
- * the pointer events are sent, and a touchmove to see that the page would stay.
+ * phone app, Dim 29.12.2026), his own or, in «Весь салон», anybody's, to any barber there. On Android the finger is
+ * a real touch through the DevTools protocol, so the page's own scrolling, its pull-to-refresh and the phone's long
+ * press are in play; WebKit has no such door, so there the pointer events are sent, and a touchmove to see that the
+ * page would stay.
  *
  * Every test books its own visits far ahead, on days no other test goes to, and cancels them again.
  */

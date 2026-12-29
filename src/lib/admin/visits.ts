@@ -458,6 +458,8 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
         if (scope.byStaffId) {
           const from = historyFrom(who, at.today);
           if (from !== null && at.date < from) throw new Problem("not_found");
+          // only to somebody who works there (salonBarbers)
+          if (staffId !== cur.staff_id && !(await tx("select 1 from staff where id = $1 and active", [staffId])).length) throw new Problem("invalid", "staff");
           // a visit that is his neither before nor after: only its time and its barber
           const his = [cur.staff_id, staffId].includes(scope.byStaffId);
           if (!his && (newIds || patch.durationMin !== undefined || patch.staffNote != null || patch.comment != null)) throw new Problem("forbidden");
