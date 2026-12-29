@@ -9,8 +9,9 @@
  *   edit    the time as it will be, with «Перенести»; a strip of the day
  *           with who is before and after; «Длительность» − and + by 15
  *           minutes (+ stops at the next client), a tap on it for the exact
- *           time on a wheel; the services with their prices, the sum, and
- *           one «Сохранить»;
+ *           time on a wheel; the services with their prices (a tap on one
+ *           types another for this visit, where the login may; Dim,
+ *           29.12.2026: as in Altegio), the sum, and one «Сохранить»;
  *   add     the barber's services, ticked on and off;
  *   when    whose visit it is to be, where the side hands in `barbers` (the
  *           barber app; Dim, 29.12.2026: as in Altegio); a month whose days
@@ -40,7 +41,7 @@ import "./visit-sheet.css";
 import "./edit-visit.css";
 
 /** What is changed: only what differs from the visit is there. */
-export type EditPatch = { staffId?: string; start?: number; serviceIds?: string[]; durationMin?: number };
+export type EditPatch = { staffId?: string; start?: number; serviceIds?: string[]; durationMin?: number; prices?: Record<string, number> };
 /**
  * What a day looks like for the visit as it is being changed. `other`: with another barber, how long the visit is with
  * him, and his own time and price for each service.
@@ -48,7 +49,7 @@ export type EditPatch = { staffId?: string; start?: number; serviceIds?: string[
 export type DayLook = { starts: FreeStart[]; busy: Busy[]; tidy: number; other?: { minutes: number; lines: { id: string; minutes: number; cents: number }[] } };
 /** «not_offered»: that barber does not do one of its services. */
 export type Looked = DayLook | "not_offered" | null;
-export type What = { staffId?: string; serviceIds?: string[]; durationMin?: number };
+export type What = { staffId?: string; serviceIds?: string[]; durationMin?: number; prices?: Record<string, number> };
 
 export type EditVisitProps = {
   lang: Locale;
@@ -66,11 +67,13 @@ export type EditVisitProps = {
   offers: SheetLine[] | null;
   canLength: boolean;
   canMove: boolean;
+  /** what a service costs in this visit, typed over the price */
+  canPrice?: boolean;
   /** whose visit it is, and who it can go to; left out, it stays with its barber */
   staffId?: string;
   barbers?: { id: string; name: string }[];
-  /** a colleague's visit: where it stands and what it is, without money */
-  plain?: boolean;
+  /** a colleague's visit: his name stands with its time */
+  named?: boolean;
   /** «Перенести» in the visit opens the day and time at once */
   first?: "edit" | "when";
   look: (date: string, what: What) => Promise<Looked>;
@@ -111,7 +114,8 @@ export function EditVisit(p: EditVisitProps) {
   const wasIds = p.lines.map((l) => l.id);
   const [scr, setScr] = useState<"edit" | "add" | "when">(p.first === "when" && p.canMove ? "when" : "edit");
   const mine = p.staffId ?? "";
-  const [d, setD] = useState({ start: p.start, len: wasLen, ids: wasIds, sid: mine });
+  // `typed`: the prices set by hand here, by service; with another barber they are his own again
+  const [d, setD] = useState({ start: p.start, len: wasLen, ids: wasIds, sid: mine, typed: {} as Record<string, number> });
   const [wheel, setWheel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [warn, setWarn] = useState<string | null>(null);
@@ -126,19 +130,24 @@ export function EditVisit(p: EditVisitProps) {
   // another barber: his own time and price for each service, as the first day looked up with him said
   const other = d.sid !== mine;
   const forHim = `|${d.sid}|${d.ids.join()}|`;
+  const typedKey = d.ids.flatMap((id) => (id in d.typed ? [`${id}=${d.typed[id]}`] : [])).join();
   const his = other ? Object.entries(looks).flatMap(([k, l]) => (k.includes(forHim) && typeof l === "object" && l.other ? [l.other] : []))[0] : undefined;
   const lineOf = (id: string): SheetLine => {
     const l = p.lines.find((x) => x.id === id) ?? p.offers?.find((o) => o.id === id) ?? { id, name: "", minutes: 0, cents: 0 };
     const h = his?.lines.find((x) => x.id === id);
     return h ? { ...l, minutes: h.minutes, cents: h.cents } : l;
   };
-  const lines = d.ids.map(lineOf);
+  const lines = d.ids.map((id) => ({ ...lineOf(id), cents: d.typed[id] ?? lineOf(id).cents }));
   const usual = sum(lines);
+  const prices = Object.fromEntries(d.ids.flatMap((id) => (id in d.typed && d.typed[id] !== lineOf(id).cents ? [[id, d.typed[id]]] : [])));
+  const repriced = Object.keys(prices).length > 0;
+  /** the price list's price for him, to say beside another one */
+  const listed = (id: string) => (other ? his?.lines.find((x) => x.id === id)?.cents : p.offers?.find((o) => o.id === id)?.cents);
   const sameIds = d.ids.join() === wasIds.join();
   // a length nobody set in this window follows the barber
   const set = d.len !== wasLen && p.canLength;
   const len = his && !set ? his.minutes : d.len;
-  const what: What = { ...(other ? { staffId: d.sid } : {}), ...(sameIds ? {} : { serviceIds: d.ids }), ...(p.canLength && (set || !other) ? { durationMin: d.len } : {}) };
+  const what: What = { ...(other ? { staffId: d.sid } : {}), ...(sameIds ? {} : { serviceIds: d.ids }), ...(p.canLength && (set || !other) ? { durationMin: d.len } : {}), ...(repriced ? { prices } : {}) };
   // his list of services is not here: with another barber they stay as they are
   const offers = other ? null : p.offers;
 
@@ -146,14 +155,17 @@ export function EditVisit(p: EditVisitProps) {
   const date = dayOf(tz, d.start);
   const [shown, setShown] = useState(date < p.today ? p.today : date);
   const wanted = scr === "when" ? shown : date;
-  const keyOf = (day: string) => `${day}${forHim}${d.len}`;
+  const forPrice = `${forHim}${typedKey}|`;
+  const keyOf = (day: string) => `${day}${forPrice}${d.len}`;
   const wantedKey = keyOf(wanted);
   // the free times are for one length; who else is there, and the extra of a place, are the same for any: asked once
   const anyLook = (day: string): DayLook | null => {
     const l = looks[keyOf(day)];
     if (typeof l === "object") return l;
-    return (Object.entries(looks).find(([k, x]) => k.startsWith(`${day}${forHim}`) && typeof x === "object")?.[1] as DayLook | undefined) ?? null;
+    return (Object.entries(looks).find(([k, x]) => k.startsWith(`${day}${forPrice}`) && typeof x === "object")?.[1] as DayLook | undefined) ?? null;
   };
+  // while a new price is looked up, the extra stays the one shown a moment ago
+  const lastLook = (day: string) => anyLook(day) ?? (Object.entries(looks).findLast(([k, x]) => k.startsWith(`${day}${forHim}`) && typeof x === "object")?.[1] as DayLook | undefined);
   const ask = scr === "when" ? !looks[wantedKey] : !anyLook(date) && !looks[wantedKey];
   const { look, freeDays } = p;
   const whatKey = JSON.stringify(what);
@@ -184,9 +196,9 @@ export function EditVisit(p: EditVisitProps) {
 
   const shifted = d.start !== p.start;
   const moved = shifted || other;
-  const same = !moved && d.len === wasLen && sameIds;
+  const same = !moved && d.len === wasLen && sameIds && !repriced;
   // the special time's extra of the new place; for the same place and services it stays as it was booked
-  const extra = !moved && sameIds ? p.extraCents : (anyLook(date)?.starts.find((s) => s.start === d.start)?.extraCents ?? (moved ? 0 : p.extraCents));
+  const extra = !moved && sameIds ? p.extraCents : (lastLook(date)?.starts.find((s) => s.start === d.start)?.extraCents ?? (moved ? 0 : p.extraCents));
 
   const setIds = (ids: string[]) => put({ ids, len: lengthAfter(d.len, usual, sum(ids.map(lineOf))) });
   const nameOf = (id: string) => p.barbers?.find((b) => b.id === id)?.name;
@@ -199,7 +211,10 @@ export function EditVisit(p: EditVisitProps) {
       ...(shifted ? { start: d.start } : {}),
       ...(sameIds ? {} : { serviceIds: d.ids }),
       ...(p.canLength && (d.len !== wasLen || !sameIds) ? { durationMin: d.len } : {}),
+      ...(repriced ? { prices } : {}),
     };
+    // back with its barber the visit has its old prices by itself (src/lib/admin/visits.ts, linesBefore)
+    const wasPrices = other ? {} : Object.fromEntries(p.lines.flatMap((l) => (l.id in prices ? [[l.id, l.cents]] : [])));
     try {
       const r = await p.save(patch, force);
       if (r.ok)
@@ -210,6 +225,7 @@ export function EditVisit(p: EditVisitProps) {
             ...(shifted ? { start: p.start } : {}),
             ...(sameIds ? {} : { serviceIds: wasIds }),
             ...(p.canLength && (d.len !== wasLen || !sameIds || other) ? { durationMin: wasLen } : {}),
+            ...(Object.keys(wasPrices).length ? { prices: wasPrices } : {}),
           },
           other ? nameOf(d.sid) : undefined,
         );
@@ -284,7 +300,7 @@ export function EditVisit(p: EditVisitProps) {
         start={d.start}
         barbers={p.barbers ?? []}
         barber={d.sid}
-        onBarber={(sid) => put({ sid })}
+        onBarber={(sid) => put({ sid, typed: {} })}
         shown={shown}
         onShow={(day) => {
           setShown(day);
@@ -316,7 +332,7 @@ export function EditVisit(p: EditVisitProps) {
                 <b>{o.name}</b>
                 <small>{lengthText(w, lineOf(o.id).minutes)}</small>
               </span>
-              <span className="sum">{eur(lineOf(o.id).cents)}</span>
+              <span className="sum">{eur(d.typed[o.id] ?? lineOf(o.id).cents)}</span>
               <span className="mark" aria-hidden="true">
                 <svg {...svg(16, 2.6)}>
                   <path d={on ? "M5 12.5l4.5 4.5L19 7.5" : "M5 12h14M12 5v14"} />
@@ -342,7 +358,7 @@ export function EditVisit(p: EditVisitProps) {
     <span className="ev-range">
       <b>{range}</b>
       <span>{cap(dayText(intl, date))}</span>
-      {(other || p.plain) && nameOf(d.sid) && <span className="ev-whose">{nameOf(d.sid)}</span>}
+      {(other || p.named) && nameOf(d.sid) && <span className="ev-whose">{nameOf(d.sid)}</span>}
     </span>
   );
   return frame(
@@ -372,9 +388,17 @@ export function EditVisit(p: EditVisitProps) {
           <div key={l.id} className="ev-line">
             <span className="txt">
               <b>{l.name}</b>
-              {!p.plain && <small>{lengthText(w, l.minutes)}</small>}
+              <small>
+                {lengthText(w, l.minutes)}
+                {p.canPrice && listed(l.id) !== undefined && listed(l.id) !== l.cents && ` · ${w.listed(eur(listed(l.id)!))}`}
+              </small>
             </span>
-            {!p.plain && <b className="sum">{eur(l.cents)}</b>}
+            {p.canPrice ? (
+              // the key: another barber, or «Сохранить» refused, never leaves an old number in the box
+              <Price key={`${l.id}${d.sid}`} w={w} name={l.name} cents={l.cents} onChange={(cents) => put({ typed: cents === null ? Object.fromEntries(Object.entries(d.typed).filter(([id]) => id !== l.id)) : { ...d.typed, [l.id]: cents } })} />
+            ) : (
+              <b className="sum">{eur(l.cents)}</b>
+            )}
             {offers && d.ids.length > 1 ? (
               <button type="button" className="ev-x" aria-label={w.drop(l.name)} onClick={() => setIds(d.ids.filter((x) => x !== l.id))}>
                 <svg {...svg(18)}>
@@ -386,7 +410,7 @@ export function EditVisit(p: EditVisitProps) {
             )}
           </div>
         ))}
-        {extra > 0 && !p.plain && (
+        {extra > 0 && (
           <div className="ev-line is-sp">
             <span className="txt">{w.special}</span>
             <b className="sum">+{eur(extra)}</b>
@@ -420,17 +444,64 @@ export function EditVisit(p: EditVisitProps) {
             {problem}
           </p>
         )}
-        {!p.plain && (
-          <span className="ev-sum">
-            <small>{w.total}</small>
-            <b>{eur(money)}</b>
-          </span>
-        )}
+        <span className="ev-sum">
+          <small>{w.total}</small>
+          <b>{eur(money)}</b>
+        </span>
         <button type="button" className="ev-go" disabled={busy || same || over} onClick={() => void save(false)}>
           {w.save}
         </button>
       </>
     ),
+  );
+}
+
+/* ---------- a service's price in this visit: a tap on it types another ---------- */
+
+/** «35», «35,5» or «35.50» in cents, up to 1000 €; null: not a price yet. */
+export function centsOf(text: string): number | null {
+  const m = /^(\d{1,4})(?:[.,](\d{0,2}))?$/.exec(text.trim());
+  const cents = m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : NaN;
+  return cents <= 100_000 ? cents : null;
+}
+
+/** `onChange(null)`: the box was emptied, the price is as it was. */
+function Price({ w, name, cents, onChange }: { w: EditWords; name: string; cents: number; onChange: (cents: number | null) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  if (text === null)
+    return (
+      <button type="button" className="ev-price" aria-label={w.price(name, eur(cents))} onClick={() => setText(cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100))}>
+        <b>{eur(cents)}</b>
+      </button>
+    );
+  return (
+    <label className="ev-price is-on">
+      <input
+        type="text"
+        inputMode="decimal"
+        autoFocus
+        aria-label={w.priceOf(name)}
+        value={text}
+        maxLength={7}
+        style={{ width: `${Math.max(2, text.length)}ch` }}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => {
+          const t = e.target.value.replace(/[^\d.,]/g, "");
+          setText(t);
+          const c = centsOf(t);
+          if (c !== null || !t) onChange(c);
+        }}
+        onBlur={() => setText(null)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== "Escape") return;
+          // Escape leaves the box, not the window
+          e.stopPropagation();
+          e.nativeEvent.stopImmediatePropagation();
+          e.currentTarget.blur();
+        }}
+      />
+      <span aria-hidden="true">€</span>
+    </label>
   );
 }
 

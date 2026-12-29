@@ -148,7 +148,7 @@ const ROWS = [
   ["visit.edit.arrived", "visit.edit", EDIT, 1, "Изменять записи со статусом визита «Клиент пришел»", 'Change appointments with the "Arrived" status', "Muuta broneeringuid staatusega «Klient saabus»"],
   ["visit.edit.arrived.paid", "visit.edit.arrived", EDIT, 0, "Доступ на редактирование оплаченной записи в статусе «Клиент пришел»", 'Access to edit paid bookings in the "Arrived" status', "Makstud broneeringu muutmine staatuses «Klient saabus»"],
   ["visit.edit.confirmed_paid", "visit.edit", EDIT, 0, "Доступ на редактирование оплаченной записи в статусе «Клиент подтвердил»", 'Access to edit paid appointments in the "Confirmed" status', "Makstud broneeringu muutmine staatuses «Klient kinnitas»"],
-  ["visit.edit.price", "visit.edit", EDIT, 0, "Изменять стоимость услуг", "Change the cost of services", "Muuta teenuste hinda"],
+  ["visit.edit.price", "visit.edit", EDIT, 1, "Изменять стоимость услуг", "Change the cost of services", "Muuta teenuste hinda"],
   ["visit.edit.discount", "visit.edit", EDIT, 0, "Изменять скидку на услуги", "Change the discount for services", "Muuta teenuste allahindlust"],
   ["visit.edit.fields", "visit.edit", EDIT, 0, "Изменять дополнительные поля записи", "Change appointment custom fields", "Muuta broneeringu lisavälju"],
   ["visit.edit.staff_time", "visit.edit", EDIT, 1, "Изменять сотрудника и время записи", "Change team member and appointment time", "Muuta töötajat ja broneeringu aega"],

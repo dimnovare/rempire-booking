@@ -79,7 +79,7 @@ export async function createVisit(v: NewVisit): Promise<AdminOutcome> {
   return r;
 }
 
-export type Patch = { staffId?: string; start?: number; serviceIds?: string[]; durationMin?: number; staffNote?: string; force?: boolean };
+export type Patch = { staffId?: string; start?: number; serviceIds?: string[]; durationMin?: number; prices?: Record<string, number>; staffNote?: string; force?: boolean };
 
 export async function updateVisit(id: string, p: Patch): Promise<AdminOutcome> {
   const { user, business } = await requireAdmin();
@@ -91,6 +91,7 @@ export async function updateVisit(id: string, p: Patch): Promise<AdminOutcome> {
       start: p?.start === undefined ? undefined : num(p.start),
       serviceIds: p?.serviceIds === undefined ? undefined : ids(p.serviceIds),
       durationMin: p?.durationMin === undefined ? undefined : num(p.durationMin),
+      prices: p?.prices,
       staffNote: p?.staffNote === undefined ? undefined : String(p.staffNote),
       force: p?.force === true,
     },
@@ -101,7 +102,7 @@ export async function updateVisit(id: string, p: Patch): Promise<AdminOutcome> {
   return r;
 }
 
-export type VisitFree = { serviceIds?: string[]; durationMin?: number };
+export type VisitFree = { serviceIds?: string[]; durationMin?: number; prices?: Record<string, number> };
 
 /** The barber of a visit this login sees and may move; null: neither. */
 async function visitToMove(id: string) {
@@ -114,6 +115,7 @@ const freeFor = (id: string, w: VisitFree) => ({
   visitId: id,
   ...(w?.serviceIds === undefined ? {} : { serviceIds: ids(w.serviceIds) }),
   ...(w?.durationMin === undefined ? {} : { durationMin: num(w.durationMin) }),
+  ...(w?.prices === undefined ? {} : { prices: w.prices }),
 });
 
 /** «Изменить запись»: the free times of the visit's barber that day, for the visit as it is being changed (src/lib/barber/book.ts). */

@@ -174,3 +174,44 @@ describe("migration 066: a barber changes how long his visit is, and its service
     );
   });
 });
+
+describe("migration 067: a barber changes what a service costs in one visit (29.12)", () => {
+  it("every «Специалист» login that may change a visit gets the right with one audit row; other logins and those that have it stay", async () => {
+    let id = "";
+    let second = "";
+    const users: Record<string, string> = {};
+    const add = async (pg: Pg, email: string, role: string, preset: string | null, rights: string[] | null) =>
+      (await pg.query<{ id: string }>("insert into users (business_id, email, role, rights_preset, rights) values ($1, $2, $3, $4, $5::text[]) returning id", [id, email, role, preset, rights])).rows[0].id;
+    await before(
+      "067",
+      async (pg) => {
+        id = await biz(pg, "rempire", {});
+        second = await biz(pg, "studio", {});
+        users.barber = await add(pg, "val@example.test", "staff", "SP", ["group:journal", "visit.edit", "visit.edit.services"]);
+        users.has = await add(pg, "jev@example.test", "staff", "SP", ["visit.edit", "visit.edit.price"]);
+        // Renat took the changes from this one by hand: they stay off
+        users.reader = await add(pg, "read@example.test", "staff", "SP", ["group:journal", "journal.staff"]);
+        users.desk = await add(pg, "desk@example.test", "admin", "AD", ["visit.edit"]);
+        users.unset = await add(pg, "new@example.test", "staff", null, null);
+        await pg.query("insert into memberships (user_id, business_id, role, rights_preset, rights) values ($1, $2, 'staff', 'SP', array['visit.edit'])", [users.barber, second]);
+      },
+      async (pg, applied) => {
+        expect(applied).toEqual(["067_barbers_visit_price.sql"]);
+        const rights = async (u: string, b = id) => (await pg.query<{ rights: string[] | null }>("select rights from memberships where user_id = $1 and business_id = $2", [u, b])).rows[0].rights;
+        expect(await rights(users.barber)).toEqual(["group:journal", "visit.edit", "visit.edit.price", "visit.edit.services"]);
+        expect(await rights(users.barber, second)).toEqual(["visit.edit", "visit.edit.price"]);
+        expect(await rights(users.has)).toEqual(["visit.edit", "visit.edit.price"]);
+        expect(await rights(users.reader)).toEqual(["group:journal", "journal.staff"]);
+        expect(await rights(users.desk)).toEqual(["visit.edit"]);
+        expect(await rights(users.unset)).toBeNull();
+        // the login's own row follows its membership of its own business
+        expect((await pg.query<{ rights: string[] }>("select rights from users where id = $1", [users.barber])).rows[0].rights).toContain("visit.edit.price");
+
+        const audit = (await pg.query<{ entity_id: string; business_id: string; actor: string; after: { on: string[]; off: string[] } }>("select entity_id, business_id, actor, after from audit where entity = 'user' and action = 'rights'")).rows;
+        expect(audit).toHaveLength(2);
+        for (const a of audit) expect(a).toMatchObject({ entity_id: users.barber, actor: "migration", after: { on: ["visit.edit.price"], off: [] } });
+        expect(audit.map((a) => a.business_id).sort()).toEqual([id, second].sort());
+      },
+    );
+  });
+});

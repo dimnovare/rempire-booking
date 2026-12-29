@@ -39,7 +39,7 @@ export const ru = {
   /**
    * «Мой день | Весь салон» on top of a barber's day (round 20, item 7;
    * salon-view.tsx): the salon's columns, his first; a colleague's visit
-   * opens to look at it and to move it (`readOnly`: a login that may not).
+   * opens in the same sheet as his own (`at`: while it is on its way).
    */
   salon: {
     view: "Мой день или весь салон",
@@ -48,11 +48,7 @@ export const ru = {
     me: "я",
     loading: "Загружаем салон…",
     at: (name: string) => `Запись у ${name}`,
-    readOnly: "только просмотр",
-    client: "Клиент",
-    phone: "Телефон",
-    hidden: "скрыт",
-    status: "Статус",
+    gone: "Эта запись изменилась. Обновите журнал.",
   },
 
   /** An owner or the front desk looking at a barber's own app, opened from «Барберы». */
@@ -311,7 +307,7 @@ export const ru = {
     again: "Записать снова",
     close: "Закрыть",
     addTitle: "Добавить услугу",
-    addLead: () => "Ваши услуги · ваши цены и время",
+    addLead: (name: string) => (name ? `Услуги, цены и время: ${name}` : "Ваши услуги · ваши цены и время"),
     find: "Найти услугу",
     inVisit: "в записи",
     addGo: "Добавить",
@@ -329,6 +325,7 @@ export const ru = {
   client: {
     card: "Карточка клиента",
     withYou: (n: number) => `${n} ${plural(n, "визит", "визита", "визитов")} у вас`,
+    withBarber: (n: number, name: string) => `${n} ${plural(n, "визит", "визита", "визитов")} · ${name}`,
     noShows: (n: number) => `неявки: ${n}`,
     ahead: "Впереди",
     past: "Были",

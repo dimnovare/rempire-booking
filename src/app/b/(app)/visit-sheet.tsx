@@ -4,7 +4,10 @@
  * A visit's sheet in the barber's day (B2, B3, B6) and in «Мой день» of an
  * owner who cuts: the one visit sheet of the app (the admin's
  * visit-sheet.tsx; Dim, decision round 11), with the barber app's words
- * and his own actions (visit-actions.ts), which touch his column only.
+ * and his own actions (visit-actions.ts). A colleague's visit from «Весь
+ * салон» opens in it too, whole, as in Altegio (Dim, 29.12.2026): with
+ * `colleague`, whose name stands under the time, and without «Записать
+ * снова», which books into his own column.
  *
  *   chips      Ожидание · Пришёл · Не пришёл · Подтвердил, written at once;
  *   services   «+ Добавить услугу» from his own services, «Убрать услугу»;
@@ -35,8 +38,10 @@ import { loadClientCard, saveClientNote, saveVisitNote, setVisitServices, setVis
 export type VisitSheetProps = {
   v: BVisit;
   tz: string;
-  /** his services, with his prices and times: what «+ Добавить услугу» offers */
+  /** its barber's services, with his prices and times: what «+ Добавить услугу» offers */
   offers: Offer[];
+  /** a colleague's visit: his name */
+  colleague?: string | null;
   canBook: boolean;
   onClose: () => void;
   onMove: () => void;
@@ -49,7 +54,7 @@ export type VisitSheetProps = {
   onSaved: (text: string, bad?: boolean) => void;
 };
 
-export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onEdit, onCancel, onAgain, onClient, onSaved }: VisitSheetProps) {
+export function VisitSheet({ v, tz, offers, colleague = null, canBook, onClose, onMove, onEdit, onCancel, onAgain, onClient, onSaved }: VisitSheetProps) {
   const B = useB();
   const may = useMay();
 
@@ -63,19 +68,20 @@ export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onEdit, on
     setSt(fresh());
   }
 
-  // «12 визитов» beside «Карточка клиента»: his visits with this client
+  // «12 визитов» beside «Карточка клиента»: this barber's visits with the client
+  const from = colleague ? v.id : undefined;
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
     if (!may.card) return;
     let live = true;
-    loadClientCard(v.clientId).then(
+    loadClientCard(v.clientId, from).then(
       (c) => live && setCount(c?.count ?? null),
       () => {},
     );
     return () => {
       live = false;
     };
-  }, [v.clientId, may.card]);
+  }, [v.clientId, from, may.card]);
 
   // «Перенести» and «Отменить запись» in the foot: a visit still to come
   const ahead = st.status === "booked" || st.status === "pending";
@@ -110,6 +116,7 @@ export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onEdit, on
       clientName={v.clientName}
       start={v.start}
       end={st.end}
+      staffName={colleague}
       phone={v.clientPhone}
       callable={!!v.clientPhone && may.call}
       phoneUnconfirmed={v.phoneUnconfirmed}
@@ -118,7 +125,7 @@ export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onEdit, on
       band={v.blacklist && <BlackBand w={B.marks} intl={INTL[B.lang]} tz={tz} b={v.blacklist} />}
       counts={v.counts && <CountChips w={B.marks} c={v.counts} />}
       clientNote={v.clientNote}
-      saveClientNote={may.card && may.clientNote ? (text) => saveClientNote(v.clientId, text) : undefined}
+      saveClientNote={may.card && may.clientNote ? (text) => saveClientNote(v.clientId, text, from) : undefined}
       comment={v.comment}
       staffNote={v.staffNote}
       saveStaffNote={canEdit && may.note ? (text) => saveVisitNote(v.id, text) : undefined}
@@ -140,7 +147,7 @@ export function VisitSheet({ v, tz, offers, canBook, onClose, onMove, onEdit, on
       offers={canEdit && may.services && offers.length ? offers.map((o) => ({ id: o.id, name: name(o.name), cents: o.priceCents, minutes: o.durationMin })) : null}
       onServices={services}
       onMove={ahead && may.move ? onMove : undefined}
-      onEdit={canEdit && (may.length || (may.services && offers.length > 0) || may.move) ? onEdit : undefined}
+      onEdit={canEdit && (may.length || (may.services && offers.length > 0) || may.move || may.price) ? onEdit : undefined}
       onCancelOpen={ahead && may.cancel ? onCancel : undefined}
       onAgain={canBook ? onAgain : undefined}
       meta={`${B.visit.source[v.source] ?? v.source}${v.reminder ? "" : ` · ${B.visit.reminderOff}`}`}

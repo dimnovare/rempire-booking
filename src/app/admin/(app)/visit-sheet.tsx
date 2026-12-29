@@ -34,6 +34,7 @@
  * is the side's to decide; the server asks the same rights again.
  */
 import Link from "next/link";
+import { phoneText } from "@/lib/phone";
 import { useEffect, useState, type ReactNode } from "react";
 import { eur, minsText } from "../copy.shared";
 import { XIcon } from "../icons";
@@ -196,7 +197,7 @@ export function PhoneRow({ w, phone, callable, unconfirmed }: { w: Pick<SheetWor
     <div className="vs-phone">
       <span className="txt">
         <small>{w.phone}</small>
-        <b>{phone ?? w.noPhone}</b>
+        <b className={phone && phoneText(phone).length > 14 ? "is-long" : undefined}>{phone ? phoneText(phone) : w.noPhone}</b>
         {phone && unconfirmed && <span className="vs-unconf">{w.phoneUnconfirmed}</span>}
       </span>
       {phone && callable && (
@@ -205,6 +206,14 @@ export function PhoneRow({ w, phone, callable, unconfirmed }: { w: Pick<SheetWor
             <path d="M5 4h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.1 6.1l1.4-2.3L20 15.5V19a2 2 0 0 1-2 2C10.3 21 3 13.7 3 6a2 2 0 0 1 2-2z" />
           </svg>
           {w.call}
+        </a>
+      )}
+      {/* as in Altegio's visit (Dim, 29.12.2026); the computer's window has had it (visit-window.tsx) */}
+      {phone && callable && (
+        <a className="vs-call is-wa" href={`https://wa.me/${phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp">
+          <svg {...svg(19, "#1f9d57", 2)}>
+            <path d="M4 20l1.5-4A8 8 0 1112 20a8 8 0 01-4-1z" />
+          </svg>
         </a>
       )}
     </div>

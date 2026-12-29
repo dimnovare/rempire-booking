@@ -89,6 +89,8 @@ export type BMay = {
   services: boolean;
   /** how long a visit is, set by hand (visit.edit.duration) */
   length: boolean;
+  /** what a service costs in this visit (visit.edit.price) */
+  price: boolean;
   /** the visit's own note; the client's shared note */
   note: boolean;
   clientNote: boolean;
@@ -112,6 +114,7 @@ export function barberMay(who: Holder, staffId: string, today: string): BMay {
     editCame: can(who, "visit.edit.arrived"),
     services: can(who, "visit.edit.services"),
     length: can(who, "visit.edit.duration"),
+    price: can(who, "visit.edit.price"),
     note: can(who, "visit.edit.comment"),
     clientNote: can(who, "clients.note.edit"),
     move: can(who, "journal.move") || can(who, "visit.edit.staff_time"),

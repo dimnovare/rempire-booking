@@ -404,7 +404,7 @@ test.describe("the barber's phone", () => {
     await expect(toast(page)).toContainText(first);
     await expect(card(page, who)).toHaveCount(0);
 
-    // there it is a colleague's: his sheet has the time, the service, the name and «Перенести»; no money in the window
+    // there it is a colleague's: it opens whole and moves on from there
     await toSalon(page);
     const his = page.locator(".bx-cal.is-salon .cal-v.is-other", { hasText: who });
     await his.click();
@@ -415,7 +415,6 @@ test.describe("the barber's phone", () => {
     await w.locator(".ev-days .is-free").last().click();
     await w.locator(".ev-times button").first().click();
     await expect(w.locator(".ev-whose")).toHaveText(second);
-    await expect(w).not.toContainText("€");
     await shot(page, info, "colleague");
     await w.getByRole("button", { name: E.save, exact: true }).click();
     await expect(toast(page)).toContainText(second);

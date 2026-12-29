@@ -6,10 +6,12 @@
  * column as the scope, so the rules are the admin's. The login (`who`) goes
  * with it: its rights are asked there (src/lib/auth/rights.ts).
  *
- * A move alone goes further than his column, as in Altegio (Dim,
- * 29.12.2026): any visit of the columns his login sees, to any of them.
+ * A visit that is there already goes further than his column, as in Altegio
+ * (Dim, 29.12.2026): any visit of the columns his login sees is opened,
+ * changed, moved to any of them and cancelled by the login's rights. A new
+ * visit, and his list of clients, stay his own column's.
  */
-import { adminCancelVisit, adminCreateVisit, adminUpdateVisit, isUuid, type AdminOutcome } from "../admin/visits";
+import { adminCancelVisit, adminCreateVisit, adminUpdateVisit, cleanPrices, isUuid, type AdminOutcome } from "../admin/visits";
 import { can, historyFrom, maskPhone, seenClients, type Holder } from "../auth/rights";
 import type { Business } from "../availability";
 import type { L10n } from "../catalog";
@@ -54,23 +56,37 @@ export type StartsAnswer =
  * length set by hand, another barber: `staffId`). Left out, the visit's own
  * stay.
  */
-export type StartsFor = { serviceIds: string[]; durationMin?: number } | { visitId: string; staffId?: string; serviceIds?: string[]; durationMin?: number };
+export type StartsFor = { serviceIds: string[]; durationMin?: number } | { visitId: string; staffId?: string; serviceIds?: string[]; durationMin?: number; prices?: Record<string, number> };
 
 type Need = { durationMin: number; bufferMin: number; baseCents: number; skip: string | null; lines: { id: string; minutes: number; cents: number }[] | null };
+
+/**
+ * A visit this login may open («Весь салон», as in Altegio; Dim, 29.12.2026): of a column it sees, on a day its history
+ * limit lets it look at. Whose it is; null: not one of them.
+ */
+export async function seenVisit(q: Querier, business: Business, visitId: string, who: Holder, now = Date.now()): Promise<{ staffId: string; clientId: string; date: string } | null> {
+  if (!isUuid(visitId)) return null;
+  const [v] = await q<{ staff_id: string; client_id: string; starts_at: Date }>("select staff_id, client_id, starts_at from appointments where id = $1 and business_id = $2", [visitId, business.id]);
+  if (!v || !can(who, "journal.staff", { staffId: v.staff_id })) return null;
+  const date = localParts(new Date(v.starts_at).getTime(), business.timezone).date;
+  const early = historyFrom(who, localParts(now, business.timezone).date);
+  return early !== null && date < early ? null : { staffId: v.staff_id, clientId: v.client_id, date };
+}
 
 /** The columns a move goes between; null: this barber's login may not move that visit there, or nobody works there any more. */
 async function placeOf(q: Querier, business: Business, staffId: string, what: StartsFor, now: number, who?: Holder): Promise<{ from: string; to: string } | null> {
   if (!("visitId" in what)) return { from: staffId, to: staffId };
-  const [v] = await q<{ staff_id: string; starts_at: Date }>("select staff_id, starts_at from appointments where id = $1 and business_id = $2", [what.visitId, business.id]);
+  const [v] = await q<{ staff_id: string }>("select staff_id from appointments where id = $1 and business_id = $2", [what.visitId, business.id]);
   if (!v) return null;
-  const to = what.staffId ?? v.staff_id;
-  if (v.staff_id === staffId && to === staffId) return { from: staffId, to };
-  if (!who || !(can(who, "journal.move") || can(who, "visit.edit.staff_time"))) return null;
-  if (![v.staff_id, to].every((id) => can(who, "journal.staff", { staffId: id }))) return null;
-  const early = historyFrom(who, localParts(now, business.timezone).date);
-  if (early !== null && localParts(new Date(v.starts_at).getTime(), business.timezone).date < early) return null;
-  if (to !== v.staff_id && !(await q("select 1 from staff where id = $1 and business_id = $2 and active", [to, business.id])).length) return null;
-  return { from: v.staff_id, to };
+  const from = v.staff_id;
+  const to = what.staffId ?? from;
+  if (from === staffId && to === staffId) return { from, to };
+  if (!who || !(await seenVisit(q, business, what.visitId, who, now))) return null;
+  // its own barber's times serve a new length too; another barber's only a move
+  const move = can(who, "journal.move") || can(who, "visit.edit.staff_time");
+  if (to === from) return move || can(who, "visit.edit.duration") ? { from, to } : null;
+  if (!move || !can(who, "journal.staff", { staffId: to })) return null;
+  return (await q("select 1 from staff where id = $1 and business_id = $2 and active", [to, business.id])).length ? { from, to } : null;
 }
 
 /** How long the visit is, the tidy-up after it, and its price without a special-time extra. */
@@ -78,6 +94,9 @@ async function needOf(q: Querier, business: Business, { from, to }: { from: stri
   if (what.durationMin !== undefined && !isVisitLength(what.durationMin)) return "invalid";
   const ids = what.serviceIds ? [...new Set(what.serviceIds.map(String))] : null;
   if (ids && (!ids.length || ids.length > 8)) return "invalid";
+  // a price set in this visit: a special time in percent is of that
+  const prices = "visitId" in what && what.prices !== undefined ? cleanPrices(what.prices) : {};
+  if (!prices) return "invalid";
   type Line = { id: string; durationMin: number; priceCents: number; bufferMin: number };
   let booked: Line[] = [];
   let now = 0;
@@ -113,7 +132,7 @@ async function needOf(q: Querier, business: Business, { from, to }: { from: stri
   return {
     durationMin: what.durationMin ?? (booked.length ? usualLength({ now, kept: sum(booked), next: sum(lines), services, staff: other }) : sum(lines)),
     bufferMin: Math.max(0, ...lines.map((l) => l.bufferMin)),
-    baseCents: lines.reduce((n, l) => n + l.priceCents, 0),
+    baseCents: lines.reduce((n, l) => n + (prices[l.id] ?? l.priceCents), 0),
     skip: "visitId" in what ? what.visitId : null,
     lines: other ? lines.map((l) => ({ id: l.id, minutes: l.durationMin, cents: l.priceCents })) : null,
   };
@@ -221,7 +240,7 @@ export async function isMyClient(q: Querier, businessId: string, staffId: string
   return rows.length > 0;
 }
 
-/* ---------- the barber's own changes, in his column only ---------- */
+/* ---------- the barber's own changes ---------- */
 
 export type NewVisitInput = {
   start: number;
@@ -265,13 +284,13 @@ export async function barberBook(business: Business, staffId: string, actor: str
   );
 }
 
-/** What a barber changes in a visit («Изменить запись», or carried over the grid): its barber, its time, its services, how long it is. */
-export type VisitChange = { staffId?: string; start?: number; serviceIds?: string[]; durationMin?: number; force?: boolean };
+/** What a barber changes in a visit («Изменить запись», or carried over the grid): its barber, its time, its services, what each costs, how long it is. */
+export type VisitChange = { staffId?: string; start?: number; serviceIds?: string[]; durationMin?: number; prices?: Record<string, number>; force?: boolean };
 
 /**
- * Change a visit, in one step. His own as he may; a colleague's only to
- * another time or barber, of the columns his login (`who`) sees. Without a
- * login it is his own visit, in his own column.
+ * Change a visit, in one step: his own, or a colleague's of the columns his
+ * login (`who`) sees, as its rights say. Without a login it is his own
+ * visit, in his own column.
  */
 export async function barberChange(business: Business, staffId: string, actor: string, visitId: string, c: VisitChange, who?: Holder): Promise<AdminOutcome> {
   return adminUpdateVisit(
@@ -282,6 +301,7 @@ export async function barberChange(business: Business, staffId: string, actor: s
       ...(c?.start === undefined ? {} : { start: Number(c.start) }),
       ...(c?.serviceIds === undefined ? {} : { serviceIds: Array.isArray(c.serviceIds) ? c.serviceIds.map(String) : [] }),
       ...(c?.durationMin === undefined ? {} : { durationMin: Number(c.durationMin) }),
+      ...(c?.prices === undefined ? {} : { prices: c.prices }),
       force: c?.force === true,
     },
     actor,
@@ -304,5 +324,5 @@ export const MIN_REASON = 3;
 export async function barberCancel(business: Business, staffId: string, actor: string, visitId: string, reason: string, who?: Holder): Promise<"cancelled" | "already" | "not_found" | "reason" | "forbidden"> {
   const why = String(reason ?? "").trim().replace(/\s+/g, " ");
   if (why.length < MIN_REASON) return "reason";
-  return adminCancelVisit(business, String(visitId), actor, { onlyStaffId: staffId, reason: why, who });
+  return adminCancelVisit(business, String(visitId), actor, who ? { byStaffId: staffId, reason: why, who } : { onlyStaffId: staffId, reason: why });
 }

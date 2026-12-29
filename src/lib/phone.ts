@@ -18,3 +18,9 @@ export function normalizePhone(input: string, defaultCountry = "372"): string | 
   if (s.startsWith("+372") && !/^\+372\d{7,8}$/.test(s)) return null;
   return s;
 }
+
+/** An Estonian number as people write it, «+372 5555 0123»; any other as it is. */
+export function phoneText(e164: string): string {
+  const m = /^\+372(\d{3,4})(\d{4})$/.exec(e164);
+  return m ? `+372 ${m[1]} ${m[2]}` : e164;
+}

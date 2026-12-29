@@ -79,6 +79,9 @@
 .bx-cal .bx-cv-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .bx-cal .cal-v .bx-cv-txt b { padding: 0; color: var(--n); font: 700 12px/14px var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bx-cal .cal-v .bx-cv-txt .s { display: block; padding: 0; color: #273a49; font: 500 11px/13px var(--body); overflow: hidden; white-space: normal; max-height: round(down, calc(var(--ppm) * var(--m) * 1px - 32px), 13px); }
+/* the client's number, on a visit of an hour or more: it takes one line of the services' */
+.bx-cal .cal-v .bx-cv-txt .p { display: block; padding: 0; color: #273a49; font: 500 11px/13px var(--body); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bx-cal .cal-v .bx-cv-txt .p + .s { max-height: round(down, calc(var(--ppm) * var(--m) * 1px - 45px), 13px); }
 .bx-cal .bx-cv-sum { flex: none; color: var(--n); font: 700 12px/14px var(--body); font-variant-numeric: tabular-nums; }
 /* a short one: the strip, then «Имя · услуга» and the price on one line */
 .bx-cal .cal-v.is-short { flex-direction: column; align-items: stretch; }
@@ -135,16 +138,14 @@
 /* a visit in a 96px column: the start in the strip, the client 11px, the services 10px, no sum */
 .bx-cal.is-salon .cal-v .bx-cv-txt b { font-size: 11px; line-height: 14px; }
 .bx-cal.is-salon .cal-v .bx-cv-txt .s { font-size: 10px; line-height: 12px; max-height: round(down, calc(var(--ppm) * var(--m) * 1px - 32px), 12px); }
+/* «+372 5555 0123» whole in a 96px column, to the card's very edge */
+.bx-cal.is-salon .cal-v .bx-cv-txt .p { margin-right: -4px; font-size: 10px; line-height: 13px; letter-spacing: -.15px; }
+.bx-cal.is-salon .cal-v .bx-cv-txt .p + .s { max-height: round(down, calc(var(--ppm) * var(--m) * 1px - 45px), 12px); }
 .bx-cal.is-salon .cal-v.is-short .bx-cv-txt .s { max-height: none; }
 .bx-cal.is-salon .cal-off { padding: 3px 5px; }
 .bx-cal.is-salon .cal-off b { font-size: 11px; line-height: 13px; }
 .bx-cal.is-salon .cal-off small { font-size: 10px; line-height: 12px; }
 .bx-cal.is-salon > .bx-state { margin: 8px 16px; }
 
-/* a colleague's visit: only to look at */
+/* a colleague's visit on its way from the server: its time and whose it is */
 .bx-ro-time { margin: 0 0 12px; color: #2b3134; font: 600 17px/24px var(--body); font-variant-numeric: tabular-nums; }
-.bx-ro { margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px 8px; font-size: 15px; line-height: 20px; }
-.bx-ro > div { display: contents; }
-.bx-ro dt { color: var(--mute); }
-.bx-ro dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: #2b3134; }
-.bx-ro dd.is-mute { color: var(--mute); }

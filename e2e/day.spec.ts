@@ -278,25 +278,39 @@ test.describe("the whole salon", () => {
       expect(await smallTargets(page)).toEqual([]);
       await shot(page, "grid");
 
-      // a colleague's visit: his name and the client's, the time and the service, no phone
+      // the client's number stands on a visit of an hour or more, his and a colleague's (Dim, 29.12.2026: as in Altegio);
+      // a shorter one has no room for it
+      const cards = await salon.locator(".cal-v").evaluateAll((els) =>
+        els.map((e) => {
+          const p = e.querySelector(".p");
+          const [a, b] = [...(e.getAttribute("aria-label") ?? "").matchAll(/(\d\d):(\d\d)/g)].map((x) => +x[1] * 60 + +x[2]);
+          return { p: p?.textContent ?? "", whole: !p || p.scrollWidth <= p.clientWidth, minutes: b - a };
+        }),
+      );
+      expect(cards.some((c) => c.p), "a number somewhere").toBe(true);
+      for (const c of cards.filter((x) => x.p)) {
+        expect(c.p).toMatch(/^\+\d[\d ]{6,}$/);
+        expect(c.whole, c.p).toBe(true);
+        expect(c.minutes, c.p).toBeGreaterThanOrEqual(60);
+      }
+
+      // a colleague's visit opens in the same sheet as his own: the barber's name, the statuses, the number to call or write to
       const other = salon.locator(".cal-v.is-other").first();
       await other.click();
       const s = sheet(page);
-      await expect(s).toHaveAttribute("aria-label", new RegExp(`^${B.salon.at("[^·]+")}$`));
-      await expect(s.locator(".bx-ro-time")).toHaveText(/^\d\d:\d\d–\d\d:\d\d · \S/);
-      const rows = s.locator(".bx-ro");
-      await expect(rows).toContainText(B.salon.client);
-      await expect(rows).toContainText(/Demo client \d+/);
-      await expect(rows).toContainText(`${B.salon.phone}${B.salon.hidden}`);
-      await expect(rows).toContainText(B.salon.status);
-      await expect(s).not.toContainText(/\d{3}[\s\d]{4,}/);
-      await expect(s.locator('a[href^="tel:"]')).toHaveCount(0);
-      // only its place changes there: the X, «Закрыть» and «Перенести», no status chips
-      await expect(s.getByRole("button")).toHaveCount(3);
-      await expect(s.getByRole("button", { name: B.vs.move, exact: true })).toBeVisible();
-      await expect(s.getByRole("group", { name: B.vs.status })).toHaveCount(0);
+      await expect(s.getByRole("group", { name: B.vs.status })).toBeVisible();
+      await expect(s.locator(".vs-staff")).toHaveText(/\S/);
+      const call = s.locator('a[href^="tel:"]');
+      await expect(call).toBeVisible();
+      const digits = (await call.getAttribute("href"))!.replace(/\D/g, "");
+      await expect(s.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", `https://wa.me/${digits}`);
+      for (const b of [B.vs.edit, B.vs.move]) await expect(s.getByRole("button", { name: b, exact: true })).toBeVisible();
+      // a new visit goes into his own column: not offered here
+      await expect(s.getByRole("button", { name: B.vs.again, exact: true })).toHaveCount(0);
+      await expectNoSideScroll(page);
+      expect(await smallTargets(page)).toEqual([]);
       await shot(page, "sheet");
-      await s.locator(".adm-bar").getByRole("button", { name: B.close, exact: true }).click();
+      await s.getByRole("button", { name: B.close, exact: true }).click();
       await expect(s).toHaveCount(0);
 
       // his own visit opens his own sheet, as on «Мой день»

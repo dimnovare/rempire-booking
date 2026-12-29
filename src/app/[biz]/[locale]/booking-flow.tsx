@@ -76,6 +76,7 @@ import {
   PlusIcon,
   StarIcon,
 } from "@/components/brand";
+import { phoneText } from "@/lib/phone";
 import type { Catalog, CatalogLocation, CatalogStaff } from "@/lib/catalog";
 import { initialOf, REMPIRE_BRAND, rebrand, type Brand } from "@/lib/brand";
 import { FROM_SITE_KEY, takeFromSite, websiteUrl } from "@/lib/from-site";
@@ -200,11 +201,6 @@ const SMS_NONE_WITHIN_MS = 15 * 60_000;
 const CODE_POLL_MS = 5_000;
 /** … and when «Не пришло? Отправить SMS» shows */
 const CODE_SMS_LINK_MS = 20_000;
-/** An Estonian number as people write it, «+372 5555 0123»; any other as it is. */
-const phoneText = (e164: string) => {
-  const m = /^\+372(\d{3,4})(\d{4})$/.exec(e164);
-  return m ? `+372 ${m[1]} ${m[2]}` : e164;
-};
 
 /* ---------- the salon's page, and a barber's ---------- */
 const ABOUT_PATH = /^(?:\/[a-z0-9-]+)?\/(ru|et|en)\/about\/?$/;

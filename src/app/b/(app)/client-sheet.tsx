@@ -5,7 +5,9 @@
  * one shared note (every barber and Renat see it), his visits with this
  * client ahead and before, the salon's blacklist (Renat, 23.12.2026;
  * client-marks.tsx) between them, and «Записать снова». Only a client who has a
- * visit in his column: the server says so (src/lib/barber/clients.ts).
+ * visit in his column: the server says so (src/lib/barber/clients.ts). From a
+ * colleague's visit (`from`) it is that barber's client: his visits with him,
+ * by his name.
  */
 import { useEffect, useState } from "react";
 import type { CardVisit, ClientCard } from "@/lib/barber/clients";
@@ -116,6 +118,7 @@ function VisitLine({ v, tz, showTime }: { v: CardVisit; tz: string; showTime: bo
 export function ClientSheet({
   clientId,
   name,
+  from,
   tz,
   canBook,
   onClose,
@@ -125,6 +128,8 @@ export function ClientSheet({
 }: {
   clientId: string;
   name: string;
+  /** the colleague's visit it was opened from, and his name; null: one of his own */
+  from: { visitId: string; barber: string } | null;
   tz: string;
   canBook: boolean;
   onClose: () => void;
@@ -136,16 +141,17 @@ export function ClientSheet({
   const C = B.client;
   const may = useMay();
   const [card, setCard] = useState<ClientCard | null | undefined>(undefined);
+  const visitId = from?.visitId;
   useEffect(() => {
     let live = true;
-    loadClientCard(clientId).then(
+    loadClientCard(clientId, visitId).then(
       (c) => live && setCard(c),
       () => live && setCard(null),
     );
     return () => {
       live = false;
     };
-  }, [clientId]);
+  }, [clientId, visitId]);
 
   return (
     <BSheet
@@ -174,7 +180,7 @@ export function ClientSheet({
             <PhoneRow w={B.vs} phone={card.phone} callable={card.callable} />
           </div>
           <p className="adm-meta">
-            {C.withYou(card.count)}
+            {from ? C.withBarber(card.count, from.barber) : C.withYou(card.count)}
             {card.noShows > 0 && ` · ${C.noShows(card.noShows)}`}
           </p>
           <NoteEditor
@@ -183,7 +189,7 @@ export function ClientSheet({
             value={card.note}
             canEdit={may.clientNote}
             onSave={async (text) => {
-              const ok = await saveClientNote(card.id, text);
+              const ok = await saveClientNote(card.id, text, visitId);
               if (ok) {
                 setCard({ ...card, note: text.trim() });
                 onSaved(C.noteSaved);
@@ -209,8 +215,8 @@ export function ClientSheet({
             mayAdd={may.clientNote}
             error={B.error}
             onSet={async (reason) => {
-              if (!(await setClientBlacklist(card.id, reason))) return false;
-              setCard((await loadClientCard(card.id)) ?? card);
+              if (!(await setClientBlacklist(card.id, reason, visitId))) return false;
+              setCard((await loadClientCard(card.id, visitId)) ?? card);
               onSaved(reason === null ? B.marks.removed : B.marks.added);
               return true;
             }}

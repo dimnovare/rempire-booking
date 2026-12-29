@@ -13,22 +13,22 @@
  *     head is the barber's photo, name and visits, as the journal's. On a
  *     phone the time stays on the left and the columns (96px) scroll
  *     sideways; the app's 640px column holds five or six at once;
- *   - his own visits open his own sheet (day-view.tsx, `onOwn`); a
- *     colleague's shows the time, the services, the client's name and the
- *     status. No phone: the data has none;
- *   - any visit is carried to another time or barber, by a finger (`lift`)
- *     or a mouse (`drag`), and by «Перенести» in a colleague's (Dim,
- *     29.12.2026: as in Altegio, where every barber has «Перенос записи»).
- *     Nothing else of a colleague's visit changes from here.
+ *   - a tap opens a visit, his own or a colleague's, in the same sheet
+ *     (day-view.tsx, `onOpen`), and any visit is carried to another time or
+ *     barber, by a finger (`lift`) or a mouse (`drag`): as in Altegio (Dim,
+ *     29.12.2026);
+ *   - a visit of an hour or more has the client's number on it, as there; a
+ *     shorter one has no room for it, and its sheet has it.
  *
  * The week strip, the date in the bar and «Сегодня» are his day's, as in
  * «Мой день».
  */
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { daySpan, minutesInDay, momentAt } from "@/lib/admin/grid";
 import { SALON_COOKIE } from "@/lib/auth/side";
 import { coversDay } from "@/lib/barber/gaps";
 import type { SalonBlock, SalonDay, SalonVisit } from "@/lib/barber/salon";
+import { phoneText } from "@/lib/phone";
 import { JournalGrid, type GridCol } from "../../admin/(app)/journal-grid";
 import type { useVisitDrag } from "../../admin/(app)/use-drag";
 import type { GridLift } from "../../admin/(app)/use-lift";
@@ -36,10 +36,14 @@ import { BlackTag } from "../../admin/(app)/client-marks";
 import { Ava, StatusMark } from "../../admin/icons";
 import { hm, pick3 } from "../copy.shared";
 import { useB } from "../lang";
-import { BSheet } from "./sheet";
 
 /** a visit under 45 minutes is one line, as in «Мой день» */
 const SHORT_MIN = 45;
+
+/** «+372 5555 0123» on a visit's block, when it is an hour long or more and the login may see it. */
+export function BlockPhone({ v }: { v: { start: number; end: number; phone: string | null } }) {
+  return v.phone && !v.phone.includes("•") && v.end - v.start >= 3_600_000 ? <span className="p">{phoneText(v.phone)}</span> : null;
+}
 
 /** What this device chose last: "1" the whole salon, "0" his day. Not a secret and not a permission. */
 export function rememberSalon(on: boolean): void {
@@ -102,9 +106,7 @@ export function SalonGrid({
   today,
   now,
   step,
-  onOwn,
-  onMove,
-  canMove,
+  onOpen,
   lift,
   drag,
   freshId,
@@ -115,10 +117,7 @@ export function SalonGrid({
   today: string;
   now: number;
   step: number;
-  onOwn: (id: string) => void;
-  /** «Перенести» in a colleague's visit */
-  onMove: (v: SVisit) => void;
-  canMove: (v: SVisit) => boolean;
+  onOpen: (v: SVisit) => void;
   /** a visit carried by a finger, and by a mouse */
   lift: GridLift;
   drag: Pick<ReturnType<typeof useVisitDrag>, "ghost" | "justDropped"> & { onDown: (v: SVisit, e: ReactPointerEvent) => void };
@@ -126,7 +125,6 @@ export function SalonGrid({
   freshId?: string;
 }) {
   const B = useB();
-  const [open, setOpen] = useState<SVisit | null>(null);
   const { day, columns, cols, mineId, visits, blocks, lo, hi } = salon;
 
   // open at the clock (today) or half an hour before the first of them starts; on his column, the first
@@ -198,6 +196,7 @@ export function SalonGrid({
                   <b>{x.v.clientName}</b>
                   {x.v.blacklisted && <BlackTag w={B.marks} />}
                 </span>
+                <BlockPhone v={{ start: x.start, end: x.end, phone: x.v.phone }} />
                 <span className="s">{services(x.v)}</span>
               </span>
             </span>
@@ -215,66 +214,9 @@ export function SalonGrid({
         onVisitDown={drag.onDown}
         ghost={drag.ghost}
         onVisit={(x) => {
-          if (drag.justDropped()) return;
-          if (x.v.mine) onOwn(x.id);
-          else setOpen(x);
+          if (!drag.justDropped()) onOpen(x);
         }}
       />
-      {open && (
-        <BSheet
-          title={canMove(open) ? B.salon.at(first(open.who)) : `${B.salon.at(first(open.who))} · ${B.salon.readOnly}`}
-          onClose={() => setOpen(null)}
-          bar={
-            canMove(open) ? (
-              <div className="adm-bar-row">
-                <button type="button" className="adm-btn adm-btn-ghost adm-btn-auto" onClick={() => setOpen(null)}>
-                  {B.close}
-                </button>
-                <button
-                  type="button"
-                  className="adm-btn adm-btn-lime adm-btn-auto"
-                  onClick={() => {
-                    setOpen(null);
-                    onMove(open);
-                  }}
-                >
-                  {B.vs.move}
-                </button>
-              </div>
-            ) : (
-              <button type="button" className="adm-btn adm-btn-ghost" onClick={() => setOpen(null)}>
-                {B.close}
-              </button>
-            )
-          }
-        >
-          <p className="bx-ro-time">
-            {hm(open.start, tz)}–{hm(open.end, tz)} · {services(open.v)}
-          </p>
-          <dl className="bx-ro">
-            <div>
-              <dt>{B.salon.client}</dt>
-              <dd>
-                {open.v.clientName}
-                {open.v.blacklisted && (
-                  <>
-                    {" "}
-                    <BlackTag w={B.marks} wide />
-                  </>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>{B.salon.phone}</dt>
-              <dd className="is-mute">{B.salon.hidden}</dd>
-            </div>
-            <div>
-              <dt>{B.salon.status}</dt>
-              <dd>{statusWord(open.v)}</dd>
-            </div>
-          </dl>
-        </BSheet>
-      )}
     </>
   );
 }

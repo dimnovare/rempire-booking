@@ -71,6 +71,13 @@
 .ev-line .txt b, .ev-offer .txt b { font: 500 15px/20px var(--body); overflow-wrap: anywhere; }
 .ev-line .txt small, .ev-offer .txt small { font-size: 13px; line-height: 18px; color: #5f6475; }
 .ev-line .sum, .ev-offer .sum { flex: none; font: 600 15px/20px var(--body); white-space: nowrap; }
+/* the price of one service, where it may be changed: underlined as the length above; a tap makes it a box */
+.ev-price { flex: none; display: flex; align-items: center; justify-content: flex-end; min-width: 56px; min-height: 44px; margin: -4px 0; padding: 0 2px 0 8px; border: 0; background: none; color: #22222e; cursor: pointer; }
+.ev-price b { padding-bottom: 1px; border-bottom: 2px solid var(--lime-line); font: 600 15px/20px var(--body); white-space: nowrap; }
+.ev-price.is-on { min-height: 40px; margin: -2px 0; padding: 0 10px; gap: 4px; box-sizing: border-box; border: 2px solid #22222e; border-radius: 10px; background: #fff; font: 600 16px/20px var(--body); cursor: text; }
+.ev-price input { min-width: 2ch; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+/* the box itself is the focus mark */
+.ev-price.is-on input:focus-visible { outline: none; box-shadow: none; }
 .ev-line.is-sp { color: #5f6475; font-size: 15px; }
 .ev-gap { flex: none; width: 12px; }
 .ev-x { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: #5f6475; display: grid; place-items: center; }

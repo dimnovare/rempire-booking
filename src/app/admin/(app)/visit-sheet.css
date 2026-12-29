@@ -25,12 +25,21 @@
 .vs-body > * { flex-shrink: 0; }
 .vs-box { background: #fff; border: 1px solid #e3e6ee; border-radius: 12px; overflow: hidden; }
 
-.vs-phone { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 0 7px 0 14px; }
+.vs-phone { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 0 7px 0 14px; }
 .vs-phone .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .vs-phone small { font-size: 12px; line-height: 16px; color: #5f6475; }
 .vs-unconf { align-self: flex-start; margin-top: 2px; padding: 0 6px; border-radius: 4px; background: #fff3d6; color: #8a5a00; font: 500 11px/16px var(--body); white-space: nowrap; }
 .vs-phone b { font: 600 16px/22px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a number from abroad stays whole beside the two buttons on a 360px phone */
+.vs-phone b.is-long { font-size: 14px; }
 .vs-call { flex: none; height: 44px; padding: 0 14px 0 12px; border: 1px solid #e0e3eb; border-radius: 22px; background: #fff; display: flex; align-items: center; gap: 8px; font: 600 14px/1 var(--body); color: #22222e; text-decoration: none; }
+.vs-call.is-wa { width: 44px; box-sizing: border-box; padding: 0; justify-content: center; }
+@media (max-width: 379px) {
+  .vs-phone b { font-size: 15px; }
+  .vs-call { padding: 0 12px 0 10px; }
+  .vs-call.is-wa { padding: 0; }
+}
+@media (max-width: 349px) { .vs-call:not(.is-wa) { width: 44px; box-sizing: border-box; padding: 0; justify-content: center; gap: 0; font-size: 0; } }
 .vs-card { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 10px 0 14px; border: 0; background: #fff; color: #22222e; font: 500 15px/20px var(--body); text-align: left; text-decoration: none; cursor: pointer; }
 .vs-phone + .vs-card { border-top: 1px solid #eceef3; }
 .vs-card .n { flex: 1; min-width: 0; }

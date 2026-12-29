@@ -27,8 +27,10 @@
  *
  * `salon`: «Мой день | Весь салон» under the bar of a barber whose login
  * sees a colleague (round 20; salon-view.tsx): the whole salon's columns
- * on the day chosen, his own first. There any visit is carried to another
- * time or barber, his or not, over or not, as in Altegio (Dim, 29.12.2026).
+ * on the day chosen, his own first. There any visit is opened, changed and
+ * carried to another time or barber, his or not, over or not, as in Altegio
+ * (Dim, 29.12.2026). A colleague's comes whole from the server when it is
+ * opened (`other`; src/lib/barber/salon.ts, openVisit).
  */
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -36,7 +38,7 @@ import { daySpan, minutesInDay, momentAt, snap } from "@/lib/admin/grid";
 import type { Offer } from "@/lib/barber/book";
 import type { BDay, BMay, BVisit } from "@/lib/barber/day";
 import { COUNTED, coversDay, freeGaps, hoursText } from "@/lib/barber/gaps";
-import type { SalonBarber, SalonDay } from "@/lib/barber/salon";
+import type { OpenVisit, SalonBarber, SalonDay } from "@/lib/barber/salon";
 import { extraText } from "@/lib/slots";
 import { addDays, localParts } from "@/lib/tz";
 import { JournalGrid, minuteAt, PhoneBar, WeekStrip, type GridCol, type GridVisit } from "../../admin/(app)/journal-grid";
@@ -54,14 +56,14 @@ import { cap, dateWords, eur, hm, minsText, pick3 } from "../copy.shared";
 import { useB, useTitle } from "../lang";
 import { CancelSheet, NewVisitSheet, type NewPrefill } from "./book-sheets";
 import { ClientSheet } from "./client-sheet";
-import { EditSheet, MoveSheet } from "./edit-sheet";
+import { EditSheet } from "./edit-sheet";
 import { HolidayTag } from "./holiday-tag";
 import { MayProvider } from "./may";
 import { OwnSeg } from "./own-head";
 import { BSheet } from "./sheet";
 import "./day-grid.css";
-import { rememberSalon, SalonGrid, SalonSwitch, useSalon } from "./salon-view";
-import { changeVisit } from "./visit-actions";
+import { BlockPhone, rememberSalon, SalonGrid, SalonSwitch, useSalon, type SVisit } from "./salon-view";
+import { changeVisit, loadVisit } from "./visit-actions";
 import { VisitSheet } from "./visit-sheet";
 
 const MIN = 60_000;
@@ -90,8 +92,8 @@ const SHORT_MIN = 45;
 
 /** A visit as it is carried: his own, or any in «Весь салон». */
 type Card = GridVisit & { clientName: string };
-/** What is open over the day: a visit, a new visit, or a visit being changed, moved or cancelled; `carry`: a colleague's being moved. */
-type Open = { kind: "visit" | "edit" | "move" | "cancel" | "client" | "carry"; id: string } | { kind: "new"; prefill: NewPrefill };
+/** What is open over the day: a visit, a new visit, or a visit being changed, moved or cancelled. */
+type Open = { kind: "visit" | "edit" | "move" | "cancel" | "client"; id: string } | { kind: "new"; prefill: NewPrefill };
 /** The toast; `back`: «Вернуть» puts that visit back as it was. */
 type Toast = { text: string; bad?: boolean; back?: { id: string; patch: EditPatch } };
 /** «Всё равно?» after a visit was dragged or pulled past his hours or over his break. */
@@ -173,7 +175,28 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
 
   const day = days.find((d) => d.date === sel) ?? days[0];
   const visitOf = (id: string) => days.flatMap((d) => d.visits).find((v) => v.id === id) ?? null;
-  const open = sheet && sheet.kind !== "new" ? visitOf(sheet.id) : null;
+  const openId = sheet && sheet.kind !== "new" ? sheet.id : null;
+  const mineOpen = openId ? visitOf(openId) : null;
+  // a colleague's visit, whole: loaded when it is opened, and again when the salon's data comes anew (after a change, or
+  // by itself); until then the sheet says what the block did
+  const [other, setOther] = useState<{ id: string; got: OpenVisit | "gone" | "failed" } | null>(null);
+  const otherId = openId && !mineOpen ? openId : null;
+  const salonDays = salon?.days;
+  useEffect(() => {
+    if (!otherId) return;
+    let live = true;
+    loadVisit(otherId).then(
+      (r) => live && setOther({ id: otherId, got: r ?? "gone" }),
+      // one that is there already stays: the next refresh asks again
+      () => live && setOther((x) => (x?.id === otherId && typeof x.got === "object" ? x : { id: otherId, got: "failed" })),
+    );
+    return () => {
+      live = false;
+    };
+  }, [otherId, salonDays]);
+  const his = otherId && other?.id === otherId ? other.got : null;
+  const theirs = his && typeof his === "object" ? his : null;
+  const open = mineOpen ?? theirs?.v ?? null;
   const openVisit = (id: string) => setSheet({ kind: "visit", id });
   // the server lists a start only where the visit and its tidy-up fit (startsIn)
   const shortest = offers.length ? Math.min(...offers.map((o) => o.durationMin + o.bufferMin)) * MIN : Infinity;
@@ -277,8 +300,8 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
   // a finger: held on a visit it lifts it; carried to another time it is written with «Сохранить» (use-lift.ts)
   const lift = useVisitLift({ cols: cardCols, visits: cards, tz, can: movable, onSave: carry });
   const liftedVisit = lift.on && cards.find((v) => v.id === lift.on!.id);
-  // a colleague's visit being moved by «Перенести»
-  const carried = sheet?.kind === "carry" ? (everyone.visits.find((v) => v.id === sheet.id) ?? null) : null;
+  // a colleague's visit on its way from the server: what its block says
+  const waiting: SVisit | null = otherId && !theirs ? (everyone.visits.find((v) => v.id === otherId) ?? null) : null;
   useEffect(() => setLifting(lift.on !== null), [lift.on]);
   const marked = sheet?.kind === "new" && sheet.prefill.date === sel && sheet.prefill.start ? sheet.prefill.start : null;
   // who is next (round 22, board 17): today, his first visit still to begin; a tap opens it
@@ -389,9 +412,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
           today={today}
           now={now}
           step={step}
-          onOwn={openVisit}
-          onMove={(v) => setSheet({ kind: "carry", id: v.id })}
-          canMove={movable}
+          onOpen={(v) => openVisit(v.id)}
           lift={lift.grid}
           drag={drag}
           freshId={toast?.back?.id}
@@ -426,6 +447,7 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
                       <b>{v.clientName}</b>
                       {v.blacklist && <BlackTag w={B.marks} wide />}
                     </span>
+                    <BlockPhone v={{ start: v.start, end: v.end, phone: v.clientPhone }} />
                     <span className="s">{services(v, B.lang)}</span>
                   </span>
                   <span className="bx-cv-sum">{eur(v.totalCents)}</span>
@@ -519,8 +541,9 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
         <VisitSheet
           v={open}
           tz={tz}
-          offers={offers}
-          canBook={canBook}
+          offers={theirs?.offers ?? offers}
+          colleague={theirs?.staffName}
+          canBook={canBook && !theirs}
           onClose={() => setSheet(null)}
           onMove={() => setSheet({ kind: "move", id: open.id })}
           onEdit={() => setSheet({ kind: "edit", id: open.id })}
@@ -534,8 +557,9 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
         <ClientSheet
           clientId={open.clientId}
           name={open.clientName}
+          from={theirs && { visitId: open.id, barber: theirs.staffName }}
           tz={tz}
-          canBook={canBook}
+          canBook={canBook && !theirs}
           onClose={() => setSheet(null)}
           onBack={() => openVisit(open.id)}
           onAgain={() => again(open)}
@@ -546,30 +570,27 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
         <EditSheet
           key={sheet.kind}
           v={open}
-          staffId={me.id}
+          staffId={theirs?.staffId ?? me.id}
           barbers={barbers}
-          day={days.find((d) => d.visits.some((v) => v.id === open.id)) ?? day}
+          named={!!theirs}
+          near={theirs?.near ?? nearOf(days.find((d) => d.visits.some((v) => v.id === open.id)) ?? day, open.id)}
           tz={tz}
           today={today}
-          offers={offers}
+          offers={theirs?.offers ?? offers}
           first={sheet.kind === "move" ? "when" : "edit"}
           onClose={() => openVisit(open.id)}
           onDone={(text, start, patch) => done(text, dateOf(start), { id: open.id, patch })}
         />
       )}
-      {carried && (
-        <MoveSheet
-          v={carried}
-          barbers={barbers}
-          near={[
-            ...everyone.visits.filter((x) => x.staffId === carried.staffId && x.id !== carried.id).map((x) => ({ from: x.start, to: x.end, name: x.clientName })),
-            ...everyone.blocks.filter((b) => b.staffId === carried.staffId).map((b) => ({ from: b.from, to: b.to, name: null })),
-          ]}
-          tz={tz}
-          today={today}
-          onClose={() => setSheet(null)}
-          onDone={(text, start, patch) => done(text, dateOf(start), { id: carried.id, patch })}
-        />
+      {waiting && (
+        <BSheet title={B.salon.at(waiting.who.trim().split(/\s+/)[0] || waiting.who)} onClose={() => setSheet(null)}>
+          <p className="bx-ro-time">
+            {hm(waiting.start, tz)}–{hm(waiting.end, tz)} · {waiting.clientName}
+          </p>
+          <p className="adm-meta" role="status">
+            {his === "gone" ? B.salon.gone : his === "failed" ? (online ? B.error : B.offline) : B.loading}
+          </p>
+        </BSheet>
       )}
       {open && sheet?.kind === "cancel" && <CancelSheet v={open} tz={tz} onClose={() => openVisit(open.id)} onDone={(t) => done(t)} />}
       {sheet?.kind === "new" && <NewVisitSheet offers={offers} tz={tz} today={today} prefill={sheet.prefill} onClose={() => setSheet(null)} onDone={done} />}
@@ -602,6 +623,12 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
     </main>
   );
 }
+
+/** Who is before and after a visit of his own. */
+const nearOf = (day: BDay, id: string) => [
+  ...day.visits.filter((x) => x.id !== id).map((x) => ({ from: x.start, to: x.end, name: x.clientName })),
+  ...day.blocks.map((b) => ({ from: b.from, to: b.to, name: null })),
+];
 
 const services = (v: BVisit, lang: Parameters<typeof pick3>[1]) => v.services.map((s) => pick3(s.name, lang)).join(" + ");
 

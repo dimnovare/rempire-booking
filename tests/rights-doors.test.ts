@@ -178,6 +178,9 @@ const came = async (c: Ctx) => {
   if (!(await adminSetStatus(c.demo.business, c.visit, "arrived", c.owner))) throw new Error("status");
 };
 const statusOf = async (id: string) => (await query<{ status: string }>("select status from appointments where id = $1", [id]))[0].status;
+/** A service the visit has, for «change its price». */
+const itsService = async (c: Ctx) => (await query<{ service_id: string }>("select service_id from appointment_services where appointment_id = $1 limit 1", [c.visit]))[0].service_id;
+
 /** Another service the barber does, for «change the services». */
 const otherService = async (c: Ctx) =>
   (await query<{ service_id: string }>("select ss.service_id from staff_services ss join services s on s.id = ss.service_id where ss.staff_id = $1 and ss.active and s.active and ss.service_id <> $2 limit 1", [c.val, c.demo.services.clip]))[0].service_id;
@@ -331,6 +334,8 @@ describe("Окно записи", () => {
   both("visit.edit.comment", "barber", (c) => bVisit.saveVisitNote(c.visit, "принести воск"), (r) => r === true);
   both("visit.edit.duration", "desk", (c) => cal.updateVisit(c.visit, { durationMin: 90, force: true }), (r) => r.ok);
   both("visit.edit.duration", "barber", (c) => bVisit.changeVisit(c.visit, { durationMin: 90, force: true }), (r) => r.ok);
+  both("visit.edit.price", "desk", async (c) => cal.updateVisit(c.visit, { prices: { [await itsService(c)]: 1234 } }), (r) => r.ok);
+  both("visit.edit.price", "barber", async (c) => bVisit.changeVisit(c.visit, { prices: { [await itsService(c)]: 1234 } }), (r) => r.ok);
   both("visit.edit.services", "barber", async (c) => bVisit.changeVisit(c.visit, { serviceIds: [await otherService(c)], force: true }), (r) => r.ok);
   both("visit.edit.services", "desk", async (c) => cal.updateVisit(c.visit, { serviceIds: [await otherService(c)], force: true }), (r) => r.ok);
 

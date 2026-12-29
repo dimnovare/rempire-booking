@@ -48,10 +48,11 @@ export type LegacySwitches = { barber_self_time?: unknown; barber_self_price?: u
 const OWNER_ONLY: readonly string[] = ["clients.export", "settings.users", "settings.users.remove", "settings.users.invite", "settings.users.rights", "settings.system", "settings.location", "notify.types", "notify.sms", "notify.email"];
 
 /**
- * What a barber's login could do in the barber app: his own column with
- * its phones and totals, his visits (book, move, length, services, note,
- * status, cancel with a reason), his clients' card and the shared note, his
- * own sales.
+ * What a barber's login may do in the barber app: his own column with its
+ * totals, visits (book, move, length, services, prices, note, status, cancel
+ * with a reason), the client's card and the shared note, his own sales.
+ * Since 29.12.2026 a visit's rights go for every column he sees, as in
+ * Altegio; a new visit only into his own.
  */
 const BARBER: readonly string[] = [
   "journal.phones",
@@ -69,6 +70,8 @@ const BARBER: readonly string[] = [
   "visit.edit.duration",
   "visit.edit.comment",
   "visit.edit.services",
+  // what a service costs in this one visit, as in Altegio (Dim, 29.12.2026; 067_barbers_visit_price.sql); the price list is Renat's
+  "visit.edit.price",
   "visit.delete",
   "visit.delete.arrived",
   "visit.sell",

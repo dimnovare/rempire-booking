@@ -1089,6 +1089,7 @@ function VisitSheet({ v, data, onClose, onMove, onDone, onChanged }: PanelProps)
         offers={offers}
         canLength={canLength}
         canMove={canPlace}
+        canPrice={canEdit && may.price}
         look={async (date, what) => {
           const r = await visitStarts(v.id, date, what);
           return r.ok ? { starts: r.starts, busy: r.busy, tidy: r.bufferMin } : null;

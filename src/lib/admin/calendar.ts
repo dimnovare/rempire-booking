@@ -415,6 +415,8 @@ export type CalMay = {
   services: boolean;
   /** how long a visit is, set by hand */
   length: boolean;
+  /** what a service costs in one visit (visit.edit.price) */
+  price: boolean;
   note: boolean;
   /** drag a visit, or «Перенести» */
   move: boolean;
@@ -443,6 +445,7 @@ export function calendarMay(who: Holder, today: string): CalMay {
     moveWindow: can(who, "visit.edit.staff_time"),
     services: can(who, "visit.edit.services"),
     length: can(who, "visit.edit.duration"),
+    price: can(who, "visit.edit.price"),
     note: can(who, "visit.edit.comment"),
     move: can(who, "journal.move"),
     cancel: can(who, "visit.delete"),

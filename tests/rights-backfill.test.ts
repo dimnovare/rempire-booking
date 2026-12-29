@@ -69,6 +69,8 @@ const WAS: { right: RightKey; scope?: Scope; what: string; was: (role: Role, sw:
   // 28.12.2026 (066, Renat): a barber changes how long his own visit is, and its services; before, the admin only
   { right: "visit.edit.duration", what: "how long a visit is, set by hand: new, the admin's side and a barber in his own column", was: anyone },
   { right: "visit.edit.services", what: "the visit sheet's services: the admin only until 28.12.2026, then a barber's own visits too", was: anyone },
+  // 29.12.2026 (067, Dim: as in Altegio)
+  { right: "visit.edit.price", what: "what a service costs in one visit, typed over the price; nobody could before", was: anyone },
   { right: "visit.delete", what: "cancelVisit; a barber's emergency cancel with a reason", was: anyone },
   { right: "visit.delete.arrived", what: "…also one the client has come to: only «cancelled» was refused", was: anyone },
   { right: "visit.sell", what: "«Продажа товара»; the barber's «Продать»", was: anyone },

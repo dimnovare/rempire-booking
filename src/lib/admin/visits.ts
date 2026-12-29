@@ -8,7 +8,8 @@
  *   - outside the barber's hours or over his blocked time: allowed, but only
  *     after a second «yes» (force), as Altegio warns;
  *   - no minimum notice and no horizon: Renat may book a walk-in for now;
- *   - the price is the barber's own; a visit that starts in his special
+ *   - the price is the barber's own, or the one somebody set in this visit
+ *     (as in Altegio, 29.12.2026); a visit that starts in his special
  *     time gets that window's extra: its amount, or its percent of the
  *     visit's own price (the sum of its service lines);
  *   - a visit is as long as its services, or as long as somebody set it
@@ -226,10 +227,9 @@ async function wrap(fn: () => Promise<AdminOutcome>): Promise<AdminOutcome> {
 export type Scope = {
   onlyStaffId?: string;
   /**
-   * The barber who moves a visit from his own app, always with `who`. As in
-   * Altegio (Dim, 29.12.2026) he takes any visit of the columns his login
-   * sees to another time or barber, by «Перенос записи»; its services, its
-   * length and its notes only while the visit is his, before or after it.
+   * The barber who works from his own app, always with `who`. As in Altegio
+   * (Dim, 29.12.2026) his login's rights go for every visit of the columns
+   * it sees, his or a colleague's, back to its history limit.
    */
   byStaffId?: string;
   /** the login that asks: its rights are checked for what the change does */
@@ -238,6 +238,18 @@ export type Scope = {
 
 /** The visit's local day and today's, for a right that has a period or a history limit. */
 const days = (business: Business, at: Date | number) => ({ date: localParts(new Date(at).getTime(), business.timezone).date, today: todayIn(business.timezone) });
+
+/** Is this visit one the caller may touch at all? A barber: his own column's, or one of those his login sees. */
+function reaches(scope: Scope, business: Business, v: { staff_id: string; starts_at: Date }): boolean {
+  if (scope.onlyStaffId && v.staff_id !== scope.onlyStaffId) return false;
+  const who = scope.who;
+  if (!who) return true;
+  if (!can(who, "journal.staff", { staffId: v.staff_id })) return false;
+  if (!scope.byStaffId) return true;
+  const at = days(business, v.starts_at);
+  const from = historyFrom(who, at.today);
+  return from === null || at.date >= from;
+}
 
 /** A new visit from the admin (or a barber in his own column). */
 export async function adminCreateVisit(business: Business, input: AdminVisitInput, actor: string, scope: Scope = {}): Promise<AdminOutcome> {
@@ -369,6 +381,8 @@ export type VisitPatch = {
   serviceIds?: string[];
   /** set by hand: how long the visit is, in minutes (src/lib/visit-length.ts) */
   durationMin?: number;
+  /** set by hand: what a service costs in this visit, in cents, by its id; the price list stays as it is */
+  prices?: Record<string, number>;
   staffNote?: string | null;
   comment?: string | null;
   force?: boolean;
@@ -376,7 +390,16 @@ export type VisitPatch = {
   late?: boolean;
 };
 
-/** A visit's line as the history keeps it when the services or the barber change. */
+/** A price somebody may set in a visit: nothing to 1000 € (`null`: not one). */
+const MAX_LINE_CENTS = 100_000;
+export function cleanPrices(prices: unknown): Record<string, number> | null {
+  if (typeof prices !== "object" || prices === null || Array.isArray(prices)) return null;
+  const all = Object.entries(prices);
+  if (all.length > 8 || !all.every(([id, c]) => isUuid(id) && Number.isInteger(c) && c >= 0 && c <= MAX_LINE_CENTS)) return null;
+  return Object.fromEntries(all) as Record<string, number>;
+}
+
+/** A visit's line as the history keeps it when the services, their prices or the barber change. */
 type LoggedLine = { id: string; minutes: number; cents: number };
 const lineLog = (l: Line): LoggedLine => ({ id: l.serviceId, minutes: l.durationMin, cents: l.priceCents });
 
@@ -394,7 +417,7 @@ async function linesBefore(tx: Querier, visitId: string, staffId: string, now: n
   return { lines: row.lines, minutes: row.became === now ? row.was : null };
 }
 
-/** Move a visit (time, barber) or change its services, its length or notes, in one step. */
+/** Move a visit (time, barber) or change its services, their prices, its length or notes, in one step. */
 export async function adminUpdateVisit(business: Business, id: string, patch: VisitPatch, actor: string, scope: Scope = {}): Promise<AdminOutcome> {
   if (!isUuid(id)) return { ok: false, code: "not_found" };
   if (patch.staffId !== undefined && !isUuid(patch.staffId)) return { ok: false, code: "invalid", field: "staff" };
@@ -402,6 +425,8 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
   const newIds = patch.serviceIds === undefined ? null : cleanIds(patch.serviceIds);
   if (patch.serviceIds !== undefined && !newIds) return { ok: false, code: "invalid", field: "services" };
   if (patch.durationMin !== undefined && !isVisitLength(patch.durationMin)) return { ok: false, code: "invalid", field: "duration" };
+  const prices = patch.prices === undefined ? {} : cleanPrices(patch.prices);
+  if (!prices) return { ok: false, code: "invalid", field: "price" };
 
   return wrap(() =>
     withTx(async (tx) => {
@@ -410,8 +435,7 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
            from appointments where id = $1 and business_id = $2 for update`,
         [id, business.id],
       );
-      if (!cur) throw new Problem("not_found");
-      if (scope.onlyStaffId && cur.staff_id !== scope.onlyStaffId) throw new Problem("not_found");
+      if (!cur || !reaches(scope, business, cur)) throw new Problem("not_found");
       if (scope.onlyStaffId && patch.staffId !== undefined && patch.staffId !== scope.onlyStaffId) throw new Problem("invalid", "staff");
       if (cur.status === "cancelled") throw new Problem("cancelled");
       const staffId = patch.staffId ?? cur.staff_id;
@@ -446,6 +470,10 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
         };
         lines = ids.map((x) => stay.find((l) => l.serviceId === x) ?? lineOf(x));
       }
+      if (Object.keys(prices).some((x) => !lines.some((l) => l.serviceId === x))) throw new Problem("invalid", "price");
+      const asked = lines.map((l) => ({ ...l, priceCents: prices[l.serviceId] ?? l.priceCents }));
+      const repriced = asked.some((l, i) => l.priceCents !== lines[i].priceCents);
+      lines = asked;
       const sum = (a: Line[]) => a.reduce((n, l) => n + l.durationMin, 0);
       const usual = given ?? usualLength({ now: was, kept: sum(kept), next: sum(lines), services, staff: staffId !== cur.staff_id });
       const duration = patch.durationMin ?? usual;
@@ -454,25 +482,18 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
       const who = scope.who;
       if (who) {
         const at = days(business, cur.starts_at);
-        if (!can(who, "journal.staff", { staffId: cur.staff_id })) throw new Problem("not_found");
-        if (scope.byStaffId) {
-          const from = historyFrom(who, at.today);
-          if (from !== null && at.date < from) throw new Problem("not_found");
-          // only to somebody who works there (salonBarbers)
-          if (staffId !== cur.staff_id && !(await tx("select 1 from staff where id = $1 and active", [staffId])).length) throw new Problem("invalid", "staff");
-          // a visit that is his neither before nor after: only its time and its barber
-          const his = [cur.staff_id, staffId].includes(scope.byStaffId);
-          if (!his && (newIds || patch.durationMin !== undefined || patch.staffNote != null || patch.comment != null)) throw new Problem("forbidden");
-        }
+        // a barber's app: only to somebody who works there (salonBarbers)
+        if (scope.byStaffId && staffId !== cur.staff_id && !(await tx("select 1 from staff where id = $1 and active", [staffId])).length) throw new Problem("invalid", "staff");
         const notes = (patch.staffNote != null && text(patch.staffNote, 2000) !== cur.staff_note) || (patch.comment != null && text(patch.comment, 1000) !== cur.client_comment);
         if (CAME.has(cur.status) && !can(who, "visit.edit.arrived", at)) throw new Problem("forbidden");
         // a move: by the calendar («Перенос записи») or from the window («Изменять сотрудника и время записи»)
         if (moved && (!can(who, "journal.staff", { staffId }) || !(can(who, "journal.move") || can(who, "visit.edit.staff_time", at)))) throw new Problem("forbidden");
         if (services && !can(who, "visit.edit.services", at)) throw new Problem("forbidden");
+        if (repriced && !can(who, "visit.edit.price", at)) throw new Problem("forbidden");
         // only a length set by hand: one that follows the services is theirs
         if (duration !== usual && !can(who, "visit.edit.duration", at)) throw new Problem("forbidden");
         if (notes && !can(who, "visit.edit.comment", at)) throw new Problem("forbidden");
-        if (!moved && !services && !notes && duration === usual && !can(who, "visit.edit", at)) throw new Problem("forbidden");
+        if (!moved && !services && !repriced && !notes && duration === usual && !can(who, "visit.edit", at)) throw new Problem("forbidden");
       }
       // the extra follows the visit: a new time, barber or services ask the
       // window at the new start again, and a percent window answers for the
@@ -489,7 +510,7 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
           where id = $1`,
         [id, staffId, new Date(start), new Date(end), new Date(end + buffer * MIN), total, extra, patch.staffNote == null ? cur.staff_note : text(patch.staffNote, 2000), patch.comment == null ? cur.client_comment : text(patch.comment, 1000)],
       );
-      if (requote) {
+      if (requote || repriced) {
         await tx("delete from appointment_services where appointment_id = $1", [id]);
         await insertLines(tx, id, lines);
       }
@@ -500,8 +521,8 @@ export async function adminUpdateVisit(business: Business, id: string, patch: Vi
         actor,
         id,
         moved ? "move" : "edit",
-        { staff_id: cur.staff_id, starts_at: new Date(cur.starts_at).toISOString(), total_cents: cur.total_cents, ...(timed ? { minutes: was } : {}), ...(requote ? { lines: kept.map(lineLog) } : {}) },
-        { staff_id: staffId, starts_at: new Date(start).toISOString(), total_cents: total, forced: !!patch.force, ...(timed ? { minutes: duration } : {}), ...(requote ? { lines: lines.map(lineLog) } : {}), ...(patch.late && moved ? { late: true } : {}) },
+        { staff_id: cur.staff_id, starts_at: new Date(cur.starts_at).toISOString(), total_cents: cur.total_cents, ...(timed ? { minutes: was } : {}), ...(requote || repriced ? { lines: kept.map(lineLog) } : {}) },
+        { staff_id: staffId, starts_at: new Date(start).toISOString(), total_cents: total, forced: !!patch.force, ...(timed ? { minutes: duration } : {}), ...(requote || repriced ? { lines: lines.map(lineLog) } : {}), ...(patch.late && moved ? { late: true } : {}) },
       );
       // a new time or barber for a visit still ahead: the client hears of it
       // (only at the address its confirmation went to; src/lib/booking.ts)
@@ -552,9 +573,7 @@ export async function adminCancelVisit(
       "select status, starts_at, staff_id from appointments where id = $1 and business_id = $2 for update",
       [id, business.id],
     );
-    if (!cur) return "not_found";
-    if (scope.onlyStaffId && cur.staff_id !== scope.onlyStaffId) return "not_found";
-    if (scope.who && !can(scope.who, "journal.staff", { staffId: cur.staff_id })) return "not_found";
+    if (!cur || !reaches(scope, business, cur)) return "not_found";
     if (cur.status === "cancelled") return "already";
     // a visit is never deleted here: cancelling it is the list's «Удалять записи»
     if (scope.who && !can(scope.who, CAME.has(cur.status) ? "visit.delete.arrived" : "visit.delete")) return "forbidden";
@@ -568,7 +587,7 @@ export async function adminCancelVisit(
       appointmentId: id,
       staffIds: [cur.staff_id],
       kind: "visit_cancelled",
-      owners: scope.onlyStaffId ? { kind: "own_barber", action: "cancelled" } : null,
+      owners: scope.onlyStaffId || scope.byStaffId ? { kind: "own_barber", action: "cancelled" } : null,
       actor,
       extra: reason ? { reason } : {},
     });
@@ -601,15 +620,11 @@ export async function adminSetStatus(business: Business, id: string, status: str
       "select status, staff_id, starts_at, confirmed_at is not null as confirmed from appointments where id = $1 and business_id = $2 for update",
       [id, business.id],
     );
-    if (!cur || cur.status === "cancelled") return false;
-    if (scope.onlyStaffId && cur.staff_id !== scope.onlyStaffId) return false;
+    if (!cur || cur.status === "cancelled" || !reaches(scope, business, cur)) return false;
     const next = status === "booked" ? (confirmed ?? (cur.status === "booked" ? cur.confirmed : false)) : false;
     if (cur.status === status && cur.confirmed === next) return true;
     const who = scope.who;
-    if (who) {
-      if (!can(who, "journal.staff", { staffId: cur.staff_id })) return false;
-      if (!can(who, CAME.has(cur.status) ? "visit.edit.arrived" : "visit.edit", days(business, cur.starts_at))) return false;
-    }
+    if (who && !can(who, CAME.has(cur.status) ? "visit.edit.arrived" : "visit.edit", days(business, cur.starts_at))) return false;
     await tx(
       `update appointments set status = $2, confirmed_at = case when $3::boolean then coalesce(confirmed_at, now()) end, updated_at = now() where id = $1`,
       [id, status, next],

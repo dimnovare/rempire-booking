@@ -203,14 +203,63 @@ describe("the length stays with the visit", () => {
   });
 });
 
+describe("a price set by hand in one visit (Dim, 29.12.2026: as in Altegio)", () => {
+  const linesOf = async (id: string) =>
+    (await query<{ service_id: string; price_cents: number }>("select service_id, price_cents from appointment_services where appointment_id = $1 order by position", [id])).map((l): [string, number] => [l.service_id, l.price_cents]);
+  const total = async (id: string) => (await query<{ total_cents: number; extra_cents: number }>("select total_cents, extra_cents from appointments where id = $1", [id]))[0];
+  const listed = async () => (await query<{ price_cents: number }>("select price_cents from staff_services where staff_id = $1 and service_id = $2", [demo.staff.renat, demo.services.clip]))[0].price_cents;
+
+  it("changes that visit alone: the sum follows, the time and the price list stay, the history has both sums", async () => {
+    const id = await visit("12:00", { serviceIds: [demo.services.clip, demo.services.grey] });
+    const [was, list, [, [, grey]]] = [await total(id), await listed(), await linesOf(id)];
+    const before = await query("select starts_at, ends_at from appointments where id = $1", [id]);
+    expect(await change(id, { prices: { [demo.services.clip]: 3550 } })).toMatchObject({ ok: true });
+    expect(await linesOf(id)).toEqual([[demo.services.clip, 3550], [demo.services.grey, grey]]);
+    expect(await total(id)).toEqual({ total_cents: 3550 + grey + was.extra_cents, extra_cents: was.extra_cents });
+    expect(await query("select starts_at, ends_at from appointments where id = $1", [id])).toEqual(before);
+    expect(await listed()).toBe(list);
+    expect(await lastAudit(id)).toMatchObject({ action: "edit", before: { total_cents: was.total_cents }, after: { total_cents: 3550 + grey + was.extra_cents } });
+    // «Вернуть» sends the old price
+    expect(await change(id, { prices: { [demo.services.clip]: list } })).toMatchObject({ ok: true });
+    expect((await total(id)).total_cents).toBe(was.total_cents);
+  });
+
+  it("stays when the visit is moved or gets longer, and goes with its service", async () => {
+    const id = await visit("12:00");
+    await change(id, { prices: { [demo.services.clip]: 1000 } });
+    expect(await change(id, { start: at("15:00"), durationMin: 90 })).toMatchObject({ ok: true });
+    expect(await linesOf(id)).toEqual([[demo.services.clip, 1000]]);
+    expect(await change(id, { serviceIds: [demo.services.clip, demo.services.grey], prices: { [demo.services.grey]: 0 } })).toMatchObject({ ok: true });
+    expect(await linesOf(id)).toEqual([[demo.services.clip, 1000], [demo.services.grey, 0]]);
+  });
+
+  it("only a whole number of cents that can be a price, of a service in the visit", async () => {
+    const id = await visit("12:00");
+    const was = await linesOf(id);
+    for (const cents of [-1, 0.5, 100_001, NaN, "10" as unknown as number]) expect(await change(id, { prices: { [demo.services.clip]: cents } }), String(cents)).toMatchObject({ ok: false, code: "invalid", field: "price" });
+    await change(id, { prices: { [demo.services.grey]: 100 } });
+    expect(await linesOf(id)).toEqual(was);
+  });
+
+  it("a barber with the right does it in the app; without it, not", async () => {
+    const id = await visit("12:00");
+    const me = barber();
+    expect(await barberChange(demo.business, demo.staff.renat, me.id, id, { prices: { [demo.services.clip]: 2000 } }, me)).toMatchObject({ ok: true });
+    expect(await linesOf(id)).toEqual([[demo.services.clip, 2000]]);
+    const no = barber(["visit.edit.price"]);
+    expect(await barberChange(demo.business, demo.staff.renat, no.id, id, { prices: { [demo.services.clip]: 1 } }, no)).toEqual({ ok: false, code: "forbidden" });
+    expect(await linesOf(id)).toEqual([[demo.services.clip, 2000]]);
+  });
+});
+
 describe("who may", () => {
   it("a barber: his own visit's length and services; without the right, not", async () => {
     const id = await visit("12:00");
     const me = barber();
     expect(await barberChange(demo.business, demo.staff.renat, me.id, id, { durationMin: 60 }, me)).toMatchObject({ ok: true, end: at("13:00") });
     expect(await barberChange(demo.business, demo.staff.renat, me.id, id, { serviceIds: [demo.services.clip, demo.services.grey] }, me)).toMatchObject({ ok: true, end: at("13:30") });
-    // somebody else's visit he may only move (tests/barber-salon.test.ts)
-    expect(await barberChange(demo.business, demo.staff.slava, me.id, id, { durationMin: 30 }, me)).toEqual({ ok: false, code: "forbidden" });
+    // a colleague's changes the same way (tests/barber-salon.test.ts); a call without a login is his own column's
+    expect(await barberChange(demo.business, demo.staff.slava, me.id, id, { durationMin: 60 })).toMatchObject({ ok: false, code: "not_found" });
     const no = barber(["visit.edit.duration"]);
     expect(await barberChange(demo.business, demo.staff.renat, no.id, id, { durationMin: 60 }, no)).toEqual({ ok: false, code: "forbidden" });
     // …but a move and a service carry the length with them, which is no change of it

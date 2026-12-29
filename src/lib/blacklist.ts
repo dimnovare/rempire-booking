@@ -33,18 +33,18 @@ type Login = Holder & { id: string };
 
 /**
  * Put a client on the list, or take him off (`reason` null). `staffId`: from
- * the barber app, where he must be a client of that column; without it (the
- * admin) he must be one the login is shown. Adding one who is on it already
+ * the barber app, where he must be a client of that column (`opened`: a
+ * colleague's, from a visit he has open); without it (the admin) he must be one the login is shown. Adding one who is on it already
  * keeps the first barber's words; taking off one who is not is «ok».
  */
-export async function setBlacklist(business: Business, who: Login, clientId: string, reason: string | null, staffId?: string, now = Date.now()): Promise<BlacklistOutcome> {
+export async function setBlacklist(business: Business, who: Login, clientId: string, reason: string | null, staffId?: string, now = Date.now(), opened = false): Promise<BlacklistOutcome> {
   if (!isUuid(clientId)) return "not_found";
   if (!can(who, "visit.client_data")) return "forbidden";
   if (reason !== null && !can(who, "clients.note.edit")) return "forbidden";
   const words = (reason ?? "").replace(/\s+/g, " ").trim().slice(0, REASON_MAX);
   if (reason !== null && !words) return "reason";
   return withTx(async (tx) => {
-    const his = staffId === undefined ? await clientSeen(tx, business.id, who, clientId) : columnClientsSeen(who, staffId) && (await isMyClient(tx, business.id, staffId, clientId));
+    const his = staffId === undefined ? await clientSeen(tx, business.id, who, clientId) : (opened || columnClientsSeen(who, staffId)) && (await isMyClient(tx, business.id, staffId, clientId));
     if (!his) return "not_found";
     const [c] = await tx<{ on_list: boolean; by: string | null }>(
       `select blacklisted_at is not null as on_list, blacklisted_by as by from clients

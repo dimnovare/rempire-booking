@@ -77,7 +77,7 @@ describe("notes", () => {
     expect((await clientCard(query, demo.business, demo.staff.valentin, client, NOW))!.note).toHaveLength(NOTE_MAX);
   });
 
-  it("the visit's note: his own visits only", async () => {
+  it("the visit's note: a call without a login, his own visits only", async () => {
     const v = await book("valentin", "2026-12-01", "11:00");
     expect(await setVisitNote(demo.business, demo.staff.valentin, ACTOR, v.id, "кофе без сахара")).toBe(true);
     expect(await setVisitNote(demo.business, demo.staff.jevgeni, ACTOR, v.id, "x")).toBe(false);

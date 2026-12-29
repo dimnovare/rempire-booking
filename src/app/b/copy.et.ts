@@ -34,11 +34,7 @@ export const et: Copy = {
     me: "mina",
     loading: "Laadin salongi…",
     at: (name: string) => `Broneering: ${name}`,
-    readOnly: "ainult vaatamiseks",
-    client: "Klient",
-    phone: "Telefon",
-    hidden: "peidetud",
-    status: "Olek",
+    gone: "See broneering on muutunud. Värskenda kalendrit.",
   },
 
   pick: {
@@ -269,7 +265,7 @@ export const et: Copy = {
     again: "Broneeri uuesti",
     close: "Sulge",
     addTitle: "Lisa teenus",
-    addLead: () => "Sinu teenused · sinu hinnad ja ajad",
+    addLead: (name: string) => (name ? `Teenused, hinnad ja ajad: ${name}` : "Sinu teenused · sinu hinnad ja ajad"),
     find: "Otsi teenust",
     inVisit: "broneeringus",
     addGo: "Lisa",
@@ -287,6 +283,7 @@ export const et: Copy = {
   client: {
     card: "Kliendi kaart",
     withYou: (n: number) => `${n} ${pl(n, "külastus", "külastust")} sinu juures`,
+    withBarber: (n: number, name: string) => `${n} ${pl(n, "külastus", "külastust")} · ${name}`,
     noShows: (n: number) => `ei tulnud: ${n}`,
     ahead: "Ees ootamas",
     past: "Varem",

@@ -3,7 +3,11 @@
  * for a client who has a visit in this barber's column, and only his own
  * visits with that client. The shared note (clients.staff_note) is one per
  * client: every barber and Renat read and write the same one (Dim, round 5).
- * The visit's own note (appointments.staff_note) is his visit's only.
+ * The visit's own note (appointments.staff_note) is that visit's only.
+ *
+ * As in Altegio (Dim, 29.12.2026) a colleague's visit he has open shows its
+ * client too (`opened`: src/lib/barber/book.ts, seenVisit): the card is then
+ * of that barber's visits with him. His own list of clients does not grow.
  *
  * With a login (`who`) its rights are asked (src/lib/auth/rights.ts): the
  * card needs the clients' data in a visit and the column's clients to be
@@ -17,7 +21,7 @@ import { BLACKLIST_COLS, blacklistOf, type Blacklisted, type BlacklistRow } from
 import { isUuid } from "../admin/visits";
 import { withTx, type Querier } from "../db";
 import { localParts, todayIn } from "../tz";
-import { columnClientsSeen, isMyClient } from "./book";
+import { columnClientsSeen, isMyClient, seenVisit } from "./book";
 
 export const NOTE_MAX = 1000;
 
@@ -52,8 +56,8 @@ const ms = (d: Date | string) => new Date(d).getTime();
 const clean = (s: unknown) => String(s ?? "").replace(/\r\n/g, "\n").trim().slice(0, NOTE_MAX);
 
 /** The card, or null when this client has never had a visit in his column. */
-export async function clientCard(q: Querier, business: Business, staffId: string, clientId: string, now = Date.now(), who?: Holder): Promise<ClientCard | null> {
-  if (who && (!can(who, "visit.client_data") || !columnClientsSeen(who, staffId))) return null;
+export async function clientCard(q: Querier, business: Business, staffId: string, clientId: string, now = Date.now(), who?: Holder, opened = false): Promise<ClientCard | null> {
+  if (who && (!can(who, "visit.client_data") || !(opened || columnClientsSeen(who, staffId)))) return null;
   if (!isUuid(staffId) || !(await isMyClient(q, business.id, staffId, clientId))) return null;
   const [c] = await q<BlacklistRow & { id: string; name: string; phone_e164: string | null; staff_note: string; blacklisted_by: string | null }>(
     `select c.id, c.name, c.phone_e164, c.staff_note, c.blacklisted_by, ${BLACKLIST_COLS} from clients c where c.id = $1 and c.business_id = $2`,
@@ -91,8 +95,8 @@ export async function clientCard(q: Querier, business: Business, staffId: string
 }
 
 /** The shared note about a client of his. Everyone who sees the client sees it. */
-export async function setClientNote(business: Business, staffId: string, actor: string, clientId: string, note: unknown, who?: Holder): Promise<boolean> {
-  if (who && (!can(who, "clients.note.edit") || !columnClientsSeen(who, staffId))) return false;
+export async function setClientNote(business: Business, staffId: string, actor: string, clientId: string, note: unknown, who?: Holder, opened = false): Promise<boolean> {
+  if (who && (!can(who, "clients.note.edit") || !(opened || columnClientsSeen(who, staffId)))) return false;
   const text = clean(note);
   return withTx(async (tx) => {
     if (!(await isMyClient(tx, business.id, staffId, clientId))) return false;
@@ -106,21 +110,21 @@ export async function setClientNote(business: Business, staffId: string, actor: 
   });
 }
 
-/** The note on one of his own visits. */
+/** The note on a visit: his own, or with a login (`who`) any it may open and change (book.ts, seenVisit). */
 export async function setVisitNote(business: Business, staffId: string, actor: string, visitId: string, note: unknown, who?: Holder): Promise<boolean> {
   if (!isUuid(visitId) || !isUuid(staffId)) return false;
   const text = clean(note);
   return withTx(async (tx) => {
-    const [a] = await tx<{ staff_note: string; status: string; starts_at: Date }>(
-      "select staff_note, status, starts_at from appointments where id = $1 and business_id = $2 and staff_id = $3 for update",
-      [visitId, business.id, staffId],
+    const [a] = await tx<{ staff_id: string; staff_note: string; status: string; starts_at: Date }>(
+      "select staff_id, staff_note, status, starts_at from appointments where id = $1 and business_id = $2 for update",
+      [visitId, business.id],
     );
-    if (!a) return false;
+    if (!a || (a.staff_id !== staffId && !(who && (await seenVisit(tx, business, visitId, who))))) return false;
     if (a.staff_note === text) return true;
     if (who) {
       // «Изменять комментарий», of a visit in a column he sees; one the client has come to has its own right
       const at = { date: localParts(new Date(a.starts_at).getTime(), business.timezone).date, today: todayIn(business.timezone) };
-      if (!can(who, "journal.staff", { staffId }) || !can(who, "visit.edit.comment", at)) return false;
+      if (!can(who, "journal.staff", { staffId: a.staff_id }) || !can(who, "visit.edit.comment", at)) return false;
       if ((a.status === "arrived" || a.status === "done") && !can(who, "visit.edit.arrived", at)) return false;
     }
     await tx("update appointments set staff_note = $2, updated_at = now() where id = $1", [visitId, text]);

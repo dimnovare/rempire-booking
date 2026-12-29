@@ -34,11 +34,7 @@ export const en: Copy = {
     me: "me",
     loading: "Loading the salon…",
     at: (name: string) => `Visit with ${name}`,
-    readOnly: "view only",
-    client: "Client",
-    phone: "Phone",
-    hidden: "hidden",
-    status: "Status",
+    gone: "This visit has changed. Refresh the journal.",
   },
 
   pick: {
@@ -269,7 +265,7 @@ export const en: Copy = {
     again: "Book again",
     close: "Close",
     addTitle: "Add a service",
-    addLead: () => "Your services · your prices and times",
+    addLead: (name: string) => (name ? `Services, prices and times: ${name}` : "Your services · your prices and times"),
     find: "Find a service",
     inVisit: "in the booking",
     addGo: "Add",
@@ -287,6 +283,7 @@ export const en: Copy = {
   client: {
     card: "Client card",
     withYou: (n: number) => `${n} ${pl(n, "visit", "visits")} with you`,
+    withBarber: (n: number, name: string) => `${n} ${pl(n, "visit", "visits")} · ${name}`,
     noShows: (n: number) => `no-shows: ${n}`,
     ahead: "Ahead",
     past: "Earlier",

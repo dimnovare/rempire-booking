@@ -1,5 +1,7 @@
+import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { EDIT_WORDS } from "../src/app/admin/(app)/edit-words";
+import { OUT } from "./env";
 import { A, asBarber, asOwner, B, cutTexts, demoId, expect, expectNoSideScroll, hydrated, nextWorkday, sheet, smallTargets, tallinnDate, test, toast, workdayFrom } from "./helpers";
 
 /**
@@ -11,6 +13,7 @@ import { A, asBarber, asOwner, B, cutTexts, demoId, expect, expectNoSideScroll, 
  * and cancels them again.
  */
 const E = EDIT_WORDS.ru;
+const shot = (page: Page, name: string) => page.screenshot({ path: path.join(OUT, "screens", `edit-${name}.png`) });
 const plus = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const words = (date: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${date}T12:00:00Z`));
@@ -134,6 +137,96 @@ test.describe("the barber's phone", () => {
     await cancel(page, b);
   });
 
+  test("a tap on the price types another for this visit alone, and «Вернуть» (Dim, 29.12.2026: as in Altegio)", async ({ page, barber }, info) => {
+    const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 128 : 121));
+    const who = `Price ${info.project.name}`;
+    await book(page, date, who, "11:00");
+    const s = await edit(page, who);
+    const line = s.locator(".ev-line").first();
+    const save = s.getByRole("button", { name: E.save, exact: true });
+    const total = s.locator(".ev-foot .ev-sum b");
+    const was = await total.innerText();
+    const price = line.locator("button.ev-price");
+    const box = line.getByRole("textbox");
+    await price.click();
+    await expect(box).toBeFocused();
+    // the old one is selected: what is typed takes its place, and the sum follows at once
+    await page.keyboard.type("35,5");
+    await expect(total).toHaveText("35.50 €");
+    await expect(line.locator("small")).toContainText(E.listed(was));
+    expect(await smallTargets(page)).toEqual([]);
+    await expectNoSideScroll(page);
+    await page.keyboard.press("Enter");
+    await expect(price).toHaveText("35.50 €");
+    await expect(save).toBeEnabled();
+    // emptied, it is as it was, and there is nothing to save; Escape leaves the box, not the window
+    await price.click();
+    await box.fill("");
+    await expect(total).toHaveText(was);
+    await expect(save).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(price).toHaveText(was);
+    await expect(s.getByRole("heading", { name: E.title })).toBeVisible();
+    await price.click();
+    await page.keyboard.type("20");
+    await save.click();
+    await expect(toast(page)).toContainText(E.undo);
+    await expect(card(page, who)).toContainText("20 €");
+    // the next visit has the price list's price
+    await undo(page);
+    await expect(toast(page)).toHaveText(E.undone);
+    await expect(card(page, who)).toContainText(was);
+    await cancel(page, who);
+  });
+
+  test("a colleague's visit changes like his own, in «Весь салон»", async ({ page, barber }, info) => {
+    const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 142 : 135));
+    const who = `Mate ${info.project.name}`;
+    await book(page, date, who, "11:00");
+    // to a colleague first, by «День и время»
+    let s = await edit(page, who);
+    await s.getByRole("button", { name: E.move }).click();
+    const barberOf = s.getByRole("combobox", { name: E.barber });
+    const mate = (await barberOf.locator("option").allInnerTexts()).find((n) => n !== barber.name)!;
+    await barberOf.selectOption({ label: mate });
+    await expect(s.locator(".ev-days.is-asking")).toHaveCount(0);
+    await s.locator(".ev-days .is-free").last().click();
+    await s.locator(".ev-times button").first().click();
+    await s.getByRole("button", { name: E.save, exact: true }).click();
+    await expect(toast(page)).toContainText(mate);
+    await page.getByRole("button", { name: B.salon.all, exact: true }).click();
+    const his = page.locator(".bx-cal.is-salon .cal-v.is-other", { hasText: who });
+    await his.click();
+    s = page.getByRole("dialog", { name: who, exact: true });
+    await expect(s.locator(".vs-staff")).toContainText(mate);
+    // his status, in the colleague's column
+    const chips = s.getByRole("group", { name: B.vs.status });
+    await chips.getByRole("button", { name: B.vs.chips.arrived, exact: true }).click();
+    await expect(chips.getByRole("button", { name: B.vs.chips.arrived, exact: true })).toHaveAttribute("aria-pressed", "true");
+    await chips.getByRole("button", { name: B.vs.chips.booked, exact: true }).click();
+    await expect(chips.getByRole("button", { name: B.vs.chips.booked, exact: true })).toHaveAttribute("aria-pressed", "true");
+    await shot(page, `mate-${info.project.name}-visit`);
+    // longer, and dearer
+    await s.getByRole("button", { name: B.vs.edit, exact: true }).click();
+    s = sheet(page);
+    await expect(s.locator(".ev-whose")).toHaveText(mate);
+    await s.getByRole("button", { name: E.longer }).click();
+    await s.locator("button.ev-price").first().click();
+    await page.keyboard.type("77");
+    await shot(page, `mate-${info.project.name}-edit`);
+    await s.getByRole("button", { name: E.save, exact: true }).click();
+    await expect(toast(page)).toContainText(E.undo);
+    await his.click();
+    await expect(sheet(page).locator(".vs-body").last()).toContainText("77 €");
+    // and cancelled, with the reason
+    await sheet(page).getByRole("button", { name: B.book.cancel }).click();
+    const c = page.getByRole("dialog", { name: B.book.cancelTitle });
+    await c.getByRole("group", { name: B.book.reason }).getByRole("button", { name: B.book.reasons[0] }).click();
+    await c.getByRole("button", { name: B.book.cancelGo }).click();
+    await expect(his).toHaveCount(0);
+    await page.getByRole("button", { name: B.salon.mine, exact: true }).click();
+  });
+
   test("a new visit can be longer than its services", async ({ page, barber }, info) => {
     const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 116 : 108));
     const who = `Long ${info.project.name}`;
@@ -183,6 +276,12 @@ test.describe("the barber's phone", () => {
         await widths(`${lang}, as it is`);
         await s.getByRole("button", { name: w.shorter }).click();
         await widths(`${lang}, shorter`);
+        // another price: the box, and the price list's beside it
+        await s.locator("button.ev-price").first().click();
+        await page.keyboard.type("123,45");
+        await widths(`${lang}, a price typed`);
+        await page.keyboard.press("Enter");
+        await widths(`${lang}, another price`);
         // the word and its three buttons share a line from 360px up
         await page.setViewportSize({ width: 360, height: 780 });
         const [word, step] = [(await s.locator(".ev-len-row b").boundingBox())!, (await s.locator(".ev-step").boundingBox())!];
