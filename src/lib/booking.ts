@@ -108,7 +108,7 @@ export type BookedVisit = {
 };
 
 export type BookingOutcome =
-  /** proved: booked with a code sent to the number, so this browser holds that phone */
+  /** proved: booked with a code sent to the number, right within a sign-in's limits (src/lib/booking-code.ts, `signs`), so this browser holds that phone */
   | { ok: true; visit: BookedVisit; manageToken: string | null; replay: boolean; proved?: true }
   | { ok: false; code: BookingErrorCode; field?: string }
   /** the phone check answered instead of booking (a code was sent, or the one typed did not do) */
@@ -304,18 +304,20 @@ async function bookClean(q: Querier, business: Business, c: Clean, now: number, 
   // The time is free: now the number (the online booking page only). It may
   // answer instead (a code sent, a code wrong); the time is not held meanwhile.
   let mark: Mark = { unconfirmed: false, codeId: null };
+  let signs = false;
   if (phoneCheck && candidates.length) {
     const check = await phoneCheck({ phone: c.phone, serviceIds: c.serviceIds, staffId: c.staffId, start: c.start, idempotencyKey: c.idempotencyKey });
     // (the same «Confirm» twice: the first one booked, and its code is used up)
     if (!check.go) return (await replay()) ?? { ok: false, code: "phone_code", answer: check.answer };
     mark = { unconfirmed: check.unconfirmed, codeId: check.codeId };
+    signs = check.signs === true;
   }
 
   // «Anyone»: the best barber first, the next one if that chair went in between.
   for (const staffId of candidates) {
     try {
       const out = await withTx((tx) => insertVisit(tx, business, c, staffId, c.staffId === null, now, extra, mark));
-      return { ok: true, visit: out.visit, manageToken: out.token, replay: false, ...(mark.codeId ? { proved: true as const } : {}) };
+      return { ok: true, visit: out.visit, manageToken: out.token, replay: false, ...(mark.codeId && signs ? { proved: true as const } : {}) };
     } catch (err) {
       if (err instanceof SlotGone || pgCode(err) === "23P01") continue;
       if (pgCode(err) === "23505") {

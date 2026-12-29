@@ -314,13 +314,13 @@ describe("every type on: the event makes its messages", () => {
 });
 
 describe("one type off for the salon: that message stops, nothing else", () => {
-  it("the nine types are covered, each with one channel whose outbox kind is the type's own name", () => {
+  it("the nine types are covered, each channel's outbox kind is the type's own name", () => {
     const types = [...new Set(CASES.map(([t]) => t))].sort();
     expect(types).toEqual(["cancelled", "moved", "own_barber", "own_client", "own_plan", "own_request", "own_review", "visit_cancelled", "visit_moved"]);
     for (const t of types) {
       const def = typeDef(t);
-      expect(def.channels, t).toEqual([t === "moved" || t === "cancelled" ? "email" : "push"]);
-      expect(Object.values(def.kinds), t).toEqual([t]);
+      expect(def.channels, t).toEqual(t === "moved" || t === "cancelled" ? ["email", "push"] : ["push"]);
+      expect(new Set(Object.values(def.kinds)), t).toEqual(new Set([t]));
     }
   });
 

@@ -13,7 +13,7 @@ import { CLIENT_COLUMNS, cleanColumns, listClientColumns, setClientColumns } fro
 import { clientDetail, LABELS_MAX, listClients, saveClient, type ClientInput } from "@/lib/admin/clients";
 import { adminCancelVisit, adminCreateVisit } from "@/lib/admin/visits";
 import { legacyHolder } from "@/lib/auth/rights-store";
-import { saveClientSubscription } from "@/lib/client-push";
+import { saveClientSubscription, setPhoneSwitch } from "@/lib/client-push";
 import { closeDb, query } from "@/lib/db";
 import { sentToConsole } from "@/lib/email";
 import { runOutbox, type Senders } from "@/lib/outbox";
@@ -166,7 +166,11 @@ describe("a mass message: who would get it", () => {
     const v = await visit(c.anna, "2026-11-17");
     const gone = await visit(c.eve, "2026-11-10");
     const off = await visit(c.boris, "2026-11-18");
-    for (const a of [v, gone, off]) await saveClientSubscription(query, demo.business.id, a.id, { ...PHONE, endpoint: `${PHONE.endpoint}-${a.id}` });
+    const phones = [v, gone, off].map((a) => ({ id: a.id, phone: { ...PHONE, endpoint: `${PHONE.endpoint}-${a.id}` } }));
+    for (const p of phones) await saveClientSubscription(query, demo.business.id, p.id, p.phone);
+    // a phone hears of his visits from the start, and of news to many only once he turned «Новости и предложения» on
+    expect((await massPreview(query, demo.business, ALL, NOW, ENV)).push).toEqual({ ok: 0, none: 5, off: 0 });
+    for (const p of phones) expect(await setPhoneSwitch(query, demo.business.id, p.phone.endpoint, "news", true)).toBe(true);
     await saveClient(demo.business, c.boris, { pushOptOut: true }, "test-admin");
     // Anna's visit is ahead · Eve's has begun, the rest have none · Boris switched push off
     expect((await massPreview(query, demo.business, ALL, NOW, ENV)).push).toEqual({ ok: 1, none: 3, off: 1 });
@@ -265,6 +269,7 @@ describe("a mass message: queued", () => {
     const c = await six();
     const v = await visit(c.anna, "2026-11-17");
     await saveClientSubscription(query, demo.business.id, v.id, PHONE);
+    await setPhoneSwitch(query, demo.business.id, PHONE.endpoint, "news", true);
     const r = await queueMassMessage(demo.business, { ids: [c.anna, c.dan] }, { text: TEXT, channels: ["sms", "email", "push"] }, OWNER, NOW, ENV);
     expect(r).toMatchObject({ ok: true, clients: 2, reached: 1, sms: 1, email: 1, push: 1 });
     const [push] = (await outbox()).filter((x) => x.channel === "push");

@@ -75,9 +75,14 @@
  *     answer never says which;
  *   - by SMS alone, and never «booked all the same»: no SMS, no sign-in
  *     («unavailable»);
- *   - three wrong tries a code, not five, and the salon's wrong tries of the
- *     last 24 hours are counted too (signinWrongDay): a right guess here
- *     opens somebody's visits, it does not only book a chair;
+ *   - three wrong tries a code, not five, and past the salon's 40 wrong
+ *     tries of the last 24 hours (signinWrongDay) no code is sent and none
+ *     is compared, the right one neither: a right guess here opens
+ *     somebody's visits, it does not only book a chair;
+ *   - a booking's code signs its client in as well (`signs`; the booking
+ *     route) only when it would have passed as a sign-in's: right within
+ *     three tries, and the salon's wrong booking tries below the same 40.
+ *     Past that it still books;
  *   - the number's and the address's limits are one with the bookings'; the
  *     salon's day has its own count (signinPerDay), which mails nobody, so
  *     signing in never uses up new clients' codes.
@@ -214,7 +219,9 @@ export type CodeAnswer =
   | { kind: "country" };
 
 /** Book (marked, when no code could be sent; with the code to use up, when one was right), or answer. */
-export type PhoneCheck = { go: true; unconfirmed: boolean; codeId: string | null } | { go: false; answer: CodeAnswer };
+export type PhoneCheck =
+  /** `signs`: the code was right within a sign-in's limits, so this browser may be signed in with the number */
+  { go: true; unconfirmed: boolean; codeId: string | null; signs?: boolean } | { go: false; answer: CodeAnswer };
 
 export type CheckOptions = {
   /** what the client typed; absent: «send me a code» */
@@ -380,15 +387,27 @@ async function verify(q: Querier, businessId: string, key: string, r: Ask, typed
   const tries = triesOf(r.purpose);
   // Claim one try in one statement: parallel requests each take their own
   // try, so a code never gets more than `tries` comparisons.
-  const [c] = await q<{ id: string; code_hash: string; attempts: number }>(
-    `update booking_codes set attempts = attempts + 1
-      where id = (select id from booking_codes
-                   where business_id = $1 and kind = 'code' and purpose = $6 and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null
-                   order by created_at desc limit 1 for update)
-        and expires_at > $4 and attempts < $5
-      returning id, code_hash, attempts`,
-    [businessId, ph, r.key, new Date(now), tries, r.purpose],
-  );
+  const claim = async (on: Querier) =>
+    (
+      await on<{ id: string; code_hash: string; attempts: number }>(
+        `update booking_codes set attempts = attempts + 1
+          where id = (select id from booking_codes
+                       where business_id = $1 and kind = 'code' and purpose = $6 and phone_hash = $2 and request_key = $3 and dead_at is null and used_at is null
+                       order by created_at desc limit 1 for update)
+            and expires_at > $4 and attempts < $5
+          returning id, code_hash, attempts`,
+        [businessId, ph, r.key, new Date(now), tries, r.purpose],
+      )
+    )[0];
+  // A sign-in's try is counted under the salon's lock, so tries sent at once cannot pass its day's limit together.
+  const c =
+    r.purpose === "signin"
+      ? await withTx(async (tx) => {
+          await lockSalon(tx, businessId);
+          return (await spent(tx, businessId, ph, ip, now, "signin")).wrong >= BOOKING_CODE.signinWrongDay ? "cap" : claim(tx);
+        })
+      : await claim(q);
+  if (c === "cap") return say({ kind: "cap" });
   if (!c) {
     const [last] = await q<{ attempts: number }>(
       "select attempts from booking_codes where business_id = $1 and kind = 'code' and purpose = $4 and phone_hash = $2 and request_key = $3 order by created_at desc limit 1",
@@ -413,7 +432,10 @@ async function verify(q: Querier, businessId: string, key: string, r: Ask, typed
     }
     return say({ kind: "expired" });
   }
-  if (/^\d{4}$/.test(typed) && same(codeHash(key, r, typed), c.code_hash)) return { go: true, unconfirmed: false, codeId: c.id };
+  if (/^\d{4}$/.test(typed) && same(codeHash(key, r, typed), c.code_hash)) {
+    const signs = c.attempts <= BOOKING_CODE.signinTries && (r.purpose === "signin" || (await spent(q, businessId, ph, ip, now, "book")).wrong <= BOOKING_CODE.signinWrongDay);
+    return { go: true, unconfirmed: false, codeId: c.id, signs };
+  }
   if (c.attempts >= tries) {
     await q("update booking_codes set dead_at = $2, code_box = null where id = $1 and dead_at is null", [c.id, new Date(now)]);
     return say({ kind: "tries" });

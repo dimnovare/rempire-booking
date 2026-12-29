@@ -14,6 +14,7 @@
  *   200 { ok: true }
  *   404 not_found      the link opens no visit
  *   409 over           the visit is cancelled, done or already started
+ *   403 forbidden      another site's page made the request
  *   409 off            no keys on this server, or the salon sends no notifications
  *   422 subscription   not a browser's push subscription
  */
@@ -21,6 +22,7 @@ import { businessOfVisitToken } from "@/lib/business";
 import { clientPushOffered, removeClientSubscription, saveClientSubscription } from "@/lib/client-push";
 import { dbConfigured, query } from "@/lib/db";
 import { signedIn } from "@/lib/client-request";
+import { ownRequest } from "@/lib/client-session";
 import { isHisVisit } from "@/lib/my-visits";
 import { cleanSubscription } from "@/lib/push";
 import { findVisit } from "@/lib/visits";
@@ -36,6 +38,8 @@ async function which(token: string) {
 }
 
 export async function POST(request: Request, ctx: RouteContext<"/api/visit/[token]/push">) {
+  // it reads who is signed in here, so only our own page may ask
+  if (!ownRequest(request)) return answer({ error: "forbidden" }, 403);
   const { token } = await ctx.params;
   const w = await which(token);
   if (!w) return answer({ error: "not_found" }, 404);
@@ -52,6 +56,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/visit/[toke
 }
 
 export async function DELETE(request: Request, ctx: RouteContext<"/api/visit/[token]/push">) {
+  if (!ownRequest(request)) return answer({ error: "forbidden" }, 403);
   const { token } = await ctx.params;
   const w = await which(token);
   if (!w) return answer({ error: "not_found" }, 404);

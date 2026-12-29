@@ -131,6 +131,21 @@ describe("the sign-in", () => {
     expect(await query("select distinct purpose from booking_codes")).toEqual([{ purpose: "signin" }]);
   });
 
+  it("past the salon's wrong tries of the day no code is compared, the right one neither, however many come at once", async () => {
+    await askCode(HIS);
+    const code = codeOf();
+    await query("insert into booking_codes (business_id, phone_hash, request_key, code_hash, created_at, expires_at, dead_at, purpose, attempts) select business_id, repeat('a', 64), 'other-request-key-0001', repeat('b', 64), now(), now(), now(), 'signin', $1 from booking_codes limit 1", [BOOKING_CODE.signinWrongDay - 1]);
+    // one wrong try is left in the salon: two at once, one of them is not compared
+    const both = await Promise.all([askCode(HIS, wrongOf(code)), askCode(HIS, wrongOf(code))]);
+    expect(both.map((r) => r.status).sort()).toEqual([422, 503]);
+    expect((await askCode(HIS, code)).status).toBe(503);
+    expect(jar.cookies).toEqual({});
+    // and none is sent
+    sentSms.length = 0;
+    expect((await askCode(OTHER, undefined, "another-request-key-1")).status).toBe(503);
+    expect(sentSms).toHaveLength(0);
+  });
+
   it("no SMS here, no sign-in; a wrong number, no key, another site's request are refused", async () => {
     const c = await signInCode(query, demo.business, { phone: HIS, key: KEY }, { code: null, ip: "203.0.113.9", now: NOW, env: { NODE_ENV: "production", VERCEL: "1" } } as never);
     expect(c).toMatchObject({ ok: false, answer: { kind: "unavailable" } });
@@ -266,7 +281,9 @@ describe("this phone's notifications", () => {
     await enter();
     const { mintVisitLink } = await import("@/lib/visits");
     const token = await mintVisitLink(query, other, "test");
-    const res = await visitPush(post(`http://x/api/visit/${token}/push`, { subscription: phone(3), label: "Android" }), { params: Promise.resolve({ token }) } as never);
+    const ask = (headers: Record<string, string> = {}) => visitPush(post(`http://x/api/visit/${token}/push`, { subscription: phone(3), label: "Android" }, headers), { params: Promise.resolve({ token }) } as never);
+    expect((await ask({ "sec-fetch-site": "same-site" })).status).toBe(403);
+    const res = await ask({ "sec-fetch-site": "same-origin" });
     expect(res.status).toBe(200);
     expect(await query("select 1 from client_visit_phones where appointment_id = $1", [other])).toHaveLength(1);
     expect(await query("select 1 from client_visit_phones where appointment_id = $1", [mine])).toHaveLength(0);
@@ -306,6 +323,15 @@ describe("what a booking leaves in the browser", () => {
     // the visit's cookie gone: the nearest visit of the number, its card opens «Мои записи»
     delete jar.cookies[visitCookie("rempire")];
     expect(await keptVisit(query, demo.business, "et")).toMatchObject({ url: "/et/me", start: at("16:00") });
+  });
+
+  it("a booking's code guessed past the sign-in's three tries books, and signs nobody in", async () => {
+    expect((await bookIt(HIS, "booking-key-new-000002")).status).toBe(202);
+    const code = /booking code is (\d{4})/.exec(sentSms.at(-1)!.text)![1];
+    for (let i = 0; i < BOOKING_CODE.signinTries; i++) expect((await bookIt(HIS, "booking-key-new-000002", wrongOf(code))).status).toBe(422);
+    expect((await bookIt(HIS, "booking-key-new-000002", code)).status).toBe(201);
+    expect(Object.keys(jar.cookies)).toEqual([visitCookie("rempire")]);
+    expect(await query("select 1 from client_sessions")).toHaveLength(0);
   });
 
   it("the visit page keeps its link until the visit is over", async () => {

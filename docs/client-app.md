@@ -74,10 +74,12 @@ the third one on.
   the other way round (`booking_codes.purpose`).
 - Limits, rolling: a number 3 an hour and 5 a day, an address 5 an hour and
   10 a day, the salon 60 a day; and 40 wrong tries a day in the whole salon,
-  after which nobody can sign in until they are a day old.
+  past which no code is sent and none is compared until they are a day old.
 - A booking confirmed by a code signs him in too, when nobody is signed in
-  in that browser. A booking by a number the salon knows does not: nothing
-  proved the number.
+  in that browser and the code was right within the sign-in's own limits
+  (three tries, and fewer than 40 wrong booking tries that day in the
+  salon); past them it only books. A booking by a number the salon knows
+  signs nobody in: nothing proved the number.
 - The session: a random token in an HttpOnly cookie (`__Host-rb_me`), its
   sha-256 in `client_sessions`, 400 days from the last use. It holds the
   **number**, never a client; whose visits it opens is asked each time
