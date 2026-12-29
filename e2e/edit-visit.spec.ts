@@ -137,6 +137,42 @@ test.describe("the barber's phone", () => {
     await cancel(page, b);
   });
 
+  test("a strip that comes as the one before it goes keeps its «Вернуть»", async ({ page, barber }, info) => {
+    // the time of «Клиент записан» runs out right after the next strip is drawn, as it can on a slow phone
+    await page.addInitScript(() => {
+      const [start, stop] = [window.setTimeout.bind(window), window.clearTimeout.bind(window)];
+      const held = new Map<number, () => void>();
+      let [next, over] = [-1, false];
+      window.setTimeout = ((f: () => void, ms?: number, ...rest: unknown[]) => {
+        if (over || ms === undefined || ms <= 3000 || ms > 3200) return start(f, ms, ...rest);
+        held.set(next, f);
+        return next--;
+      }) as typeof window.setTimeout;
+      window.clearTimeout = ((id?: number) => {
+        if (id === undefined || !held.delete(id)) stop(id);
+      }) as typeof window.clearTimeout;
+      new MutationObserver(() => {
+        if (over || !document.querySelector(".adm-toast.has-act")) return;
+        over = true;
+        for (const [id, f] of [...held]) {
+          held.delete(id);
+          f();
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 142 : 135));
+    const who = `Strip ${info.project.name}`;
+    await book(page, date, who, "11:00");
+    const s = await edit(page, who);
+    await s.getByRole("button", { name: E.longer }).click();
+    await s.getByRole("button", { name: E.save, exact: true }).click();
+    await expect(times(page, who)).toHaveText("11:00–12:15");
+    await page.waitForTimeout(300);
+    await undo(page);
+    await expect(times(page, who)).toHaveText("11:00–12:00");
+    await cancel(page, who);
+  });
+
   test("a tap on the price types another for this visit alone, and «Вернуть» (Dim, 29.12.2026: as in Altegio)", async ({ page, barber }, info) => {
     const date = workdayFrom(barber.slug, tallinnDate(info.project.name === "iphone" ? 128 : 121));
     const who = `Price ${info.project.name}`;

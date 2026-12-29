@@ -232,7 +232,8 @@ function Journal({ data, view, date, today, staffId, now: serverNow, step: bookS
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.act ? UNDO_MS : SAID_MS);
+    // only this one: the next may be on the screen already when its time runs out
+    const t = setTimeout(() => setToast((x) => (x === toast ? null : x)), toast.act ? UNDO_MS : SAID_MS);
     return () => clearTimeout(t);
   }, [toast]);
 

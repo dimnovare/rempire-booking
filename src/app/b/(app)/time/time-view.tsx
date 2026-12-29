@@ -146,7 +146,7 @@ export function TimeView({
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.text.length > 40 ? 6000 : 2500);
+    const t = setTimeout(() => setToast((x) => (x === toast ? null : x)), toast.text.length > 40 ? 6000 : 2500);
     return () => clearTimeout(t);
   }, [toast]);
 

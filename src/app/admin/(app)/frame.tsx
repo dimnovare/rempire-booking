@@ -106,7 +106,7 @@ export function FrameProvider({
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), toast.act ? 10_000 : 3600);
+    const t = window.setTimeout(() => setToast((x) => (x === toast ? null : x)), toast.act ? 10_000 : 3600);
     return () => window.clearTimeout(t);
   }, [toast]);
 

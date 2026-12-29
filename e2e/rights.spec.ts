@@ -69,7 +69,7 @@ test.describe("a login's rights", () => {
     };
     try {
       // before: the phone is there, and it is a link to call
-      const call = (await openVisit()).locator("a.vs-call");
+      const call = (await openVisit()).locator("a.vs-call:not(.is-wa)");
       await expect(call).toHaveAttribute("href", /^tel:\+\d+$/);
       const phone = ((await call.getAttribute("href")) ?? "").slice(4);
 
@@ -113,7 +113,7 @@ test.describe("a login's rights", () => {
       await phones.check();
       await expect(counter(page, "journal")).toHaveText(R.count(was, 8));
       await saveRights(page);
-      await expect((await openVisit()).locator("a.vs-call")).toHaveAttribute("href", `tel:${phone}`);
+      await expect((await openVisit()).locator("a.vs-call:not(.is-wa)")).toHaveAttribute("href", `tel:${phone}`);
 
       // the history: both saves, the newest first, each with who and what
       const rows = page.locator(".rt-hist:visible li");
@@ -390,8 +390,8 @@ test.describe("a login's rights", () => {
       // another group: its rights in place of the journal's
       const visit = await rightsGroup(page, "visit");
       await expect(page.locator(".rt-group:visible")).toHaveCount(1);
-      // «Ещё 15 прав появятся позже» unfolded: the paid visit's right, two steps in, is one of them
-      await unfold(visit, 15);
+      // «Ещё 14 прав появятся позже» unfolded: the paid visit's right, two steps in, is one of them
+      await unfold(visit, 14);
       // a nested right stands under its parent, further in
       const parent = (await page.locator('[data-right="visit.edit"]:visible .rt-sw').boundingBox())!;
       const child = (await page.locator('[data-right="visit.edit.arrived"]:visible .rt-sw').boundingBox())!;

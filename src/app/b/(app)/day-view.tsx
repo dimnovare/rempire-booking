@@ -160,7 +160,8 @@ function Day({ days, date, today, now: serverNow, tz, step, offers, barbers, may
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToastNow(null), Math.max(0, (kept?.until ?? 0) - Date.now()));
+    // only this one: the next may be on the screen already when its time runs out
+    const t = setTimeout(() => setToastNow((x) => (x === toast ? null : x)), Math.max(0, (kept?.until ?? 0) - Date.now()));
     return () => clearTimeout(t);
   }, [toast]);
 
