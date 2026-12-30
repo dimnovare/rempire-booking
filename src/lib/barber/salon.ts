@@ -1,8 +1,10 @@
 /**
  * «Весь салон» in the barber app (round 20, item 7; the design board 7):
- * the salon's day as a barber may see it, beside «Мой день». His own column
- * first, then the columns of the journal's day (src/lib/admin/journal.ts,
- * dayStaff: whoever works that day or has a visit on it), in its order.
+ * the salon's day as a barber may see it, beside «Мой день». The columns of
+ * the journal's day (src/lib/admin/journal.ts, dayStaff: whoever works that
+ * day or has a visit on it), his own first. On his day off he has none, as
+ * his colleagues have none on theirs (the barbers, 30.12.2026: as in
+ * Altegio, so nobody writes a walk-in to somebody who is not there).
  *
  * Which columns: «Просматривать расписание и записи сотрудников»
  * (journal.staff, all or chosen barbers), as the salon's journal. What of a
@@ -114,7 +116,8 @@ export function salonDayFor(who: Holder, staffId: string, data: CalendarData, da
   const d0 = startOfDay(day, tz);
   const d1 = startOfDay(addDays(day, 1), tz);
 
-  const ids = [...(sees(staffId) ? [staffId] : []), ...(early ? [] : dayStaff(data, day).filter((id) => id !== staffId && sees(id)))];
+  const there = early ? [staffId] : dayStaff(data, day);
+  const ids = [...there.filter((id) => id === staffId), ...there.filter((id) => id !== staffId)].filter(sees);
   const columns = ids.flatMap((id): SalonColumn[] => {
     const st = data.staff.find((s) => s.id === id);
     if (!st) return [];

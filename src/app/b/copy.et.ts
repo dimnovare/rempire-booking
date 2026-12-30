@@ -33,6 +33,7 @@ export const et: Copy = {
     all: "Kogu salong",
     me: "mina",
     loading: "Laadin salongi…",
+    nobody: "Sel päeval ei tööta keegi.",
     at: (name: string) => `Broneering: ${name}`,
     gone: "See broneering on muutunud. Värskenda kalendrit.",
   },

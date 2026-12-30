@@ -89,14 +89,32 @@ describe("«Весь салон»: whose columns, in which order", () => {
     }
   });
 
-  it("his own column is there on a day he is off; a colleague who is off and has nobody has none", async () => {
-    await book("jevgeni", "12:00");
-    for (const s of ["valentin", "slava", "renat", "milena"]) {
+  const off = async (...who: string[]) => {
+    for (const s of who) {
       await query("insert into staff_day_overrides (staff_id, day, intervals) values ($1, $2, '[]'::jsonb) on conflict (staff_id, day) do update set intervals = excluded.intervals", [demo.staff[s], TUE]);
     }
+  };
+
+  it("on his day off he has no column, as a colleague who is off has none (the barbers, 30.12.2026: as in Altegio)", async () => {
+    await book("jevgeni", "12:00");
+    await off("valentin", "slava", "renat", "milena");
+    const day = salonDayFor(valentin("all"), demo.staff.valentin, await week(), TUE, TUE);
+    expect(day.columns.map((c) => slugOf(c.staffId))).toEqual(["jevgeni"]);
+  });
+
+  it("a visit on his day off brings his column back, first", async () => {
+    await book("jevgeni", "12:00");
+    await book("valentin", "12:00");
+    await off("valentin", "slava", "renat", "milena");
     const day = salonDayFor(valentin("all"), demo.staff.valentin, await week(), TUE, TUE);
     expect(day.columns.map((c) => slugOf(c.staffId))).toEqual(["valentin", "jevgeni"]);
-    expect(day.columns[0]).toMatchObject({ mine: true, windows: [], visits: [] });
+    expect(day.columns[0]).toMatchObject({ mine: true, windows: [] });
+    expect(day.columns[0].visits).toHaveLength(1);
+  });
+
+  it("a day nobody works has no columns at all", async () => {
+    await off("valentin", "slava", "renat", "milena", "jevgeni");
+    expect(salonDayFor(valentin("all"), demo.staff.valentin, await week(), TUE, TUE).columns).toEqual([]);
   });
 
   it("a login whose journal.staff is narrowed to one colleague gets two columns (Review Focus 5)", async () => {
@@ -167,6 +185,8 @@ describe("«Весь салон»: what a colleague's visit carries", () => {
   });
 
   it("his own column keeps a break he only asked for, marked", async () => {
+    // the demo's Valentin is off on this day: a visit gives him his column
+    await book("valentin", "12:00");
     await addTimeOff(demo.business, { staffId: demo.staff.valentin, from: at(TUE, "17:00"), to: at(TUE, "18:00"), kind: "block", note: "мой" }, ACTOR);
     await query("update time_off set status = 'requested' where note = 'мой'");
     const day = salonDayFor(valentin("all"), demo.staff.valentin, await week(), TUE, TUE);

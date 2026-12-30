@@ -148,6 +148,7 @@ export function SalonGrid({
         {B.salon.loading}
       </p>
     );
+  if (columns.length === 0) return <p className="bx-state">{B.salon.nobody}</p>;
 
   const services = (v: SalonVisit) => v.services.map((s) => pick3(s, B.lang)).join(" + ");
   const statusWord = (v: SalonVisit) => (v.status === "booked" ? (v.confirmed ? B.vs.chips.confirmed : B.vs.chips.booked) : (B.visit.status[v.status] ?? v.status));

@@ -33,6 +33,7 @@ export const en: Copy = {
     all: "Whole salon",
     me: "me",
     loading: "Loading the salon…",
+    nobody: "Nobody works on this day.",
     at: (name: string) => `Visit with ${name}`,
     gone: "This visit has changed. Refresh the journal.",
   },
