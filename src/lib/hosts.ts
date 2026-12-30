@@ -31,6 +31,7 @@
  * No Next.js here: src/proxy.ts and the route handlers call it.
  */
 import { START_PATH } from "./auth/cookie";
+import { PREVIEW_BOTS } from "./indexing";
 import { urlFrom } from "./site";
 
 type Env = Record<string, string | undefined>;
@@ -110,8 +111,12 @@ export function originFor(half: "booking" | "staff", requestUrl: URL, env: Env =
   return split[half].origin;
 }
 
-/** robots.txt on the staff address: nothing there is for search engines, even after the move. */
-export const STAFF_ROBOTS = "User-agent: *\nDisallow: /\n";
+/**
+ * robots.txt on the staff address: nothing there is for search engines, even
+ * after the move. Only the messengers may look, for a pasted link's title
+ * and picture (src/lib/staff-preview.ts); every page still says noindex.
+ */
+export const STAFF_ROBOTS = `User-agent: *\nDisallow: /\n\n${PREVIEW_BOTS.map((b) => `User-agent: ${b}\n`).join("")}Allow: /\n`;
 
 /* ---------- several businesses (docs/multi-business.md, M4) ---------- */
 

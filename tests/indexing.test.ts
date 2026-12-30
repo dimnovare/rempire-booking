@@ -98,7 +98,7 @@ describe("signals", () => {
 
     // the workers' headers and the framing rule stay; the noindex goes
     expect(headers).toEqual([SW_HEADERS, CLIENT_SW_HEADERS, FRAME_HEADERS, CLIENT_FILE_HEADERS]);
-    expect(robots).toEqual({ rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/b", "/api/", "/v/"] } });
+    expect(robots).toEqual({ rules: { userAgent: "*", allow: ["/", "/api/og/"], disallow: ["/admin", "/b", "/api/", "/v/"] } });
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
     expect(redirect.headers.get("x-robots-tag")).toBeNull();
   });

@@ -1,6 +1,6 @@
 /**
  * Link previews (WhatsApp, Telegram, Messenger…): one 1200×630 card per
- * language for booking, and one for Renat's questions. Served by
+ * language for booking, one for the staff address and one for Renat's questions. Served by
  * /api/og/<card>, built once at build time. Akrobat and the white logo are
  * rempire.ee's own (docs/brand.md).
  */

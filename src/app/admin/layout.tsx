@@ -14,6 +14,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { Suspense } from "react";
+import { staffPreview } from "@/lib/staff-preview";
 import { LangProvider } from "./lang";
 import { adminLang } from "./lang-server";
 import "./admin.css";
@@ -23,6 +24,7 @@ const body = Inter({ subsets: ["latin", "latin-ext", "cyrillic"], display: "swap
 
 // no title here: each section renders its own <title> in the login's language (lang.tsx, Title)
 export const metadata: Metadata = {
+  ...staffPreview(),
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   referrer: "same-origin",
   manifest: "/b/manifest.webmanifest",

@@ -11,6 +11,7 @@ import { Inter } from "next/font/google";
 import { Suspense } from "react";
 import "../admin/admin.css";
 import "./barber.css";
+import { staffPreview } from "@/lib/staff-preview";
 import { LangProvider } from "./lang";
 import { barberLang } from "./lang-server";
 import { SwRegister } from "./sw-register";
@@ -20,6 +21,7 @@ const body = Inter({ subsets: ["latin", "latin-ext", "cyrillic"], display: "swap
 
 export const metadata: Metadata = {
   title: "REMPIRE",
+  ...staffPreview(),
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   referrer: "same-origin",
   manifest: "/b/manifest.webmanifest",

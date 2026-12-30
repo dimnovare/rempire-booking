@@ -201,7 +201,11 @@ describe("proxy with the two addresses", () => {
     const staff = req(`${STAFF}/robots.txt`);
     expect(staff.status).toBe(200);
     expect(await staff.text()).toBe(STAFF_ROBOTS);
-    expect(STAFF_ROBOTS).toMatch(/^User-agent: \*\nDisallow: \/\n$/);
+    // everybody is out but the messengers, for a pasted link's title and picture
+    expect(STAFF_ROBOTS).toMatch(/^User-agent: \*\nDisallow: \/\n\n/);
+    expect(STAFF_ROBOTS).toContain("User-agent: TelegramBot\n");
+    expect(STAFF_ROBOTS).toMatch(/\nAllow: \/\n$/);
+    expect(STAFF_ROBOTS).not.toMatch(/google|bing|yandex/i);
     expect(staff.headers.get("content-type")).toMatch(/^text\/plain/);
     expect(staff.headers.get("x-robots-tag")).toBe(NOINDEX_HEADER);
     const book = req(`${BOOK}/robots.txt`);

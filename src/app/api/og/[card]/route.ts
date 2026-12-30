@@ -1,4 +1,4 @@
-/** GET /api/og/ru|et|en|qa → the link-preview picture (src/lib/og.tsx). */
+/** GET /api/og/ru|et|en|staff|qa → the link-preview picture (src/lib/og.tsx). */
 import { ogImage } from "@/lib/og";
 import { isOgCard, OG_CARDS } from "@/lib/og-cards";
 
