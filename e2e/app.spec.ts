@@ -250,7 +250,6 @@ test.describe("moving a visit", () => {
     await page.waitForURL((u) => u.searchParams.get("moved") === "1");
     await hydrated(page);
     await expect(page.locator(".vb-chip")).toHaveText(c.movedChip);
-    await expect(page.getByText(c.calMoved)).toBeVisible();
     await page.getByRole("button", { name: c.cancel }).click();
     await page.getByRole("button", { name: c.cancelYes }).click();
     await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);

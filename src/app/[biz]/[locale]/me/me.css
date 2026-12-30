@@ -7,7 +7,6 @@
 
 /* the list */
 .blk.top.me-title > .t1 { margin-bottom: 0; }
-.blk.top.me-title > .lead { margin: 8px 0 0; }
 .me-when { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .me-when h2 { margin: 0; font: 600 18px/24px var(--body); }
 .me-tag { flex: none; padding: 2px 10px; border-radius: 100px; background: var(--fill); font-size: 13px; line-height: 20px; color: var(--ink-2); }

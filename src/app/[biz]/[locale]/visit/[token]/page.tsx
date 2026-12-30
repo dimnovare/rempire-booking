@@ -204,7 +204,6 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
           {cancelled || past ? (
             <>
               <p className="vp-line">{cancelled ? c.cancelledLead : c.past}</p>
-              {cancelled && !past && <p className="note">{c.calOff}</p>}
               <a className="btn btn-primary" href={`${base}/${locale}`}>
                 {c.again}
               </a>
@@ -223,7 +222,6 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
                 change={c.changeCancel}
                 page={`${base}/${locale}/visit/${token}`}
               />
-              {moved && <p className="note">{c.calMoved}</p>}
               {changeable ? (
                 <>
                   <ChangeButtons

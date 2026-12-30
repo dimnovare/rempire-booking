@@ -101,12 +101,6 @@ export default async function MePage({ params, searchParams }: PageProps<"/[biz]
       {head}
       <div className="blk top me-title">
         <h1 className="t1">{c.me.title}</h1>
-        {/* just cancelled here: it is gone from the list, his own calendar keeps it */}
-        {sp.off === "1" && (
-          <p className="lead" role="status">
-            {c.me.off} {c.calOff}
-          </p>
-        )}
       </div>
       {ahead.map((v) => {
         const late = isLate(Date.parse(v.startsAt), business.settings, now);

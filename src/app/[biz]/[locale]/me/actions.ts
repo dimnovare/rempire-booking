@@ -27,5 +27,5 @@ export async function cancelMine(locale: string, biz: string, visitId: string, a
     sendPushSoon();
     sendVisitSoon(id);
   }
-  redirect(`${linkBase(business)}/${isLocale(locale) ? locale : "ru"}/me${out === "ask" ? `?ask=${encodeURIComponent(id)}` : out === "cancelled" ? "?off=1" : ""}`);
+  redirect(`${linkBase(business)}/${isLocale(locale) ? locale : "ru"}/me${out === "ask" ? `?ask=${encodeURIComponent(id)}` : ""}`);
 }

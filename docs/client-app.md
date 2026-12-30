@@ -130,9 +130,9 @@ visit filled in, and a phone without that app gets the file as before
 (`src/lib/calendar-link.ts`). No page can open another calendar app there:
 tried on 30.12.2026 with Samsung's. An entry made in Google Calendar has
 that calendar's own reminder, and does not change when the visit does: no
-page can take an entry out of a client's own calendar. A cancelled visit's
-page says to delete it there too, and so do «Мои записи» after a cancel and
-the page after a move.
+page can take an entry out of a client's own calendar. The pages do not
+remind him of that after a cancel or a move: he knows it himself (Dim,
+30.12.2026).
 
 Google Calendar may refuse the first time («No calendars have been
 synchronised with this device yet», Dim's phone, 30.12.2026): it was asked

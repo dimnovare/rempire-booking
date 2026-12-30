@@ -220,7 +220,7 @@ describe("the visits it opens", () => {
     await expect(open(mine)).rejects.toThrow(/^REDIRECT \/ru\/visit\/[\w-]+$/);
     await expect(move(mine)).rejects.toThrow(/^REDIRECT \/ru\/visit\/[\w-]+\/move$/);
     await expect(move(mine, "?asked=1")).rejects.toThrow(/\/move\?asked=1$/);
-    await expect(cancelMine("ru", "rempire", mine, true)).rejects.toThrow(/^REDIRECT \/ru\/me\?off=1$/);
+    await expect(cancelMine("ru", "rempire", mine, true)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
     expect(await status(mine)).toBe("cancelled");
   });
 });

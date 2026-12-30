@@ -156,8 +156,6 @@ test("«Мои записи»: a code signs him in, his visits with two buttons,
   await looksRight(page, "cancel");
   await visit.getByRole("button", { name: c.cancelYes }).click();
   await expect(page.getByText(c.me.none)).toBeVisible();
-  // his own calendar keeps the visit: only he can delete it there
-  await expect(page.getByRole("status").filter({ hasText: c.calOff })).toBeVisible();
   await expect(page.getByRole("link", { name: c.me.book, exact: true })).toBeVisible();
   await looksRight(page, "empty");
 });

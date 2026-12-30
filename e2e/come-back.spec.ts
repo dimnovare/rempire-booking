@@ -72,8 +72,6 @@ test("the visit's page: cancelled meanwhile, it says so; without a network it st
   await comeBack(page);
   await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
   await expect(page.getByRole("button", { name: c.cancel })).toHaveCount(0);
-  // what he saved in his calendar only he can delete
-  await expect(page.getByText(c.calOff)).toBeVisible();
 });
 
 test("a visit cancelled a moment ago does not flash on the start; one this device alone remembers comes back", async ({ page, browser, context }, info) => {
