@@ -26,6 +26,7 @@ vi.mock("next/server", () => ({ connection: async () => {}, after: () => {} }));
 
 import { cancelMine } from "@/app/[biz]/[locale]/me/actions";
 import { GET as moveRoute } from "@/app/[biz]/[locale]/me/move/[id]/route";
+import { GET as openRoute } from "@/app/[biz]/[locale]/me/visit/[id]/route";
 import { POST as bookRoute } from "@/app/api/bookings/route";
 import { PATCH as phonePatch, POST as phoneState, PUT as phoneOn } from "@/app/api/me/phone/route";
 import { POST as signIn } from "@/app/api/me/signin/route";
@@ -199,8 +200,12 @@ describe("the visits it opens", () => {
     const status = async (id: string) => (await query<{ status: string }>("select status from appointments where id = $1", [id]))[0].status;
     const move = (id: string, q = "") => moveRoute(new Request(`http://x/ru/me/move/${id}${q}`), { params: Promise.resolve({ biz: "rempire", locale: "ru", id }) } as never);
 
+    // the visit's own page, from its line in the list and from «Ваш визит»
+    const open = (id: string) => openRoute(new Request(`http://x/ru/me/visit/${id}`), { params: Promise.resolve({ biz: "rempire", locale: "ru", id }) } as never);
+
     // nobody signed in
     await expect(cancelMine("ru", "rempire", mine, true)).rejects.toThrow("REDIRECT /ru/me");
+    await expect(open(mine)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
     await expect(move(mine)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
     expect(await status(mine)).toBe("booked");
 
@@ -208,9 +213,11 @@ describe("the visits it opens", () => {
     await expect(cancelMine("ru", "rempire", other, true)).rejects.toThrow("REDIRECT /ru/me");
     await expect(cancelMine("ru", "rempire", "not-an-id", true)).rejects.toThrow("REDIRECT /ru/me");
     await expect(move(other)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
+    for (const id of [other, "not-an-id"]) await expect(open(id)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
     expect(await status(other)).toBe("booked");
     expect(await query("select 1 from visit_links where purpose = 'me'").catch(() => [])).toHaveLength(0);
 
+    await expect(open(mine)).rejects.toThrow(/^REDIRECT \/ru\/visit\/[\w-]+$/);
     await expect(move(mine)).rejects.toThrow(/^REDIRECT \/ru\/visit\/[\w-]+\/move$/);
     await expect(move(mine, "?asked=1")).rejects.toThrow(/\/move\?asked=1$/);
     await expect(cancelMine("ru", "rempire", mine, true)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
@@ -320,9 +327,9 @@ describe("what a booking leaves in the browser", () => {
     expect((await bookIt(HIS, "booking-key-new-000001", code)).status).toBe(201);
     const token = jar.cookies[sessionCookie("rempire")];
     expect(await clientSession(query, demo.business.id, token)).toMatchObject({ phone: HIS });
-    // the visit's cookie gone: the nearest visit of the number, its card opens «Мои записи»
+    // the visit's cookie gone: the nearest visit of the number, its card opens that visit
     delete jar.cookies[visitCookie("rempire")];
-    expect(await keptVisit(query, demo.business, "et")).toMatchObject({ url: "/et/me", start: at("16:00") });
+    expect(await keptVisit(query, demo.business, "et")).toMatchObject({ url: expect.stringMatching(/^\/et\/me\/visit\/[0-9a-f-]{36}$/), start: at("16:00") });
   });
 
   it("a booking's code guessed past the sign-in's three tries books, and signs nobody in", async () => {
