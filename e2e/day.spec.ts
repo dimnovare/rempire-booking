@@ -331,11 +331,18 @@ test.describe("the whole salon", () => {
       const strip = page.getByRole("navigation", { name: B.day.days });
       await strip.getByRole("button", { pressed: false }).first().click();
       await expect(page).toHaveURL(/[?&]d=\d{4}-\d\d-\d\d/);
-      await expect(page.locator(".bx-cal.is-salon .cal-head b").first()).toHaveText(`${barber.name.split(" ")[0]} · ${B.salon.me}`);
+      await expect(page.locator(".bx-cal.is-salon .cal-head").first()).toBeVisible();
+      // his column is first again, or, on his day off, not there at all (Slava, 30.12.2026)
+      const his = page.locator(".bx-cal.is-salon .cal-head.is-mine");
+      const works = (await his.count()) > 0;
+      if (works) await expect(page.locator(".bx-cal.is-salon .cal-head").first()).toHaveClass(/is-mine/);
 
-      // and back to his day
+      // and back to his day, which says the same
       await page.getByRole("group", { name: B.salon.view }).getByRole("button", { name: B.salon.mine, exact: true }).click();
       await expect(page.locator(".bx-cal.is-salon")).toHaveCount(0);
+      const sum = page.locator(".bx-cal-sum p").first();
+      if (works) await expect(sum).not.toHaveText(B.day.off);
+      else await expect(sum).toHaveText(B.day.off);
       await expect(page.locator(".bx-cal .cal-col")).toHaveCount(1);
       await expect(page.locator(".bx-cal-sum")).toBeVisible();
     } finally {
