@@ -28,6 +28,8 @@ export const metadata: Metadata = {
   // iPhone: full screen from the home screen, the status bar over the black top bar
   appleWebApp: { capable: true, title: "REMPIRE Team", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
+  // the page has its own three languages; its <html lang> is put right a moment late, and Chrome then offered to translate it
+  other: { google: "notranslate" },
 };
 
 export const viewport: Viewport = {

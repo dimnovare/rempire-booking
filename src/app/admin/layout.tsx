@@ -30,6 +30,8 @@ export const metadata: Metadata = {
   manifest: "/b/manifest.webmanifest",
   appleWebApp: { capable: true, title: "REMPIRE Team", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
+  // the page has its own three languages; its <html lang> is put right a moment late, and Chrome then offered to translate it
+  other: { google: "notranslate" },
 };
 
 export const viewport: Viewport = {

@@ -9,6 +9,8 @@ test.describe("shell, logged out", () => {
     expect(new URL(page.url()).pathname).toBe("/b/login");
     expect(res?.headers()["x-robots-tag"]).toMatch(/noindex/);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    // Chrome on an English phone laid «Translate page?» over the logo
+    await expect(page.locator('meta[name="google"]')).toHaveAttribute("content", "notranslate");
     await expect(page.getByRole("heading", { name: L.title })).toBeVisible();
     await expectNoSideScroll(page);
     expect(await smallTargets(page)).toEqual([]);
