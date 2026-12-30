@@ -48,11 +48,13 @@
  * есть»): «Итого» in the services card, the total block, «Записаться» in
  * its own panel at the end. The code step has the bottom bar.
  */
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { InstallOffer } from "./install-offer";
 import { DESK_QUERY, RemindField, useMedia } from "./remind-field";
 import { RemindMe } from "./remind-me";
 import { ReviewCard, ReviewSheet } from "./salon-review";
+import { askNow, useReturn } from "./stay-fresh";
 import { cancelVisit } from "./visit/[token]/actions";
 import { ChangeButtons } from "./visit/[token]/change-buttons";
 import { changeWords } from "./visit/[token]/change-words";
@@ -402,6 +404,33 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     ids.reduce((a, id) => a + (b?.offers[id]?.[1] ?? svcById.get(id)?.durationMin ?? 0), 0);
   const capable = (ids: string[]) => catalog.staff.filter((b) => can(b, ids));
 
+  /** The visit behind a link as it stands now; «over» when it is cancelled or past; null: no answer, so what is on the screen stays. */
+  const visitNow = async (url: string): Promise<NextVisit | "over" | null> => {
+    const r = await askNow(`/api/visit/${url.split("/").pop()}`);
+    if (r?.status === 404) return "over";
+    const j = r?.ok ? await r.json().catch(() => null) : null;
+    if (!j) return null;
+    const end = Date.parse(j.endsAt);
+    if (["cancelled", "no_show", "done"].includes(j.status) || !(end > Date.now())) return "over";
+    return { url, start: Date.parse(j.startsAt), end, staffId: String(j.staffId), services: Array.isArray(j.serviceIds) ? j.serviceIds.map(String) : [] };
+  };
+  /** «Ваш визит» as it stands now, on the screen and in the device's memory; another visit booked meanwhile is left alone. */
+  const cardNow = async (url: string) => {
+    const now = await visitNow(url);
+    if (!now) return;
+    const over = now === "over";
+    setMine((m) => (over && m === url ? null : m));
+    setNext((n) => (n && n.url !== url ? n : over ? null : now));
+    try {
+      const kept = JSON.parse(localStorage.getItem(VISIT) || "null")?.url;
+      if (kept && kept !== url) return;
+      if (over) localStorage.removeItem(VISIT);
+      else localStorage.setItem(VISIT, JSON.stringify(now));
+    } catch {
+      /* private mode: nothing remembered */
+    }
+  };
+
   // a returning client on this device
   useEffect(() => {
     try {
@@ -423,25 +452,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
           setNext({ url: v.url, start: v.start, end: v.end, staffId: v.staffId, services: v.services.filter((id: unknown): id is string => typeof id === "string") });
         }
         // as it stands now: moved or cancelled since, maybe on another device
-        const url: string = v.url;
-        fetch(`/api/visit/${url.split("/").pop()}`, { cache: "no-store" })
-          .then((r) => (r.status === 404 ? { status: "cancelled" } : r.ok ? r.json() : null))
-          .then((j) => {
-            if (!j) return;
-            const end = Date.parse(j.endsAt);
-            if (["cancelled", "no_show", "done"].includes(j.status) || !(end > Date.now())) {
-              setMine(null);
-              setNext(null);
-              localStorage.removeItem(VISIT);
-              return;
-            }
-            const now: NextVisit = { url, start: Date.parse(j.startsAt), end, staffId: String(j.staffId), services: Array.isArray(j.serviceIds) ? j.serviceIds.map(String) : [] };
-            setNext(now);
-            localStorage.setItem(VISIT, JSON.stringify(now));
-          })
-          .catch(() => {
-            /* offline: what the device remembers stays */
-          });
+        void cardNow(v.url);
       }
     } catch {
       /* private mode: nothing remembered */
@@ -449,6 +460,31 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     // once, on arrival: the catalog does not change under the page
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The page was left open and he is back (stay-fresh.tsx): the first screen's card, or the visit just booked, as it
+  // stands now. The steps between are his to finish: nothing changes under them.
+  const router = useRouter();
+  const askedServer = useRef(false);
+  useReturn(async () => {
+    if (screen === "done" && done?.manageUrl) {
+      // moved or cancelled by the salon meanwhile: the visit's own page says how it is
+      const now = await visitNow(done.manageUrl);
+      if (now && (now === "over" || now.start !== done.start || now.staffId !== done.staffId)) window.location.assign(inLang(done.manageUrl, lang));
+    } else if (screen === "barber" && next) {
+      if (VISIT_PATH.test(next.url)) await cardNow(next.url);
+      // the card of a client signed in (it opens «Мои записи») is the server's to know; not once he has begun to choose
+      else if (!services.length && (await askNow("/api/health", "HEAD"))) {
+        askedServer.current = true;
+        router.refresh();
+      }
+    }
+  });
+  useEffect(() => {
+    if (!askedServer.current) return;
+    askedServer.current = false;
+    setMine(kept?.url ?? null);
+    setNext(kept);
+  }, [kept]);
 
   useEffect(() => {
     window.scrollTo(0, 0);

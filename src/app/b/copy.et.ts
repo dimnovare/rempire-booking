@@ -66,7 +66,7 @@ export const et: Copy = {
     iphoneSteps: [
       "Ava see leht Safaris.",
       "Vajuta ekraani all «Jaga». iOS 26-s on see «•••» all.",
-      "Keri alla ja vali «Lisa avaekraanile».",
+      "Vali «Lisa avaekraanile». Kui seda pole nimekirjas, keri alla või vajuta ümmargust nuppu, millel on nool alla.",
       "Vajuta «Lisa», ava REMPIRE Team avaekraanilt ja logi sisse.",
     ],
     share: "Jaga",

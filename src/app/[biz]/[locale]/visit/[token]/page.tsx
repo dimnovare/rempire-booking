@@ -41,6 +41,7 @@ import { changeWords } from "./change-words";
 import { VisitLang } from "./visit-lang";
 import { InstallOffer } from "../../install-offer";
 import { KeepVisit, RemindMe } from "../../remind-me";
+import { StayFresh } from "../../stay-fresh";
 import "../../salon-page.css";
 import "./visit-page.css";
 
@@ -233,6 +234,7 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
         {/* «Включить уведомления» on this phone, while the visit is ahead */}
         {tells && <RemindMe token={token} publicKey={pushPublicKey()} tells={tells} settings={`${base}/${locale}/me/notifications`} c={c.remind} install={c.install} />}
         {!cancelled && !past && <KeepVisit token={token} />}
+        <StayFresh ask={`/api/visit/${token}`} />
 
         <h2 className="vp-h">{c.services}</h2>
         <div className="vp-card vp-svcs">

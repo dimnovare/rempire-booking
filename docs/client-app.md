@@ -108,6 +108,21 @@ come from an SMS). The booking page reads it on the server
 (`src/lib/kept-visit.ts`) and shows «Ваш визит»; a sign-in comes along the
 same way. What the device itself remembers (localStorage) wins where it is.
 
+The three steps name Safari's own buttons. On iOS 26 «Add to Home Screen» is
+folded under the Share list's round button with a down arrow («View More»),
+so step 2 says where to look, by its look: its name in the phone's language
+is Apple's.
+
+## A page left open
+
+An app on the home screen stays open for days. When it is on the screen
+again (`stay-fresh.tsx`: `visibilitychange`, or `pageshow` of a page the
+browser kept), the visit's page and «Мои записи» are drawn anew, «Ваш визит»
+is asked again, and «Вы записаны» gives way to the visit's own page if the
+salon moved or cancelled it meanwhile. The server is asked first: without a
+network the page stays as it was. The steps of a booking being made, the
+code and the sign-in are never touched.
+
 ## Where
 
 - Database: `db/migrations/068_client_app.sql` (`client_sessions`,
@@ -117,9 +132,14 @@ same way. What the device itself remembers (localStorage) wins where it is.
 - Pages: `src/app/[biz]/[locale]/me/`, `remind-me.tsx`, `phone-push.ts`.
 - Routes: `src/app/api/me/{signin,signout,phone}`, `api/visit/[token]/{push,keep}`.
 - Tests: `tests/client-session.test.ts`, `tests/client-push.test.ts`,
-  `tests/notifications.test.ts`, `e2e/client-app.spec.ts`, `e2e/app.spec.ts`.
+  `tests/notifications.test.ts`, `e2e/client-app.spec.ts`,
+  `e2e/come-back.spec.ts`, `e2e/app.spec.ts`.
 
 ## Not checked by a test
 
 A real notification, and an iPhone's own «Add to Home Screen» with the
-cookies: both need a real phone.
+cookies: both need a real phone. Checked by hand on staging on 30.12.2026,
+on an iPhone 17 with iOS 26.5: the app from the home screen opens with «Ваш
+визит», «Включить уведомления» asks once and holds for the next booking, the
+salon's cancel arrives in seconds, and opening it leads to the times of the
+same barber and services.

@@ -24,6 +24,7 @@ import { visitsOf, type MyVisit } from "@/lib/my-visits";
 import { againUrl, canChange } from "@/lib/visits";
 import { ChangeButtons } from "../visit/[token]/change-buttons";
 import { changeWords } from "../visit/[token]/change-words";
+import { StayFresh } from "../stay-fresh";
 import { cancelMine } from "./actions";
 import { MeHead, meSalon } from "./head";
 import { NotifyRow } from "./notify-row";
@@ -175,6 +176,7 @@ async function Me({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/me">
         </>
       )}
       <NotifyRow href={`${base}/me/notifications`} api={api} offered={tells !== null} title={c.remind.title} on={c.me.notifyOn} off={c.me.notifyOff} />
+      <StayFresh ask="/api/health" />
       <div className="tail" />
     </main>
   );

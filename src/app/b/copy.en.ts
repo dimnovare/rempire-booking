@@ -66,7 +66,7 @@ export const en: Copy = {
     iphoneSteps: [
       "Open this page in Safari.",
       "Tap «Share» at the bottom of the screen. On iOS 26 it is under «•••».",
-      "Scroll down and choose «Add to Home Screen».",
+      "Choose «Add to Home Screen». Not in the list? Scroll down or tap the round button with the down arrow.",
       "Tap «Add», then open REMPIRE Team from the home screen and log in.",
     ],
     share: "Share",

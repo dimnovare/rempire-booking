@@ -17,7 +17,7 @@
  * button chips»). The prompt is caught as soon as the page's code
  * loads (use-install.ts), which also keeps Chrome's own banner away.
  */
-import { useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { useInstall } from "@/app/b/use-install";
 import { ChevronIcon } from "@/components/brand";
 import type { Copy } from "@/lib/i18n";
@@ -77,7 +77,8 @@ const MenuMark = () =>
 
 type Step = { verb: string; button: string };
 
-function Steps({ steps, marks }: { steps: Step[]; marks: (React.ReactNode | null)[] }) {
+/** `notes`: under a step, what to do when the phone does not show its button. */
+function Steps({ steps, marks, notes = [] }: { steps: Step[]; marks: (React.ReactNode | null)[]; notes?: React.ReactNode[] }) {
   return (
     <ol className="install-steps">
       {steps.map((s, i) => (
@@ -91,6 +92,7 @@ function Steps({ steps, marks }: { steps: Step[]; marks: (React.ReactNode | null
               {marks[i]}
               {s.button}
             </span>
+            {notes[i] && <span className="install-note">{notes[i]}</span>}
           </span>
         </li>
       ))}
@@ -100,10 +102,21 @@ function Steps({ steps, marks }: { steps: Step[]; marks: (React.ReactNode | null
 
 /** The three Share steps of an iPhone, and where the button hides: here and in «Уведомления на iPhone» (remind-me.tsx). */
 export const IosSteps = ({ c }: { c: Copy["install"] }) => (
-  <>
-    <Steps steps={c.ios} marks={[<ShareMark key="s" />, <AddMark key="a" />, null]} />
-    <p className="install-more">{c.iosMore}</p>
-  </>
+  <Steps
+    steps={c.ios}
+    marks={[<ShareMark key="s" />, <AddMark key="a" />, null]}
+    notes={[
+      c.iosMore,
+      // iOS 26 folds the Share list: «Add to Home Screen» is under its round «View More». Its name in each phone's
+      // language is Apple's, so it is told by its look (seen on an iPhone 17, 30.12.2026)
+      <Fragment key="l">
+        {c.iosList}
+        <span className="install-down" aria-hidden="true">
+          <ChevronIcon dir="down" size={12} />
+        </span>
+      </Fragment>,
+    ]}
+  />
 );
 
 /** `iosShown`: the page tells an iPhone these very steps already («Уведомления на iPhone»), so there it stays away. */

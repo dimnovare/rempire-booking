@@ -65,6 +65,7 @@ const en = {
       { verb: "Tap", button: "Add" },
     ],
     iosMore: "No Share button? Tap\u00a0••• first.",
+    iosList: "Not in the list? Tap the round button with the down\u00a0arrow",
     android: [
       { verb: "Tap", button: "Menu" },
       { verb: "Choose", button: "Add to Home screen" },
@@ -381,6 +382,7 @@ const ru: Copy = {
       { verb: "Нажмите", button: "Добавить" },
     ],
     iosMore: "Нет кнопки «Поделиться»? Сначала нажмите\u00a0•••.",
+    iosList: "Нет в списке? Нажмите круглую кнопку со\u00a0стрелкой\u00a0вниз",
     android: [
       { verb: "Нажмите", button: "Меню" },
       { verb: "Выберите", button: "Добавить на главный экран" },
@@ -678,6 +680,7 @@ const et: Copy = {
       { verb: "Puuduta", button: "Lisa" },
     ],
     iosMore: "Pole «Jaga» nuppu? Puuduta enne\u00a0•••.",
+    iosList: "Nimekirjas pole? Puuduta ümmargust nuppu, millel on nool\u00a0alla",
     android: [
       { verb: "Puuduta", button: "Menüü" },
       { verb: "Vali", button: "Lisa avakuvale" },
