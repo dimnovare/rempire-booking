@@ -17,7 +17,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/visit/[toke
   const v = business ? await findVisit(query, business.id, token) : null;
   if (!v) return Response.json({ error: "not_found" }, { status: 404, headers: HEADERS });
   return Response.json(
-    { status: v.status, startsAt: v.startsAt, endsAt: v.endsAt, staffId: v.staffId, anyStaff: v.anyStaff, serviceIds: v.services.map((s) => s.serviceId) },
+    { id: v.id, status: v.status, startsAt: v.startsAt, endsAt: v.endsAt, staffId: v.staffId, anyStaff: v.anyStaff, serviceIds: v.services.map((s) => s.serviceId) },
     { headers: HEADERS },
   );
 }

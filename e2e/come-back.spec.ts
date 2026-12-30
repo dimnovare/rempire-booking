@@ -99,6 +99,120 @@ test("a visit cancelled a moment ago does not flash on the start; one this devic
   expect(await page.evaluate(() => (window as unknown as { flashed?: boolean }).flashed ?? false)).toBe(false);
 });
 
+/**
+ * «Back» wakes the page the browser froze (pageshow), as it stood when he left it: Dim's recording of 30.12.2026
+ * showed the visit he had just cancelled for a quarter of a second, until the server answered. The browsers under
+ * test keep no frozen pages unless asked to, so this one is started for it.
+ */
+test("back to the start and to «Мои записи» after a cancel or a move: never the visit as it was", async ({ page, baseURL, playwright }, info) => {
+  test.skip(info.project.name !== "android", "only Chromium says how to keep frozen pages");
+  const { channel } = info.project.use as { channel?: string };
+  const browser = await playwright.chromium.launch({ channel, ignoreDefaultArgs: ["--disable-back-forward-cache"] });
+  const context = await browser.newContext({ ...playwright.devices["Pixel 7"], baseURL, locale: "ru-RU", timezoneId: "Europe/Tallinn" });
+  const p = await context.newPage();
+  await p.goto("/ru/privacy");
+  const phone = phoneFor(info.project.name, 6);
+  await bookFar(p, phone, 50);
+  // a phone's network: the server answers late enough to see what stands there until then
+  const cdp = await context.newCDPSession(p);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 300, downloadThroughput: -1, uploadThroughput: -1 });
+
+  type Seen = { frames: string[]; frozen: boolean };
+  /** From here on, what `sel` says in each frame drawn once the page is back. */
+  const watch = (sel: string) =>
+    p.evaluate((sel) => {
+      const w = window as unknown as { seen: Seen };
+      w.seen = { frames: [], frozen: false };
+      const frame = () => {
+        if (w.seen.frozen) w.seen.frames.push((document.querySelector(sel) as HTMLElement | null)?.innerText.replace(/\s+/g, " ") ?? "");
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+      window.addEventListener("pageshow", (e) => (w.seen.frozen = e.persisted));
+    }, sel);
+  const back = async () => {
+    await p.evaluate(() => history.back());
+    await p.waitForFunction(() => (window as unknown as { seen?: Seen }).seen?.frozen, undefined, { timeout: 10_000 });
+    await p.waitForTimeout(1500);
+    return p.evaluate(() => [...new Set((window as unknown as { seen: Seen }).seen.frames)]);
+  };
+
+  const cancelHere = async () => {
+    await p.getByRole("button", { name: c.cancel }).click();
+    await p.getByRole("button", { name: c.cancelYes }).click();
+    await expect(p.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
+  };
+  const card = p.locator(".next");
+  const start = async () => {
+    await p.goto("/ru");
+    await hydrated(p);
+    await expect(card).toBeVisible();
+    await watch(".next");
+  };
+
+  // cancelled on the visit's page, back to the start; and his page shows its head again
+  await start();
+  await card.click();
+  await cancelHere();
+  await expect.poll(() => p.evaluate(() => window.scrollY)).toBe(0);
+  expect(await back()).toEqual([""]);
+
+  // cancelled in «Мои записи», back to the start
+  await bookFar(p, phone, 50);
+  await start();
+  await p.locator(".hero-me").click();
+  await hydrated(p);
+  await p.getByRole("button", { name: c.me.cancel, exact: true }).click();
+  await p.getByRole("button", { name: c.cancelYes }).click();
+  await expect(p.getByText(c.me.none)).toBeVisible();
+  expect(await back()).toEqual([""]);
+
+  // cancelled on the visit's page, back to «Мои записи»: the other visit stays, then none is left
+  await bookFar(p, phone, 50);
+  await bookFar(p, phone, 52);
+  for (const left of [1, 0]) {
+    await p.goto("/ru/me");
+    await hydrated(p);
+    await expect(p.locator(".me-open")).toHaveCount(left + 1);
+    const other = left ? await p.locator(".me-when h2").nth(1).innerText() : c.me.none;
+    await watch("main .me-title + .blk");
+    await p.locator(".me-open").first().click();
+    await cancelHere();
+    const seen = await back();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain(other);
+    await expect(p.locator(".me-open")).toHaveCount(left);
+  }
+
+  // moved: the visit's page, «Мои записи» and the start say the new time at once
+  await bookFar(p, phone, 50);
+  await start();
+  const before = await card.locator("b").innerText();
+  await p.locator(".hero-me").click();
+  await hydrated(p);
+  await watch(".me-when h2");
+  await p.locator(".me-open").click();
+  await hydrated(p);
+  await watch(".vb-when");
+  await p.locator('a[href$="/move"]').click();
+  await p.locator(".slots .slot").nth(4).click();
+  await p.getByRole("button", { name: c.moveHere }).click();
+  await expect(p.locator(".vb .vb-chip")).toHaveText(c.movedChip);
+  const [day, from] = [await p.locator(".vb-date").innerText(), (await p.locator(".vb-time").innerText()).slice(0, 5)];
+  expect(before).not.toBe(`${day}, ${from}`);
+  await p.evaluate(() => history.back());
+  await expect(p).toHaveURL(/\/move$/);
+  const page1 = await back();
+  expect(page1).toHaveLength(1);
+  expect(page1[0]).toContain(`${from} — `);
+  expect(await back()).toEqual([`${day}, ${from}`]);
+  const page3 = await back();
+  expect(page3).toHaveLength(1);
+  expect(page3[0]).toContain(`${day}, ${from}`);
+  await browser.close();
+});
+
 test("the goodbye after «Добавить в календарь» waits for him to come back from the calendar, and offers it again", async ({ page }, info) => {
   const phone = phoneFor(info.project.name, 4);
   await page.goto(`/ru?b=milena&s=${SERVICE}`);

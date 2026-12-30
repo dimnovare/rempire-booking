@@ -44,6 +44,7 @@ import { AddToCalendar } from "../../add-to-calendar";
 import { InstallOffer } from "../../install-offer";
 import { KeepVisit, RemindMe } from "../../remind-me";
 import { StayFresh } from "../../stay-fresh";
+import { TellVisit, VisitWhen } from "../../visit-news";
 import "../../salon-page.css";
 import "./visit-page.css";
 
@@ -115,6 +116,7 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
   const end = Date.parse(v.endsAt);
   const time = (ms: number) => new Intl.DateTimeFormat(INTL[locale], { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(ms);
   const longDate = new Intl.DateTimeFormat(INTL[locale], { weekday: "long", day: "numeric", month: "long", timeZone: tz }).format(start);
+  const when = { day: cap(longDate), from: time(start), to: time(end) };
   const cancelled = v.status === "cancelled";
   const past = end < Date.now();
   const changeable = canChange(v, business);
@@ -159,12 +161,7 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
           {lang}
         </div>
         <div className="vb-row">
-          <h1 className="vb-when">
-            <span className="vb-date">{cap(longDate)}</span>
-            <span className="vb-time">
-              {time(start)} — {time(end)}
-            </span>
-          </h1>
+          <VisitWhen on="visit" id={v.id} lang={locale} {...when} />
           {chip && <span className="vb-chip">{chip}</span>}
         </div>
         <div className="vb-stars">
@@ -253,6 +250,7 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
         {tells && <RemindMe token={token} publicKey={pushPublicKey()} tells={tells} settings={`${base}/${locale}/me/notifications`} c={c.remind} install={c.install} />}
         {!cancelled && !past && <KeepVisit token={token} />}
         <StayFresh ask={`/api/visit/${token}`} />
+        <TellVisit id={v.id} now={["booked", "pending", "arrived"].includes(v.status) && !past ? { start, end, staffId: v.staffId, services: v.services.map((s) => s.serviceId), lang: locale, ...when } : null} />
 
         <h2 className="vp-h">{c.services}</h2>
         <div className="vp-card vp-svcs">

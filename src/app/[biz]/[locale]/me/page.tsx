@@ -25,6 +25,7 @@ import { againUrl, canChange } from "@/lib/visits";
 import { ChangeButtons } from "../visit/[token]/change-buttons";
 import { changeWords } from "../visit/[token]/change-words";
 import { StayFresh } from "../stay-fresh";
+import { AheadList, VisitWhen } from "../visit-news";
 import { cancelMine } from "./actions";
 import { MeHead, meSalon } from "./head";
 import { NotifyRow } from "./notify-row";
@@ -102,51 +103,53 @@ export default async function MePage({ params, searchParams }: PageProps<"/[biz]
       <div className="blk top me-title">
         <h1 className="t1">{c.me.title}</h1>
       </div>
-      {ahead.map((v) => {
-        const late = isLate(Date.parse(v.startsAt), business.settings, now);
-        return (
-          <section className="blk" key={v.id} aria-label={`${day(v.startsAt)}, ${time(v.startsAt)}`}>
-            <div className="me-when">
-              <h2>
-                {day(v.startsAt)}, {time(v.startsAt)}
-              </h2>
-              {v.bySalon && <span className="me-tag">{c.me.byBarber}</span>}
-            </div>
-            {/* the visit's own page: the calendar, the salon, the services with their prices */}
-            <a className="sum-row me-open" href={`${base}/me/visit/${v.id}`}>
-              <Face v={v} />
-              <span className="cell-txt">
-                <span>{v.staffName}</span>
-                <span className="sub">
-                  {[...names(v), eur(v.totalCents)].join(", ")}
-                </span>
-              </span>
-              <ChevronIcon dir="right" />
+      <AheadList
+        ids={ahead.map((v) => v.id)}
+        none={
+          <div className="blk">
+            <p className="me-none">{c.me.none}</p>
+            <a className="btn btn-primary" href={base}>
+              {c.me.book}
             </a>
-            {canChange(v, business, now) && (
-              <div className="me-acts">
-                <ChangeButtons
-                  key={asked === v.id ? "ask" : ""}
-                  cancel={cancelMine.bind(null, locale, biz, v.id, late)}
-                  moveHref={`${base}/me/move/${v.id}`}
-                  late={late}
-                  phone={phone}
-                  ask={late && asked === v.id ? "cancel" : null}
-                  w={words}
-                />
+          </div>
+        }
+      >
+        {ahead.map((v) => {
+          const late = isLate(Date.parse(v.startsAt), business.settings, now);
+          return (
+            <section className="blk" key={v.id} aria-label={`${day(v.startsAt)}, ${time(v.startsAt)}`}>
+              <div className="me-when">
+                <VisitWhen on="list" id={v.id} lang={locale} day={day(v.startsAt)} from={time(v.startsAt)} to={time(v.endsAt)} />
+                {v.bySalon && <span className="me-tag">{c.me.byBarber}</span>}
               </div>
-            )}
-          </section>
-        );
-      })}
-      {!ahead.length && (
-        <div className="blk">
-          <p className="me-none">{c.me.none}</p>
-          <a className="btn btn-primary" href={base}>
-            {c.me.book}
-          </a>
-        </div>
-      )}
+              {/* the visit's own page: the calendar, the salon, the services with their prices */}
+              <a className="sum-row me-open" href={`${base}/me/visit/${v.id}`}>
+                <Face v={v} />
+                <span className="cell-txt">
+                  <span>{v.staffName}</span>
+                  <span className="sub">
+                    {[...names(v), eur(v.totalCents)].join(", ")}
+                  </span>
+                </span>
+                <ChevronIcon dir="right" />
+              </a>
+              {canChange(v, business, now) && (
+                <div className="me-acts">
+                  <ChangeButtons
+                    key={asked === v.id ? "ask" : ""}
+                    cancel={cancelMine.bind(null, locale, biz, v.id, late)}
+                    moveHref={`${base}/me/move/${v.id}`}
+                    late={late}
+                    phone={phone}
+                    ask={late && asked === v.id ? "cancel" : null}
+                    w={words}
+                  />
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </AheadList>
       {past.length > 0 && (
         <>
           <h2 className="t2 me-h">{c.me.past}</h2>

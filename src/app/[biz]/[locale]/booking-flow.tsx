@@ -50,6 +50,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AddToCalendar } from "./add-to-calendar";
 import { CodeBoxes, rightShown } from "./code-boxes";
 import { InstallOffer } from "./install-offer";
@@ -58,6 +59,7 @@ import { RemindMe } from "./remind-me";
 import { ReviewCard, ReviewSheet } from "./salon-review";
 import { useSmsCode } from "./sms-code";
 import { askNow, useReturn } from "./stay-fresh";
+import { useVisitNews } from "./visit-news";
 import { cancelVisit } from "./visit/[token]/actions";
 import { ChangeButtons } from "./visit/[token]/change-buttons";
 import { changeWords } from "./visit/[token]/change-words";
@@ -149,7 +151,7 @@ type Avail = { key: string; offered: boolean; days: Day[]; next: string | null }
 type SlotsPage = { offered: boolean; days: Day[]; next?: string | null };
 type Slot = { t: number; staffId: string; extra: number };
 /** The visit this device booked, as remembered here and checked against the server (/api/visit/<token>). */
-type NextVisit = { url: string; start: number; end: number; staffId: string; services: string[] };
+type NextVisit = { id?: string; url: string; start: number; end: number; staffId: string; services: string[] };
 /**
  * `lead`: the reminder the visit was booked with. `sms`: what the done screen promises about it: «at» its
  * time; «soon», as its time had passed already when the visit was booked (the planner sends it at once,
@@ -417,7 +419,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     if (!j) return null;
     const end = Date.parse(j.endsAt);
     if (["cancelled", "no_show", "done"].includes(j.status) || !(end > Date.now())) return "over";
-    return { url, start: Date.parse(j.startsAt), end, staffId: String(j.staffId), services: Array.isArray(j.serviceIds) ? j.serviceIds.map(String) : [] };
+    return { id: String(j.id), url, start: Date.parse(j.startsAt), end, staffId: String(j.staffId), services: Array.isArray(j.serviceIds) ? j.serviceIds.map(String) : [] };
   };
   /** «Ваш визит» as it stands now, on the screen and in the device's memory; another visit booked meanwhile is left alone. */
   const cardNow = async (url: string) => {
@@ -440,7 +442,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
    * A visit only this device remembers: asked about first, then shown. Shown first, a visit cancelled a moment
    * ago stood on the start until the answer came (Dim's recording, 30.12.2026). No answer: as remembered.
    */
-  const recall = async (v: { url: string; start?: unknown; end: number; staffId?: unknown; services?: unknown }) => {
+  const recall = async (v: { id?: unknown; url: string; start?: unknown; end: number; staffId?: unknown; services?: unknown }) => {
     const now = await visitNow(v.url);
     if (now === "over") {
       try {
@@ -450,7 +452,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
       }
       return;
     }
-    const known = now ?? (typeof v.start === "number" && typeof v.staffId === "string" && Array.isArray(v.services) ? { url: v.url, start: v.start, end: v.end, staffId: v.staffId, services: v.services.filter((id): id is string => typeof id === "string") } : null);
+    const known = now ?? (typeof v.start === "number" && typeof v.staffId === "string" && Array.isArray(v.services) ? { ...(typeof v.id === "string" && { id: v.id }), url: v.url, start: v.start, end: v.end, staffId: v.staffId, services: v.services.filter((id): id is string => typeof id === "string") } : null);
     setMine(v.url);
     if (known) setNext(known);
   };
@@ -486,7 +488,15 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
   // stands now. The steps between are his to finish: nothing changes under them.
   const router = useRouter();
   const askedServer = useRef(false);
+  const news = useVisitNews();
   useReturn(async () => {
+    // changed on a page he now comes back from: at once, before this one is drawn (visit-news.tsx)
+    const told = news()(next?.id);
+    if (screen === "barber" && next && told !== undefined)
+      flushSync(() => {
+        if (!told) setMine(null);
+        setNext(told && { ...next, start: told.start, end: told.end, staffId: told.staffId, services: told.services });
+      });
     if (screen === "done" && done?.manageUrl) {
       // moved or cancelled by the salon meanwhile: the visit's own page says how it is
       const now = await visitNow(done.manageUrl);
@@ -1107,13 +1117,13 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
         try {
           localStorage.setItem(STORE, JSON.stringify({ name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim() }));
           if (barber) localStorage.setItem(LAST, JSON.stringify({ barber, services }));
-          if (j.manageUrl) localStorage.setItem(VISIT, JSON.stringify({ url: j.manageUrl, start, end, staffId: j.visit.staffId, services }));
+          if (j.manageUrl) localStorage.setItem(VISIT, JSON.stringify({ id: j.visit.id, url: j.manageUrl, start, end, staffId: j.visit.staffId, services }));
         } catch {
           /* not remembered: fine */
         }
         if (j.manageUrl) {
           setMine(j.manageUrl);
-          setNext({ url: j.manageUrl, start, end, staffId: j.visit.staffId, services });
+          setNext({ id: j.visit.id, url: j.manageUrl, start, end, staffId: j.visit.staffId, services });
         }
         // what the done screen promises: the reminder at its time, an SMS in a few minutes when that time
         // has passed (the planner sends it at once while the visit is more than SMS_NONE_WITHIN_MS away), or none

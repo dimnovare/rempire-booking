@@ -158,6 +158,19 @@ The start shows a visit only this device remembers after asking about it
 (`recall` in booking-flow.tsx): a visit cancelled a moment ago used to stand
 there until the answer came.
 
+«Back» is different: the browser wakes the page he left, frozen as it stood,
+and only then does the page ask the server («A page left open», below). For a
+quarter of a second the visit he had just cancelled was there again (Dim's
+second recording that day). So the pages leave word for each other
+(`visit-news.tsx`, sessionStorage): the visit's page and «Мои записи» write
+down how a visit stands, and the start, «Мои записи» and the visit's page
+read it as they wake, before they are drawn: a cancelled visit is gone, a
+moved one has its new time. The server is still asked after that. (Chrome
+keeps no frozen «Вы записаны»: back from there, the start is loaded anew.)
+
+After «Yes, cancel» the visit's page shows its head, with «Cancelled» and the
+way back; it used to stay where the question had scrolled it.
+
 ## Into the iPhone app
 
 «Add to Home Screen» copies the site's cookies into the app and nothing
@@ -189,7 +202,8 @@ code and the sign-in are never touched.
   `client_phones`, the view `client_visit_phones`).
 - Sending: `src/lib/client-push.ts` (`queueClientPush`), `src/lib/outbox.ts`
   (`composeVisitPush`), `src/lib/push-kinds.ts` (the texts).
-- Pages: `src/app/[biz]/[locale]/me/`, `remind-me.tsx`, `phone-push.ts`.
+- Pages: `src/app/[biz]/[locale]/me/`, `remind-me.tsx`, `phone-push.ts`,
+  `stay-fresh.tsx`, `visit-news.tsx`.
 - Routes: `src/app/api/me/{signin,signout,phone}`, `api/visit/[token]/{push,keep}`.
 - Tests: `tests/client-session.test.ts`, `tests/client-push.test.ts`,
   `tests/notifications.test.ts`, `e2e/client-app.spec.ts`,
