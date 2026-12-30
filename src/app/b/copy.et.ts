@@ -73,12 +73,15 @@ export const et: Copy = {
     share: "Jaga",
     toHome: "Lisa avaekraanile",
     iphoneNote: "Teavitused töötavad iPhone'is alates iOS 16.4 ja ainult paigaldatud rakenduses.",
-    androidSteps: ["Ava see leht Chrome'is.", "Vajuta all «Paigalda» või menüü ⋮ → «Installi rakendus».", "Ava REMPIRE Team avaekraanilt."],
+    androidSteps: ["Ava see leht Chrome'is.", "Vajuta all «Paigalda» või menüü ⋮ → «Installi rakendus».", "Ava REMPIRE Team avaekraanilt või rakenduste loendist."],
     installApp: "Installi rakendus",
     installNow: "Paigalda",
     banner: "Paigalda rakendus telefoni",
     open: "Kuidas",
     toApp: "Ava rakendus",
+    toWeb: "Jätka brauseris",
+    added: "Valmis",
+    addedNote: "Ikoon ilmub poole minuti jooksul avaekraanile või rakenduste loendisse. Ava rakendus sealt.",
   },
 
   day: {

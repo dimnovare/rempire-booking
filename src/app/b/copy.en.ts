@@ -73,12 +73,15 @@ export const en: Copy = {
     share: "Share",
     toHome: "Add to Home Screen",
     iphoneNote: "Notifications on an iPhone need iOS 16.4 or later and the installed app.",
-    androidSteps: ["Open this page in Chrome.", "Tap «Install» below, or menu ⋮ → «Install app».", "Open REMPIRE Team from the home screen."],
+    androidSteps: ["Open this page in Chrome.", "Tap «Install» below, or menu ⋮ → «Install app».", "Open REMPIRE Team from the home screen or the list of apps."],
     installApp: "Install app",
     installNow: "Install",
     banner: "Install the app on your phone",
     open: "How",
     toApp: "Open the app",
+    toWeb: "Continue in the browser",
+    added: "Done",
+    addedNote: "The icon appears within half a minute, on the home screen or in the list of apps. Open the app from there.",
   },
 
   day: {

@@ -92,14 +92,19 @@ export const ru = {
     androidSteps: [
       "Откройте эту страницу в Chrome.",
       "Нажмите «Установить» ниже или меню ⋮ → «Установить приложение».",
-      "Откройте REMPIRE Team с главного экрана.",
+      "Откройте REMPIRE Team с главного экрана или из списка приложений.",
     ],
     /** the menu item drawn under Android's step 2 */
     installApp: "Установить приложение",
     installNow: "Установить",
     banner: "Установите приложение на телефон",
     open: "Как",
+    /** inside the installed app only: a page in the browser cannot start it (guide.tsx) */
     toApp: "Открыть приложение",
+    toWeb: "Продолжить в браузере",
+    /** right after «Установить»: Android still needs some seconds, and the icon may land only in the list of apps */
+    added: "Готово",
+    addedNote: "Значок появится в течение полминуты на главном экране или в списке приложений. Откройте приложение оттуда.",
   },
 
   day: {

@@ -124,6 +124,21 @@ test.describe("shell, logged out", () => {
     await expect(page.getByRole("group", { name: en.install.phone })).toBeVisible();
   });
 
+  test("the install guide never says «Open the app» in the browser; after the install it shows the icon to look for", async ({ page }) => {
+    await page.goto("/b/install");
+    await hydrated(page);
+    // a page in the browser cannot start the installed app, so nothing here may promise it
+    await expect(page.getByRole("link", { name: B.install.toWeb })).toHaveAttribute("href", "/b");
+    await expect(page.getByRole("link", { name: B.install.toApp })).toHaveCount(0);
+    // Chrome's own word that the person agreed to install
+    await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+    await expect(page.getByRole("status").filter({ hasText: B.install.addedNote })).toBeVisible();
+    await expect(page.getByRole("group", { name: B.install.phone })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: B.install.toApp })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: B.install.toWeb })).toBeVisible();
+    await expectNoSideScroll(page);
+  });
+
   test("robots.txt keeps /b out", async ({ request }) => {
     const txt = await (await request.get("/robots.txt")).text();
     expect(txt).toMatch(/Disallow: \/(\s|$)|Disallow: \/b/);

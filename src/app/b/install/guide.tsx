@@ -7,6 +7,11 @@
  * Android's own «Install» when Chrome offers it. An installed app says so
  * and offers to go in.
  *
+ * In the browser the way on is «Continue in the browser», never «Open the
+ * app»: Chrome and Safari keep a site's own links in their tab, so no button
+ * here can start the installed app (Dim, 30.12.2026: «does not seem to open
+ * the app»). After the install the page shows the icon to look for instead.
+ *
  * The language works without a login: the page switches at once, and the
  * choice is kept on this device as the login page keeps it
  * (setLoginLang, src/lib/lang-cookie.ts).
@@ -41,13 +46,14 @@ function Guide({ logo, lang, onLang }: { logo: React.ReactNode; lang: Locale; on
   const B = useB();
   const I = B.install;
   useTitle(I.title);
-  const { platform, standalone, prompt, install } = useInstall();
+  const { platform, standalone, added, prompt, install } = useInstall();
   const [phone, setPhone] = useState<"ios" | "android">("ios");
   useEffect(() => {
     if (platform === "android") setPhone("android");
   }, [platform]);
 
   const ios = phone === "ios";
+  const inApp = standalone && !added;
   const steps = ios ? I.iphoneSteps : I.androidSteps;
   // what to look for on the phone, drawn under its step
   const tile = (i: number) =>
@@ -88,8 +94,19 @@ function Guide({ logo, lang, onLang }: { logo: React.ReactNode; lang: Locale; on
         <h1 className="adm-h1">{I.title}</h1>
         <p className="bx-inst-lead">{I.lead}</p>
       </div>
-      {standalone ? (
+      {inApp ? (
         <p className="adm-ok">{I.done}</p>
+      ) : added ? (
+        <div role="status" className="bx-added">
+          <p className="adm-ok">{I.added}</p>
+          <div className="bx-added-app">
+            <img src="/b/icons/icon-192.png" width={56} height={56} alt="" />
+            <div>
+              <b>REMPIRE Team</b>
+              <p>{I.addedNote}</p>
+            </div>
+          </div>
+        </div>
       ) : (
         <>
           <div className="bx-seg" role="group" aria-label={I.phone}>
@@ -126,8 +143,8 @@ function Guide({ logo, lang, onLang }: { logo: React.ReactNode; lang: Locale; on
           )}
         </>
       )}
-      <Link href="/b" className={`adm-btn bx-big ${!ios && prompt && !standalone ? "adm-btn-line" : "adm-btn-lime"}`} prefetch={false}>
-        {I.toApp}
+      <Link href="/b" className={`adm-btn bx-big ${inApp ? "adm-btn-lime" : "adm-btn-line"}`} prefetch={false}>
+        {inApp ? I.toApp : I.toWeb}
       </Link>
     </>
   );

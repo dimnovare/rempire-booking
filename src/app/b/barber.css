@@ -57,6 +57,12 @@
 .bx-tile .is-ios { color: #007aff; }
 .bx-inst-note { margin: 0; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--lime-bg); font-size: 14px; line-height: 20px; }
 .bx-inst-note svg { flex: none; margin-top: 1px; }
+/* just installed: the icon to look for on the phone */
+.bx-added { display: flex; flex-direction: column; gap: 12px; }
+.bx-added-app { display: flex; align-items: flex-start; gap: 14px; padding: 16px; border-radius: 12px; background: var(--ink); border: 1px solid var(--line-2); }
+.bx-added-app img { flex: none; border-radius: 14px; border: 1px solid var(--line-2); }
+.bx-added-app b { font-weight: 600; }
+.bx-added-app p { margin: 2px 0 0; color: var(--mute); }
 
 /* plain lists of rows (clients, requests) */
 .bx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }

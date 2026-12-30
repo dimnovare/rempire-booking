@@ -10,6 +10,9 @@
  * the phone (getInstalledRelatedApps, the manifest's related_applications),
  * and then never offers its prompt; the client's install line hides
  * (Dim, 21.12.2026). Elsewhere it stays false: unknown.
+ *
+ * added: this very page saw the install (appinstalled). The page itself is
+ * still in the browser, and Android may need some seconds more to finish.
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -55,6 +58,7 @@ export function useInstall() {
   const [platform, setPlatform] = useState<Platform>("other");
   const [standalone, setStandalone] = useState(false);
   const [installed, setInstalled] = useState(false);
+  const [added, setAdded] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   useEffect(() => {
     let live = true;
@@ -73,6 +77,7 @@ export function useInstall() {
       saved = null;
       setPrompt(null);
       setStandalone(true);
+      setAdded(true);
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
@@ -89,5 +94,5 @@ export function useInstall() {
     saved = null;
     setPrompt(null);
   }, [prompt]);
-  return { platform, standalone, installed, prompt, install };
+  return { platform, standalone, installed, added, prompt, install };
 }
