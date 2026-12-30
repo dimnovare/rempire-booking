@@ -187,15 +187,21 @@ test.describe("a login's rights", () => {
     const journal = await rightsGroup(page, "journal");
     await sw(journal, "journal.move").uncheck();
     await expect(counter(page, "staff")).toHaveText(R.count(4, 8));
+    // each change is saved before the next one: given and taken back within a moment there may be nothing left to
+    // save, and then the page rightly says nothing (full run, 30.12.2026)
+    await saveRights(page);
     // «Выдать все» · «Убрать все» on top of the group's rights, beside «4 работают · 4 появятся позже»
     const staff = await rightsGroup(page, "staff");
     await expect(page.locator('.rt-group[data-group="staff"]:visible .rt-phead small')).toHaveText(R.works(4, 4));
     await staff.getByRole("button", { name: R.takeAll, exact: true }).click();
     await expect(counter(page, "staff")).toHaveText(R.count(0, 8));
+    await savedNow(page);
     // «Выдать все» gives the four that work, never the four we have no function for
     await staff.getByRole("button", { name: R.giveAll, exact: true }).click();
     await expect(counter(page, "staff")).toHaveText(R.count(4, 8));
+    await savedNow(page);
     await staff.getByRole("button", { name: R.takeAll, exact: true }).click();
+    await savedNow(page);
     await saveRights(page);
     const journalCount = await counter(page, "journal").innerText();
 
