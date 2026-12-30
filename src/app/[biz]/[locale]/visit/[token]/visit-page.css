@@ -8,6 +8,8 @@
 .vb.off .vb-date { color: #e3e6eb; }
 .vb.off .vb-chip { background: rgba(0, 0, 0, .2); }
 .vb-top { height: 48px; display: flex; align-items: center; gap: 10px; }
+/* back to «Мои записи», for a client signed in: a 44px target, its arrow on the page's left edge */
+.vb-back { flex: none; width: 44px; height: 44px; margin: 0 -10px 0 -12px; display: grid; place-items: center; }
 .vb-top .mark-logo { box-shadow: 0 0 0 1px rgba(255, 255, 255, .18); }
 .vb-co { flex: 1; min-width: 0; font-weight: 600; letter-spacing: .02em; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vb .vb-lang { color: #fff; font-weight: 600; }

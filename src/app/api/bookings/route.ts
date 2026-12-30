@@ -44,6 +44,7 @@ import { isBookable, linkBase, requestBusiness } from "@/lib/business";
 import { signedIn } from "@/lib/client-request";
 import { asSession, asVisit, startClientSession } from "@/lib/client-session";
 import { dbConfigured, query } from "@/lib/db";
+import { codeSite, requestUrlOf } from "@/lib/hosts";
 import { isLocale } from "@/lib/i18n";
 import { sendForVisit } from "@/lib/outbox";
 import { normalizePhone } from "@/lib/phone";
@@ -98,7 +99,7 @@ export async function POST(request: Request) {
     // a number the salon has not seen is asked for a code (src/lib/booking-code.ts), once the time is known to be free
     r = await book(query, business, input, {
       source: "online",
-      phoneCheck: (x) => checkPhone(query, business, { phone: x.phone, serviceIds: x.serviceIds, staffId: x.staffId, start: x.start, key: x.idempotencyKey }, { code, ip, locale }),
+      phoneCheck: (x) => checkPhone(query, business, { phone: x.phone, serviceIds: x.serviceIds, staffId: x.staffId, start: x.start, key: x.idempotencyKey }, { code, ip, locale, site: codeSite(business.slug, requestUrlOf(request)) }),
     });
   } catch (err) {
     await giveBack();

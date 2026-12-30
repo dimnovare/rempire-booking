@@ -171,8 +171,11 @@ test.describe("the SMS code for a new number", () => {
     await expect(page.locator("#f-code-line")).toHaveCSS("text-align", "center");
     await expect(codeStep(page)).toBeVisible();
     await shot(page, "wrong");
-    // «Подтвердить» sends it again, by hand: one try fewer
-    await page.getByRole("button", { name: c.codeConfirm, exact: true }).click();
+    // the boxes empty themselves for the next try, the line stays (Dim, 30.12.2026)
+    await expect(input).toHaveValue("");
+    await expect(input).toBeFocused();
+    await expect(page.locator("#f-code-line")).toHaveText(c.codeWrong(4));
+    await input.fill(wrongOf(first));
     await expect(page.locator("#f-code-line")).toHaveText(c.codeWrong(3));
 
     // «Изменить номер»: the details, everything as typed
@@ -205,6 +208,44 @@ test.describe("the SMS code for a new number", () => {
     await expect(booked(page)).toBeVisible();
     await expect(page.locator(".sum-row").first()).toContainText("Renat");
     await shot(page, "booked");
+  });
+});
+
+test.describe("the code typed in by the phone (Dim, 30.12.2026)", () => {
+  test("an Android phone hands the SMS's code over: it goes in and books by itself, with the tick", async ({ page }, info) => {
+    test.skip(info.project.name !== "android", "WebOTP is Android's; an iPhone's keyboard offers the code itself");
+    // the phone's part (navigator.credentials, OTPCredential): the page asks, the test answers as «Allow» would
+    await page.addInitScript(() => {
+      const w = window as unknown as { OTPCredential: unknown; asked: number; allow: (code: string) => void };
+      w.OTPCredential = class {};
+      w.asked = 0;
+      navigator.credentials.get = (o) =>
+        new Promise((ok, no) => {
+          w.asked++;
+          w.allow = (code) => ok({ code } as unknown as Credential);
+          o!.signal!.addEventListener("abort", () => no(new DOMException("stopped", "AbortError")));
+        });
+    });
+    const phone = "+372 5555 0525";
+    await toDetails(page, "renat", farDay("renat", info.project.name, 45));
+    await fillForm(page, phone);
+    // the page is waiting before the SMS can leave: the phone hands over only what comes after it asked
+    let before = -1;
+    await page.route("**/api/bookings*", async (route) => {
+      if (before < 0) before = await page.evaluate(() => (window as unknown as { asked: number }).asked);
+      await route.continue();
+    });
+    const from = logMark();
+    await page.getByRole("button", { name: c.book, exact: true }).click();
+    await expect(codeStep(page)).toBeVisible();
+    expect(before).toBe(1);
+    const code = await waitBookingCode(phone, from);
+    await page.evaluate((x) => (window as unknown as { allow: (code: string) => void }).allow(x), code);
+    // the four boxes close into the tick, then the visit
+    await expect(page.locator(".otp.is-right")).toBeVisible();
+    await expect(page.locator("#f-code-line")).toHaveText(c.codeRight);
+    await expect(booked(page)).toBeVisible();
+    await expect(page.getByRole("link", { name: c.addCal })).toHaveAttribute("href", /^intent:\/\/calendar\.google\.com\//);
   });
 });
 

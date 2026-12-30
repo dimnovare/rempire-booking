@@ -74,8 +74,25 @@
 .otp-box { width: 56px; height: 64px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); display: grid; place-items: center; font: 600 28px/32px var(--body); font-variant-numeric: tabular-nums; }
 /* the box the next digit goes into: the inputs' own rounded ring */
 .otp:focus-within .otp-box.cur { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
-.otp-field.err .otp-box { border-color: var(--danger); }
-.otp-field.err .otp:focus-within .otp-box.cur { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+/* a box with its digit in */
+.otp-box.has { border-color: var(--ink-3); }
+.otp-box { transition: background-color .18s, border-color .18s, transform .32s cubic-bezier(.3, .9, .3, 1), opacity .22s; }
+.otp-box b { font-weight: 600; }
+/* a wrong code (as in ProcuLink, Dim 30.12.2026): red to see, then the digits go, the last first, and the boxes are empty */
+.otp.is-wrong .otp-box { border-color: var(--danger); background: #fbeae9; color: var(--danger); }
+.otp.is-wrong .otp-box b { animation: otp-go .16s .52s ease-in both; }
+.otp.is-wrong .otp-box:nth-child(3) b { animation-delay: .59s; }
+.otp.is-wrong .otp-box:nth-child(2) b { animation-delay: .66s; }
+.otp.is-wrong .otp-box:nth-child(1) b { animation-delay: .73s; }
+@keyframes otp-go { to { opacity: 0; transform: translateY(8px); } }
+/* a right one: the boxes close into a tick */
+.otp.is-right .otp-box { opacity: 0; transform: translateX(calc((var(--at) - 1.5) * -66px)) scale(.7); }
+.otp-box:nth-child(1) { --at: 0; }
+.otp-box:nth-child(2) { --at: 1; }
+.otp-box:nth-child(3) { --at: 2; }
+.otp-box:nth-child(4) { --at: 3; }
+.otp-tick { position: absolute; left: 50%; top: 0; width: 64px; height: 64px; margin-left: -32px; border-radius: 16px; background: var(--badge); color: #fff; display: grid; place-items: center; opacity: 0; transform: scale(.4); pointer-events: none; }
+.otp.is-right .otp-tick { opacity: 1; transform: none; transition: transform .34s cubic-bezier(.2, 1.3, .4, 1) .16s, opacity .2s .16s; }
 .otp-caret { width: 2px; height: 28px; background: var(--ink); animation: otp-blink 1s steps(1) infinite; }
 .otp:not(:focus-within) .otp-caret { display: none; }
 @keyframes otp-blink { 50% { opacity: 0; } }
@@ -84,7 +101,8 @@
 .otp-in:focus, .otp-in:focus-visible { outline: none; }
 .otp-in::selection { background: transparent; }
 .otp-in:-webkit-autofill { -webkit-text-fill-color: transparent; transition: background-color 9999s 0s; }
-.otp-field .ferr, .otp-field .hint { min-height: 16px; max-width: 340px; }
+/* room for its longest line, two rows: nothing under it moves when it speaks */
+.otp-field .ferr, .otp-field .hint { min-height: 32px; max-width: 340px; }
 .code-acts { margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .code-acts .btn { margin: 4px 0; }
 /* quiet text buttons: «Не пришло? Отправить SMS», «Отправить ещё раз (через 42 с)», «Изменить номер» */
@@ -93,4 +111,4 @@
 .code-q:active:not(:disabled) { opacity: .7; }
 .code-change { font-weight: 400; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
 .code-q:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }
-@media (prefers-reduced-motion: reduce) { .otp-caret { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .otp-caret, .otp.is-wrong .otp-box b { animation: none; } .otp-box, .otp.is-right .otp-tick { transition: none; } }

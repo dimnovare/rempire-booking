@@ -89,7 +89,7 @@ test("«Ваш визит» on the first screen and «Мои записи» go w
   // the card of a client signed in: no visit of this browser's own is ahead any more, one of his number is
   await page.goto("/ru");
   await hydrated(page);
-  await expect(page.locator(".next")).toHaveAttribute("href", "/ru/me");
+  await expect(page.locator(".next")).toHaveAttribute("href", /^\/ru\/me\/visit\/[0-9a-f-]{36}$/);
   const list = await page.context().newPage();
   await list.goto("/ru/me");
   await hydrated(list);

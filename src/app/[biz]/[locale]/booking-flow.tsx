@@ -50,10 +50,13 @@
  */
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AddToCalendar } from "./add-to-calendar";
+import { CodeBoxes, rightShown } from "./code-boxes";
 import { InstallOffer } from "./install-offer";
 import { DESK_QUERY, RemindField, useMedia } from "./remind-field";
 import { RemindMe } from "./remind-me";
 import { ReviewCard, ReviewSheet } from "./salon-review";
+import { useSmsCode } from "./sms-code";
 import { askNow, useReturn } from "./stay-fresh";
 import { cancelVisit } from "./visit/[token]/actions";
 import { ChangeButtons } from "./visit/[token]/change-buttons";
@@ -320,6 +323,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
   const [codeNote, setCodeNote] = useState(""); // «We sent a new code.»
+  const [codeWrongs, setCodeWrongs] = useState(0); // wrong codes so far: one more empties the boxes
+  const [codeRight, setCodeRight] = useState(false); // the tick, before the done screen
   const [codeCall, setCodeCall] = useState(false); // the line under the code asks to call the salon
   const [tick, setTick] = useState(0); // «Send again in 42 s»: now, once a second while the step is open
   const [codeAsking, setCodeAsking] = useState(false); // «Не пришло? Отправить SMS» on its way
@@ -334,7 +339,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
   const [done, setDone] = useState<Done | null>(null);
   const [asking, setAsking] = useState(false); // «Cancel this visit?» is open on the done screen: the tab waits
   const [remembered, setRemembered] = useState(false);
-  const [mine, setMine] = useState<string | null>(kept?.url ?? null); // the latest visit's own link (or «Мои записи», for a client signed in)
+  const [mine, setMine] = useState<string | null>(kept?.url ?? null); // the latest visit's own link (by «Мои записи», /me/visit/<id>, for a client signed in)
   const [next, setNext] = useState<NextVisit | null>(kept); // that visit itself: «Ваш визит» on the first screen
   const [calMonth, setCalMonth] = useState<string | null>(null); // "YYYY-MM" the calendar shows
   const [monthOpen, setMonthOpen] = useState(true); // the whole month, or the chosen day's week alone
@@ -472,7 +477,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
       if (now && (now === "over" || now.start !== done.start || now.staffId !== done.staffId)) window.location.assign(inLang(done.manageUrl, lang));
     } else if (screen === "barber" && next) {
       if (VISIT_PATH.test(next.url)) await cardNow(next.url);
-      // the card of a client signed in (it opens «Мои записи») is the server's to know; not once he has begun to choose
+      // the card of a client signed in is the server's to know; not once he has begun to choose
       else if (!services.length && (await askNow("/api/health", "HEAD"))) {
         askedServer.current = true;
         router.refresh();
@@ -1048,6 +1053,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
   };
   // «Change number»: the details as they were typed
   const changeNumber = () => {
+    sms.stop();
     setCodeError("");
     setCodeNote("");
     setCodeCall(false);
@@ -1069,6 +1075,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
       setCodeNote("");
       setCodeCall(false);
     }
+    // a code may go to this number now: the phone waits for its SMS before it is sent
+    if (why !== "confirm") sms.listen();
+    let sent = false;
     try {
       const res = await fetch(`/api/bookings${biz.replace("&", "?")}`, {
         method: "POST",
@@ -1097,15 +1106,21 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
         const sms = booked === null ? null : start - booked * 60_000 >= now ? "at" : start - now > SMS_NONE_WITHIN_MS ? "soon" : null;
         // booked for soon: its page would ask to call the salon first, or leave it to the salon; so does this screen
         const change = start - now < cutoffHours * 3_600_000 ? "call" : isLate(start, { late_change_min: lateMin }, now) ? "late" : "ok";
+        if (why === "confirm") {
+          setCodeRight(true);
+          await rightShown();
+        }
         setAsking(false);
         setDone({ start, end, staffId: j.visit.staffId, totalCents: j.visit.totalCents, extraCents: j.visit.extraCents ?? 0, manageUrl: j.manageUrl, lead: booked, sms, change });
         setSlot({ t: start, staffId: j.visit.staffId, extra: j.visit.extraCents ?? 0 });
         setAvail(null); // the chair is taken now
         setCodeTo(null);
         setCode("");
+        setCodeRight(false);
         setScreen("done");
       } else if (res.status === 202 && j.code === "sent") {
         // a code went to the number: the step opens (or a new one replaced it); never a name or the card
+        sent = true;
         const now = Date.now();
         setCodeTo({
           to: typeof j.to === "string" ? j.to : "",
@@ -1139,10 +1154,8 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
       } else if (onCode) {
         if (j.error === "code_wrong") {
           setCodeError(c.codeWrong(Number(j.left) || 0));
-          // the digits stay to see, all selected: the next one typed starts the code again
-          requestAnimationFrame(() => codeInput.current?.select());
-        }
-        else if (j.error === "code_expired") {
+          setCodeWrongs((n) => n + 1);
+        } else if (j.error === "code_expired") {
           setCodeError(c.codeExpired);
           setCodeTo((t) => (t ? { ...t, resendAt: 0 } : t));
         } else if (j.error === "code_tries" || j.error === "code_limit" || j.error === "code_cap" || res.status === 429) {
@@ -1162,9 +1175,17 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
       if (onCode) setCodeError(c.errGeneric);
       else setFormError(c.errGeneric);
     } finally {
+      if (why !== "confirm" && !sent) sms.stop();
       setSubmitting(false);
     }
   };
+  // the code the phone read from the SMS goes as his fourth digit does
+  const sms = useSmsCode(screen === "code" && !!codeTo && !submitting, (typed) => {
+    setCodeError("");
+    setCodeNote("");
+    codeGo.current = true;
+    setCode(typed);
+  });
 
   // the visit moves to the picked time; then its own page says so
   const moveVisit = async () => {
@@ -1945,8 +1966,6 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     const to = phoneText(codeTo.to).replace(/ /g, "\u00a0");
     // «Не пришло? Отправить SMS»: a WhatsApp code with no SMS yet, after its first seconds
     const noArrive = wa && !codeTo.sms && tick - codeTo.sentAt >= CODE_SMS_LINK_MS;
-    // the box the next digit goes into (the last one once all four are in)
-    const cur = Math.min(code.length, 3);
     return (
       <form id="bf-code" ref={codeForm} noValidate onSubmit={confirmCode}>
         {/* one card (Dim, 17.12.2026): the title, where the code went, the four boxes in the middle, the quiet
@@ -1956,48 +1975,28 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
           <p className="lead" data-via={wa ? (codeTo.sms ? "both" : "whatsapp") : "sms"}>
             {wa ? (codeTo.sms ? c.codeSentBoth(to) : c.codeSentWa(to)) : c.codeSent(to)}
           </p>
-          <div className={`otp-field${codeError ? " err" : ""}`}>
-            <label className="flabel" htmlFor="f-code">
-              {wa && !codeTo.sms ? c.codeLabelWa : c.codeLabel}
-            </label>
-            {/* ONE real input, drawn as four boxes, so the phone's «code from Messages / SMS» and a paste work as on
-                any field; no maxLength: a pasted «… code is 1234 …» keeps its four digits (onChange takes them) */}
-            <div className="otp">
-              <input
-                ref={codeInput}
-                className="otp-in"
-                id="f-code"
-                name="code"
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete="one-time-code"
-                autoFocus
-                value={code}
-                aria-invalid={!!codeError}
-                aria-describedby="f-code-line"
-                onChange={(e) => {
-                  const v = e.target.value.replace(/\D/g, "").slice(0, 4);
-                  // new digits: the old line under the boxes goes (a wrong code's, «enter four digits»)
-                  if (v !== code) setCodeError("");
-                  setCode(v);
-                  setCodeNote("");
-                  // the fourth digit sends it, unless it is the code just tried («Подтвердить» still can)
-                  if (v.length === 4 && v !== codeTried.current) codeGo.current = true;
-                }}
-              />
-              <span className="otp-boxes" aria-hidden="true">
-                {[0, 1, 2, 3].map((i) => (
-                  <span key={i} className={`otp-box${i === cur ? " cur" : ""}`}>
-                    {code[i] ?? (i === cur ? <i className="otp-caret" /> : null)}
-                  </span>
-                ))}
-              </span>
-            </div>
-            <span id="f-code-line" className={codeError ? "ferr" : "hint"} role={codeError ? "alert" : "status"}>
-              {codeError || codeNote}
-            </span>
-          </div>
+          <CodeBoxes
+            id="f-code"
+            label={wa && !codeTo.sms ? c.codeLabelWa : c.codeLabel}
+            code={code}
+            wrong={codeWrongs}
+            right={codeRight}
+            error={codeError}
+            note={codeRight ? c.codeRight : codeNote}
+            input={codeInput}
+            onType={(v) => {
+              // new digits: the old line under the boxes goes (a wrong code's, «enter four digits»)
+              if (v !== code) setCodeError("");
+              setCode(v);
+              setCodeNote("");
+              // the fourth digit sends it, unless it is the code just tried («Подтвердить» still can)
+              if (v.length === 4 && v !== codeTried.current) codeGo.current = true;
+            }}
+            onEmpty={() => {
+              setCode("");
+              codeTried.current = "";
+            }}
+          />
           <div className="code-acts">
             {noArrive && (
               <button type="button" className="code-q code-sms" disabled={codeAsking} onClick={() => void askCode(true)}>
@@ -2020,7 +2019,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
         <div className="pay">
           <div className="pay-in">
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? c.codeChecking : c.codeConfirm}
+              {submitting && !codeRight ? c.codeChecking : c.codeConfirm}
             </button>
           </div>
         </div>
@@ -2046,9 +2045,19 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
         </div>
         <div className="blk btns">
           {token && (
-            <a className="btn btn-primary" href={`/api/ics/${token}?lang=${lang}`} onClick={addedToCalendar}>
-              {c.addCal}
-            </a>
+            <AddToCalendar
+              token={token}
+              lang={lang}
+              label={c.addCal}
+              title={`${catalog.business.name}: ${services.map((id) => pick(svcById.get(id)?.name, lang)).join(" + ")}`}
+              start={done.start}
+              end={done.end}
+              place={[catalog.location.name, catalog.location.address].filter(Boolean).join(", ")}
+              who={`${c.barberK}: ${staffById.get(done.staffId)?.name ?? ""}`}
+              change={c.changeCancel}
+              page={inLang(done.manageUrl!, lang)}
+              onAdd={addedToCalendar}
+            />
           )}
           {/* moved or cancelled from here: the visit's page, with the same buttons once more, is not between (Dim, 29.12.2026) */}
           {done.manageUrl && token && done.change !== "call" && (

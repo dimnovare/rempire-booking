@@ -189,8 +189,28 @@ test.describe("the visit window on a wide screen", () => {
 
     // open again: two lines, still confirmed (a change of services keeps it)
     await card.click();
-    await expect(win.getByRole("region", { name: W.cols.services }).locator(".vw-lines > li")).toHaveCount(2);
+    const lines = win.getByRole("region", { name: W.cols.services }).locator(".vw-lines > li");
+    await expect(lines).toHaveCount(2);
     await expect(win.getByRole("group", { name: W.status }).getByRole("button", { name: W.chips.confirmed })).toHaveAttribute("aria-pressed", "true");
+
+    // somebody else takes the second service off meanwhile: with the journal's next data the open window shows it too,
+    // and has nothing to save (it would have written the old services back; 30.12.2026)
+    const other = await page.context().newPage();
+    await other.goto(`/admin?d=${day}`);
+    await hydrated(other);
+    await cal(other).locator(".cal-v", { hasText: WHO }).click();
+    const otherWin = other.getByRole("dialog", { name: WHO });
+    await otherWin.getByRole("group", { name: A.visit.services, exact: true }).getByRole("button", { pressed: true }).filter({ hasText: name }).click();
+    await otherWin.getByRole("button", { name: A.visit.saveChanges }).click();
+    await expect(calToast(other)).toContainText(A.saved);
+    await other.close();
+    await expect(lines).toHaveCount(2);
+    const chip = (name: string) => win.getByRole("group", { name: W.status }).getByRole("button", { name });
+    await chip(W.chips.booked).click();
+    await expect(chip(W.chips.booked)).toHaveAttribute("aria-pressed", "true");
+    await expect(lines).toHaveCount(1);
+    await expect(save).toBeDisabled();
+
     // the seam's «›» closes it without asking, and so does Escape
     await win.getByRole("button", { name: W.close }).click();
     await expect(win).toHaveCount(0);

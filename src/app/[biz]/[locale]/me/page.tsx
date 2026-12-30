@@ -12,6 +12,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ChevronIcon } from "@/components/brand";
 import { brandOf, rebrand } from "@/lib/brand";
 import { isBookable, linkBase, requestBusiness } from "@/lib/business";
 import { signedIn } from "@/lib/client-request";
@@ -123,7 +124,8 @@ async function Me({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/me">
               </h2>
               {v.bySalon && <span className="me-tag">{c.me.byBarber}</span>}
             </div>
-            <div className="sum-row">
+            {/* the visit's own page: the calendar, the salon, the services with their prices */}
+            <a className="sum-row me-open" href={`${base}/me/visit/${v.id}`}>
               <Face v={v} />
               <span className="cell-txt">
                 <span>{v.staffName}</span>
@@ -131,7 +133,8 @@ async function Me({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/me">
                   {[...names(v), eur(v.totalCents)].join(", ")}
                 </span>
               </span>
-            </div>
+              <ChevronIcon dir="right" />
+            </a>
             {canChange(v, business, now) && (
               <div className="me-acts">
                 <ChangeButtons

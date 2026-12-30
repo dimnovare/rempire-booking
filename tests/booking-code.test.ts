@@ -15,7 +15,7 @@ import { getBusiness, loadAvailability } from "@/lib/availability";
 import { barberBook } from "@/lib/barber/book";
 import { loadBarberDays } from "@/lib/barber/day";
 import { book, type BookingInput } from "@/lib/booking";
-import { BOOKING_CODE, checkPhone, CODE_COUNTRIES, codeCountry, codeSms, knownPhone, type CheckOptions, type CodeRequest } from "@/lib/booking-code";
+import { BOOKING_CODE, checkPhone, CODE_COUNTRIES, codeCountry, codeSms, knownPhone, signInSms, type CheckOptions, type CodeRequest } from "@/lib/booking-code";
 import { moveByClient } from "@/lib/client-move";
 import { closeDb, query } from "@/lib/db";
 import { sentToConsole } from "@/lib/email";
@@ -162,6 +162,20 @@ describe("the code", () => {
     expect(Number(new Date(row.expires_at as Date)) - Number(new Date(row.created_at as Date))).toBe(10 * MIN);
     // a long salon name: the text without it, still one part
     expect(codeSms("A".repeat(150), "0042")).toBe("Your booking code is 0042. Valid for 10 minutes.");
+  });
+
+  it("the page's own address and the code are the SMS's last line: by it the phone fills the code in (Dim, 30.12.2026)", async () => {
+    const site = "booking.rempire.ee";
+    expect(codeSms("REMPIRE", "0042", site)).toBe("REMPIRE: your booking code is 0042. Valid for 10 minutes.\n\n@booking.rempire.ee #0042");
+    expect(signInSms("REMPIRE", "0042", site)).toBe("REMPIRE: your code is 0042. Valid for 10 minutes.\n\n@booking.rempire.ee #0042");
+    // still one part, on the longer test address too; a long salon name goes, the last line stays
+    for (const host of [site, "book-rempire.diipsolutions.eu"]) for (const text of [codeSms("REMPIRE", "0042", host), signInSms("REMPIRE", "0042", host)]) expect(smsSegments(text)).toMatchObject({ encoding: "gsm7", segments: 1 });
+    expect(codeSms("A".repeat(150), "0042", site)).toBe("Your booking code is 0042. Valid for 10 minutes.\n\n@booking.rempire.ee #0042");
+    // no address, or something that is none: the text as it was
+    for (const none of [undefined, null, "", "booking.rempire.ee/ru", "a b"]) expect(codeSms("REMPIRE", "0042", none)).toBe("REMPIRE: your booking code is 0042. Valid for 10 minutes.");
+    // as the booking sends it
+    await check(req({ phone: "+37255550422", key: "booking-code-site-0001" }), { site });
+    expect(sentSms[0].text).toBe(codeSms(demo.business.name, codeTo("+37255550422"), site));
   });
 
   it("without WhatsApp set up (WHATSAPP_*), the code goes by SMS alone, as a secret; the answer names no channel (docs/whatsapp.md)", async () => {

@@ -11,7 +11,9 @@
 import { useEffect, useRef, useState } from "react";
 import { COPY, type Locale } from "@/lib/i18n";
 import { phoneText } from "@/lib/phone";
+import { CodeBoxes, rightShown } from "../code-boxes";
 import { currentSubscription, deviceLabel, send } from "../phone-push";
+import { useSmsCode } from "../sms-code";
 
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}-${Math.random()}`);
 
@@ -22,6 +24,8 @@ export function SignIn({ locale, slug, api }: { locale: Locale; slug: string; ap
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [wrong, setWrong] = useState(0); // wrong codes so far
+  const [right, setRight] = useState(false);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(0);
   const key = useRef("");
@@ -48,8 +52,12 @@ export function SignIn({ locale, slug, api }: { locale: Locale; slug: string; ap
     setBusy(true);
     setError("");
     setNote("");
+    // the phone waits for the SMS before it is sent
+    if (typed === null) sms.listen();
     const r = await send(`/api/me/signin${api}`, "POST", { phone, locale, ...(typed === null ? {} : { code: typed }) }, { "Idempotency-Key": key.current });
     if (r.status === 200) {
+      setRight(true);
+      const shown = rightShown();
       // a phone whose notifications are on already hears of all his visits from now on
       try {
         const sub = await currentSubscription();
@@ -57,6 +65,7 @@ export function SignIn({ locale, slug, api }: { locale: Locale; slug: string; ap
       } catch {
         /* «Уведомления» turns it on */
       }
+      await shown;
       window.location.reload();
       return; // busy until the page is back
     }
@@ -70,10 +79,11 @@ export function SignIn({ locale, slug, api }: { locale: Locale; slug: string; ap
       if (again) setNote(c.codeResent);
       return;
     }
+    if (typed === null) sms.stop();
     const e = r.json.error;
     if (e === "code_wrong") {
       setError(c.codeWrong(Number(r.json.left) || 0));
-      requestAnimationFrame(() => input.current?.select());
+      setWrong((n) => n + 1);
     } else if (e === "code_expired" || e === "code_tries") {
       setError(e === "code_expired" ? c.codeExpired : c.me.codeTries);
       setTo((t) => (t ? { ...t, resendAt: 0 } : t));
@@ -93,6 +103,11 @@ export function SignIn({ locale, slug, api }: { locale: Locale; slug: string; ap
     tried.current = typed;
     void ask(typed);
   };
+  // the code the phone read from the SMS
+  const sms = useSmsCode(!!to && !busy, (typed) => {
+    setCode(typed);
+    confirm(typed);
+  });
 
   if (!to) {
     return (
@@ -143,7 +158,6 @@ export function SignIn({ locale, slug, api }: { locale: Locale; slug: string; ap
   }
 
   const wait = Math.max(0, Math.ceil((to.resendAt - now) / 1000));
-  const cur = Math.min(code.length, 3);
   return (
     <form
       noValidate
@@ -156,46 +170,27 @@ export function SignIn({ locale, slug, api }: { locale: Locale; slug: string; ap
         <h1 className="t1">{c.codeTitle}</h1>
         {/* (one piece: a number does not break over two lines) */}
         <p className="lead">{c.codeSent(phoneText(to.phone).replace(/ /g, "\u00a0"))}</p>
-        <div className={`otp-field${error ? " err" : ""}`}>
-          <label className="flabel" htmlFor="me-code">
-            {c.codeLabel}
-          </label>
-          {/* one real input drawn as four boxes, as in the booking: the phone's «code from Messages» and a paste work */}
-          <div className="otp">
-            <input
-              ref={input}
-              className="otp-in"
-              id="me-code"
-              name="code"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              autoComplete="one-time-code"
-              autoFocus
-              value={code}
-              aria-invalid={!!error}
-              aria-describedby="me-code-line"
-              onChange={(e) => {
-                const v = e.target.value.replace(/\D/g, "").slice(0, 4);
-                if (v !== code) setError("");
-                setCode(v);
-                setNote("");
-                // the fourth digit sends it, unless it is the code just tried
-                if (v.length === 4 && v !== tried.current) confirm(v);
-              }}
-            />
-            <span className="otp-boxes" aria-hidden="true">
-              {[0, 1, 2, 3].map((i) => (
-                <span key={i} className={`otp-box${i === cur ? " cur" : ""}`}>
-                  {code[i] ?? (i === cur ? <i className="otp-caret" /> : null)}
-                </span>
-              ))}
-            </span>
-          </div>
-          <span id="me-code-line" className={error ? "ferr" : "hint"} role={error ? "alert" : "status"}>
-            {error || note}
-          </span>
-        </div>
+        <CodeBoxes
+          id="me-code"
+          label={c.codeLabel}
+          code={code}
+          wrong={wrong}
+          right={right}
+          error={error}
+          note={right ? c.codeRight : note}
+          input={input}
+          onType={(v) => {
+            if (v !== code) setError("");
+            setCode(v);
+            setNote("");
+            // the fourth digit sends it, unless it is the code just tried
+            if (v.length === 4 && v !== tried.current) confirm(v);
+          }}
+          onEmpty={() => {
+            setCode("");
+            tried.current = "";
+          }}
+        />
         <div className="code-acts">
           <button type="button" className="code-q" disabled={busy || wait > 0} onClick={() => void ask(null, true)}>
             {wait > 0 ? c.codeResendIn(wait) : c.codeResend}
@@ -204,6 +199,7 @@ export function SignIn({ locale, slug, api }: { locale: Locale; slug: string; ap
             type="button"
             className="code-q code-change"
             onClick={() => {
+              sms.stop();
               setTo(null);
               setError("");
               setNote("");
@@ -216,7 +212,7 @@ export function SignIn({ locale, slug, api }: { locale: Locale; slug: string; ap
       <div className="pay">
         <div className="pay-in">
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? c.codeChecking : c.codeConfirm}
+            {busy && !right ? c.codeChecking : c.codeConfirm}
           </button>
         </div>
       </div>

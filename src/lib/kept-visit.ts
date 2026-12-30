@@ -5,7 +5,7 @@
  *
  *   the visit cookie   the visit booked last, or whose page he opened;
  *   the sign-in        the nearest visit of his number: its card opens
- *                      «Мои записи», where all of them are.
+ *                      that visit's page; all of them are in «Мои записи».
  */
 import { cookies } from "next/headers";
 import type { Business } from "./availability";
@@ -28,5 +28,5 @@ export async function keptVisit(q: Querier, business: Business, locale: string, 
     return { url: `${base}/visit/${token}`, start: Date.parse(v.startsAt), end: Date.parse(v.endsAt), staffId: v.staffId, services: v.services.map((s) => s.serviceId) };
   const session = await signedIn(business);
   const next = session ? (await visitsOf(q, business, session.phone, now)).ahead[0] : undefined;
-  return next ? { url: `${base}/me`, start: Date.parse(next.startsAt), end: Date.parse(next.endsAt), staffId: next.staffId, services: next.services.map((s) => s.serviceId) } : null;
+  return next ? { url: `${base}/me/visit/${next.id}`, start: Date.parse(next.startsAt), end: Date.parse(next.endsAt), staffId: next.staffId, services: next.services.map((s) => s.serviceId) } : null;
 }

@@ -23,6 +23,7 @@ import { signInCode, useSignInCode } from "@/lib/booking-code";
 import { asSession, clientSession, endClientSession, sessionCookie, startClientSession } from "@/lib/client-session";
 import { answer, meRequest } from "@/lib/client-request";
 import { query, withTx } from "@/lib/db";
+import { codeSite, requestUrlOf } from "@/lib/hosts";
 import { isLocale } from "@/lib/i18n";
 import { setClientLocale } from "@/lib/my-visits";
 import { normalizePhone } from "@/lib/phone";
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
   if (!phone) return answer({ error: "invalid", field: "phone" }, 422);
   const code = typeof body.code === "string" ? body.code.slice(0, 20) : null;
   const now = Date.now();
-  const c = await signInCode(query, business, { phone, key }, { code, ip: requestAddress(request), now });
+  const c = await signInCode(query, business, { phone, key }, { code, ip: requestAddress(request), now, site: codeSite(business.slug, requestUrlOf(request)) });
   if (!c.ok) {
     const a = c.answer;
     switch (a.kind) {

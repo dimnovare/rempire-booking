@@ -19,6 +19,7 @@
 import { codeStatus } from "@/lib/booking-code";
 import { requestBusiness } from "@/lib/business";
 import { dbConfigured, query } from "@/lib/db";
+import { codeSite, requestUrlOf } from "@/lib/hosts";
 import { normalizePhone } from "@/lib/phone";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
   if (!phone) return Response.json({ error: "invalid", field: "phone" }, { status: 400, headers: NO_STORE });
   const business = await requestBusiness(new URL(request.url).searchParams.get("biz"));
   if (!business) return Response.json({ error: "unavailable" }, { status: 503, headers: NO_STORE });
-  const s = await codeStatus(query, business, { phone, key }, { asked: body.sms === true });
+  const s = await codeStatus(query, business, { phone, key }, { asked: body.sms === true, site: codeSite(business.slug, requestUrlOf(request)) });
   if (!s) return Response.json({ error: "none" }, { status: 404, headers: NO_STORE });
   return Response.json(s, { headers: NO_STORE });
 }

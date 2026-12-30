@@ -105,7 +105,9 @@ Each step ends on one «Продолжить» at the bottom, as in Altegio.
      SMS code first (below, «The code for a new number»).
 5. **«Вы записаны».** The visit again, then «Добавить в календарь»,
    «Перенести или отменить», «Записаться снова», the reminder as a
-   notification (when the salon offers it) and the install offer.
+   notification (when the salon offers it) and the install offer. On an
+   Android phone the first one opens Google Calendar where it is
+   (docs/client-app.md).
 6. **«Скоро увидимся».** After «Добавить в календарь» (Renat, 19.11): a
    goodbye by name, and after a few seconds the start again by itself, so
    nobody wonders what else to press. The start then shows «Ваш визит».
@@ -255,7 +257,8 @@ everything below is SMS, as written.
 - **The step** («Подтвердите номер», after «Записаться»): «Мы отправили
   код на +372 …» with the number alone (never the client's name or
   anything from his card), a 4-digit field (numeric keyboard,
-  `autocomplete="one-time-code"`, a pasted text keeps its four digits),
+  `autocomplete="one-time-code"`, a pasted text keeps its four digits; the
+  phone can fill it in from the SMS, docs/client-app.md),
   «Подтвердить», «Отправить ещё раз» after a minute with its countdown,
   and «Изменить номер», back to the details with everything typed kept.
   A wrong code: one line under the field with the tries left. The time

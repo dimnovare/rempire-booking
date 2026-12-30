@@ -35,7 +35,8 @@ async function looksRight(page: Page, name: string) {
   expect.soft(await cutTexts(page), `${name}: cut texts`).toEqual([]);
   expect.soft(await edgeTexts(page), `${name}: texts at an edge`).toEqual([]);
   expect.soft(await squeezedIcons(page), `${name}: squeezed icons`).toEqual([]);
-  expect.soft(await smallTargets(page), `${name}: small targets`).toEqual([]);
+  // the map's own credit is a small link, and OpenStreetMap asks for it as it is
+  expect.soft((await smallTargets(page)).filter((t) => !t.includes("OpenStreetMap")), `${name}: small targets`).toEqual([]);
   const body = await page.screenshot({ fullPage: true, path: path.join(OUT, "screens", `${test.info().project.name}-me-${name}.png`) });
   await test.info().attach(`me-${name}`, { body, contentType: "image/png" });
 }
@@ -76,6 +77,22 @@ test("«Мои записи»: a code signs him in, his visits with two buttons,
   await expect(visit).toContainText("Milena");
   await looksRight(page, "list");
 
+  // his visit opens its own page, and the arrow there leads back (Dim, 30.12.2026)
+  await visit.getByRole("link", { name: /Milena/ }).click();
+  await page.waitForURL(/\/ru\/visit\/[\w-]+$/);
+  await hydrated(page);
+  // «Добавить в календарь»: Google Calendar itself on an Android phone, the file where it is not and on an iPhone
+  const add = page.getByRole("link", { name: c.addCal });
+  const token = page.url().split("/").pop()!;
+  if (test.info().project.name === "android") {
+    await expect(add).toHaveAttribute("href", /^intent:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE&text=REMPIRE/);
+    const back = /S\.browser_fallback_url=([^;]+);end$/.exec((await add.getAttribute("href"))!)![1];
+    expect(decodeURIComponent(back)).toBe(`${new URL(page.url()).origin}/api/ics/${token}?lang=ru`);
+  } else await expect(add).toHaveAttribute("href", `/api/ics/${token}?lang=ru`);
+  await looksRight(page, "visit");
+  await page.locator(".vb-top").getByRole("link", { name: c.me.title, exact: true }).click();
+  await page.waitForURL(/\/ru\/me$/);
+
   // «Выйти»: the list, the card and the number are gone from this phone
   await page.goto("/ru/me/notifications");
   await hydrated(page);
@@ -110,8 +127,22 @@ test("«Мои записи»: a code signs him in, his visits with two buttons,
   const code = await waitSignInCode(phone, from);
   await input.fill(String((Number(code) + 1) % 10_000).padStart(4, "0"));
   await expect(page.getByRole("alert").filter({ hasText: c.codeWrong(2) })).toBeVisible();
+  // the boxes empty themselves, the line stays
+  await expect(input).toHaveValue("");
+  await expect(page.getByRole("alert").filter({ hasText: c.codeWrong(2) })).toBeVisible();
   await input.fill(code);
   await expect(visit).toHaveCount(1);
+  await hydrated(page);
+
+  // no visit of this browser's own any more: the first screen's card opens his nearest visit's page, not the list
+  await page.context().clearCookies({ name: "__Host-rb_visit" });
+  await page.evaluate(() => localStorage.removeItem("rempire-booking:visit"));
+  await page.goto("/ru");
+  await hydrated(page);
+  await page.locator(".next").click();
+  await page.waitForURL(/\/ru\/visit\/[\w-]+$/);
+  await expect(page.locator(".vb-top").getByRole("link", { name: c.me.title, exact: true })).toBeVisible();
+  await page.goto("/ru/me");
   await hydrated(page);
 
   // «Перенести» opens the visit's own time step

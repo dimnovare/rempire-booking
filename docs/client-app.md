@@ -31,6 +31,11 @@ Three parts:
   times, when he still does all of them; else the first step, him picked.
 - «Перенести» goes to the visit's own time step and «Отменить» uses the
   visit page's own rules, the question to call first included.
+- The barber's line of a visit ahead («›») opens the visit's own page, and
+  so does «Ваш визит» on the first screen, signed in or not (Dim,
+  30.12.2026: signed in, it led to the list, and the page could not be
+  reached). Signed in with the visit's number, that page has an arrow back
+  to the list.
 
 ## The notifications
 
@@ -91,12 +96,40 @@ the third one on.
 What stands from the security review of 18.11 (migration 013): **anyone can
 book with somebody else's number, so a visit's link opens that visit alone.**
 Only a code sent to a number opens its visits. The list never shows a link
-to a visit; «Перенести» makes one when it is tapped, after asking again
-whose visit it is (`me/move/[id]/route.ts`, `me/actions.ts`).
+to a visit; the visit's line and «Перенести» make one when they are tapped,
+after asking again whose visit it is (`me/open-mine.ts`, `me/actions.ts`).
 
 The requests of these pages are refused when the browser says another site
 made them (`ownRequest`), and a push address goes in the body, never in an
 address, so no log keeps it.
+
+### The code's screen, and the phone that types it in
+
+Dim, 30.12.2026, as ProcuLink's (`code-boxes.tsx`, one for the sign-in and
+the booking): a wrong code turns the four boxes red, says so under them, and
+they empty themselves; a right one closes into a tick before the next screen.
+
+The SMS ends with a line for the phone: «@booking.rempire.ee #1234», the
+page's own address and the code (`codeLine` in `src/lib/booking-code.ts`).
+
+- Android, in Chrome and in the installed app: the page waits for the SMS
+  from before it is sent (`sms-code.ts`, WebOTP). The phone asks once
+  whether the page may read it; «Allow» fills the code in and sends it.
+- iPhone: the keyboard offers the code; one tap.
+- A phone that does neither, or «No»: he types it.
+
+The code never comes as a notification: it proves that he holds the number,
+and a notification goes to whichever phone once turned them on for it.
+
+## «Добавить в календарь»
+
+`add-to-calendar.tsx`, on «Вы записаны» and on the visit's page. An iPhone
+opens the calendar file by itself. Android downloads it, and it then has to
+be found and tapped; so Chrome on Android opens Google Calendar with the
+visit filled in, and a phone without that app gets the file as before
+(`src/lib/calendar-link.ts`). No page can open another calendar app there:
+tried on 30.12.2026 with Samsung's. An entry made in Google Calendar has
+that calendar's own reminder, and does not change when the visit does.
 
 ## Into the iPhone app
 
@@ -138,8 +171,10 @@ code and the sign-in are never touched.
 ## Not checked by a test
 
 A real notification, and an iPhone's own «Add to Home Screen» with the
-cookies: both need a real phone. Checked by hand on staging on 30.12.2026,
+cookies: both need a real phone. So does a code filled in from a real SMS
+(the test plays the phone's part). Checked by hand on staging on 30.12.2026,
 on an iPhone 17 with iOS 26.5: the app from the home screen opens with «Ваш
 визит», «Включить уведомления» asks once and holds for the next booking, the
 salon's cancel arrives in seconds, and opening it leads to the times of the
-same barber and services.
+same barber and services. The calendar's link the same day: on a Pixel 9 it
+opens Google Calendar, on a Galaxy S25 without that app the file.

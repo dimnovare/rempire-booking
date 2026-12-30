@@ -157,6 +157,9 @@ export function bookingOriginFor(slug: string, requestUrl: URL | null, env: Env 
   return siteOrigin(env);
 }
 
+/** The name of the address a client's page is on, for a code's SMS (src/lib/booking-code.ts, codeLine): no scheme, no port. */
+export const codeSite = (slug: string, requestUrl: URL | null, env: Env = process.env): string => new URL(bookingOriginFor(slug, requestUrl, env)).hostname.toLowerCase();
+
 const siteOrigin = (env: Env) => urlFrom(env.SITE_URL)?.origin ?? (env.NODE_ENV === "development" ? "http://localhost:3400" : "https://rempire-booking.diipsolutions.eu");
 
 /** A business's own booking link: `<origin>/<slug>` (the default business's is its origin itself). */

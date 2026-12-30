@@ -14,6 +14,7 @@ import { POST as bookRoute } from "@/app/api/bookings/route";
 import { GET as hookGet, POST as hookPost } from "@/app/api/webhooks/whatsapp/route";
 import { loadAvailability } from "@/lib/availability";
 import { checkPhone, codeFallback, codeSms, codeStatus, type CheckOptions, type CodeRequest } from "@/lib/booking-code";
+import { codeSite } from "@/lib/hosts";
 import { closeDb, query } from "@/lib/db";
 import { enqueue, runOutbox } from "@/lib/outbox";
 import { sentSms, SmsRejected, type sendSms } from "@/lib/sms";
@@ -496,7 +497,8 @@ describe("in the database", () => {
       expect(await status(r, NOW + 59 * SEC)).toEqual({ via: "whatsapp", status: "accepted", sms: false });
       expect(smsTo("+37255550623")).toHaveLength(0);
       expect(await status(r, NOW + 60 * SEC)).toEqual({ via: "whatsapp", status: "accepted", sms: true });
-      expect(smsTo("+37255550623")).toEqual([{ to: "+37255550623", text: codeSms(demo.business.name, code) }]);
+      // its last line names the client address from the settings: nobody is on a page when the minute runs out by itself
+      expect(smsTo("+37255550623")).toEqual([{ to: "+37255550623", text: codeSms(demo.business.name, code, codeSite("rempire", null, LOCAL)) }]);
       expect(await status(r, NOW + 65 * SEC)).toMatchObject({ sms: true });
       expect(await status(r, NOW + 70 * SEC, { asked: true })).toMatchObject({ sms: true });
       expect(smsTo("+37255550623")).toHaveLength(1);

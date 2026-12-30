@@ -10,6 +10,9 @@
 .me-when { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .me-when h2 { margin: 0; font: 600 18px/24px var(--body); }
 .me-tag { flex: none; padding: 2px 10px; border-radius: 100px; background: var(--fill); font-size: 13px; line-height: 20px; color: var(--ink-2); }
+/* the barber's row opens the visit's own page; the thumb gets the room around it too */
+.me-open { margin: -6px 0; padding: 6px 0; text-decoration: none; }
+.me-open > svg { flex: none; width: 20px; height: 20px; color: var(--ink-2); }
 /* the two buttons side by side; a question opened takes the whole width, the buttons over it */
 .me-acts { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .me-acts > .btn { min-height: 44px; border-radius: 12px; }

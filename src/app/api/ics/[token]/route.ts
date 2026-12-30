@@ -21,10 +21,12 @@ export async function GET(request: Request, ctx: RouteContext<"/api/ics/[token]"
   const lang = url.searchParams.get("lang");
   const locale = isLocale(lang) ? lang : isLocale(v.locale) ? v.locale : "ru";
   const ics = visitIcsFor(v, { businessName: business.name, origin: `${originFor("booking", url)}${linkBase(business)}`, token, locale });
+  // named after the visit: with one name for all, Android asks «Download file again?» at the next one (Dim, 30.12.2026)
+  const when = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short", timeZone: business.timezone }).format(Date.parse(v.startsAt)).replace(/\D+/g, "-");
   return new Response(ics, {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
-      "Content-Disposition": 'attachment; filename="rempire.ics"',
+      "Content-Disposition": `attachment; filename="${business.slug}-${when}.ics"`,
       "Cache-Control": "no-store",
     },
   });

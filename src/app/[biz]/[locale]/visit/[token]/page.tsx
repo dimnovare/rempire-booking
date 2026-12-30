@@ -21,16 +21,18 @@
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { AtIcon, ChatIcon, GlobeIcon, LogoMark, PhoneIcon, PinIcon, StarIcon } from "@/components/brand";
+import { AtIcon, ChatIcon, ChevronIcon, GlobeIcon, LogoMark, PhoneIcon, PinIcon, StarIcon } from "@/components/brand";
 import { OsmMap } from "@/components/osm-map";
 import { businessOfVisitToken, defaultBusiness, linkBase } from "@/lib/business";
 import { defaultSlug } from "@/lib/default-slug";
 import { brandOf, initialOf, rebrand } from "@/lib/brand";
 import { clientPushTells } from "@/lib/client-push";
+import { signedIn } from "@/lib/client-request";
 import { dbConfigured, dbKind, query } from "@/lib/db";
 import { COPY, eur, INTL, isLocale, pick, type Locale } from "@/lib/i18n";
 import { instagramChat, instagramHandle } from "@/lib/instagram";
 import { isLate } from "@/lib/late";
+import { isHisVisit } from "@/lib/my-visits";
 import { pushPublicKey } from "@/lib/push";
 import { staffRatings } from "@/lib/reviews";
 import { SALON_FALLBACK } from "@/lib/salon-fallback";
@@ -39,6 +41,7 @@ import { cancelVisit } from "./actions";
 import { ChangeButtons } from "./change-buttons";
 import { changeWords } from "./change-words";
 import { VisitLang } from "./visit-lang";
+import { AddToCalendar } from "../../add-to-calendar";
 import { InstallOffer } from "../../install-offer";
 import { KeepVisit, RemindMe } from "../../remind-me";
 import { StayFresh } from "../../stay-fresh";
@@ -137,12 +140,20 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
   const insta = instagramHandle(L.instagram);
   // notifications on this phone: what the salon sends, while the visit is ahead
   const tells = !cancelled && !past ? await clientPushTells(query, business.id) : null;
+  // a client signed in with this visit's number came here from «Мои записи» or can go there: the way back
+  const session = await signedIn(business);
+  const his = !!session && (await isHisVisit(query, business, session.phone, v.id));
 
   return (
     <>
       {dbKind() === "pglite" && <p className="demo">{c.demo}</p>}
       <header className={`vb${cancelled ? " off" : ""}`}>
         <div className="vb-top">
+          {his && (
+            <a className="vb-back" href={`${base}/${locale}/me`} aria-label={c.me.title}>
+              <ChevronIcon dir="left" />
+            </a>
+          )}
           <LogoMark size={32} src={L.logo} alt={business.name} initial={base ? initialOf(L.name.trim() || business.name) : ""} />
           <a className="vb-co" href={`${base}/${locale}`}>
             {business.name}
@@ -201,9 +212,18 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
             </>
           ) : (
             <>
-              <a className="btn btn-primary" href={`/api/ics/${token}?lang=${locale}`}>
-                {c.addCal}
-              </a>
+              <AddToCalendar
+                token={token}
+                lang={locale}
+                label={c.addCal}
+                title={`${business.name}: ${v.services.map((s) => pick(s.name, locale)).join(" + ")}`}
+                start={start}
+                end={end}
+                place={[L.name, L.address].filter(Boolean).join(", ")}
+                who={`${c.barberK}: ${v.staffName}`}
+                change={c.changeCancel}
+                page={`${base}/${locale}/visit/${token}`}
+              />
               {changeable ? (
                 <>
                   <ChangeButtons

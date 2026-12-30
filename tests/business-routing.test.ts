@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isReservedSlug, linkBase, SLUG_RE } from "@/lib/business";
 import { slugFromName } from "@/lib/slug";
-import { bookingLinkFor, bookingOriginFor, clientRoute } from "@/lib/hosts";
+import { bookingLinkFor, bookingOriginFor, clientRoute, codeSite } from "@/lib/hosts";
 
 /**
  * Where a client's address goes with several businesses (docs/multi-business.md,
@@ -85,6 +85,15 @@ describe("one host for all (staging, localhost)", () => {
     const asked = new URL("https://rempire-booking.diipsolutions.eu/admin/new-business");
     expect(bookingOriginFor("naidis-ink", asked, ONE)).toBe("https://rempire-booking.diipsolutions.eu");
     expect(bookingLinkFor("naidis-ink", asked, ONE)).toBe("https://rempire-booking.diipsolutions.eu/naidis-ink");
+  });
+});
+
+describe("the address in a code's SMS (its last line, «@address #1234»)", () => {
+  it("the one the client's page is on: REMPIRE's own, another business's shared one; no scheme and no port", () => {
+    expect(codeSite("rempire", null, SPLIT)).toBe("rempire.ee");
+    expect(codeSite("rempire", new URL("https://rempire.ee/api/bookings"), SPLIT)).toBe("rempire.ee");
+    expect(codeSite("naidis-ink", null, SPLIT)).toBe("book.example.test");
+    expect(codeSite("rempire", new URL("http://localhost:3400/api/bookings"), { NODE_ENV: "development", SITE_URL: "http://localhost:3400" })).toBe("localhost");
   });
 });
 

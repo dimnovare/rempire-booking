@@ -179,6 +179,20 @@ function VisitDrawer({ v, data, onClose, onMove, onDone, onChanged }: PanelProps
   const [time, setTime] = useState(() => timeOf(tz, v.start));
   const [picked, setPicked] = useState(() => v.services.map((s) => s.serviceId));
   const [note, setNote] = useState(v.staffNote);
+  // a field not touched here follows the journal's data: a visit opened again right after a save can still come as it
+  // was before it, and «Сохранить изменения» would write the old services back
+  const [read, setRead] = useState(v);
+  if (read !== v) {
+    const ids = (x: typeof v) => x.services.map((s) => s.serviceId);
+    setRead(v);
+    if (sid === read.staffId) setSid(v.staffId);
+    if (day === dayOf(tz, read.start) && time === timeOf(tz, read.start)) {
+      setDay(dayOf(tz, v.start));
+      setTime(timeOf(tz, v.start));
+    }
+    if (picked.join() === ids(read).join()) setPicked(ids(v));
+    if (note === read.staffNote) setNote(v.staffNote);
+  }
   // the length set by hand here; null: it follows from the rest, as the server counts it (usualLength)
   const [len, setLen] = useState<number | null>(null);
   const [wheel, setWheel] = useState(false);

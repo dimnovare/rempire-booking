@@ -92,6 +92,7 @@ import { addressHash, limitExempt } from "./address-hash";
 import type { Business } from "./availability";
 import { withTx, type Querier } from "./db";
 import { EmailDisabled, sendEmail } from "./email";
+import { codeSite } from "./hosts";
 import { isLocale } from "./i18n";
 import { codeCapLetter } from "./letters";
 import { staffUrl } from "./site";
@@ -230,6 +231,8 @@ export type CheckOptions = {
   ip: string;
   /** the booking page's language: the WhatsApp code's, where it goes first (src/lib/sms.ts) */
   locale?: string;
+  /** the address the page is open on, for the SMS's last line (codeLine; src/lib/hosts.ts, codeSite) */
+  site?: string | null;
   env?: Env;
   now?: number;
   /** the SMS door (tests stand in a provider that refuses) */
@@ -278,16 +281,26 @@ const GO = { go: true, unconfirmed: false, codeId: null } as const;
 const UNCONFIRMED = { go: true, unconfirmed: true, codeId: null } as const;
 const say = (answer: CodeAnswer): PhoneCheck => ({ go: false, answer });
 
-/** The SMS, in English like every client SMS, one GSM-7 part: «REMPIRE: your booking code is 1234. Valid for 10 minutes.» */
-export function codeSms(businessName: string, code: string): string {
-  const tail = `booking code is ${code}. Valid for ${BOOKING_CODE.ttlMin} minutes.`;
-  const name = businessName.trim();
-  return oneSmsPart(name ? `${name}: your ${tail}` : "", `Your ${tail}`);
+/**
+ * The SMS's last line, for the phone and not for him: «@booking.rempire.ee
+ * #1234», the page's own address and the code. By it Android fills the code
+ * in after one «Allow», and an iPhone offers it above the keyboard on that
+ * address and on no other (src/app/[biz]/[locale]/sms-code.ts). '' without
+ * an address: he types the code, as always.
+ */
+const codeLine = (code: string, site?: string | null) => (site && /^[a-z0-9](?:[a-z0-9.-]{0,60}[a-z0-9])?$/.test(site) ? `\n\n@${site} #${code}` : "");
+
+/** The SMS, in English like every client SMS, one GSM-7 part: «REMPIRE: your booking code is 1234. Valid for 10 minutes.» and its last line. */
+export function codeSms(businessName: string, code: string, site?: string | null): string {
+  return codeText(businessName, `booking code is ${code}. Valid for ${BOOKING_CODE.ttlMin} minutes.${codeLine(code, site)}`);
 }
 
 /** The sign-in's: «REMPIRE: your code is 1234. Valid for 10 minutes.» */
-export function signInSms(businessName: string, code: string): string {
-  const tail = `code is ${code}. Valid for ${BOOKING_CODE.ttlMin} minutes.`;
+export function signInSms(businessName: string, code: string, site?: string | null): string {
+  return codeText(businessName, `code is ${code}. Valid for ${BOOKING_CODE.ttlMin} minutes.${codeLine(code, site)}`);
+}
+
+function codeText(businessName: string, tail: string): string {
   const name = businessName.trim();
   return oneSmsPart(name ? `${name}: your ${tail}` : "", `Your ${tail}`);
 }
@@ -503,7 +516,7 @@ async function sendCode(
   // WhatsApp first where it reaches this number (Meta's code template); the SMS is its fallback
   if (step.whatsapp && (await codeByWhatsApp(q, step.id, r.phone, code, o, env, now))) return say({ kind: "sent", to: r.phone, resendIn: BOOKING_CODE.resendSec, via: "whatsapp" });
   try {
-    await (o.send ?? sendSms)(r.phone, (r.purpose === "signin" ? signInSms : codeSms)(business.name, code), env, { secret: true });
+    await (o.send ?? sendSms)(r.phone, (r.purpose === "signin" ? signInSms : codeSms)(business.name, code, o.site), env, { secret: true });
   } catch (err) {
     // Never the number, the code or the text in the log: the kind of failure only.
     if (err instanceof SmsRejected) {
@@ -570,7 +583,7 @@ export async function codeStatus(
   q: Querier,
   business: Pick<Business, "id" | "name">,
   r: { phone: string; key: string },
-  o: { asked?: boolean; env?: Env; now?: number; send?: typeof sendSms } = {},
+  o: { asked?: boolean; env?: Env; now?: number; send?: typeof sendSms; site?: string } = {},
 ): Promise<CodeStatus | null> {
   const now = o.now ?? Date.now();
   const ph = phoneHash(await keyOf(q), r.phone);
@@ -603,16 +616,16 @@ export async function codeStatus(
  * WHATSAPP_APP_SECRET), kills the code: the step says it no longer works,
  * and «Send again» sends a new one by SMS. True when the SMS went.
  */
-export async function codeFallback(q: Querier, codeId: string, reason: SmsFallback, o: { env?: Env; now?: number; send?: typeof sendSms } = {}): Promise<boolean> {
+export async function codeFallback(q: Querier, codeId: string, reason: SmsFallback, o: { env?: Env; now?: number; send?: typeof sendSms; site?: string | null } = {}): Promise<boolean> {
   const env = o.env ?? process.env;
   const now = o.now ?? Date.now();
   const asked = reason === "asked";
-  const [c] = await q<{ id: string; code_box: string | null; name: string }>(
+  const [c] = await q<{ id: string; code_box: string | null; name: string; slug: string }>(
     `update booking_codes k set sms_fallback = ${fallbackReasonSql("$3::boolean")}, sms_fallback_at = $2
        from businesses b
       where k.id = $1 and b.id = k.business_id and k.kind = 'code' and k.used_at is null and k.dead_at is null and k.expires_at > $2
         and ${fallbackDueSql("$3::boolean", "$2")}
-      returning k.id, k.code_box, b.name`,
+      returning k.id, k.code_box, b.name, b.slug`,
     [codeId, new Date(now), asked],
   );
   if (!c) return false;
@@ -626,7 +639,7 @@ export async function codeFallback(q: Querier, codeId: string, reason: SmsFallba
     return false;
   }
   try {
-    await (o.send ?? sendSms)(sealed.phone, codeSms(c.name, sealed.code), env, { secret: true });
+    await (o.send ?? sendSms)(sealed.phone, codeSms(c.name, sealed.code, o.site === undefined ? codeSite(c.slug, null, env) : o.site), env, { secret: true });
   } catch (err) {
     if (err instanceof SmsRejected) {
       await kill();

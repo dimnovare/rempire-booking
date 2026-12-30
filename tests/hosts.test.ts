@@ -321,6 +321,9 @@ describe("letters: staff ones on STAFF_URL, client ones on SITE_URL", () => {
     const token = /\/api\/ics\/([A-Za-z0-9_-]+)/.exec(l.html ?? "")?.[1] ?? "";
     vi.stubEnv("SITE_URL", BOOK);
     vi.stubEnv("STAFF_URL", STAFF);
+    // the file is named after its visit, so Android never asks «Download file again?» at the next one
+    const file = await icsRoute(new Request(`${BOOK}/api/ics/${token}?lang=en`), { params: Promise.resolve({ token }) } as never);
+    expect(file.headers.get("content-disposition")).toMatch(/^attachment; filename="rempire-\d{4}-\d\d-\d\d-\d\d-\d\d\.ics"$/);
     // long lines are folded (RFC 5545): unfold before reading
     const fetched = async (origin: string) => (await (await icsRoute(new Request(`${origin}/api/ics/${token}?lang=en`), { params: Promise.resolve({ token }) } as never)).text()).replace(/\r\n /g, "");
     expect(await fetched(STAFF)).toContain(`${BOOK}/en/visit/${token}`);
