@@ -204,14 +204,14 @@ describe("the visits it opens", () => {
     const open = (id: string) => openRoute(new Request(`http://x/ru/me/visit/${id}`), { params: Promise.resolve({ biz: "rempire", locale: "ru", id }) } as never);
 
     // nobody signed in
-    await expect(cancelMine("ru", "rempire", mine, true)).rejects.toThrow("REDIRECT /ru/me");
+    await expect(cancelMine("ru", "rempire", mine, true)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
     await expect(open(mine)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
     await expect(move(mine)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
     expect(await status(mine)).toBe("booked");
 
     await enter();
-    await expect(cancelMine("ru", "rempire", other, true)).rejects.toThrow("REDIRECT /ru/me");
-    await expect(cancelMine("ru", "rempire", "not-an-id", true)).rejects.toThrow("REDIRECT /ru/me");
+    await expect(cancelMine("ru", "rempire", other, true)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
+    await expect(cancelMine("ru", "rempire", "not-an-id", true)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
     await expect(move(other)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
     for (const id of [other, "not-an-id"]) await expect(open(id)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
     expect(await status(other)).toBe("booked");
@@ -220,7 +220,7 @@ describe("the visits it opens", () => {
     await expect(open(mine)).rejects.toThrow(/^REDIRECT \/ru\/visit\/[\w-]+$/);
     await expect(move(mine)).rejects.toThrow(/^REDIRECT \/ru\/visit\/[\w-]+\/move$/);
     await expect(move(mine, "?asked=1")).rejects.toThrow(/\/move\?asked=1$/);
-    await expect(cancelMine("ru", "rempire", mine, true)).rejects.toThrow(/^REDIRECT \/ru\/me$/);
+    await expect(cancelMine("ru", "rempire", mine, true)).rejects.toThrow(/^REDIRECT \/ru\/me\?off=1$/);
     expect(await status(mine)).toBe("cancelled");
   });
 });
