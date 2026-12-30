@@ -130,6 +130,17 @@ test.describe("shell, logged out", () => {
     // a page in the browser cannot start the installed app, so nothing here may promise it
     await expect(page.getByRole("link", { name: B.install.toWeb })).toHaveAttribute("href", "/b");
     await expect(page.getByRole("link", { name: B.install.toApp })).toHaveCount(0);
+    // Android: Chrome's menu is told only while Chrome gives the page no «Install» (as in this test browser) …
+    await page.getByRole("group", { name: B.install.phone }).getByRole("button", { name: B.install.android }).click();
+    const install = page.getByRole("button", { name: B.install.installNow, exact: true });
+    await expect(page.getByText(B.install.androidMenu)).toBeVisible();
+    await expect(install).toHaveCount(0);
+    // … and with it the button is there and the step says only that
+    await page.evaluate(() => window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), { prompt: async () => {}, userChoice: new Promise(() => {}) })));
+    await expect(install).toBeVisible();
+    await expect(page.getByText(B.install.androidSteps[1], { exact: true })).toBeVisible();
+    await expect(page.getByText(B.install.androidMenu)).toHaveCount(0);
+    await expect(page.getByText(B.install.installApp)).toHaveCount(0);
     // Chrome's own word that the person agreed to install
     await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
     await expect(page.getByRole("status").filter({ hasText: B.install.addedNote })).toBeVisible();

@@ -54,6 +54,13 @@ function Guide({ logo, lang, onLang }: { logo: React.ReactNode; lang: Locale; on
 
   const ios = phone === "ios";
   const inApp = standalone && !added;
+  // Chrome offers «Install» a moment after the page is up; only when it does not, the step tells the way through its menu
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 2500);
+    return () => clearTimeout(t);
+  }, []);
+  const byMenu = !ios && !prompt && waited;
   const steps = ios ? I.iphoneSteps : I.androidSteps;
   // what to look for on the phone, drawn under its step
   const tile = (i: number) =>
@@ -71,7 +78,7 @@ function Guide({ logo, lang, onLang }: { logo: React.ReactNode; lang: Locale; on
           {I.toHome}
         </span>
       ) : null
-    ) : i === 1 ? (
+    ) : i === 1 && byMenu ? (
       <span className="bx-tile">
         <Ic name="dots" size={18} />
         {I.installApp}
@@ -124,7 +131,7 @@ function Guide({ logo, lang, onLang }: { logo: React.ReactNode; lang: Locale; on
                   {i + 1}
                 </span>
                 <div>
-                  {s}
+                  {i === 1 && byMenu ? I.androidMenu : s}
                   {tile(i)}
                 </div>
               </li>

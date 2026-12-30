@@ -91,11 +91,12 @@ export const ru = {
     iphoneNote: "Уведомления на iPhone работают с iOS 16.4 и только в установленном приложении.",
     androidSteps: [
       "Откройте эту страницу в Chrome.",
-      "Нажмите «Установить» ниже или меню ⋮ → «Установить приложение».",
+      "Нажмите «Установить» ниже.",
       "Откройте REMPIRE Team с главного экрана или из списка приложений.",
     ],
-    /** the menu item drawn under Android's step 2 */
-    installApp: "Установить приложение",
+    /** Android's step 2 when Chrome gives the page no «Установить», and Chrome's own name of the menu item, drawn under it */
+    androidMenu: "В меню ⋮ выберите этот пункт, затем «Установить».",
+    installApp: "Установить и создать ярлык",
     installNow: "Установить",
     banner: "Установите приложение на телефон",
     open: "Как",
