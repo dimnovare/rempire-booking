@@ -128,7 +128,8 @@ export default async function MePage({ params, searchParams }: PageProps<"/[biz]
                 <span className="cell-txt">
                   <span>{v.staffName}</span>
                   <span className="sub">
-                    {[...names(v), eur(v.totalCents)].join(", ")}
+                    {/* the «€» never alone on the next line */}
+                    {[...names(v), eur(v.totalCents).replace(" ", "\u00a0")].join(", ")}
                   </span>
                 </span>
                 <ChevronIcon dir="right" />
