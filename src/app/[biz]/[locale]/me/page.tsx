@@ -11,7 +11,6 @@
  */
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
 import { ChevronIcon } from "@/components/brand";
 import { brandOf, rebrand } from "@/lib/brand";
 import { isBookable, linkBase, requestBusiness } from "@/lib/business";
@@ -39,20 +38,6 @@ export async function generateMetadata({ params }: PageProps<"/[biz]/[locale]/me
   return { title: biz === defaultSlug() ? `REMPIRE · ${title}` : title, robots: { index: false, follow: false } };
 }
 
-export default function MePage({ params, searchParams }: PageProps<"/[biz]/[locale]/me">) {
-  return (
-    <Suspense
-      fallback={
-        <main className="app ground">
-          <p className="wait" />
-        </main>
-      }
-    >
-      <Me params={params} searchParams={searchParams} />
-    </Suspense>
-  );
-}
-
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** «Стрижка ножницами» in the middle of a line; «SPA» stays */
 const low = (s: string) => (/^\p{Lu}\p{Ll}/u.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
@@ -70,7 +55,10 @@ function Face({ v }: { v: MyVisit }) {
   );
 }
 
-async function Me({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/me">, "params" | "searchParams">) {
+// The page waits and comes whole: no empty frame first (docs/client-app.md, «From page to page»).
+export const instant = false;
+
+export default async function MePage({ params, searchParams }: PageProps<"/[biz]/[locale]/me">) {
   await connection();
   const [{ biz, locale: raw }, sp] = await Promise.all([params, searchParams]);
   if (!isLocale(raw)) notFound();

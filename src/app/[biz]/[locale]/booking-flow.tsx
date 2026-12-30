@@ -436,6 +436,25 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     }
   };
 
+  /**
+   * A visit only this device remembers: asked about first, then shown. Shown first, a visit cancelled a moment
+   * ago stood on the start until the answer came (Dim's recording, 30.12.2026). No answer: as remembered.
+   */
+  const recall = async (v: { url: string; start?: unknown; end: number; staffId?: unknown; services?: unknown }) => {
+    const now = await visitNow(v.url);
+    if (now === "over") {
+      try {
+        if (JSON.parse(localStorage.getItem(VISIT) || "null")?.url === v.url) localStorage.removeItem(VISIT);
+      } catch {
+        /* private mode: nothing remembered */
+      }
+      return;
+    }
+    const known = now ?? (typeof v.start === "number" && typeof v.staffId === "string" && Array.isArray(v.services) ? { url: v.url, start: v.start, end: v.end, staffId: v.staffId, services: v.services.filter((id): id is string => typeof id === "string") } : null);
+    setMine(v.url);
+    if (known) setNext(known);
+  };
+
   // a returning client on this device
   useEffect(() => {
     try {
@@ -452,12 +471,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
       // until the visit is over
       const v = JSON.parse(localStorage.getItem(VISIT) || "null");
       if (v && typeof v.url === "string" && VISIT_PATH.test(v.url) && typeof v.end === "number" && v.end > Date.now()) {
-        setMine(v.url);
-        if (typeof v.start === "number" && typeof v.staffId === "string" && Array.isArray(v.services)) {
-          setNext({ url: v.url, start: v.start, end: v.end, staffId: v.staffId, services: v.services.filter((id: unknown): id is string => typeof id === "string") });
-        }
-        // as it stands now: moved or cancelled since, maybe on another device
-        void cardNow(v.url);
+        // the server has just read this very visit (its cookie): the card is there, as the visit stands
+        if (kept && kept.url.split("/").pop() === v.url.split("/").pop()) localStorage.setItem(VISIT, JSON.stringify({ ...kept, url: v.url }));
+        else void recall(v);
       }
     } catch {
       /* private mode: nothing remembered */
@@ -1259,14 +1275,32 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     }, 400);
   };
 
-  // the calendar file opens or downloads; then the goodbye, and the start again by itself
+  // the calendar opens, or its file downloads; then the goodbye, and the start again by itself
   const addedToCalendar = () => {
     if (byeTimer.current) clearTimeout(byeTimer.current);
-    byeTimer.current = setTimeout(() => {
-      setScreen("bye");
-      byeTimer.current = setTimeout(fromSite ? finish : home, BYE_MS);
-    }, 700);
+    byeTimer.current = setTimeout(() => setScreen("bye"), 700);
   };
+  // The goodbye's seconds count only while he looks at it. The calendar is another app and he comes back from it:
+  // counted meanwhile, the goodbye was over at once, and with it «add it again» when the calendar had not taken
+  // the visit (Dim's recording, 30.12.2026: Google Calendar, opened for the first time that day)
+  const leaveRef = useRef(home);
+  useEffect(() => {
+    leaveRef.current = fromSite ? finish : home;
+  });
+  useEffect(() => {
+    if (screen !== "bye") return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const count = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === "visible") timer = setTimeout(() => leaveRef.current(), BYE_MS);
+    };
+    count();
+    document.addEventListener("visibilitychange", count);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", count);
+    };
+  }, [screen]);
 
   // the visit is booked in a tab the website opened: the tab closes by itself once the client has been still
   // for SITE_CLOSE_MS; a tap or a key starts the wait again, so it never closes under a hand that is busy
@@ -2044,21 +2078,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
           {summary(false)}
         </div>
         <div className="blk btns">
-          {token && (
-            <AddToCalendar
-              token={token}
-              lang={lang}
-              label={c.addCal}
-              title={`${catalog.business.name}: ${services.map((id) => pick(svcById.get(id)?.name, lang)).join(" + ")}`}
-              start={done.start}
-              end={done.end}
-              place={[catalog.location.name, catalog.location.address].filter(Boolean).join(", ")}
-              who={`${c.barberK}: ${staffById.get(done.staffId)?.name ?? ""}`}
-              change={c.changeCancel}
-              page={inLang(done.manageUrl!, lang)}
-              onAdd={addedToCalendar}
-            />
-          )}
+          {toCalendar(c.addCal, addedToCalendar)}
           {/* moved or cancelled from here: the visit's page, with the same buttons once more, is not between (Dim, 29.12.2026) */}
           {done.manageUrl && token && done.change !== "call" && (
             <ChangeButtons
@@ -2088,6 +2108,28 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     );
   };
 
+  /** «Добавить в календарь» for the visit just booked; on the goodbye once more, as a quiet link. */
+  const toCalendar = (label: string, onAdd?: () => void, className?: string) => {
+    const token = done?.manageUrl?.split("/").pop();
+    if (!done?.manageUrl || !token) return null;
+    return (
+      <AddToCalendar
+        token={token}
+        lang={lang}
+        label={label}
+        title={`${catalog.business.name}: ${services.map((id) => pick(svcById.get(id)?.name, lang)).join(" + ")}`}
+        start={done.start}
+        end={done.end}
+        place={[catalog.location.name, catalog.location.address].filter(Boolean).join(", ")}
+        who={`${c.barberK}: ${staffById.get(done.staffId)?.name ?? ""}`}
+        change={c.changeCancel}
+        page={inLang(done.manageUrl, lang)}
+        onAdd={onAdd}
+        className={className}
+      />
+    );
+  };
+
   const byeScreen = () => (
     <div className="bye">
       <LogoMark size={80} src={salonLogo} alt={salonName} initial={markInitial} />
@@ -2098,6 +2140,9 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
         {c.home}
       </button>
       <p className="sub">{fromSite ? c.closeSoon : c.homeSoon}</p>
+      <p className="bye-cal">
+        {c.calAgain[0]} {toCalendar(c.calAgain[1], undefined, "link")}
+      </p>
     </div>
   );
 

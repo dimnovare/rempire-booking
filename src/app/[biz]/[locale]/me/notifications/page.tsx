@@ -7,7 +7,6 @@
  */
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
 import { brandOf, rebrand } from "@/lib/brand";
 import { isBookable, linkBase, requestBusiness } from "@/lib/business";
 import { signedIn } from "@/lib/client-request";
@@ -27,21 +26,10 @@ export async function generateMetadata({ params }: PageProps<"/[biz]/[locale]/me
   return { title: biz === defaultSlug() ? `REMPIRE · ${title}` : title, robots: { index: false, follow: false } };
 }
 
-export default function NotificationsPage({ params }: PageProps<"/[biz]/[locale]/me/notifications">) {
-  return (
-    <Suspense
-      fallback={
-        <main className="app ground">
-          <p className="wait" />
-        </main>
-      }
-    >
-      <Notifications params={params} />
-    </Suspense>
-  );
-}
+// The page waits and comes whole: no empty frame first (docs/client-app.md, «From page to page»).
+export const instant = false;
 
-async function Notifications({ params }: Pick<PageProps<"/[biz]/[locale]/me/notifications">, "params">) {
+export default async function NotificationsPage({ params }: PageProps<"/[biz]/[locale]/me/notifications">) {
   await connection();
   const { biz, locale } = await params;
   if (!isLocale(locale)) notFound();

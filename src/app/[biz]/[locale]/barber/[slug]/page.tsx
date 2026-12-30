@@ -6,29 +6,15 @@
  */
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
 import { isLocale } from "@/lib/i18n";
 import { Booking } from "../../booking-page";
 
 type Props = PageProps<"/[biz]/[locale]/barber/[slug]">;
 
-// The slug is known only at request time, so nothing here awaits params
-// outside the Suspense boundary.
-export default function Page({ params, searchParams }: Props) {
-  return (
-    <Suspense
-      fallback={
-        <main className="app">
-          <p className="wait" />
-        </main>
-      }
-    >
-      <Barber params={params} searchParams={searchParams} />
-    </Suspense>
-  );
-}
+// The page waits and comes whole: no empty frame first (docs/client-app.md, «From page to page»).
+export const instant = false;
 
-async function Barber({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
+export default async function Page({ params, searchParams }: Props) {
   await connection();
   const { biz, locale, slug } = await params;
   if (!isLocale(locale)) notFound();

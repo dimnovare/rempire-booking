@@ -20,7 +20,6 @@
  */
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
-import { Suspense } from "react";
 import { AtIcon, ChatIcon, ChevronIcon, GlobeIcon, LogoMark, PhoneIcon, PinIcon, StarIcon } from "@/components/brand";
 import { OsmMap } from "@/components/osm-map";
 import { businessOfVisitToken, defaultBusiness, linkBase } from "@/lib/business";
@@ -54,14 +53,13 @@ export async function generateMetadata({ params }: PageProps<"/[biz]/[locale]/vi
   return { title: biz === defaultSlug() ? "REMPIRE · Visit" : "Visit", referrer: "no-referrer" as const };
 }
 
-// The token is known only at request time, so nothing here awaits params
-// outside the Suspense boundary.
+// The page waits and comes whole: no empty frame first (docs/client-app.md, «From page to page»).
+export const instant = false;
+
 export default function VisitPage({ params, searchParams }: PageProps<"/[biz]/[locale]/visit/[token]">) {
   return (
     <main className="app ground">
-      <Suspense fallback={<p className="wait" />}>
-        <Visit params={params} searchParams={searchParams} />
-      </Suspense>
+      <Visit params={params} searchParams={searchParams} />
     </main>
   );
 }
@@ -206,6 +204,7 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
           {cancelled || past ? (
             <>
               <p className="vp-line">{cancelled ? c.cancelledLead : c.past}</p>
+              {cancelled && !past && <p className="note">{c.calOff}</p>}
               <a className="btn btn-primary" href={`${base}/${locale}`}>
                 {c.again}
               </a>
@@ -224,6 +223,7 @@ async function Visit({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/v
                 change={c.changeCancel}
                 page={`${base}/${locale}/visit/${token}`}
               />
+              {moved && <p className="note">{c.calMoved}</p>}
               {changeable ? (
                 <>
                   <ChangeButtons

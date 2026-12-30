@@ -11,7 +11,6 @@
  */
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
-import { Suspense } from "react";
 import { brandOf } from "@/lib/brand";
 import { businessOfVisitToken, linkBase } from "@/lib/business";
 import { loadCatalog } from "@/lib/catalog";
@@ -23,23 +22,10 @@ import { BookingFlow } from "../../../booking-flow";
 
 export const metadata = { title: "REMPIRE · Visit", referrer: "no-referrer" as const };
 
-// The token is known only at request time, so nothing here awaits params
-// outside the Suspense boundary.
-export default function MovePage({ params, searchParams }: PageProps<"/[biz]/[locale]/visit/[token]/move">) {
-  return (
-    <Suspense
-      fallback={
-        <main className="app">
-          <p className="wait" />
-        </main>
-      }
-    >
-      <Move params={params} searchParams={searchParams} />
-    </Suspense>
-  );
-}
+// The page waits and comes whole: no empty frame first (docs/client-app.md, «From page to page»).
+export const instant = false;
 
-async function Move({ params, searchParams }: Pick<PageProps<"/[biz]/[locale]/visit/[token]/move">, "params" | "searchParams">) {
+export default async function MovePage({ params, searchParams }: PageProps<"/[biz]/[locale]/visit/[token]/move">) {
   await connection();
   const [{ locale, token }, sp] = await Promise.all([params, searchParams]);
   if (!isLocale(locale)) notFound();

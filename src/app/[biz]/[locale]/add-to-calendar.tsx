@@ -22,9 +22,11 @@ type Props = {
   change: string;
   page: string;
   onAdd?: () => void;
+  /** the look; the main button when not said */
+  className?: string;
 };
 
-export function AddToCalendar({ token, lang, label, title, start, end, place, who, change, page, onAdd }: Props) {
+export function AddToCalendar({ token, lang, label, title, start, end, place, who, change, page, onAdd, className = "btn btn-primary" }: Props) {
   const file = `/api/ics/${token}?lang=${lang}`;
   const [app, setApp] = useState<string | null>(null);
   useEffect(() => {
@@ -32,7 +34,7 @@ export function AddToCalendar({ token, lang, label, title, start, end, place, wh
     setApp(opensGoogleCalendar(navigator.userAgent) ? googleCalendarLink({ title, start, end, place, details: `${who}\n${change}: ${here}${page}` }, here + file) : null);
   }, [title, start, end, place, who, change, page, file]);
   return (
-    <a className="btn btn-primary" href={app ?? file} onClick={onAdd}>
+    <a className={className} href={app ?? file} onClick={onAdd}>
       {label}
     </a>
   );

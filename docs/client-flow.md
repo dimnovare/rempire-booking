@@ -111,6 +111,8 @@ Each step ends on one «Продолжить» at the bottom, as in Altegio.
 6. **«Скоро увидимся».** After «Добавить в календарь» (Renat, 19.11): a
    goodbye by name, and after a few seconds the start again by itself, so
    nobody wonders what else to press. The start then shows «Ваш визит».
+   The seconds count only while he looks at it (he comes back from the
+   calendar), and a quiet link adds the visit once more (30.12.2026).
 
 ## The salon's page («REMPIRE ▾»)
 

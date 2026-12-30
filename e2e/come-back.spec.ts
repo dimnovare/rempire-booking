@@ -72,6 +72,80 @@ test("the visit's page: cancelled meanwhile, it says so; without a network it st
   await comeBack(page);
   await expect(page.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
   await expect(page.getByRole("button", { name: c.cancel })).toHaveCount(0);
+  // what he saved in his calendar only he can delete
+  await expect(page.getByText(c.calOff)).toBeVisible();
+});
+
+test("a visit cancelled a moment ago does not flash on the start; one this device alone remembers comes back", async ({ page, browser, context }, info) => {
+  const link = await bookFar(page, phoneFor(info.project.name, 3), 44);
+  const remember = () =>
+    page.evaluate((url) => localStorage.setItem("rempire-booking:visit", JSON.stringify({ url, start: Date.now() + 864e5, end: Date.now() + 9e7, staffId: "x", services: [] })), link);
+  await page.goto("/ru/privacy");
+  await remember();
+  // its cookie gone: the device's memory is all there is; the card comes as the visit stands, not as remembered
+  const jar = await context.cookies();
+  await context.clearCookies();
+  await page.goto("/ru");
+  await expect(page.locator(".next")).toHaveAttribute("href", link);
+  await expect(page.locator(".next")).toContainText("Milena");
+
+  await context.addCookies(jar);
+  await cancelElsewhere(browser, link);
+  await remember();
+  await page.addInitScript(() => {
+    new MutationObserver(() => document.querySelector(".next") && ((window as unknown as { flashed: boolean }).flashed = true)).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/ru");
+  await hydrated(page);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rempire-booking:visit"))).toBeNull();
+  expect(await page.evaluate(() => (window as unknown as { flashed?: boolean }).flashed ?? false)).toBe(false);
+});
+
+test("the goodbye after «Добавить в календарь» waits for him to come back from the calendar, and offers it again", async ({ page }, info) => {
+  const phone = phoneFor(info.project.name, 4);
+  await page.goto(`/ru?b=milena&s=${SERVICE}`);
+  await hydrated(page);
+  await page.locator(".slots .slot").first().click();
+  await page.getByRole("button", { name: new RegExp(`^${c.cont}`) }).click();
+  await page.locator("#f-name").fill("Come Back Client");
+  await page.locator("#f-phone").fill(phone);
+  await page.locator("#f-consent").click();
+  const from = logMark();
+  await page.getByRole("button", { name: c.book, exact: true }).click();
+  await passBookingCode(page, phone, from, c);
+  await expect(page.getByRole("heading", { level: 1, name: c.booked })).toBeVisible();
+
+  // the calendar app comes over the page: neither it nor the file is opened here
+  await page.evaluate(() => {
+    document.addEventListener("click", (e) => (e.target as Element).closest?.("a") && e.preventDefault());
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (window as unknown as { away?: boolean }).away ? "hidden" : "visible" });
+  });
+  const away = (on: boolean) => page.evaluate((v) => ((window as unknown as { away: boolean }).away = v, void document.dispatchEvent(new Event("visibilitychange"))), on);
+  const add = page.getByRole("link", { name: c.addCal });
+  const href = await add.getAttribute("href");
+  await add.click();
+  await away(true);
+  const bye = page.getByRole("heading", { level: 1, name: c.byeTitle("Come") });
+  await expect(bye).toBeVisible();
+  // longer than the goodbye lasts
+  await page.waitForTimeout(8000);
+  await expect(bye).toBeVisible();
+  await away(false);
+  await page.waitForTimeout(3000);
+  await expect(bye).toBeVisible();
+  await expect(page.getByRole("link", { name: c.calAgain[1] })).toHaveAttribute("href", href!);
+  // then the start by itself, with the visit on it
+  await expect(page.locator(".next")).toBeVisible({ timeout: 8000 });
+});
+
+test("the client's pages come whole: no empty frame first", async ({ page }, info) => {
+  const link = await bookFar(page, phoneFor(info.project.name, 5), 45);
+  for (const path of ["/ru", "/ru/about", "/ru/barber/milena", "/ru/me", "/ru/me/notifications", link, `${link}/move`]) {
+    const res = await page.request.get(path);
+    expect(res.status(), path).toBe(200);
+    // React's marks of a part that comes later
+    expect(await res.text(), path).not.toMatch(/id="[BS]:0"/);
+  }
 });
 
 test("«Ваш визит» on the first screen and «Мои записи» go with a visit cancelled meanwhile", async ({ page, browser }, info) => {

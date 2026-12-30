@@ -6,7 +6,6 @@
  */
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
 import { LogoMark } from "@/components/brand";
 import { brandOf, initialOf, rebrand, type Brand } from "@/lib/brand";
 import { defaultSlug } from "@/lib/default-slug";
@@ -23,16 +22,12 @@ import { BookingFlow } from "./booking-flow";
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export function BookingPage({ biz, locale, searchParams, about = false }: { biz: string; locale: Locale; searchParams: SearchParams; about?: boolean }) {
-  return (
-    <Suspense fallback={<Shell biz={biz} locale={locale} text={COPY[locale].loading} />}>
-      <Booking biz={biz} locale={locale} searchParams={searchParams} about={about} profile={null} />
-    </Suspense>
-  );
+  return <Booking biz={biz} locale={locale} searchParams={searchParams} about={about} profile={null} />;
 }
 
 /**
- * The mark, the languages and one line: while loading, before there is a
- * database, and for a business still being set up («Запись скоро
+ * The mark, the languages and one line: before there is a database, and for
+ * a business still being set up («Запись скоро
  * откроется», docs/multi-business.md review focus 5). REMPIRE's mark and
  * name for REMPIRE; another business's own name and letter, never REMPIRE's.
  */
@@ -65,8 +60,7 @@ function Shell({ biz, locale, text, brand = null }: { biz: string; locale: Local
 
 /**
  * The flow itself. `profile`: the slug of the barber whose own page is open
- * on top (barber/[slug]/page.tsx, which renders this inside its own
- * Suspense: the slug is known only at request time).
+ * on top (barber/[slug]/page.tsx).
  */
 export async function Booking({ biz, locale, searchParams, about, profile }: { biz: string; locale: Locale; searchParams: SearchParams; about: boolean; profile: string | null }) {
   // every request reads today's barbers and prices

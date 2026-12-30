@@ -129,7 +129,33 @@ be found and tapped; so Chrome on Android opens Google Calendar with the
 visit filled in, and a phone without that app gets the file as before
 (`src/lib/calendar-link.ts`). No page can open another calendar app there:
 tried on 30.12.2026 with Samsung's. An entry made in Google Calendar has
-that calendar's own reminder, and does not change when the visit does.
+that calendar's own reminder, and does not change when the visit does: no
+page can take an entry out of a client's own calendar. A cancelled visit's
+page says to delete it there too, and so does the page after a move.
+
+Google Calendar may refuse the first time («No calendars have been
+synchronised with this device yet», Dim's phone, 30.12.2026): it was asked
+before it had loaded its own calendars. The same link worked half a minute
+later. The page cannot see that; so «Скоро увидимся» counts its seconds only
+while it is on the screen, and offers «Добавить ещё раз».
+
+## From page to page
+
+*30.12.2026, from Dim's recording.* The booking, «Мои записи», a visit and
+the notifications are pages of their own; a tap loads the next one. Chrome
+on Android draws its own thin loading line at the top while it does, in the
+installed app too; a page cannot turn it off.
+
+Between two pages the screen was empty for 0.2–0.3 s: Next sent the page's
+empty frame at once, and React holds what comes after a frame for 0.3 s. Now
+each of these pages waits for its data and comes whole (no `<Suspense>`
+around it, `export const instant = false`), so the browser keeps the old page
+on the screen until the new one is there. With 150 ms of data: 0.3 s of empty
+screen before, none now, and the next page about 0.2 s sooner.
+
+The start shows a visit only this device remembers after asking about it
+(`recall` in booking-flow.tsx): a visit cancelled a moment ago used to stand
+there until the answer came.
 
 ## Into the iPhone app
 
