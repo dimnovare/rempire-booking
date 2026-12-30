@@ -104,7 +104,7 @@ export default async function MePage({ params, searchParams }: PageProps<"/[biz]
         {/* just cancelled here: it is gone from the list, his own calendar keeps it */}
         {sp.off === "1" && (
           <p className="lead" role="status">
-            {c.cancelledLead} {c.calOff}
+            {c.me.off} {c.calOff}
           </p>
         )}
       </div>
