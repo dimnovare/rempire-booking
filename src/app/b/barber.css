@@ -156,7 +156,7 @@ html:has(.bx-cal) { overscroll-behavior-y: contain; }
 .bx-daypick { display: flex; align-items: center; gap: 6px; }
 .bx-daypick .adm-ibtn { flex: none; width: 48px; height: 48px; }
 .bx-daypick .adm-ibtn:disabled { opacity: .35; }
-.bx-daypick label { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; min-height: 48px; border: 1px solid var(--line-2); cursor: pointer; }
+.bx-daypick label { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; min-height: 48px; border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; }
 .bx-daypick label b { font-size: 16px; font-weight: 600; pointer-events: none; }
 /* the native date picker opens from the whole box; its own text stays hidden */
 .bx-daypick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -177,7 +177,7 @@ html:has(.bx-cal) { overscroll-behavior-y: contain; }
 .bx-visit-acts { margin-top: 4px; }
 .bx-cancel { align-self: flex-start; }
 /* the admin's tick box (.adm-svcs .bx), under its own name: .bx is this app's root */
-.adm-svcs .bx-tick { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--line-2); color: transparent; }
+.adm-svcs .bx-tick { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: 6px; color: transparent; }
 .adm-svcs button[aria-pressed="true"] .bx-tick { background: var(--lime); border-color: var(--sel); color: var(--on-lime); }
 
 /* ---------- «Моё время» (B4; the design board «Моё время», 25.11) ---------- */
