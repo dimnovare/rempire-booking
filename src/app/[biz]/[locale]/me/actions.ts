@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { linkBase, requestBusiness } from "@/lib/business";
 import { signedIn } from "@/lib/client-request";
 import { query } from "@/lib/db";
@@ -27,5 +27,6 @@ export async function cancelMine(locale: string, biz: string, visitId: string, a
     sendPushSoon();
     sendVisitSoon(id);
   }
-  redirect(`${linkBase(business)}/${isLocale(locale) ? locale : "ru"}/me${out === "ask" ? `?ask=${encodeURIComponent(id)}` : ""}`);
+  // in this page's place, not on top of it: «back» from the cancelled visit must not lead to it as it stood (docs/client-app.md, «From page to page»)
+  redirect(`${linkBase(business)}/${isLocale(locale) ? locale : "ru"}/me${out === "ask" ? `?ask=${encodeURIComponent(id)}` : ""}`, RedirectType.replace);
 }

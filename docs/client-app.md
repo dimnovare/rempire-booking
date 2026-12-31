@@ -171,6 +171,20 @@ keeps no frozen «Вы записаны»: back from there, the start is loaded 
 After «Yes, cancel» the visit's page shows its head, with «Cancelled» and the
 way back; it used to stay where the question had scrolled it.
 
+*31.12.2026, a real iPhone.* The page a cancel leads to takes the place of
+the one it was made on (`RedirectType.replace`). After a move the address
+ends in `?moved=1`; the cancelled visit's page came on top of that one, and
+«back» showed the visit as it stood, with both its buttons, for as long as he
+looked: Next drew it from its own memory, no page woke, and nobody asked the
+server. The page he moved it on, behind that, goes to the visit's page when
+the visit is off. The same for a cancel in «Мои записи» after `?ask=` and on
+«Вы записаны» itself.
+
+«Вы записаны» opens at its top. On that iPhone it opened at its bottom in two
+bookings of three. An empty page that did the same did not (58 rounds), so
+the cause is not proven; the page now goes to the top before it is drawn and
+three times more within 0.6 s, until he touches it.
+
 ## Into the iPhone app
 
 «Add to Home Screen» copies the site's cookies into the app and nothing

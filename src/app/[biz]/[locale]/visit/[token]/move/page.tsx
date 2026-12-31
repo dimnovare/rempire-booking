@@ -52,7 +52,7 @@ export default async function MovePage({ params, searchParams }: PageProps<"/[bi
       initialBarber={null}
       brand={brandOf(business, catalog.location.logo || null)}
       base={linkBase(business)}
-      moving={{ token, staffId: v.staffId, services: v.services.map((s) => s.serviceId), start: Date.parse(v.startsAt), url }}
+      moving={{ id: v.id, token, staffId: v.staffId, services: v.services.map((s) => s.serviceId), start: Date.parse(v.startsAt), url }}
     />
   );
 }

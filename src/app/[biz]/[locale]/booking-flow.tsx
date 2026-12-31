@@ -135,7 +135,7 @@ type Props = {
   base?: string;
 };
 
-export type Moving = { token: string; staffId: string; services: string[]; start: number; url: string };
+export type Moving = { id: string; token: string; staffId: string; services: string[]; start: number; url: string };
 
 /**
  * «pick»: the barbers to choose from, opened by the pencil on the details' barber.
@@ -491,7 +491,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
   const news = useVisitNews();
   useReturn(async () => {
     // changed on a page he now comes back from: at once, before this one is drawn (visit-news.tsx)
-    const told = news()(next?.id);
+    const told = news()(moving ? moving.id : next?.id);
+    if (moving) {
+      // moved, then cancelled, and «back» to the times: there is nothing left to move, its page says so
+      if (told === null) window.location.replace(inLang(moving.url, lang));
+      return;
+    }
     if (screen === "barber" && next && told !== undefined)
       flushSync(() => {
         if (!told) setMine(null);
@@ -519,6 +524,26 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
 
   useEffect(() => {
     window.scrollTo(0, 0);
+  }, [screen]);
+  // «Вы записаны» comes with the server's answer, not with a tap, and a real iPhone opened it at its bottom in two
+  // bookings of three (iOS 26, 30 and 31.12.2026): the client saw the buttons, not that he is booked. To the top before
+  // it is drawn, and again a moment later, until he touches the page. The step of 1 px: the phone may think it is there.
+  useLayoutEffect(() => {
+    if (screen !== "done") return;
+    window.scrollTo(0, 0);
+    const again = [50, 250, 600].map((ms) =>
+      setTimeout(() => {
+        window.scrollTo(0, 1);
+        window.scrollTo(0, 0);
+      }, ms),
+    );
+    const his = ["touchstart", "pointerdown", "wheel", "keydown"];
+    const stop = () => {
+      again.forEach(clearTimeout);
+      his.forEach((e) => window.removeEventListener(e, stop));
+    };
+    his.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+    return stop;
   }, [screen]);
 
   useEffect(() => () => void (byeTimer.current && clearTimeout(byeTimer.current)), []);

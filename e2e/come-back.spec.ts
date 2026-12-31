@@ -213,6 +213,127 @@ test("back to the start and to «Мои записи» after a cancel or a move:
   await browser.close();
 });
 
+/**
+ * The page a cancel leads to takes the place of the one it was made on. After a move the address ends in ?moved=1, and
+ * the cancelled visit's page came on top of it: «back» showed the visit as it stood before, with both its buttons, and
+ * nothing asked the server again (a real iPhone, 31.12.2026). The same after a cancel on «Вы записаны» itself.
+ * `frozen`: the browser keeps the pages he left, as a phone's does.
+ */
+for (const frozen of [false, true]) {
+  test(`cancelled, then «back»${frozen ? " to a page the browser froze" : ""}: the visit is nowhere as if it still stood`, async ({ baseURL, playwright }, info) => {
+    test.skip(frozen && info.project.name !== "android", "only Chromium says how to keep frozen pages");
+    const { channel, defaultBrowserType } = info.project.use as { channel?: string; defaultBrowserType?: "chromium" | "webkit" };
+    const browser = await playwright[defaultBrowserType ?? "chromium"].launch({ channel, ignoreDefaultArgs: frozen ? ["--disable-back-forward-cache"] : [] });
+    const context = await browser.newContext({ ...info.project.use, baseURL });
+    const p = await context.newPage();
+    await p.goto("/ru/privacy");
+    const phone = phoneFor(info.project.name, frozen ? 8 : 7);
+    const cancelHere = async () => {
+      await p.getByRole("button", { name: c.cancel }).click();
+      await p.getByRole("button", { name: c.cancelYes }).click();
+      await expect(p.locator(".vb.off .vb-chip")).toHaveText(c.cancelled);
+    };
+    /** «Back», and a moment for what the page then does: nothing of a visit that stands. */
+    const backToNothing = async () => {
+      await p.evaluate(() => void setTimeout(() => history.back()));
+      await p.waitForTimeout(2500);
+      await expect(p.getByRole("button", { name: c.cancel })).toHaveCount(0);
+      await expect(p.getByRole("link", { name: c.move })).toHaveCount(0);
+      await expect(p.getByRole("button", { name: c.moveHere })).toHaveCount(0);
+      await expect(p.locator(".slots .slot")).toHaveCount(0);
+      await expect(p.getByRole("heading", { level: 1, name: c.booked })).toHaveCount(0);
+      await expect(p.locator(".next")).toHaveCount(0);
+    };
+
+    // moved, then cancelled: behind it, the page he moved it on, then the start
+    const link = await bookFar(p, phone, 54);
+    await p.goto("/ru");
+    await hydrated(p);
+    await p.goto(link);
+    await hydrated(p);
+    await p.locator('a[href$="/move"]').click();
+    await p.locator(".slots .slot").nth(3).click();
+    await p.getByRole("button", { name: c.moveHere }).click();
+    await expect(p.locator(".vb .vb-chip")).toHaveText(c.movedChip);
+    await hydrated(p);
+    await cancelHere();
+    for (let i = 0; i < 3; i++) await backToNothing();
+
+    // sent back to «Мои записи» with its question open, and cancelled there
+    await bookFar(p, phone, 54);
+    await p.goto("/ru/me");
+    const id = (await p.locator(".me-open").getAttribute("href"))!.split("/").pop();
+    await p.goto(`/ru/me?ask=${id}`);
+    await hydrated(p);
+    await p.getByRole("button", { name: c.me.cancel, exact: true }).click();
+    await p.getByRole("button", { name: c.cancelYes }).click();
+    await expect(p.getByText(c.me.none)).toBeVisible();
+    await p.evaluate(() => void setTimeout(() => history.back()));
+    await p.waitForTimeout(2500);
+    await expect(p.locator(".me-open")).toHaveCount(0);
+
+    // booked, and cancelled on «Вы записаны»
+    await p.goto("/ru");
+    await p.goto(`/ru?b=milena&s=${SERVICE}`);
+    await hydrated(p);
+    await p.locator(".slots .slot").first().click();
+    await p.getByRole("button", { name: new RegExp(`^${c.cont}`) }).click();
+    await p.locator("#f-name").fill("Come Back Client");
+    await p.locator("#f-phone").fill(phone);
+    await p.locator("#f-consent").click();
+    const from = logMark();
+    await p.getByRole("button", { name: c.book, exact: true }).click();
+    await passBookingCode(p, phone, from, c);
+    await expect(p.getByRole("heading", { level: 1, name: c.booked })).toBeVisible();
+    await cancelHere();
+    await backToNothing();
+    await browser.close();
+  });
+}
+
+/**
+ * A real iPhone opened «Вы записаны» at its bottom in two bookings of three (30 and 31.12.2026). No browser here does
+ * that by itself: the page is pushed down as it comes, which the phone's own scroll view did. Once he has touched it,
+ * it is his: it stays where he puts it.
+ */
+test("«Вы записаны» opens at its top, whatever pushed it down as it came; touched, it stays where he leaves it", async ({ page }, info) => {
+  const phone = phoneFor(info.project.name, 9);
+  for (const touched of [false, true]) {
+    await page.goto(`/ru?b=milena&s=${SERVICE}`);
+    await hydrated(page);
+    await page.locator(".slots .slot").first().click();
+    await page.getByRole("button", { name: new RegExp(`^${c.cont}`) }).click();
+    await page.locator("#f-name").fill("Come Back Client");
+    await page.locator("#f-phone").fill(phone);
+    if ((await page.locator("#f-consent").getAttribute("aria-checked")) !== "true") await page.locator("#f-consent").click();
+    await page.evaluate(
+      ([title, touched]) => {
+        const w = window as unknown as { pushed?: number };
+        const seen = new MutationObserver(() => {
+          if (document.querySelector("h1")?.textContent !== title) return;
+          seen.disconnect();
+          setTimeout(() => {
+            if (touched) window.dispatchEvent(new Event("touchstart"));
+            window.scrollTo(0, 300);
+            w.pushed = window.scrollY;
+          }, 20);
+        });
+        seen.observe(document.body, { childList: true, subtree: true, characterData: true });
+      },
+      [c.booked, touched] as const,
+    );
+    const from = logMark();
+    await page.getByRole("button", { name: c.book, exact: true }).click();
+    await passBookingCode(page, phone, from, c);
+    await expect(page.getByRole("heading", { level: 1, name: c.booked })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { pushed?: number }).pushed ?? 0)).toBeGreaterThan(100);
+    await page.waitForTimeout(1000);
+    const y = await page.evaluate(() => window.scrollY);
+    if (touched) expect(y).toBeGreaterThan(100);
+    else expect(y).toBe(0);
+  }
+});
+
 test("the goodbye after «Добавить в календарь» waits for him to come back from the calendar, and offers it again", async ({ page }, info) => {
   const phone = phoneFor(info.project.name, 4);
   await page.goto(`/ru?b=milena&s=${SERVICE}`);
