@@ -18,6 +18,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({
+  RedirectType: { push: "push", replace: "replace" },
   redirect: (to: string) => {
     throw new Error(`REDIRECT ${to}`);
   },
