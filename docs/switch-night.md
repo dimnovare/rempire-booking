@@ -50,6 +50,15 @@ night, not the other way round.
 Times are from the salon's closing. Each step names its check; a failed
 check stops the night and «Going back» in `docs/launch.md` applies.
 
+**Dim is at the computer from 21:00 or 22:00, the salon closes at 19:00
+(31.12).** So the first two steps, 0:00 and 0:05, are done at 19:00 on his
+«go» from the phone; Renat forwards the two mails by about 20:30; the rest
+starts when Dim sits down. Online booking stays off all evening: a visit
+booked after the export would be lost. A client can still cancel by an old
+Altegio link in between, so when the lengths are read (just before the
+import) the visits are counted against the export, and a difference is
+settled by hand.
+
 **0:00 Freeze.** Barbers had the afternoon note: no changes in Altegio after
 closing. Altegio's online booking off, in the shop's Chrome (Claude clicks
 on Dim's go-ahead that night, or Dim):
