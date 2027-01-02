@@ -71,6 +71,12 @@ a { color: inherit; }
 /* the header of every step after the first: back, the salon, the language */
 .hd { position: sticky; top: 0; z-index: 10; flex: none; height: var(--hd); padding: var(--safe-t) 8px 0; display: flex; align-items: center; background: var(--surface); }
 .hd.plain { position: static; }
+/* in a website's window (docs/booking-window.md): the barber chosen there, and the cross; rows a little closer */
+html:has(.app.win) { overscroll-behavior: contain; }
+.win .ava:has(img[style]) { place-items: start; }
+.win .svc { padding: 10px 0; }
+.win-hd .ava { width: 44px; height: 44px; }
+.win-hd .win-x { width: 44px; height: 44px; margin-right: 8px; background: var(--fill); }
 .hd-gap { flex: none; width: 8px; }
 .langs { flex: none; display: flex; }
 .langs .rbtn { width: 40px; color: var(--ink-2); }

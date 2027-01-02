@@ -21,8 +21,8 @@ import { BookingFlow } from "./booking-flow";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export function BookingPage({ biz, locale, searchParams, about = false }: { biz: string; locale: Locale; searchParams: SearchParams; about?: boolean }) {
-  return <Booking biz={biz} locale={locale} searchParams={searchParams} about={about} profile={null} />;
+export function BookingPage({ biz, locale, searchParams, about = false, win = false }: { biz: string; locale: Locale; searchParams: SearchParams; about?: boolean; win?: boolean }) {
+  return <Booking biz={biz} locale={locale} searchParams={searchParams} about={about} profile={null} win={win} />;
 }
 
 /**
@@ -62,7 +62,7 @@ function Shell({ biz, locale, text, brand = null }: { biz: string; locale: Local
  * The flow itself. `profile`: the slug of the barber whose own page is open
  * on top (barber/[slug]/page.tsx).
  */
-export async function Booking({ biz, locale, searchParams, about, profile }: { biz: string; locale: Locale; searchParams: SearchParams; about: boolean; profile: string | null }) {
+export async function Booking({ biz, locale, searchParams, about, profile, win = false }: { biz: string; locale: Locale; searchParams: SearchParams; about: boolean; profile: string | null; win?: boolean }) {
   // every request reads today's barbers and prices
   await connection();
   if (!dbConfigured()) return <Shell biz={biz} locale={locale} text={COPY[locale].noDb} />;
@@ -100,6 +100,7 @@ export async function Booking({ biz, locale, searchParams, about, profile }: { b
       moving={null}
       about={about}
       profile={profile}
+      win={win}
     />
   );
 }

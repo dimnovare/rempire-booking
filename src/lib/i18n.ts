@@ -208,6 +208,7 @@ const en = {
   again: "Book again",
   /** done and goodbye screens of a tab the salon's website opened: it closes by itself */
   closeSoon: "This tab will close by itself in a few seconds.",
+  closeSoonWin: "This window will close by itself in a few seconds.",
   total: "Total",
   barberK: "Barber",
   dateK: "Date",
@@ -521,6 +522,7 @@ const ru: Copy = {
   cutoff: (h) => `Бесплатно до ${h} часов до визита.`,
   again: "Записаться снова",
   closeSoon: "Через несколько секунд эта вкладка закроется сама.",
+  closeSoonWin: "Через несколько секунд это окно закроется само.",
   total: "Итого",
   barberK: "Барбер",
   dateK: "Дата",
@@ -821,6 +823,7 @@ const et: Copy = {
   cutoff: (h) => `Tasuta kuni ${h} tundi enne külastust.`,
   again: "Broneeri uuesti",
   closeSoon: "Mõne sekundi pärast sulgub see vaheleht ise.",
+  closeSoonWin: "Mõne sekundi pärast sulgub see aken ise.",
   total: "Kokku",
   barberK: "Meister",
   dateK: "Kuupäev",

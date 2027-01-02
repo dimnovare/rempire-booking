@@ -24,9 +24,11 @@ type Props = {
   onAdd?: () => void;
   /** the look; the main button when not said */
   className?: string;
+  /** in a website's window: asked for by the page around it, as from any page. Safari would put an empty page in the window for the file */
+  top?: boolean;
 };
 
-export function AddToCalendar({ token, lang, label, title, start, end, place, who, change, page, onAdd, className = "btn btn-primary" }: Props) {
+export function AddToCalendar({ token, lang, label, title, start, end, place, who, change, page, onAdd, className = "btn btn-primary", top = false }: Props) {
   const file = `/api/ics/${token}?lang=${lang}`;
   const [app, setApp] = useState<string | null>(null);
   useEffect(() => {
@@ -34,7 +36,7 @@ export function AddToCalendar({ token, lang, label, title, start, end, place, wh
     setApp(opensGoogleCalendar(navigator.userAgent) ? googleCalendarLink({ title, start, end, place, details: `${who}\n${change}: ${here}${page}` }, here + file) : null);
   }, [title, start, end, place, who, change, page, file]);
   return (
-    <a className={className} href={app ?? file} onClick={onAdd}>
+    <a className={className} href={app ?? file} target={top ? "_top" : undefined} onClick={onAdd}>
       {label}
     </a>
   );

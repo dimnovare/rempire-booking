@@ -163,10 +163,15 @@ test("«Праздники»: next year's list, the chips, a public day off and 
       await hydrated(his);
       const cal = his.getByRole("region", { name: B.special.month });
       const months = (year - Number(tallinnDate(0).slice(0, 4))) * 12 + 3 - Number(tallinnDate(0).slice(5, 7));
-      for (let i = 0; i < months; i++) await cal.getByRole("button", { name: B.special.nextMonth }).click();
-      const ringed = cal.locator(".bx-month-day.is-holiday", { hasText: new RegExp(`^${Number(own.slice(8))}$`) });
-      await expect(ringed).toHaveCount(1);
-      await expect(ringed).toHaveAttribute("title", new RegExp(NAME));
+      const next = cal.getByRole("button", { name: B.special.nextMonth });
+      let at = 0;
+      for (; at < months && (await next.isEnabled()); at++) await next.click();
+      if (at === months) {
+        const ringed = cal.locator(".bx-month-day.is-holiday", { hasText: new RegExp(`^${Number(own.slice(8))}$`) });
+        await expect(ringed).toHaveCount(1);
+        await expect(ringed).toHaveAttribute("title", new RegExp(NAME));
+        // his month goes one year ahead (time-view.tsx): in January and February the next year's March is past its end
+      } else expect(months).toBeGreaterThan(12);
     } finally {
       await his.context().close();
     }

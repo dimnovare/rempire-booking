@@ -13,7 +13,8 @@ day-by-day plan and who does what: the go-live tracker page.
   staging. Monday 28.12 `main` goes to `live`; that build is rehearsed and
   switched to. From then to Sunday 10.01 only fixes for what the rehearsal,
   the staff days and the first week find, each with Dim's OK. New features
-  again from Monday 11.01.
+  again from Monday 11.01. One exception, agreed by Renat and Dim on 02.01:
+  the booking window on rempire.ee.
 - **Setup: Tuesday 29.12, morning.** The setup copy (row 6). January's shifts
   go onto staging first. The import only goes into an empty database, so it
   is done once; after it, prices, services, hours and shifts change in
@@ -66,7 +67,14 @@ on Dim's go-ahead that night, or Dim):
   «Google Maps» entries, the switch at the top right off, so Google stops
   sending bookings to Altegio.
 
-*Check:* `n353848.alteg.io` (Altegio's booking page) offers no times.
+- `https://app.alteg.io/online_booking/337850/settings/records` (found
+  02.01): «Разрешить клиентам переносить записи онлайн» and «Разрешить
+  клиентам отменять записи онлайн» both off, then «Сохранить». Both are on,
+  with no time limit: the links in Altegio's old SMS and letters would still
+  cancel a visit there, and we would never hear of it.
+
+*Check:* `n353848.alteg.io` and `b353848.alteg.io` (one booking page, two
+addresses; rempire.ee and Google use them) offer no times.
 
 **0:05 Exports.** Altegio mails each download link to Renat, whose login it is; he forwards both to Dim. «Клиенты», all clients; «Записи» from 03.01.2027 to the last
 booked day. Both into a new folder outside the repository, e.g.
@@ -120,10 +128,13 @@ passes; `/api/health` is 200 (it now also checks the SMS and e-mail
 channels and the two addresses).
 
 **1:05 Links.** Merge the `fops/rempire` branch (Cloudflare Pages deploys in
-about a minute); the Google profile's booking link to
+about a minute; since 02.01 it also brings the one line of the booking
+window, `docs/booking-window.md`, agreed by Renat); the Google profile's booking link to
 `https://booking.rempire.ee`. *Check:* each barber's button on
 `rempire.ee/{en,ee,ru}/barbershop` opens his column (the site's Estonian path is
-`/ee/`). Merge as `rempireshop`: github.com/fops/rempire → «Compare & pull
+`/ee/`), in the window over the page, and the cross closes it. If the window
+misbehaves: take the line out of `public/index.html`; the buttons then open a
+tab. Merge as `rempireshop`: github.com/fops/rempire → «Compare & pull
 request» for `booking-buttons` → «Create» → «Merge».
 
 **1:15 Real test.** Dim books, moves and cancels one visit with his own phone

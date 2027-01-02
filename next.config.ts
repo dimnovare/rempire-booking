@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import { defaultSlug } from "./src/lib/default-slug";
-import { CLIENT_FILE_CSP, FRAME_ANCESTORS } from "./src/lib/frame-policy";
+import { CLIENT_FILE_CSP, FRAME_ANCESTORS, windowAncestors, windowSites } from "./src/lib/frame-policy";
 import { indexingAllowed, NOINDEX_HEADER } from "./src/lib/indexing";
 
 const nextConfig: NextConfig = {
@@ -95,8 +95,12 @@ const nextConfig: NextConfig = {
     // path this config's is the route's own policy too. Of two rules that
     // set one header on a path, the later wins.
     const clientFiles = { source: "/admin/clients/:id/files/:fileId", headers: [{ key: "Content-Security-Policy", value: CLIENT_FILE_CSP }] };
+    // The booking in a window over a named website's page (src/lib/frame-policy.ts, windowSites). A browser that
+    // knows frame-ancestors goes by it and not by X-Frame-Options, which can name no site.
+    const sites = windowSites();
+    const windows = sites.length ? ["/:locale(ru|et|en)/window", "/:biz/:locale(ru|et|en)/window"].map((source) => ({ source, headers: [{ key: "Content-Security-Policy", value: windowAncestors(sites) }] })) : [];
     const robots = indexingAllowed() ? [] : [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: NOINDEX_HEADER }] }];
-    return [sw, clientSw, frames, clientFiles, ...robots];
+    return [sw, clientSw, frames, ...windows, clientFiles, ...robots];
   },
 };
 

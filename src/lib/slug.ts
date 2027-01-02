@@ -40,7 +40,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "ru", "et", "en", "lv", "lt", "fi", "de", "uk",
   "login", "logout", "start", "install", "app", "apps", "staff", "team", "book", "booking", "bookings",
   "www", "mail", "help", "support", "about", "privacy", "terms", "legal", "status", "health", "robots", "sitemap",
-  "manifest", "sw", "favicon", "icon", "apple-icon", "og", "cron", "webhooks", "visit", "q", "barber", "new", "test", "demo",
+  "manifest", "sw", "favicon", "icon", "apple-icon", "og", "cron", "webhooks", "visit", "q", "barber", "new", "test", "demo", "window", "booking-window",
 ]);
 
 export const isReservedSlug = (s: string): boolean => RESERVED_SLUGS.has(String(s).toLowerCase());

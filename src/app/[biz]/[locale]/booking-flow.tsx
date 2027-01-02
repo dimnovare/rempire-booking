@@ -86,6 +86,7 @@ import {
   PlusIcon,
   StarIcon,
 } from "@/components/brand";
+import { closeUp } from "@/lib/faces";
 import type { PushTells } from "@/lib/admin/notifications";
 import type { KeptVisit } from "@/lib/kept-visit";
 import { phoneText } from "@/lib/phone";
@@ -133,6 +134,13 @@ type Props = {
   brand?: Brand;
   /** the start of every path of this business's pages: "" for REMPIRE's (/ru/…), "/<slug>" for any other */
   base?: string;
+  /** inside a website's window (docs/booking-window.md): its own header, and closing is the website's */
+  win?: boolean;
+};
+
+/** To the website's page around the window: «ready» once, «close» when he is done. Never anything about the visit. */
+const tellSite = (what: "ready" | "close") => {
+  if (window.parent !== window) window.parent.postMessage({ rempireBooking: what }, "*");
 };
 
 export type Moving = { id: string; token: string; staffId: string; services: string[]; start: number; url: string };
@@ -272,7 +280,7 @@ function contactRows(l: CatalogLocation): ContactRow[] {
   return rows;
 }
 
-export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lateMin, reminderMin, demo, pushKey, pushTells = null, kept = null, waReminder = false, initialBarber, initialServices, moving, about: aboutFirst = false, profile: profileFirst = null, brand = REMPIRE_BRAND, base: pathBase = "" }: Props) {
+export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lateMin, reminderMin, demo, pushKey, pushTells = null, kept = null, waReminder = false, initialBarber, initialServices, moving, about: aboutFirst = false, profile: profileFirst = null, brand = REMPIRE_BRAND, base: pathBase = "", win = false }: Props) {
   const [lang, setLang] = useState<Locale>(locale);
   // REMPIRE's words as written; another business's name and staff word in them (src/lib/brand.ts)
   const c = useMemo(() => rebrand(COPY[lang], brand), [lang, brand]);
@@ -288,7 +296,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     const b = catalog.staff.find((s) => s.id === asked);
     return b && initialServices?.length && initialServices.every((id) => b.offers[id]) ? initialServices : null;
   }, [catalog.staff, asked, initialServices]);
-  const [screen, setScreen] = useState<Screen>(moving || repeat ? "time" : "barber");
+  const [screen, setScreen] = useState<Screen>(moving || repeat ? "time" : win && asked ? "services" : "barber");
   // staff id, "any", or null. «Any available barber» is picked from the start, as in the widget (Dim, round 19),
   // unless the link asked for a barber; with «Любой специалист» off there is nobody to pick for the client
   const [barber, setBarber] = useState<string | null>(moving ? moving.staffId : asked ?? (catalog.anyStaff ? "any" : null));
@@ -391,6 +399,17 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     }
     if (marked) window.history.replaceState(null, "", rest);
   }, []);
+
+  useEffect(() => {
+    if (!win) return;
+    tellSite("ready");
+    // the keys go to this page while the cursor is in it, so the website's window never hears «Esc»; a list open here takes it first
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role=listbox], [role=dialog]")) tellSite("close");
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [win]);
 
   const staffById = useMemo(() => new Map(catalog.staff.map((s) => [s.id, s])), [catalog.staff]);
   // the barbers as listed: a barber's own link (?b=) puts him first, right under «any», and the others keep
@@ -505,7 +524,11 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     if (screen === "done" && done?.manageUrl) {
       // moved or cancelled by the salon meanwhile: the visit's own page says how it is
       const now = await visitNow(done.manageUrl);
-      if (now && (now === "over" || now.start !== done.start || now.staffId !== done.staffId)) window.location.assign(inLang(done.manageUrl, lang));
+      if (now && (now === "over" || now.start !== done.start || now.staffId !== done.staffId)) {
+        // in a website's window that page does not open (src/lib/frame-policy.ts), and he changed it in the other tab: the window is done
+        if (win) tellSite("close");
+        else window.location.assign(inLang(done.manageUrl, lang));
+      }
     } else if (screen === "barber" && next) {
       if (VISIT_PATH.test(next.url)) await cardNow(next.url);
       // the card of a client signed in is the server's to know; not once he has begun to choose
@@ -1301,6 +1324,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
   const finish = () => {
     if (byeTimer.current) clearTimeout(byeTimer.current);
     byeTimer.current = null;
+    if (win) return tellSite("close");
     window.close();
     const site = websiteUrl(catalog.location.website);
     byeTimer.current = setTimeout(() => {
@@ -1320,7 +1344,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
   // the visit (Dim's recording, 30.12.2026: Google Calendar, opened for the first time that day)
   const leaveRef = useRef(home);
   useEffect(() => {
-    leaveRef.current = fromSite ? finish : home;
+    leaveRef.current = fromSite || win ? finish : home;
   });
   useEffect(() => {
     if (screen !== "bye") return;
@@ -1344,7 +1368,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     finishRef.current = finish;
   });
   useEffect(() => {
-    if (screen !== "done" || !fromSite || asking) return;
+    if (screen !== "done" || !(fromSite || win) || asking) return;
     let timer = setTimeout(() => finishRef.current(), SITE_CLOSE_MS);
     const wait = () => {
       clearTimeout(timer);
@@ -1357,12 +1381,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
       clearTimeout(timer);
       for (const s of signs) window.removeEventListener(s, wait, { capture: true });
     };
-  }, [screen, fromSite, asking]);
+  }, [screen, fromSite, win, asking]);
 
   /* ---------- pieces ---------- */
   const face = (s: CatalogStaff) =>
     // eslint-disable-next-line @next/next/no-img-element
-    s.photoUrl ? <img src={s.photoUrl} alt="" width={96} height={96} decoding="async" /> : s.name.slice(0, 2).toUpperCase();
+    s.photoUrl ? <img src={s.photoUrl} alt="" width={96} height={96} decoding="async" style={(win && closeUp(s.photoUrl)) || undefined} /> : s.name.slice(0, 2).toUpperCase();
   const myLink = mine ? inLang(mine, lang) : null;
   const roleOf = (s: CatalogStaff) => pick(s.role, lang) || c.barberK;
 
@@ -1386,26 +1410,53 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
     </button>
   );
 
-  const header = (back?: () => void) => (
-    <header className="hd">
-      {back ? (
-        <button type="button" className="rbtn" aria-label={c.back} onClick={back}>
-          <ChevronIcon dir="left" />
+  const header = (back?: () => void) =>
+    win ? (
+      winHeader(back)
+    ) : (
+      <header className="hd">
+        {back ? (
+          <button type="button" className="rbtn" aria-label={c.back} onClick={back}>
+            <ChevronIcon dir="left" />
+          </button>
+        ) : (
+          <span className="hd-gap" />
+        )}
+        <LogoMark src={salonLogo} alt={salonName} initial={markInitial} />
+        <button type="button" className="hd-co" onClick={openAbout}>
+          <b>
+            {salonName}
+            <ChevronIcon size={20} />
+          </b>
+          <span className="sub">{catalog.location.address}</span>
         </button>
-      ) : (
-        <span className="hd-gap" />
-      )}
-      <LogoMark src={salonLogo} alt={salonName} initial={markInitial} />
-      <button type="button" className="hd-co" onClick={openAbout}>
-        <b>
-          {salonName}
-          <ChevronIcon size={20} />
-        </b>
-        <span className="sub">{catalog.location.address}</span>
-      </button>
-      {langBtn}
-    </header>
-  );
+        {langBtn}
+      </header>
+    );
+
+  /** In a website's window: back, the barber chosen there, and the cross. */
+  const winHeader = (back?: () => void) => {
+    const s = barber && barber !== "any" ? staffById.get(barber) : done ? staffById.get(done.staffId) : undefined;
+    return (
+      <header className="hd win-hd">
+        {back ? (
+          <button type="button" className="rbtn" aria-label={c.back} onClick={back}>
+            <ChevronIcon dir="left" />
+          </button>
+        ) : (
+          <span className="hd-gap" />
+        )}
+        {s ? <span className="ava">{face(s)}</span> : <LogoMark src={salonLogo} alt={salonName} initial={markInitial} />}
+        <span className="hd-co">
+          <b>{s?.name ?? salonName}</b>
+          <span className="sub">{s ? roleOf(s) : catalog.location.address}</span>
+        </span>
+        <button type="button" className="rbtn win-x" aria-label={c.close} onClick={() => tellSite("close")}>
+          <CrossIcon size={18} />
+        </button>
+      </header>
+    );
+  };
 
   const cta = (label: React.ReactNode, onClick: () => void, disabled = false) => (
     <div className="cta">
@@ -2115,7 +2166,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
         <div className="blk btns">
           {toCalendar(c.addCal, addedToCalendar)}
           {/* moved or cancelled from here: the visit's page, with the same buttons once more, is not between (Dim, 29.12.2026) */}
-          {done.manageUrl && token && done.change !== "call" && (
+          {win && done.manageUrl && (
+            <a className="btn btn-soft" href={inLang(done.manageUrl, lang)} target="_blank" rel="noopener">
+              {c.changeCancel}
+            </a>
+          )}
+          {!win && done.manageUrl && token && done.change !== "call" && (
             <ChangeButtons
               cancel={cancelVisit.bind(null, lang, token, done.change === "late")}
               moveHref={`${inLang(done.manageUrl, lang)}/move`}
@@ -2134,10 +2190,10 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
             {c.again}
           </button>
           {done.change !== "late" && <p className="note">{done.change === "call" ? c.tooLate(cutoffHours) : cutoffHours > 0 ? c.cutoff(cutoffHours) : c.anyTime}</p>}
-          {fromSite && !asking && <p className="note">{c.closeSoon}</p>}
+          {win ? <p className="note">{c.closeSoonWin}</p> : fromSite && !asking && <p className="note">{c.closeSoon}</p>}
         </div>
-        {pushKey && pushTells && token && <RemindMe token={token} publicKey={pushKey} tells={pushTells} settings={`${pathBase}/${lang}/me/notifications`} c={c.remind} install={c.install} />}
-        <InstallOffer c={c.install} iosShown={!!pushKey && !!pushTells && !!token} />
+        {!win && pushKey && pushTells && token && <RemindMe token={token} publicKey={pushKey} tells={pushTells} settings={`${pathBase}/${lang}/me/notifications`} c={c.remind} install={c.install} />}
+        {!win && <InstallOffer c={c.install} iosShown={!!pushKey && !!pushTells && !!token} />}
         <div className="tail" />
       </>
     );
@@ -2161,6 +2217,7 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
         page={inLang(done.manageUrl, lang)}
         onAdd={onAdd}
         className={className}
+        top={win}
       />
     );
   };
@@ -2171,10 +2228,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
       <h1 className="t1">{c.byeTitle(form.name.trim().split(/\s+/)[0] ?? "")}</h1>
       {done && <p>{c.seeYou(dLong(localParts(done.start, tz).date), fmtTime(done.start))}</p>}
       <p className="day">{c.goodDay}</p>
-      <button type="button" className="btn btn-primary" onClick={home}>
-        {c.home}
-      </button>
-      <p className="sub">{fromSite ? c.closeSoon : c.homeSoon}</p>
+      {!win && (
+        <button type="button" className="btn btn-primary" onClick={home}>
+          {c.home}
+        </button>
+      )}
+      <p className="sub">{win ? c.closeSoonWin : fromSite ? c.closeSoon : c.homeSoon}</p>
       <p className="bye-cal">
         {c.calAgain[0]} {toCalendar(c.calAgain[1], undefined, "link")}
       </p>
@@ -2570,12 +2629,12 @@ export function BookingFlow({ locale, catalog, tz, horizonDays, cutoffHours, lat
         </div>
       )}
       {/* the step under the salon's page, or a barber's, stays as it was, out of sight */}
-      <main hidden={over} className={`app${ground ? " ground" : ""}${hasCta ? " has-cta" : ""}${hasBasket ? " has-basket" : ""}${hasBasket && fitError ? " has-note" : ""}${hasPay ? " has-pay" : ""}`} aria-live="polite">
+      <main hidden={over} className={`app${win ? " win" : ""}${ground ? " ground" : ""}${hasCta ? " has-cta" : ""}${hasBasket ? " has-basket" : ""}${hasBasket && fitError ? " has-note" : ""}${hasPay ? " has-pay" : ""}`} aria-live="polite">
         {demo && screen !== "bye" && <p className="demo">{c.demo}</p>}
         {screen === "barber" && barberScreen()}
         {screen === "services" && (
           <>
-            {header(edit ? cancelEdit : () => setScreen("barber"))}
+            {header(edit ? cancelEdit : win && asked ? undefined : () => setScreen("barber"))}
             {servicesScreen()}
           </>
         )}
